@@ -1,7 +1,7 @@
 import type { WatchlistWriteResult } from "./AdditionOutcome";
 import { addToWatchlistMutation } from "./Mutation.server";
 import type { ProviderMediaAddition } from "./AddProviderMedia";
-import { prevalidateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import { addDirectChildToWatchlist } from "./AddDirectChild.server";
 
 export type ProviderMediaAdditionResult = WatchlistWriteResult;

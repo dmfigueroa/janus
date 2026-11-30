@@ -3,7 +3,7 @@ import { watchlistItems } from "@/db/Schema";
 import { getComicIssue } from "@/integrations/comicvine/ComicvineIssueDetail.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
-import { prevalidateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import { addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
 
 export async function addComicIssueToWatchlist({

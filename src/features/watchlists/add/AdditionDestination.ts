@@ -1,6 +1,5 @@
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { validateDestinationOrderMode } from "@/features/watchlists/InsertionAnchor";
-import { getWatchlistById } from "@/features/watchlists/Repository.server";
 
 export type DestinationValidationFailure = {
   success: false;
@@ -8,16 +7,6 @@ export type DestinationValidationFailure = {
   message: string;
   affectedCount: 0;
 };
-
-export function prevalidateAdditionDestination(
-  watchlistId: number,
-  insertionPosition?: AddToWatchlistInsertionPosition,
-): DestinationValidationFailure | null {
-  return validateAdditionDestination({
-    watchlist: getWatchlistById(watchlistId),
-    insertionPosition,
-  });
-}
 
 export function validateAdditionDestination({
   watchlist,

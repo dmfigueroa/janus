@@ -1,6 +1,6 @@
 import type { WatchlistWriteResult } from "./AdditionOutcome";
 import { addToWatchlistMutation } from "./Mutation.server";
-import { prevalidateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import type { CustomItemAddition } from "./AddCustomItem";
 
 export async function addCustomItemToWatchlist(

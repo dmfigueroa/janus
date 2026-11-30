@@ -2,7 +2,7 @@ import type { TMDBEpisode } from "@/server/providers/TmdbApi.server";
 import { providerAdditionFailure } from "./ProviderAdditionFailure.server";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
-import { prevalidateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import { fetchShowEpisodes, filterNewEpisodes, mapToWatchlistEpisodes } from "./AddTv.server";
 import { addedItemsResult, rejectAdd, type WatchlistWriteResult } from "./AdditionOutcome";
 
