@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ComicIssueItem } from "./ComicvineIssuePages.server";
+import type { ComicIssueItem } from "@/integrations/comicvine/ComicvineIssuePages.server";
 
 export const ComicIssueSchema = z.object({
   id: z.string(),

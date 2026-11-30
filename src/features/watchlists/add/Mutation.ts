@@ -7,7 +7,7 @@ import {
   rawgIdSchema,
   tmdbIdSchema,
 } from "@/integrations/ProviderIds";
-import { UnifiedMediaSchema } from "@/server/Media";
+import { UnifiedMediaSchema } from "@/shared/media/UnifiedMedia";
 import { anchorInsertionRefinement } from "./InsertionRefinement";
 
 export const addToWatchlistInsertionPositionSchema = z.enum([

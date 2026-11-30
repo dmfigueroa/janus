@@ -1,5 +1,5 @@
 import type { AddToWatchlistInput, GenericMedia } from "./Mutation";
-import { getDeprecatedWatchlistAddRejection } from "@/server/Media";
+import { getDeprecatedWatchlistAddRejection } from "@/shared/media/UnifiedMedia";
 import { rejectAdd, type WatchlistWriteResult } from "./AdditionOutcome";
 import { addTVShowToWatchlist } from "./AddTv.server";
 import { addMovieToWatchlist } from "./AddMovie.server";

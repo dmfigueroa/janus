@@ -1,5 +1,5 @@
 import { Button, Flex, RadioGroup, Stack, Text } from "@chakra-ui/react";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import type { WatchlistSummary } from "@/features/watchlists/list/Query";
 import type { AddToWatchlistInsertionPosition } from "@/features/watchlists/add/Mutation";
 import { SearchWatchlistSelector } from "./SearchWatchlistSelector";

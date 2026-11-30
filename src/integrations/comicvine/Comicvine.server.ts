@@ -1,16 +1,27 @@
 import { z } from "zod";
 import pLimit from "p-limit";
+import { comicVineIdSchema } from "@/integrations/ProviderIds";
 import { parseComicVineResponse } from "@/integrations/comicvine/ParseComicVineResponse.server";
-import { requestProviderJson, rethrowProviderFailure } from "@/integrations/ProviderRequest.server";
-import { API_PAGE_SIZE } from "../Constants";
-import { type UnifiedMedia } from "../Media";
+import {
+  getComicVineApiKey,
+  requestComicVineJson,
+} from "@/integrations/comicvine/ComicvineRequest.server";
+import { rethrowProviderFailure } from "@/integrations/ProviderRequest.server";
+import { API_PAGE_SIZE } from "@/server/Constants";
+import { type UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import {
   COMICVINE_ISSUE_PAGE_LIMIT,
   fetchIssuePage,
   type ComicIssueItem,
-} from "./ComicvineIssuePages.server";
-import { mapIssueToComicIssue, type ComicIssue } from "./ComicvineIssueMapping.server";
-export { ComicIssueSchema, type ComicIssue } from "./ComicvineIssueMapping.server";
+} from "@/integrations/comicvine/ComicvineIssuePages.server";
+import {
+  mapIssueToComicIssue,
+  type ComicIssue,
+} from "@/integrations/comicvine/ComicvineIssueMapping.server";
+export {
+  ComicIssueSchema,
+  type ComicIssue,
+} from "@/integrations/comicvine/ComicvineIssueMapping.server";
 type ComicVineVolume = z.infer<typeof ComicVineVolumeSchema>;
 
 const ComicVineVolumeSchema = z.object({
@@ -78,11 +89,10 @@ function buildIssueOffsets(firstOffset: number, totalResults: number) {
 
 async function collectAllVolumeIssues(
   volumeId: string,
-  apiKey: string,
   concurrency: number,
   signal?: AbortSignal,
 ): Promise<ComicIssueItem[]> {
-  const firstPage = await fetchIssuePage(volumeId, apiKey, 0, "asc", signal);
+  const firstPage = await fetchIssuePage(volumeId, 0, "asc", signal);
   const allIssues = [...firstPage.results];
   const totalResults = firstPage.number_of_total_results;
 
@@ -96,7 +106,7 @@ async function collectAllVolumeIssues(
   const remainingPages = await Promise.all(
     offsets.map((offset) =>
       pageLimit(async () => {
-        const data = await fetchIssuePage(volumeId, apiKey, offset, "asc", signal);
+        const data = await fetchIssuePage(volumeId, offset, "asc", signal);
         return { offset, results: data.results };
       }),
     ),
@@ -122,7 +132,6 @@ function appendNewIssues(
 
 async function collectNewVolumeIssues(
   volumeId: string,
-  apiKey: string,
   knownIssueIds: Set<string>,
   signal?: AbortSignal,
 ): Promise<ComicIssueItem[]> {
@@ -131,7 +140,7 @@ async function collectNewVolumeIssues(
   let totalResults = 1;
 
   while (offset < totalResults) {
-    const data = await fetchIssuePage(volumeId, apiKey, offset, "desc", signal);
+    const data = await fetchIssuePage(volumeId, offset, "desc", signal);
     totalResults = data.number_of_total_results;
 
     if (data.results.length === 0) break;
@@ -145,20 +154,8 @@ async function collectNewVolumeIssues(
 
 const searchComicsContext = { provider: "comicvine", operation: "search_comics" };
 
-function requestComicVineJson(url: string, signal: AbortSignal | undefined) {
-  return requestProviderJson(
-    url,
-    { headers: { "User-Agent": "JanusApp/1.0" }, signal },
-    searchComicsContext,
-  );
-}
-
-async function searchComicsRequest(
-  query: string,
-  apiKey: string,
-  page: number,
-  signal?: AbortSignal,
-) {
+async function searchComicsRequest(query: string, page: number, signal?: AbortSignal) {
+  const apiKey = getComicVineApiKey(searchComicsContext.operation);
   const limit = API_PAGE_SIZE;
   const url = new URL("https://comicvine.gamespot.com/api/search/");
   url.search = new URLSearchParams({
@@ -170,19 +167,18 @@ async function searchComicsRequest(
     limit: limit.toString(),
   }).toString();
 
-  const rawData = await requestComicVineJson(url.toString(), signal);
+  const rawData = await requestComicVineJson(url.toString(), signal, searchComicsContext);
   const data = parseComicVineResponse(ComicVineResponseSchema, rawData, searchComicsContext);
   return formatComicSearch(data);
 }
 
 export async function searchComics(
   query: string,
-  apiKey: string,
   page: number = 1,
   signal?: AbortSignal,
 ): Promise<{ results: UnifiedMedia[]; totalResults: number }> {
   try {
-    return await searchComicsRequest(query, apiKey, page, signal);
+    return await searchComicsRequest(query, page, signal);
   } catch (error) {
     rethrowProviderFailure(error, "ComicVine API Error", searchComicsContext);
   }
@@ -197,28 +193,32 @@ function getComicIssueConcurrency(options: GetComicIssuesOptions) {
 
 async function collectVolumeIssues(
   volumeId: string,
-  apiKey: string,
   knownIssueIds: Set<string> | undefined,
   concurrency: number,
   signal?: AbortSignal,
 ) {
-  if (knownIssueIds?.size) return collectNewVolumeIssues(volumeId, apiKey, knownIssueIds, signal);
-  return collectAllVolumeIssues(volumeId, apiKey, concurrency, signal);
+  if (knownIssueIds?.size) return collectNewVolumeIssues(volumeId, knownIssueIds, signal);
+  return collectAllVolumeIssues(volumeId, concurrency, signal);
 }
+
+const getComicIssuesContext = { provider: "comicvine", operation: "get_comic_issues" };
 
 export async function getComicIssues(
   volumeId: string,
-  apiKey: string,
   options: GetComicIssuesOptions = {},
 ): Promise<ComicIssue[]> {
-  const knownIssueIds = options.knownIssueIds;
-  const concurrency = getComicIssueConcurrency(options);
-  const issues = await collectVolumeIssues(
-    volumeId,
-    apiKey,
-    knownIssueIds,
-    concurrency,
-    options.signal,
-  );
-  return issues.map(mapIssueToComicIssue);
+  const parsedVolumeId = comicVineIdSchema.parse(volumeId);
+  try {
+    const knownIssueIds = options.knownIssueIds;
+    const concurrency = getComicIssueConcurrency(options);
+    const issues = await collectVolumeIssues(
+      parsedVolumeId,
+      knownIssueIds,
+      concurrency,
+      options.signal,
+    );
+    return issues.map(mapIssueToComicIssue);
+  } catch (error) {
+    rethrowProviderFailure(error, "ComicVine API Error", getComicIssuesContext);
+  }
 }

@@ -26,6 +26,7 @@ function isRejectedProviderId(error: unknown) {
 describe("rawg getGameDetails", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.RAWG_API_KEY = "test-api-key";
   });
 
   it("requests numeric game id 3498", async () => {
@@ -33,7 +34,7 @@ describe("rawg getGameDetails", () => {
       jsonResponse({ id: 3498, name: "Canonical Game", released: "2013-09-17" }),
     );
 
-    await expect(getGameDetails("3498", "test-api-key")).resolves.toMatchObject({
+    await expect(getGameDetails("3498")).resolves.toMatchObject({
       id: "3498",
       title: "Canonical Game",
     });
@@ -47,7 +48,17 @@ describe("rawg getGameDetails", () => {
       jsonResponse({ id: 1, name: "Injected Game", released: null }),
     );
 
-    await expect(getGameDetails(gameId, "test-api-key")).rejects.toSatisfy(isRejectedProviderId);
+    await expect(getGameDetails(gameId)).rejects.toSatisfy(isRejectedProviderId);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("throws provider_not_configured when RAWG_API_KEY is missing", async () => {
+    delete process.env.RAWG_API_KEY;
+
+    await expect(getGameDetails("3498")).rejects.toMatchObject({
+      name: "ProviderRequestError",
+      code: "provider_not_configured",
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

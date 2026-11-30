@@ -3,7 +3,7 @@ import {
   DEPRECATED_MEDIA_MESSAGE,
   getDeprecatedWatchlistAddRejection,
   isDeprecatedMediaType,
-} from "@/server/Media";
+} from "@/shared/media/UnifiedMedia";
 
 describe("deprecated media behavior", () => {
   it("marks anime and manga types as deprecated", () => {

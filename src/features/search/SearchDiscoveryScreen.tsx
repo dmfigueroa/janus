@@ -7,7 +7,7 @@ import {
   type MediaSearchOutcome,
   type SearchableMediaType,
 } from "@/features/search/search/MediaSearch";
-import { DEPRECATED_MEDIA_MESSAGE } from "@/server/Media";
+import { DEPRECATED_MEDIA_MESSAGE } from "@/shared/media/UnifiedMedia";
 import { SearchInput } from "./SearchInput";
 import { useSearchResults } from "./useSearchResults";
 import { useSearchNavigation } from "./useSearchNavigation";

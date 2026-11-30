@@ -7,7 +7,7 @@ import {
 } from "@/integrations/ProviderRequest.server";
 import { z } from "zod";
 import { API_PAGE_SIZE } from "../Constants";
-import { type UnifiedMedia } from "../Media";
+import { type UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { logMissingProviderConfiguration } from "@/integrations/ProviderLogging.server";
 
 const GoogleBookItemSchema = z.object({

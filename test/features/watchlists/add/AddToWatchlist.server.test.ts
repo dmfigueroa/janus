@@ -36,7 +36,7 @@ vi.mock("@/server/providers/TmdbApi.server", () => ({
 }));
 vi.mock("@/server/providers/GoogleBooks.server", () => ({ getBookDetails: getBookDetailsMock }));
 vi.mock("@/server/providers/Rawg.server", () => ({ getGameDetails: getGameDetailsMock }));
-vi.mock("@/server/providers/Comicvine.server", () => ({
+vi.mock("@/integrations/comicvine/Comicvine.server", () => ({
   getComicIssues: getComicIssuesMock,
 }));
 vi.mock("@/integrations/comicvine/ComicvineVolume.server", () => ({
@@ -77,7 +77,7 @@ beforeEach(async () => {
 
 describe("add to watchlist mutation", () => {
   it("requires episode metadata in the shared media schema", async () => {
-    const { UnifiedMediaSchema } = await import("@/server/Media");
+    const { UnifiedMediaSchema } = await import("@/shared/media/UnifiedMedia");
     const baseEpisode = {
       id: "custom-episode-1",
       mediaType: "episode" as const,
@@ -722,7 +722,7 @@ describe("provider-backed add to watchlist mutation", () => {
       affectedCount: 1,
       message: "Added 1 issue to watchlist",
     });
-    expect(getComicIssuesMock).toHaveBeenCalledWith("4050", "test-comicvine-key", {
+    expect(getComicIssuesMock).toHaveBeenCalledWith("4050", {
       knownIssueIds: new Set(),
     });
 

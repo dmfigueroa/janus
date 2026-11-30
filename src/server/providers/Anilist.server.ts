@@ -6,7 +6,7 @@ import {
   rethrowProviderFailure,
 } from "@/integrations/ProviderRequest.server";
 import { API_PAGE_SIZE } from "../Constants";
-import { type UnifiedMedia } from "../Media";
+import { type UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { ANILIST_DETAILS_QUERY, ANILIST_SEARCH_QUERY } from "./AnilistQueries.server";
 
 const AniListMediaSchema = z.object({

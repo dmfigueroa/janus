@@ -3,11 +3,7 @@ import { watchlistItems } from "@/db/Schema";
 import { getComicIssue } from "@/integrations/comicvine/ComicvineIssueDetail.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
-import { rejectAdd, addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
-import { logMissingProviderConfiguration } from "@/integrations/ProviderLogging.server";
-
-const COMICVINE_UNAVAILABLE_MESSAGE =
-  "Comic additions are unavailable because the ComicVine integration is not configured.";
+import { addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
 
 export async function addComicIssueToWatchlist({
   watchlistId,
@@ -22,13 +18,7 @@ export async function addComicIssueToWatchlist({
   insertionPosition?: AddToWatchlistInsertionPosition;
   referenceItemId?: number;
 }): Promise<WatchlistWriteResult> {
-  const apiKey = process.env.COMICVINE_API_KEY;
-  if (!apiKey) {
-    logMissingProviderConfiguration("comicvine", "add_comic_issue");
-    return rejectAdd(COMICVINE_UNAVAILABLE_MESSAGE, "provider_not_configured");
-  }
-
-  return getComicIssue(issueId, apiKey).then(
+  return getComicIssue(issueId).then(
     (issue) =>
       persistComicIssue({ watchlistId, issue, parent, insertionPosition, referenceItemId }),
     (error: unknown) => providerAdditionFailure(error, "ComicVine"),
