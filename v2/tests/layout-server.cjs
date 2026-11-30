@@ -105,16 +105,23 @@ async function stopServer(child) {
   await waitForExit(child, 5_000);
 }
 
+function cargoBuild() {
+  const cargo = process.env.CARGO ?? "cargo";
+  const lockPath = path.join(root, "target", ".janus-v2-build.lock");
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  execFileSync("flock", ["-x", lockPath, cargo, "build", "--locked"], {
+    cwd: root,
+    stdio: "inherit",
+  });
+}
+
 async function startServer() {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "janus-layout-"));
   let child;
   try {
     const databasePath = path.join(temporaryDirectory, "v1.sqlite");
     await createFixture(databasePath);
-    execFileSync(process.env.CARGO ?? "cargo", ["build", "--locked"], {
-      cwd: root,
-      stdio: "inherit",
-    });
+    cargoBuild();
     const port = await availablePort();
     const baseURL = `http://127.0.0.1:${port}`;
     const output = [];

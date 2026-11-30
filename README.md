@@ -73,7 +73,8 @@ pnpm run format        # Format code and docs with oxfmt
 pnpm run typecheck     # TypeScript type check
 pnpm run test          # Run v1 test suite (Vitest)
 pnpm run test:v2       # Run v2 Rust test suite (Cargo)
-pnpm run test:v2:dom   # Run v2 HTMX/reorder DOM tests
+pnpm run test:v2:dom   # Run v2 jsdom DOM tests
+pnpm run test:v2:browser # Run v2 Playwright browser tests
 ```
 
 ## Deployment

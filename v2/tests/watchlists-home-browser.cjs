@@ -1,8 +1,4 @@
-// Renders the real v2 watchlists home in pinned headless Chromium and checks the layout at
-// phone, tablet and desktop widths. The check creates its own disposable v1 fixture database and
-// starts the v2 process, so it depends on neither a deployed preview, a manually started server,
-// nor the in-app browser connection.
-const { test, before, after } = require("node:test");
+const { describe, test, before, after } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
@@ -75,47 +71,63 @@ function assertSearchState(measured, viewport, label) {
   assertClearPlacement(measured, label);
 }
 
-let browser;
+const browserNames = (process.env.PLAYWRIGHT_BROWSERS ?? "chromium")
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean);
+
 let server;
 
 before(async () => {
   fs.rmSync(artifactsDirectory, { recursive: true, force: true });
   server = await startServer();
-  browser = await launchPinnedBrowser("chromium");
-  const { version } = require("playwright-core/package.json");
-  process.stdout.write(
-    `watchlists home check: Chromium ${browser.version()} from pinned playwright-core ${version}\n`,
-  );
 });
 
 after(async () => {
-  if (browser) await browser.close();
   if (server) {
     await stopServer(server.child);
     fs.rmSync(server.temporaryDirectory, { recursive: true, force: true });
   }
 });
 
-for (const viewport of viewports) {
-  const label = viewportLabel(viewport);
-  test(`v2 watchlists home keeps its layout at ${label}`, async () => {
-    const page = await browser.newPage({ viewport });
-    let stage = "empty";
-    try {
-      await page.goto(`${server.baseURL}/v2/watchlists`, {
-        waitUntil: "networkidle",
-        timeout: 60_000,
-      });
-      assertEmptyState(await measureHome(page), viewport, `${label} with an empty search`);
+for (const browserName of browserNames) {
+  describe(browserName, () => {
+    let browser;
 
-      stage = "search";
-      await waitForSearchResults(page);
-      assertSearchState(await measureHome(page), viewport, `${label} with "${searchTerm}"`);
-    } catch (error) {
-      await captureFailure(page, `${label}-${stage}`);
-      throw error;
-    } finally {
-      await page.close();
+    before(async () => {
+      browser = await launchPinnedBrowser(browserName);
+      const { version } = require("playwright-core/package.json");
+      process.stdout.write(
+        `watchlists home check: ${browserName} ${browser.version()} from playwright-core ${version}\n`,
+      );
+    });
+
+    after(async () => {
+      if (browser) await browser.close();
+    });
+
+    for (const viewport of viewports) {
+      const label = viewportLabel(viewport);
+      test(`v2 watchlists home keeps its layout at ${label}`, async () => {
+        const page = await browser.newPage({ viewport });
+        let stage = "empty";
+        try {
+          await page.goto(`${server.baseURL}/v2/watchlists`, {
+            waitUntil: "networkidle",
+            timeout: 60_000,
+          });
+          assertEmptyState(await measureHome(page), viewport, `${label} with an empty search`);
+
+          stage = "search";
+          await waitForSearchResults(page);
+          assertSearchState(await measureHome(page), viewport, `${label} with "${searchTerm}"`);
+        } catch (error) {
+          await captureFailure(page, `${browserName}-${label}-${stage}`);
+          throw error;
+        } finally {
+          await page.close();
+        }
+      });
     }
   });
 }

@@ -4,10 +4,12 @@ const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
+  installReorderModules,
+  openReorderPage,
   page,
   timeline,
-  openReorderPage,
-  installReorderModules,
+  whenReorderSettled,
+  whenStatus,
 } = require("./reorder-browser-fixtures.cjs");
 const root = path.resolve(__dirname, "..");
 
@@ -22,6 +24,7 @@ test("keyboard reorder saves intent and restores authoritative order and focus a
       : { ok: true, text: async () => markup },
   );
   const button = window.document.querySelector("button");
+  const settled = whenReorderSettled(window, "Stale anchor");
   button.focus();
   button.dispatchEvent(
     new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
@@ -34,7 +37,7 @@ test("keyboard reorder saves intent and restores authoritative order and focus a
   });
   window.document.dispatchEvent(swap);
   assert.equal(swap.defaultPrevented, true, "fragment swaps wait for the save and reconcile");
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settled;
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     movedItemId: "1",
     referenceItemId: "2",
@@ -64,22 +67,16 @@ test("drops submit the visible anchor and preserve filters, scroll and focus on 
     { scrollY: 420 },
   );
   const timelineElement = window.document.querySelector("watchlist-reorder");
-  const sortable = window.Sortable.get(timelineElement);
   const first = timelineElement.querySelector('[data-item-id="1"]');
   const second = timelineElement.querySelector('[data-item-id="2"]');
+  const settled = whenReorderSettled(window, "Order saved.");
   timelineElement.insertBefore(second, first);
-  sortable.options.onEnd({
-    item: second,
-    from: timelineElement,
-    to: timelineElement,
-    oldIndex: 1,
-    newIndex: 0,
-  });
+  timelineElement.saveDrop(second);
   assert.deepEqual(
     [...timelineElement.querySelectorAll("article")].map((row) => row.dataset.itemId),
     ["2", "1"],
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settled;
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     movedItemId: "2",
     referenceItemId: "1",
@@ -97,10 +94,11 @@ test("drops submit the visible anchor and preserve filters, scroll and focus on 
 test("failed reconciliation requests a refresh instead of implying a saved order", async () => {
   const { dom, window } = openReorderPage(page([1, 2]), () => ({ ok: false }));
   const button = window.document.querySelector("button");
+  const failed = whenStatus(window, /Refresh before reordering again/);
   button.dispatchEvent(
     new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await failed;
   assert.match(
     window.document.getElementById("reorder-status").textContent,
     /Refresh before reordering again/,
@@ -125,22 +123,21 @@ test("active drags block fragment swaps and swaps do not duplicate initializatio
   actionMenu.hidePopover = () => {
     popoverHidden = true;
   };
-  sortable.options.onStart();
+  timelineElement.setDragging(true);
   assert.equal(actionTrigger.disabled, true);
   assert.equal(popoverHidden, true);
+  for (const handle of timelineElement.querySelectorAll(".reorder-handle")) {
+    assert.equal(handle.disabled, false);
+  }
+  assert.equal(timelineElement.hasAttribute("aria-busy"), false);
+  assert.notEqual(window.document.getElementById("reorder-status").textContent, "Saving order…");
   const duringDrag = new window.CustomEvent("htmx:beforeSwap", {
     detail: { target: timelineElement },
     cancelable: true,
   });
   window.document.dispatchEvent(duringDrag);
   assert.equal(duringDrag.defaultPrevented, true);
-  sortable.options.onEnd({
-    item: timelineElement.querySelector('[data-item-id="1"]'),
-    from: timelineElement,
-    to: timelineElement,
-    oldIndex: 0,
-    newIndex: 0,
-  });
+  timelineElement.setDragging(false);
   assert.equal(actionTrigger.disabled, false);
   const afterDrag = new window.CustomEvent("htmx:beforeSwap", {
     detail: { target: timelineElement },
@@ -167,7 +164,8 @@ test("collapsed watched groups reject incoming drops while expanded groups accep
   const source = window.Sortable.get(timelineElement);
   const destination = window.Sortable.get(group);
   const moved = timelineElement.querySelector('[data-item-id="3"]');
-  const acceptsDrop = () => destination.options.group.checkPut(destination, source, moved, {});
+  // Sortable 1.15 stores the wrapped put predicate as checkPut on option("group").
+  const acceptsDrop = () => destination.option("group").checkPut(destination, source, moved, {});
   assert.equal(acceptsDrop(), false);
   group.open = true;
   assert.equal(acceptsDrop(), true);

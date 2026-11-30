@@ -2,6 +2,7 @@ import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import type { WatchlistItem } from "@/db/Schema";
 import type { WatchlistDetailPage } from "@/features/watchlists/detail/Query";
+import { watchlist, watchlistItem } from "@test/features/watchlists/WatchlistFixtures";
 import {
   optimisticallyRemoveWatchlistItem,
   optimisticallyRemoveWatchlistParent,
@@ -19,9 +20,9 @@ describe("watchlist detail optimistic cache", () => {
     const unwatchedOnlyKey = detailKey({ unwatchedOnly: true });
     const searchKey = detailKey({ query: "Queue", unwatchedOnly: false });
     const items = [
-      createItem({ id: 1, title: "First", releaseDate: "2024-01-01" }),
-      createItem({ id: 2, title: "Second", releaseDate: "2024-02-01" }),
-      createItem({ id: 3, title: "Watched", releaseDate: "2024-03-01", isWatched: true }),
+      watchlistItem({ id: 1, title: "First", releaseDate: "2024-01-01" }),
+      watchlistItem({ id: 2, title: "Second", releaseDate: "2024-02-01" }),
+      watchlistItem({ id: 3, title: "Watched", releaseDate: "2024-03-01", isWatched: true }),
     ];
 
     seedDetail(queryClient, unfilteredKey, {
@@ -100,9 +101,9 @@ describe("watchlist detail optimistic cache", () => {
     const unwatchedOnlyKey = detailKey({ unwatchedOnly: true });
     const searchKey = detailKey({ query: "Second", unwatchedOnly: false });
     const items = [
-      createItem({ id: 1, title: "First", releaseDate: "2024-01-01" }),
-      createItem({ id: 2, title: "Second", releaseDate: "2024-02-01" }),
-      createItem({ id: 3, title: "Watched", releaseDate: "2024-03-01", isWatched: true }),
+      watchlistItem({ id: 1, title: "First", releaseDate: "2024-01-01" }),
+      watchlistItem({ id: 2, title: "Second", releaseDate: "2024-02-01" }),
+      watchlistItem({ id: 3, title: "Watched", releaseDate: "2024-03-01", isWatched: true }),
     ];
 
     seedDetail(queryClient, unfilteredKey, { totalItems: 3, watchedItems: 1, items });
@@ -155,15 +156,15 @@ describe("watchlist detail optimistic cache", () => {
     const unwatchedOnlyKey = detailKey({ unwatchedOnly: true });
     const searchKey = detailKey({ query: "Standalone" });
     const items = [
-      createItem({
+      watchlistItem({
         id: 1,
         title: "Pilot",
         parentId: "tmdb:42",
         releaseDate: "2024-01-01",
         isWatched: true,
       }),
-      createItem({ id: 2, title: "Second", parentId: "tmdb:42", releaseDate: "2024-02-01" }),
-      createItem({ id: 3, title: "Standalone", releaseDate: "2024-03-01" }),
+      watchlistItem({ id: 2, title: "Second", parentId: "tmdb:42", releaseDate: "2024-02-01" }),
+      watchlistItem({ id: 3, title: "Standalone", releaseDate: "2024-03-01" }),
     ];
 
     seedDetail(queryClient, unfilteredKey, { totalItems: 3, watchedItems: 1, items });
@@ -225,16 +226,16 @@ describe("watchlist detail optimistic cache", () => {
     seedDetail(queryClient, activeKey, {
       itemOrderMode: "custom",
       items: [
-        createItem({ id: 1, title: "First", customRank: 1 }),
-        createItem({ id: 2, title: "Second", customRank: 2 }),
-        createItem({ id: 3, title: "Third", customRank: 3 }),
+        watchlistItem({ id: 1, title: "First", customRank: 1 }),
+        watchlistItem({ id: 2, title: "Second", customRank: 2 }),
+        watchlistItem({ id: 3, title: "Third", customRank: 3 }),
       ],
     });
     seedDetail(queryClient, inactiveKey, {
       itemOrderMode: "custom",
       items: [
-        createItem({ id: 2, title: "Second", customRank: 2 }),
-        createItem({ id: 3, title: "Third", customRank: 3 }),
+        watchlistItem({ id: 2, title: "Second", customRank: 2 }),
+        watchlistItem({ id: 3, title: "Third", customRank: 3 }),
       ],
     });
 
@@ -296,11 +297,19 @@ function seedDetail(
   queryClient.setQueryData(cacheKey, {
     pages: [
       {
-        watchlist: createWatchlist({
+        watchlist: watchlist({
+          id: 1,
+          name: "Watchlist",
           itemOrderMode,
-          totalItems: nextTotalItems,
-          watchedItems: nextWatchedItems,
-          nextUnwatched: items.find((item) => !item.isWatched) ?? null,
+          stats: {
+            totalItems: nextTotalItems,
+            watchedItems: nextWatchedItems,
+            progress:
+              nextTotalItems === 0 ? 0 : Math.round((nextWatchedItems / nextTotalItems) * 100),
+            nextUnwatched: items.find((item) => !item.isWatched) ?? null,
+            coverImage: null,
+            coverMediaType: null,
+          },
         }),
         items,
       },
@@ -320,73 +329,4 @@ function readItems(queryClient: QueryClient, cacheKey: ReturnType<typeof watchli
 function readStats(queryClient: QueryClient, cacheKey: ReturnType<typeof watchlistDetailQueryKey>) {
   return queryClient.getQueryData<InfiniteData<WatchlistDetailPage, number>>(cacheKey)?.pages[0]
     ?.watchlist.stats;
-}
-
-function createWatchlist({
-  itemOrderMode,
-  totalItems,
-  watchedItems,
-  nextUnwatched,
-}: {
-  itemOrderMode: WatchlistSummary["itemOrderMode"];
-  totalItems: number;
-  watchedItems: number;
-  nextUnwatched: WatchlistItem | null;
-}): WatchlistSummary {
-  return {
-    id: 1,
-    name: "Watchlist",
-    description: null,
-    itemOrderMode,
-    createdAt: "2024-01-01 00:00:00",
-    updatedAt: null,
-    lastWatchedAt: null,
-    lastItemAddedAt: null,
-    pausedAt: null,
-    stats: {
-      totalItems,
-      watchedItems,
-      progress: totalItems === 0 ? 0 : Math.round((watchedItems / totalItems) * 100),
-      nextUnwatched,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
-}
-
-function createItem({
-  id,
-  title,
-  parentId = null,
-  releaseDate = null,
-  customRank = null,
-  isWatched = false,
-}: {
-  id: number;
-  title: string;
-  parentId?: string | null;
-  releaseDate?: string | null;
-  customRank?: number | null;
-  isWatched?: boolean;
-}): WatchlistItem {
-  return {
-    id,
-    watchlistId: 1,
-    tmdbId: String(id),
-    source: "tmdb",
-    mediaType: "movie",
-    title,
-    parentId,
-    parentTitle: null,
-    season: null,
-    episode: null,
-    posterPath: null,
-    releaseDate,
-    voteAverage: null,
-    runtime: null,
-    customRank,
-    isWatched,
-    authors: null,
-    addedAt: "2024-01-01 00:00:00",
-  };
 }

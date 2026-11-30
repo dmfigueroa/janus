@@ -3,21 +3,24 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
-const { installReorderModules } = require("./reorder-browser-fixtures.cjs");
+const {
+  patchCssEscape,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+} = require("./jsdom-polyfills.cjs");
+const {
+  installReorderModules,
+  page,
+  stubClientRects,
+  timeline,
+  whenReorderSettled,
+} = require("./reorder-browser-fixtures.cjs");
 const root = path.resolve(__dirname, "..");
 
-function timeline(itemIds) {
-  const rows = itemIds
-    .map(
-      (id) =>
-        `<article data-item-id="${id}"><button class="reorder-handle">Move ${id}</button></article>`,
-    )
-    .join("");
-  return `<watchlist-reorder class="timeline" hx-post="/reorder?query=first" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML">${rows}</watchlist-reorder>`;
-}
-
-function page(itemIds) {
-  return `<span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML"></span><form><input id="query" value="first" /></form>${timeline(itemIds).replace("</watchlist-reorder>", '<p id="reorder-status" role="status"></p></watchlist-reorder>')}`;
+function whenHtmxLoaded(window) {
+  return new Promise((resolve) => {
+    window.document.addEventListener("htmx:load", () => resolve(), { once: true });
+  });
 }
 
 async function verifyReorder({ failPost, methods, status }) {
@@ -47,27 +50,21 @@ async function verifyReorder({ failPost, methods, status }) {
   try {
     const { window } = dom;
     window.scrollTo = () => {};
-    window.HTMLElement.prototype.getClientRects = () => [1];
-    // jsdom requires an explicit XPath result type; browsers supply its default.
-    const evaluate = window.XPathExpression.prototype.evaluate;
-    window.XPathExpression.prototype.evaluate = function (context, type, result) {
-      return evaluate.call(this, context, type ?? 0, result);
-    };
+    stubClientRects(window);
+    patchXPathEvaluate(window);
+    const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
     window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
     window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
     installReorderModules(window);
-    await new Promise((resolve) => window.setTimeout(resolve, 20));
-    const completed = new Promise((resolve) =>
-      window.document.addEventListener("htmx:afterSwap", resolve, { once: true }),
-    );
+    await htmxReady;
+    const settled = whenReorderSettled(window, status);
     window.document
       .querySelector("button")
       .dispatchEvent(
         new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
       );
-    await completed;
-    await new Promise((resolve) => window.setTimeout(resolve, 30));
+    await settled;
     assert.deepEqual(
       requests.map((request) => request.method),
       methods,
@@ -128,24 +125,6 @@ function detailPageHtml(mode) {
     </dialog>`;
 }
 
-function patchDialogEnvironment(window) {
-  window.CSS = { escape: (value) => value };
-  const evaluate = window.XPathExpression.prototype.evaluate;
-  window.XPathExpression.prototype.evaluate = function (context, type, result) {
-    return evaluate.call(this, context, type ?? 0, result);
-  };
-  const prototype = window.HTMLDialogElement.prototype;
-  prototype.showModal = function showModal() {
-    this.open = true;
-    this.setAttribute("open", "");
-  };
-  prototype.close = function close() {
-    this.open = false;
-    this.removeAttribute("open");
-    this.dispatchEvent(new window.Event("close"));
-  };
-}
-
 test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB swap", async () => {
   const http = require("node:http");
   const server = http.createServer((_, response) => {
@@ -159,10 +138,13 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
   });
   try {
     const { window } = dom;
-    patchDialogEnvironment(window);
+    patchCssEscape(window);
+    patchXPathEvaluate(window);
+    patchHtmlDialogElement(window);
+    const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
     window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
-    await new Promise((resolve) => window.setTimeout(resolve, 20));
+    await htmxReady;
     const menuItem = window.document.querySelector('[data-watchlist-dialog-open="edit"]');
     menuItem.focus();
     menuItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -176,7 +158,6 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
       }),
     );
     await settled;
-    await new Promise((resolve) => window.setTimeout(resolve, 20));
     assert.ok(window.document.querySelector("watchlist-reorder"));
     assert.equal(window.document.getElementById("watchlist-dialog").open, false);
     assert.ok(window.document.activeElement?.hasAttribute("data-watchlist-actions-trigger"));

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
+const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function dialogPage() {
@@ -30,23 +31,7 @@ function openPage() {
     runScripts: "outside-only",
   });
   const { window } = dom;
-  const prototype = window.HTMLDialogElement?.prototype;
-  if (prototype) {
-    prototype.showModal = function showModal() {
-      this.open = true;
-      this.setAttribute("open", "");
-      this.querySelector("[autofocus]")?.focus();
-    };
-    prototype.close = function close() {
-      this.open = false;
-      this.removeAttribute("open");
-      this.dispatchEvent(new window.Event("close"));
-    };
-    prototype.requestClose = function requestClose() {
-      const cancel = new window.Event("cancel", { cancelable: true });
-      if (this.dispatchEvent(cancel)) this.close();
-    };
-  }
+  patchHtmlDialogElement(window);
   window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
   const click = (element) =>
     element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));

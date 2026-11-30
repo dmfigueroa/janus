@@ -5,32 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WatchlistItem } from "@/db/Schema";
 import { WatchlistTimeline } from "@/features/watchlists/components/WatchlistTimeline";
 import { janusSystem } from "@/app/Theme";
+import { watchlistItem } from "@test/features/watchlists/WatchlistFixtures";
 
 vi.mock("@/features/watchlists/components/TimelineItem", () => ({
   TimelineItem: ({ item }: { item: WatchlistItem }) => <div>{item.title}</div>,
 }));
 
-function item(id: number): WatchlistItem {
-  return {
-    id,
-    watchlistId: 1,
-    tmdbId: String(id),
-    source: "tmdb",
-    mediaType: "movie",
-    title: `Item ${id}`,
-    parentId: null,
-    parentTitle: null,
-    season: null,
-    episode: null,
-    posterPath: null,
-    releaseDate: "2024-03-01",
-    voteAverage: null,
-    runtime: null,
-    customRank: null,
-    isWatched: false,
-    authors: null,
-    addedAt: "2024-01-01 00:00:00",
-  };
+function item(id: number) {
+  return watchlistItem({ id, title: `Item ${id}`, releaseDate: "2024-03-01" });
 }
 
 const ROW_HEIGHT = 136;

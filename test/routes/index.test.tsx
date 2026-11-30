@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@test/utils/Render";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EnrichedWatchlist } from "@/features/watchlists/components/WatchlistCard";
 import { WatchlistsHomeRouteContent } from "@/routes/watchlists.index";
 import { WatchNow } from "@/features/lineups/read/WatchNow";
+import { nextUnwatchedItem, watchlist } from "@test/features/watchlists/WatchlistFixtures";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (config: unknown) => ({
     ...(config as object),
     useLoaderData: vi.fn(),
   }),
+  useRouter: () => ({ invalidate: vi.fn() }),
   Link: ({
     children,
     params,
@@ -33,85 +36,29 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("@/features/watchlists/components/WatchlistCard", () => ({
-  WatchlistCard: ({
-    watchlist,
-    selectionMode = false,
-    showUpNextBadge = true,
-    infoVariant = "watchlist",
-  }: {
-    watchlist: EnrichedWatchlist;
-    selectionMode?: boolean;
-    showUpNextBadge?: boolean;
-    infoVariant?: "watchlist" | "up-next";
-  }) => (
-    <div data-testid={`watchlist-card-${watchlist.id}`}>
-      <span>{watchlist.name}</span>
-      <span>{selectionMode ? "selection" : "browse"}</span>
-      <span>{showUpNextBadge ? "badge" : "no-badge"}</span>
-      <span>{infoVariant}</span>
-    </div>
-  ),
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
+  useServerFn: () => vi.fn(),
 }));
 
-vi.mock("@/features/watchlists/components/WatchlistFormDialog", () => ({
-  WatchlistFormDialog: ({ trigger }: { trigger: React.ReactNode }) => <div>{trigger}</div>,
-}));
-
-vi.mock("@/features/watchlists/merge/MergeWatchlistDialog", () => ({
-  MergeWatchlistDialog: () => <div>Merge Watchlists Dialog</div>,
-}));
-
-function watchlist(
-  overrides: Partial<EnrichedWatchlist> & Pick<EnrichedWatchlist, "id" | "name">,
-): EnrichedWatchlist {
-  return {
-    id: overrides.id,
-    name: overrides.name,
-    description: overrides.description ?? null,
-    itemOrderMode: overrides.itemOrderMode ?? "release",
-    createdAt: overrides.createdAt ?? "2024-01-01 00:00:00",
-    updatedAt: overrides.updatedAt ?? null,
-    lastWatchedAt: overrides.lastWatchedAt ?? null,
-    lastItemAddedAt: overrides.lastItemAddedAt ?? null,
-    pausedAt: overrides.pausedAt ?? null,
-    stats: overrides.stats ?? {
-      totalItems: 1,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: null,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
-}
-
-function nextUnwatchedFixture(
-  overrides?: Partial<NonNullable<EnrichedWatchlist["stats"]["nextUnwatched"]>>,
-): NonNullable<EnrichedWatchlist["stats"]["nextUnwatched"]> {
-  return {
-    id: overrides?.id ?? 1,
-    watchlistId: overrides?.watchlistId ?? 1,
-    tmdbId: overrides?.tmdbId ?? "movie-1",
-    source: overrides?.source ?? "tmdb",
-    mediaType: overrides?.mediaType ?? "movie",
-    title: overrides?.title ?? "Next Movie",
-    parentId: overrides?.parentId ?? null,
-    parentTitle: overrides?.parentTitle ?? null,
-    season: overrides?.season ?? null,
-    episode: overrides?.episode ?? null,
-    posterPath: overrides?.posterPath ?? null,
-    releaseDate: overrides?.releaseDate ?? "2024-01-01",
-    voteAverage: overrides?.voteAverage ?? null,
-    runtime: overrides?.runtime ?? null,
-    customRank: overrides?.customRank ?? null,
-    isWatched: overrides?.isWatched ?? false,
-    authors: overrides?.authors ?? null,
-    addedAt: overrides?.addedAt ?? "2024-01-01 00:00:00",
-  } as NonNullable<EnrichedWatchlist["stats"]["nextUnwatched"]>;
-}
+vi.mock("@/app/Toaster", () => ({ toaster: { create: vi.fn() } }));
 
 type HomeData = Parameters<typeof WatchlistsHomeRouteContent>[0]["initialData"];
+
+function expectCollapsedSection(sectionName: string, listName: string) {
+  const trigger = screen.getByRole("button", { name: sectionName });
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  const content = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+  expect(content?.getAttribute("data-state")).toBe("closed");
+  expect(content?.textContent).toContain(listName);
+}
+
+function renderPage(ui: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 function homeData(overrides?: Partial<HomeData>): HomeData {
   const featuredMovie = watchlist({
@@ -121,7 +68,7 @@ function homeData(overrides?: Partial<HomeData>): HomeData {
       totalItems: 1,
       watchedItems: 0,
       progress: 0,
-      nextUnwatched: nextUnwatchedFixture(),
+      nextUnwatched: nextUnwatchedItem(),
       coverImage: null,
       coverMediaType: "movie",
     },
@@ -148,14 +95,24 @@ describe("WatchlistsHomeRouteContent", () => {
   });
 
   it("renders the My Lists administration page without featured sections", () => {
-    render(<WatchlistsHomeRouteContent initialData={homeData()} />);
+    renderPage(<WatchlistsHomeRouteContent initialData={homeData()} />);
 
     expect(screen.getByRole("heading", { name: "My Lists" })).not.toBeNull();
     expect(screen.getByText("2 watchlists, 2 items")).not.toBeNull();
     expect(screen.queryByRole("heading", { name: "Up Next by Media" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Watchlists" })).not.toBeNull();
-    expect(screen.getByTestId("watchlist-card-1").textContent).toContain("watchlist");
-    expect(screen.getByTestId("watchlist-card-2").textContent).toContain("browse");
+    expect(screen.getByRole("heading", { name: "Movie Night" })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Backlog" })).not.toBeNull();
+    expect(screen.getByText("Next: Next Movie")).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next Movie" })).toBeNull();
+    expect(screen.queryByText("UP NEXT")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Select Movie Night" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Movie Night/ }).getAttribute("href")).toBe(
+      "/watchlists/1",
+    );
+    expect(screen.getByRole("link", { name: /Backlog/ }).getAttribute("href")).toBe(
+      "/watchlists/2",
+    );
     expect(screen.queryByPlaceholderText("Find a list, movie, or show...")).toBeNull();
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
@@ -176,7 +133,7 @@ describe("WatchlistsHomeRouteContent", () => {
     const empty = watchlist({ id: 5, name: "Empty List", pausedAt: "2024-06-01 00:00:00" });
     const resting = watchlist({ id: 4, name: "Resting List", pausedAt: "2024-06-01 00:00:00" });
 
-    render(
+    renderPage(
       <WatchlistsHomeRouteContent
         initialData={homeData({
           allWatchlists: [resting, finished, empty],
@@ -188,16 +145,13 @@ describe("WatchlistsHomeRouteContent", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Completed (1)" })).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "Paused (1)" })).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "Empty (1)" })).not.toBeNull();
-    expect(screen.getByTestId("watchlist-card-5")).not.toBeNull();
-    expect(screen.getByTestId("watchlist-card-3")).not.toBeNull();
-    expect(screen.getByTestId("watchlist-card-4")).not.toBeNull();
+    expectCollapsedSection("Completed (1)", "Finished List");
+    expectCollapsedSection("Paused (1)", "Resting List");
+    expectCollapsedSection("Empty (1)", "Empty List");
   });
 
   it("hides featured sections and internal headings in selection mode", () => {
-    render(<WatchlistsHomeRouteContent initialData={homeData()} />);
+    renderPage(<WatchlistsHomeRouteContent initialData={homeData()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Select watchlists to merge" }));
 
@@ -206,7 +160,13 @@ describe("WatchlistsHomeRouteContent", () => {
     expect(screen.queryByRole("heading", { name: "Up Next by Media" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Watchlists" })).toBeNull();
     expect(screen.queryByText("Create New List")).toBeNull();
-    expect(screen.getAllByText("selection")).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: "Select Movie Night" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(
+      screen.getByRole("button", { name: "Select Backlog" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(screen.queryByRole("link", { name: /Movie Night/ })).toBeNull();
   });
 });
 
@@ -221,7 +181,7 @@ describe("Watch Now", () => {
           totalItems: 1,
           watchedItems: 0,
           progress: 0,
-          nextUnwatched: nextUnwatchedFixture({ title: `Next ${index + 1}` }),
+          nextUnwatched: nextUnwatchedItem({ title: `Next ${index + 1}` }),
           coverImage: null,
           coverMediaType: "movie",
         },
@@ -268,7 +228,7 @@ describe("Watch Now", () => {
         eligibleCount: 0,
       },
     ];
-    render(<WatchNow lineups={lineups} />);
+    renderPage(<WatchNow lineups={lineups} />);
     expect(screen.getByRole("heading", { name: "Watch Now" })).not.toBeNull();
     expect(screen.getByRole("link", { name: "Friends" }).getAttribute("href")).toBe(
       "/rotations/custom/7",
@@ -276,13 +236,17 @@ describe("Watch Now", () => {
     expect(screen.getByRole("link", { name: "View all" })).not.toBeNull();
     expect(screen.queryByText("Hidden")).toBeNull();
     expect(screen.queryByText("Empty")).toBeNull();
-    expect(screen.getAllByTestId(/watchlist-card-/)).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: "Next 1" })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Next 2" })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Next 3" })).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next 4" })).toBeNull();
+    expect(screen.queryByText("UP NEXT")).toBeNull();
     expect(screen.getByRole("link", { name: "Next 4" })).not.toBeNull();
     expect(screen.getByRole("link", { name: "Next 6" })).not.toBeNull();
     expect(screen.queryByRole("link", { name: "Next 7" })).toBeNull();
   });
   it("offers recovery links when no lineup is visible", () => {
-    render(<WatchNow lineups={[]} />);
+    renderPage(<WatchNow lineups={[]} />);
     expect(screen.getByRole("link", { name: "Customize" })).not.toBeNull();
     expect(screen.getByRole("link", { name: "View My Lists" })).not.toBeNull();
   });

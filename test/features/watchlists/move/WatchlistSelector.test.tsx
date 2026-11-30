@@ -6,30 +6,7 @@ import { Provider } from "@/app/Provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WatchlistSummary } from "@/features/watchlists/list/Query.server";
 import { WatchlistSelector } from "@/features/watchlists/move/WatchlistSelector";
-
-function createWatchlistSummary(
-  overrides: Partial<WatchlistSummary> & Pick<WatchlistSummary, "id" | "name">,
-): WatchlistSummary {
-  return {
-    id: overrides.id,
-    name: overrides.name,
-    description: overrides.description ?? null,
-    itemOrderMode: overrides.itemOrderMode ?? "release",
-    createdAt: overrides.createdAt ?? "2024-01-01 00:00:00",
-    updatedAt: overrides.updatedAt ?? null,
-    lastWatchedAt: overrides.lastWatchedAt ?? null,
-    lastItemAddedAt: overrides.lastItemAddedAt ?? null,
-    pausedAt: overrides.pausedAt ?? null,
-    stats: overrides.stats ?? {
-      totalItems: 1,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: null,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
-}
+import { watchlist } from "@test/features/watchlists/WatchlistFixtures";
 
 describe("WatchlistSelector", () => {
   afterEach(() => {
@@ -37,9 +14,9 @@ describe("WatchlistSelector", () => {
   });
 
   const watchlists: WatchlistSummary[] = [
-    createWatchlistSummary({ id: 1, name: "Movie Night" }),
-    createWatchlistSummary({ id: 2, name: "TV Shows" }),
-    createWatchlistSummary({ id: 3, name: "Anime Collection" }),
+    watchlist({ id: 1, name: "Movie Night" }),
+    watchlist({ id: 2, name: "TV Shows" }),
+    watchlist({ id: 3, name: "Anime Collection" }),
   ];
 
   it("renders all watchlists when no search query is entered", () => {

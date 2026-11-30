@@ -3,30 +3,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Provider } from "@/app/Provider";
-import type { EnrichedWatchlist } from "@/features/watchlists/components/WatchlistCard";
 import { DeleteWatchlistDialog } from "@/features/watchlists/components/DeleteWatchlistDialog";
+import { watchlist } from "@test/features/watchlists/WatchlistFixtures";
 
-function watchlist(): EnrichedWatchlist {
-  return {
-    id: 1,
-    name: "Movie Night",
-    description: null,
-    itemOrderMode: "release",
-    createdAt: "2024-01-01 00:00:00",
-    updatedAt: null,
-    lastWatchedAt: null,
-    lastItemAddedAt: null,
-    pausedAt: null,
-    stats: {
-      totalItems: 1,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: null,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
-}
+const movieNight = watchlist({ id: 1, name: "Movie Night" });
 
 describe("DeleteWatchlistDialog", () => {
   afterEach(() => {
@@ -40,7 +20,7 @@ describe("DeleteWatchlistDialog", () => {
     render(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={() => {}}
           deleting={false}
@@ -70,7 +50,7 @@ describe("DeleteWatchlistDialog", () => {
     render(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting={false}
@@ -91,7 +71,7 @@ describe("DeleteWatchlistDialog", () => {
     const { rerender } = render(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting={false}
@@ -106,7 +86,7 @@ describe("DeleteWatchlistDialog", () => {
     rerender(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting
@@ -127,7 +107,7 @@ describe("DeleteWatchlistDialog", () => {
     rerender(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting={false}
@@ -145,7 +125,7 @@ describe("DeleteWatchlistDialog", () => {
     const { rerender } = render(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting={false}
@@ -158,7 +138,7 @@ describe("DeleteWatchlistDialog", () => {
     rerender(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open={false}
           onOpenChange={vi.fn()}
           deleting={false}
@@ -169,7 +149,7 @@ describe("DeleteWatchlistDialog", () => {
     rerender(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={vi.fn()}
           deleting={false}
@@ -186,7 +166,7 @@ describe("DeleteWatchlistDialog", () => {
     render(
       <Provider>
         <DeleteWatchlistDialog
-          watchlist={watchlist()}
+          watchlist={movieNight}
           open
           onOpenChange={() => {}}
           deleting={false}

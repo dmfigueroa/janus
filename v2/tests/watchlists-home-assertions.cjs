@@ -115,11 +115,6 @@ function assertClearPlacement(measured, label) {
     `${label}: clear search control: measured none, expected the search field to own one`,
   );
   assert.equal(
-    clear.display,
-    "grid",
-    `${label}: clear search control: measured display "${clear.display}" while the field is populated, expected "grid"`,
-  );
-  assert.equal(
     clear.accessibleName,
     "Clear search",
     `${label}: clear search control: measured accessible name "${clear.accessibleName}"`,

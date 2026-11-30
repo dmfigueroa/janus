@@ -1,12 +1,8 @@
-// Renders the real v2 watchlist home in headless Chromium and compares its footer and grid
-// geometry with the v1 baseline in v1-layout-baseline.json. The check creates its own disposable
-// v1 fixture database and starts the v2 process, so it depends on neither a deployed preview nor
-// a manually started server.
-const { test, before, after } = require("node:test");
+const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { launchBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 const { v1Layout, v2Layout } = require("./layout-geometry.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
@@ -46,7 +42,7 @@ function assertRecorded(recorded) {
 }
 
 async function recordBaseline() {
-  const browser = await launchBrowser("chromium");
+  const browser = await launchPinnedBrowser("chromium");
   try {
     const recorded = {};
     for (const viewport of viewports) {
@@ -165,16 +161,13 @@ if (recording) {
     await recordBaseline();
   });
 } else {
-  let browser;
   let server;
 
   before(async () => {
     server = await startServer();
-    browser = await launchBrowser("chromium");
   });
 
   after(async () => {
-    if (browser) await browser.close();
     if (server) {
       await stopServer(server.child);
       fs.rmSync(server.temporaryDirectory, { recursive: true, force: true });
@@ -182,22 +175,40 @@ if (recording) {
   });
 
   const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+  const browserNames = (process.env.PLAYWRIGHT_BROWSERS ?? "chromium")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
 
-  for (const viewport of viewports) {
-    const label = viewportLabel(viewport);
-    test(`v2 watchlist home matches the v1 footer and grid geometry at ${label}`, async () => {
-      const expected = baseline.viewports[label];
-      assert.ok(expected, `No v1 baseline recorded for ${label} in ${baselinePath}.`);
-      const page = await openPage(browser, `${server.baseURL}/v2/watchlists`, viewport);
-      try {
-        const measured = await v2Layout(page);
-        assertFooterMatches(measured.footer, expected.footer);
-        assertGridMatches(measured.grid, expected.grid, {
-          desktop: viewport.width >= 768,
+  for (const browserName of browserNames) {
+    describe(browserName, () => {
+      let browser;
+
+      before(async () => {
+        browser = await launchPinnedBrowser(browserName);
+      });
+
+      after(async () => {
+        if (browser) await browser.close();
+      });
+
+      for (const viewport of viewports) {
+        const label = viewportLabel(viewport);
+        test(`v2 watchlist home matches the v1 footer and grid geometry at ${label}`, async () => {
+          const expected = baseline.viewports[label];
+          assert.ok(expected, `No v1 baseline recorded for ${label} in ${baselinePath}.`);
+          const page = await openPage(browser, `${server.baseURL}/v2/watchlists`, viewport);
+          try {
+            const measured = await v2Layout(page);
+            assertFooterMatches(measured.footer, expected.footer);
+            assertGridMatches(measured.grid, expected.grid, {
+              desktop: viewport.width >= 768,
+            });
+            assertHeadingVisible(measured.heading, expected.heading);
+          } finally {
+            await page.close();
+          }
         });
-        assertHeadingVisible(measured.heading, expected.heading);
-      } finally {
-        await page.close();
       }
     });
   }

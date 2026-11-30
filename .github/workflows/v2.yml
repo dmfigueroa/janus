@@ -77,9 +77,10 @@ jobs:
         working-directory: .
         run: pnpm exec playwright-core install --with-deps chromium webkit
       - name: Browser tests
+        working-directory: .
         env:
           PLAYWRIGHT_BROWSERS: chromium,webkit
-        run: node --test tests/browse-browser.cjs tests/watchlist-form-browser.cjs tests/dialog-layout-browser.cjs tests/layout-browser.cjs tests/watchlists-home-browser.cjs tests/reorder-lifecycle-browser.cjs
+        run: pnpm run test:v2:browser
       - name: Upload browser failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4

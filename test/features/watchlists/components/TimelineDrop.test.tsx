@@ -27,32 +27,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { WatchlistItem } from "@/db/Schema";
 import { WatchlistTimeline as Timeline } from "@/features/watchlists/components/WatchlistTimeline";
 import { janusSystem } from "@/app/Theme";
+import { watchlistItem } from "@test/features/watchlists/WatchlistFixtures";
 vi.mock("@/features/watchlists/components/TimelineItem", () => ({
   TimelineItem: ({ item }: { item: WatchlistItem }) => <div>{item.title}</div>,
 }));
-function item(
-  overrides: Partial<WatchlistItem> & Pick<WatchlistItem, "id" | "title">,
-): WatchlistItem {
-  return {
-    id: overrides.id,
-    watchlistId: 1,
-    tmdbId: overrides.tmdbId ?? String(overrides.id),
-    source: "tmdb",
-    mediaType: "movie",
-    title: overrides.title,
-    parentId: null,
-    parentTitle: null,
-    season: null,
-    episode: null,
-    posterPath: null,
+function item(overrides: Partial<WatchlistItem> & Pick<WatchlistItem, "id" | "title">) {
+  return watchlistItem({
+    ...overrides,
     releaseDate: overrides.releaseDate ?? "2024-01-01",
-    voteAverage: null,
-    runtime: null,
-    customRank: overrides.customRank ?? null,
-    isWatched: false,
-    authors: null,
-    addedAt: "2024-01-01 00:00:00",
-  };
+  });
 }
 
 afterEach(() => {
