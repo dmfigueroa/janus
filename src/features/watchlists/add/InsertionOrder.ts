@@ -77,7 +77,7 @@ function planAsCustomOrderInsertion(
   plan: CustomOrderWrites | CustomOrderPlanFailure,
   pendingItems: OrderedPendingWatchlistItem[],
 ): CustomOrderInsertion {
-  if ("success" in plan && plan.success === false) {
+  if (isPlanFailure(plan)) {
     return {
       failure: {
         success: false,
@@ -86,7 +86,13 @@ function planAsCustomOrderInsertion(
       },
     };
   }
-  return { ...plan, pendingItems };
+  return { inserts: plan.inserts, updates: plan.updates, pendingItems };
+}
+
+function isPlanFailure(
+  plan: CustomOrderWrites | CustomOrderPlanFailure,
+): plan is CustomOrderPlanFailure {
+  return "success" in plan;
 }
 
 function dedupePendingItems(

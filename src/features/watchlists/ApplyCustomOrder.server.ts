@@ -9,7 +9,7 @@ export type CustomOrderInsertValues = Omit<
   typeof watchlistItems.$inferInsert,
   "id" | "customRank"
 > & {
-  customRank?: number;
+  customRank?: number | null;
 };
 
 export function applyCustomOrderWrites(
