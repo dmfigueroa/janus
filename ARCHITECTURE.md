@@ -25,7 +25,7 @@ src/
   features/      # Business code, organized by feature (watchlists, search, lineups)
 ```
 
-Legacy folders still present during incremental migration: `src/server/` (provider adapters being moved into `src/integrations/`), `src/hooks/`, `src/lib/`, `src/utils/`. Chakra UI v3 is the shared component and theming foundation (`src/app/Theme.ts`); there is no separate `src/ui/` folder.
+Legacy folders still present during incremental migration: `src/server/` (provider adapters being moved into `src/integrations/`), `src/hooks/`, `src/utils/`. Chakra UI v3 is the shared component and theming foundation (`src/app/Theme.ts`); there is no separate `src/ui/` folder.
 
 ## Placement Workflow
 

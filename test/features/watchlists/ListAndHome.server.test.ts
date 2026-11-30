@@ -296,6 +296,24 @@ describe("buildWatchlistHome from listed summaries", () => {
     ]);
   });
 
+  it("orders never-watched home lists by oldest created date", async () => {
+    await db.insert(watchlists).values([
+      { name: "Newest Created", createdAt: "2024-01-04 00:00:00" },
+      { name: "Third Created", createdAt: "2024-01-03 00:00:00" },
+      { name: "Second Created", createdAt: "2024-01-02 00:00:00" },
+      { name: "Oldest Created", createdAt: "2024-01-01 00:00:00" },
+    ]);
+
+    const home = await readWatchlistHome();
+
+    expect(home.allWatchlists.map((watchlist) => watchlist.name)).toEqual([
+      "Oldest Created",
+      "Second Created",
+      "Third Created",
+      "Newest Created",
+    ]);
+  });
+
   it("sorts null lastWatchedAt before non-null so never-watched lists surface on the home page", async () => {
     const [neverWatched] = await db
       .insert(watchlists)
