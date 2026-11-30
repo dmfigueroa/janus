@@ -386,17 +386,7 @@ async fn mcp_edit_watchlist_items_preserves_schema_annotations_rejection_and_bat
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
-    let initialized = rpc(
-        &app,
-        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"edit-item-mcp","version":"1"}}}),
-        None,
-    )
-    .await;
-    let session = initialized.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let _ = result(initialized).await;
+    let session = mcp_session(&app, "edit-item-mcp").await;
 
     let listed = result(
         rpc(

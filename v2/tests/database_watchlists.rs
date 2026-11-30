@@ -375,17 +375,7 @@ async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
     let fixture = Fixture::v1().await;
     let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let app = janus_v2::database_router(lists.0.clone());
-    let initialized = rpc(
-        &app,
-        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"WRITE_TEST_PLACEHOLDER","version":"1"}}}),
-        None,
-    )
-    .await;
-    let session = initialized.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let _ = result(initialized).await;
+    let session = mcp_session(&app, "write-test").await;
     let tools = result(
         rpc(
             &app,
@@ -509,17 +499,7 @@ async fn mcp_update_watchlists_preserves_custom_ranks_across_order_modes() {
         vec![(101, Some(2)), (102, Some(1)), (103, None)]
     );
     let app = janus_v2::database_router(lists.0.clone());
-    let initialized = rpc(
-        &app,
-        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"order-mode-test","version":"1"}}}),
-        None,
-    )
-    .await;
-    let session = initialized.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let _ = result(initialized).await;
+    let session = mcp_session(&app, "order-mode-test").await;
 
     let response = result(
         rpc(
@@ -953,17 +933,7 @@ async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_read
     change_v1(&fixture, "release-tie-breaks");
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let app = janus_v2::database_router(database);
-    let initialized = rpc(
-        &app,
-        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"order-mode-contract","version":"1"}}}),
-        None,
-    )
-    .await;
-    let session = initialized.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let _ = result(initialized).await;
+    let session = mcp_session(&app, "order-mode-contract").await;
 
     for invalid_mode in [json!("sideways"), Value::Null] {
         let malformed = result(

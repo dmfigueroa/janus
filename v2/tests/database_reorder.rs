@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, SqliteLock, body, change_v1, result, rpc};
+use common::{Fixture, SqliteLock, body, change_v1, mcp_session, result, rpc};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
