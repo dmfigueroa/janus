@@ -40,14 +40,14 @@ RUN pnpm exec esbuild src/db/Migrate.ts --bundle --platform=node --format=esm --
 FROM base AS prod-deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
-# Rebuild a minimal manifest pinned to the exact versions in the lockfile, then
-# install just those two packages (and their transitive dependencies).
-# Hoist only this stage so the runner can COPY a flat node_modules tree.
-# Keep packageManager + onlyBuiltDependencies so Corepack stays on pnpm 10 and
-# better-sqlite3's native install script is allowed (pnpm blocks builds by default).
+COPY tools/dockerfile-prod-manifest.mjs tools/dockerfile-prod-manifest.mjs
+# Pin better-sqlite3 + drizzle-orm from the lockfile. Skip full `pnpm deploy
+# --prod`: it would install the whole production tree already bundled by Vite.
+# Hoist this stage for a flat node_modules COPY. Keep packageManager and
+# onlyBuiltDependencies so Corepack stays on pnpm 10 and better-sqlite3 builds.
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   printf 'node-linker=hoisted\n' > .npmrc \
-  && node -e "const fs=require('fs'); const lock=fs.readFileSync('pnpm-lock.yaml','utf8'); const ver=(name)=>{ const m=lock.match(new RegExp('^  '+name+'@([^:\\\\s]+):','m')); if(!m) throw new Error('missing '+name+' in pnpm-lock.yaml'); return m[1]; }; const root=JSON.parse(fs.readFileSync('package.json','utf8')); fs.writeFileSync('package.json', JSON.stringify({name:'janus-runtime',private:true,type:'module',packageManager:root.packageManager,dependencies:{'better-sqlite3':ver('better-sqlite3'),'drizzle-orm':ver('drizzle-orm')},pnpm:{onlyBuiltDependencies:['better-sqlite3']}}, null, 2));" \
+  && node tools/dockerfile-prod-manifest.mjs \
   && rm -f pnpm-lock.yaml \
   && pnpm install --prod
 
