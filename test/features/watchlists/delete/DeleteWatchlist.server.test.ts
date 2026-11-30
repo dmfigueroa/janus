@@ -1,39 +1,31 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import * as schema from "@/db/Schema";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
-
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
+import { deleteWatchlistMutation } from "@/features/watchlists/delete/DeleteWatchlist.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
+import { listWatchlistSummaries as listWatchlists } from "@/features/watchlists/list/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let deleteWatchlistMutation: typeof import("@/features/watchlists/delete/DeleteWatchlist.server").deleteWatchlistMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
-let listWatchlists: typeof import("@/features/watchlists/list/Query.server").listWatchlistSummaries;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
-  const [deleteModule, detailModule, listModule] = await Promise.all([
-    import("@/features/watchlists/delete/DeleteWatchlist.server"),
-    import("@/features/watchlists/detail/Query.server"),
-    import("@/features/watchlists/list/Query.server"),
-  ]);
-  deleteWatchlistMutation = deleteModule.deleteWatchlistMutation;
-  readWatchlistDetail = detailModule.getWatchlistDetail;
-  listWatchlists = listModule.listWatchlistSummaries;
+  setTestDb(db);
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
-  await db.delete(schema.watchlistItems);
-  await db.delete(schema.watchlists);
+  await clearTestDb(db);
 });
 
 describe("delete watchlist mutation", () => {

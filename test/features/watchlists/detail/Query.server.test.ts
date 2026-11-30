@@ -1,26 +1,24 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import { watchlistListQueryKey } from "@/features/watchlists/list/Query";
-
-const dbState = vi.hoisted(() => ({
-  db: undefined as IsolatedTestDb | undefined,
-}));
-
-vi.mock("@/db/Db.server", () => ({
-  getDb: () => dbState.db,
-}));
+import {
+  watchlistDetailInfiniteQueryOptions,
+  watchlistDetailQueryKey,
+} from "@/features/watchlists/detail/Query";
+import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  optimisticallyToggleWatchedItem,
+  restoreWatchlistDetailSnapshot,
+} from "@/features/watchlists/detail/WatchlistDetailCache";
+import { getWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
-let getWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
-let invalidateWatchlistQueries: typeof import("@/features/watchlists/Cache").invalidateWatchlistQueries;
-let optimisticallyToggleWatchedItem: typeof import("@/features/watchlists/detail/WatchlistDetailCache").optimisticallyToggleWatchedItem;
-let restoreWatchlistDetailSnapshot: typeof import("@/features/watchlists/detail/WatchlistDetailCache").restoreWatchlistDetailSnapshot;
-let watchlistDetailInfiniteQueryOptions: typeof import("@/features/watchlists/detail/Query").watchlistDetailInfiniteQueryOptions;
-let watchlistDetailQueryKey: typeof import("@/features/watchlists/detail/Query").watchlistDetailQueryKey;
 type WatchlistDetailQueryFilters =
   import("@/features/watchlists/detail/Query").WatchlistDetailQueryFilters;
 type WatchlistDetailQueryData =
@@ -29,27 +27,16 @@ type WatchlistDetailQueryData =
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
-
-  const queryModule = await import("@/features/watchlists/detail/Query");
-  const cacheModule = await import("@/features/watchlists/Cache");
-  const detailCacheModule = await import("@/features/watchlists/detail/WatchlistDetailCache");
-  const queryServerModule = await import("@/features/watchlists/detail/Query.server");
-  getWatchlistDetail = queryServerModule.getWatchlistDetail;
-  invalidateWatchlistQueries = cacheModule.invalidateWatchlistQueries;
-  optimisticallyToggleWatchedItem = detailCacheModule.optimisticallyToggleWatchedItem;
-  restoreWatchlistDetailSnapshot = detailCacheModule.restoreWatchlistDetailSnapshot;
-  watchlistDetailInfiniteQueryOptions = queryModule.watchlistDetailInfiniteQueryOptions;
-  watchlistDetailQueryKey = queryModule.watchlistDetailQueryKey;
+  setTestDb(db);
 });
 
 afterAll(() => {
+  resetTestDb();
   testDb.close();
 });
 
 beforeEach(async () => {
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
+  await clearTestDb(db);
 });
 
 async function seedRouteLoadedDetail({
@@ -577,5 +564,197 @@ describe("watchlist detail query contract", () => {
       true,
     );
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("getWatchlistDetail behavior (moved from list)", () => {
+  it("returns null for a missing watchlist", async () => {
+    await expect(getWatchlistDetail({ watchlistId: 999 })).resolves.toBeNull();
+  });
+
+  it("returns paginated items in release order", async () => {
+    const [list] = await db.insert(watchlists).values({ name: "Timeline" }).returning();
+
+    await db.insert(watchlistItems).values([
+      {
+        watchlistId: list.id,
+        tmdbId: "march",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "March Release",
+        releaseDate: "2024-03-01",
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "january",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "January Release",
+        releaseDate: "2024-01-01",
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "february",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "February Release",
+        releaseDate: "2024-02-01",
+      },
+    ]);
+
+    const firstPage = await getWatchlistDetail({
+      watchlistId: list.id,
+      pageSize: 2,
+    });
+    const secondPage = await getWatchlistDetail({
+      watchlistId: list.id,
+      cursor: 2,
+      pageSize: 2,
+    });
+
+    expect(firstPage?.items.map((item) => item.title)).toEqual([
+      "January Release",
+      "February Release",
+    ]);
+    expect(firstPage?.nextCursor).toBe(2);
+    expect(secondPage?.items.map((item) => item.title)).toEqual(["March Release"]);
+    expect(secondPage?.nextCursor).toBeUndefined();
+  });
+
+  it("applies text search across title, parent title, and episode", async () => {
+    const [list] = await db.insert(watchlists).values({ name: "Searchable" }).returning();
+
+    await db.insert(watchlistItems).values([
+      {
+        watchlistId: list.id,
+        tmdbId: "comic-7",
+        source: "comicvine",
+        mediaType: "comic",
+        title: "Issue One",
+        parentTitle: "Saga",
+        episode: "7",
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "movie-1",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Inception",
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "book-1",
+        source: "google_books",
+        mediaType: "book",
+        title: "Dune",
+      },
+    ]);
+
+    const bySeries = await getWatchlistDetail({
+      watchlistId: list.id,
+      query: "saga",
+    });
+    const byTitle = await getWatchlistDetail({
+      watchlistId: list.id,
+      query: "Dune",
+    });
+    const byEpisode = await getWatchlistDetail({
+      watchlistId: list.id,
+      query: "7",
+    });
+
+    expect(bySeries?.items.map((item) => item.parentTitle)).toEqual(["Saga"]);
+    expect(byTitle?.items.map((item) => item.title)).toEqual(["Dune"]);
+    expect(byEpisode?.items.map((item) => item.episode)).toEqual(["7"]);
+  });
+
+  it("applies unwatchedOnly without changing the overall watchlist stats", async () => {
+    const [list] = await db.insert(watchlists).values({ name: "Filterable" }).returning();
+
+    await db.insert(watchlistItems).values([
+      {
+        watchlistId: list.id,
+        tmdbId: "watched",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Watched",
+        releaseDate: "2024-01-01",
+        isWatched: true,
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "next-up",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Next Up",
+        releaseDate: "2024-02-01",
+        isWatched: false,
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "later",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Later",
+        releaseDate: "2024-03-01",
+        isWatched: false,
+      },
+    ]);
+
+    const detail = await getWatchlistDetail({
+      watchlistId: list.id,
+      cursor: 2,
+      pageSize: 1,
+      unwatchedOnly: true,
+    });
+
+    expect(detail?.items.map((item) => item.title)).toEqual(["Later"]);
+    expect(detail?.watchlist.stats).toMatchObject({
+      totalItems: 3,
+      watchedItems: 1,
+      progress: 33,
+      coverImage: null,
+    });
+    expect(detail?.watchlist.stats.nextUnwatched?.title).toBe("Next Up");
+  });
+
+  it("defaults omitted isWatched to false in detail views and rejects SQL NULL", async () => {
+    const [list] = await db.insert(watchlists).values({ name: "Default Detail" }).returning();
+
+    await db.insert(watchlistItems).values([
+      {
+        watchlistId: list.id,
+        tmdbId: "default-unwatched",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Default Next",
+        releaseDate: "2024-01-01",
+      },
+      {
+        watchlistId: list.id,
+        tmdbId: "watched",
+        source: "tmdb",
+        mediaType: "movie",
+        title: "Already Watched",
+        releaseDate: "2024-02-01",
+        isWatched: true,
+      },
+    ]);
+
+    const detail = await getWatchlistDetail({
+      watchlistId: list.id,
+      unwatchedOnly: true,
+    });
+
+    expect(detail?.items.map((item) => item.title)).toEqual(["Default Next"]);
+    expect(detail?.items[0]?.isWatched).toBe(false);
+    expect(detail?.watchlist.stats.nextUnwatched?.title).toBe("Default Next");
+    expect(() =>
+      testDb.sqlite
+        .prepare(
+          "INSERT INTO watchlist_items(watchlist_id, tmdb_id, source, media_type, title, is_watched) VALUES(?, 'null-check', 'tmdb', 'movie', 'Null Check', NULL)",
+        )
+        .run(list.id),
+    ).toThrow(/NOT NULL constraint failed/);
   });
 });

@@ -1,12 +1,17 @@
 import { sql } from "drizzle-orm";
 import { ProviderRequestError } from "@/integrations/ProviderRequest.server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { addToWatchlistMutation } from "@/features/watchlists/add/Mutation.server";
+import { addProviderMediaToWatchlist } from "@/features/watchlists/add/AddProviderMedia.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 const {
   getBookDetailsMock,
@@ -27,8 +32,6 @@ const {
   getSeasonDetailsMock: vi.fn(),
   getTVDetailsMock: vi.fn(),
 }));
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-
 vi.mock("@/server/providers/TmdbApi.server", () => ({
   fetchTmdbMovie: getMovieDetailsMock,
   fetchTmdbSeason: getSeasonDetailsMock,
@@ -45,34 +48,23 @@ vi.mock("@/integrations/comicvine/ComicvineVolume.server", () => ({
 vi.mock("@/integrations/comicvine/ComicvineIssueDetail.server", () => ({
   getComicIssue: getComicIssueMock,
 }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
-
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let addToWatchlistMutation: typeof import("@/features/watchlists/add/Mutation.server").addToWatchlistMutation;
-let addProviderMediaToWatchlist: typeof import("@/features/watchlists/add/AddProviderMedia.server").addProviderMediaToWatchlist;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
-  const [addModule, addProviderMediaModule, readModule] = await Promise.all([
-    import("@/features/watchlists/add/Mutation.server"),
-    import("@/features/watchlists/add/AddProviderMedia.server"),
-    import("@/features/watchlists/detail/Query.server"),
-  ]);
-  addToWatchlistMutation = addModule.addToWatchlistMutation;
-  addProviderMediaToWatchlist = addProviderMediaModule.addProviderMediaToWatchlist;
-  readWatchlistDetail = readModule.getWatchlistDetail;
+  setTestDb(db);
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.delete(schema.watchlistItems);
-  await db.delete(schema.watchlists);
+  await clearTestDb(db);
 });
 
 describe("add to watchlist mutation", () => {

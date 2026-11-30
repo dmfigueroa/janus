@@ -1,17 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import { buildDetailOrderBy } from "@/features/watchlists/Order.server";
 import { reorderItems } from "@/features/watchlists/reorder/Mutation.server";
-
-const dbState = vi.hoisted(() => ({
-  db: undefined as IsolatedTestDb | undefined,
-}));
-
-vi.mock("@/db/Db.server", () => ({
-  getDb: () => dbState.db,
-}));
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
@@ -20,17 +14,17 @@ const { watchlists, watchlistItems } = schema;
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
 });
 
 afterAll(() => {
+  resetTestDb();
   testDb.close();
 });
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
+  await clearTestDb(db);
 });
 
 describe("reorderItems mutation", () => {

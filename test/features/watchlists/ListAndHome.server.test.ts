@@ -1,4 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import { watchlistListQueryKey } from "@/features/watchlists/list/Query";
@@ -9,14 +11,6 @@ async function readWatchlistHome() {
   return buildWatchlistHome(await listWatchlistSummaries({ orderBy: "recency" }));
 }
 
-const dbState = vi.hoisted(() => ({
-  db: undefined as IsolatedTestDb | undefined,
-}));
-
-vi.mock("@/db/Db.server", () => ({
-  getDb: () => dbState.db,
-}));
-
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
@@ -24,16 +18,16 @@ const { watchlists, watchlistItems } = schema;
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
 });
 
 afterAll(() => {
+  resetTestDb();
   testDb.close();
 });
 
 beforeEach(async () => {
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
+  await clearTestDb(db);
 });
 
 describe("listWatchlistSummaries", () => {

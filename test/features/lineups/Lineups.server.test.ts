@@ -1,31 +1,33 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { eq } from "drizzle-orm";
 import { watchlists } from "@/db/Schema";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { readLineups } from "@/features/lineups/read/LineupRead.server";
+import {
+  createLineup,
+  deleteLineup,
+  listLineups,
+  reorderLineups,
+  saveCustomLineup,
+  setLineupWatchlists,
+  updateLineup,
+} from "@/features/lineups/manage/LineupConfiguration.server";
 
-const state = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => state.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
-let listLineups: typeof import("@/features/lineups/manage/LineupConfiguration.server").listLineups;
-let createLineup: typeof import("@/features/lineups/manage/LineupConfiguration.server").createLineup;
-let readLineups: typeof import("@/features/lineups/read/LineupRead.server").readLineups;
-let setLineupWatchlists: typeof import("@/features/lineups/manage/LineupConfiguration.server").setLineupWatchlists;
-let reorderLineups: typeof import("@/features/lineups/manage/LineupConfiguration.server").reorderLineups;
-let updateLineup: typeof import("@/features/lineups/manage/LineupConfiguration.server").updateLineup;
-let deleteLineup: typeof import("@/features/lineups/manage/LineupConfiguration.server").deleteLineup;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
-  state.db = testDb.db;
-  ({ readLineups } = await import("@/features/lineups/read/LineupRead.server"));
-  ({ createLineup, deleteLineup, listLineups, reorderLineups, setLineupWatchlists, updateLineup } =
-    await import("@/features/lineups/manage/LineupConfiguration.server"));
+  setTestDb(testDb.db);
 });
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 describe("lineups", () => {
   it("starts with the five enabled automatic lineups in their existing order", async () => {
@@ -115,8 +117,6 @@ describe("lineups", () => {
   });
 
   it("retains empty and completed watchlists as configured members", async () => {
-    const { saveCustomLineup } =
-      await import("@/features/lineups/manage/LineupConfiguration.server");
     const empty = await createTestWatchlist(testDb.db, { name: "Empty configured" });
     const completed = await createTestWatchlist(testDb.db, { name: "Completed configured" });
     await createTestWatchlistItem(testDb.db, { watchlistId: completed.id, isWatched: true });
@@ -132,8 +132,6 @@ describe("lineups", () => {
   });
 
   it("rejects invalid edits atomically through UI and MCP operations", async () => {
-    const { saveCustomLineup } =
-      await import("@/features/lineups/manage/LineupConfiguration.server");
     const member = await createTestWatchlist(testDb.db, { name: "Atomic member" });
     const created = await saveCustomLineup({ name: "Atomic original", watchlistIds: [member.id] });
     if (!created.success) throw new Error(created.message);

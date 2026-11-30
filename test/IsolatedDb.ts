@@ -1,12 +1,13 @@
-import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { AppDatabase } from "@/db/Db.server";
 import * as schema from "@/db/Schema";
 import { openSqliteConnection, runSqliteMigrations } from "@/db/SqliteConnection.server";
 import { registerUnicodeCaseFold } from "@/db/UnicodeCaseFold.server";
 
-export type IsolatedTestDb = BetterSQLite3Database<typeof schema>;
+export type IsolatedTestDb = AppDatabase;
 
 interface DrizzleJournal {
   version: string;

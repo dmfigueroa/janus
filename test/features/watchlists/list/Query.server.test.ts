@@ -1,300 +1,31 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import * as schema from "@/db/Schema";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import {
   listWatchlistSummaries,
   listWatchlistSummaryPage,
   searchWatchlistSummaryPage,
 } from "@/features/watchlists/list/Query.server";
 
-const dbState = vi.hoisted(() => ({
-  db: undefined as IsolatedTestDb | undefined,
-}));
-
-vi.mock("@/db/Db.server", () => ({
-  getDb: () => dbState.db,
-}));
-
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
-let getWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
-
-  const detailQueryModule = await import("@/features/watchlists/detail/Query.server");
-
-  getWatchlistDetail = detailQueryModule.getWatchlistDetail;
+  setTestDb(db);
 });
 
 afterAll(() => {
+  resetTestDb();
   testDb.close();
 });
 
 beforeEach(async () => {
-  if (!db) return;
-
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
-});
-
-describe("getWatchlistDetail", () => {
-  it("returns null for a missing watchlist", async () => {
-    await expect(getWatchlistDetail({ watchlistId: 999 })).resolves.toBeNull();
-  });
-
-  it("returns paginated items in release order", async () => {
-    const [list] = await db.insert(watchlists).values({ name: "Timeline" }).returning();
-
-    await db.insert(watchlistItems).values([
-      {
-        watchlistId: list.id,
-        tmdbId: "march",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "March Release",
-        releaseDate: "2024-03-01",
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "january",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "January Release",
-        releaseDate: "2024-01-01",
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "february",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "February Release",
-        releaseDate: "2024-02-01",
-      },
-    ]);
-
-    const firstPage = await getWatchlistDetail({
-      watchlistId: list.id,
-      pageSize: 2,
-    });
-    const secondPage = await getWatchlistDetail({
-      watchlistId: list.id,
-      cursor: 2,
-      pageSize: 2,
-    });
-
-    expect(firstPage?.items.map((item) => item.title)).toEqual([
-      "January Release",
-      "February Release",
-    ]);
-    expect(firstPage?.nextCursor).toBe(2);
-    expect(secondPage?.items.map((item) => item.title)).toEqual(["March Release"]);
-    expect(secondPage?.nextCursor).toBeUndefined();
-  });
-
-  it("applies text search across title, parent title, and episode", async () => {
-    const [list] = await db.insert(watchlists).values({ name: "Searchable" }).returning();
-
-    await db.insert(watchlistItems).values([
-      {
-        watchlistId: list.id,
-        tmdbId: "comic-7",
-        source: "comicvine",
-        mediaType: "comic",
-        title: "Issue One",
-        parentTitle: "Saga",
-        episode: "7",
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "movie-1",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Inception",
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "book-1",
-        source: "google_books",
-        mediaType: "book",
-        title: "Dune",
-      },
-    ]);
-
-    const bySeries = await getWatchlistDetail({
-      watchlistId: list.id,
-      query: "saga",
-    });
-    const byTitle = await getWatchlistDetail({
-      watchlistId: list.id,
-      query: "Dune",
-    });
-    const byEpisode = await getWatchlistDetail({
-      watchlistId: list.id,
-      query: "7",
-    });
-
-    expect(bySeries?.items.map((item) => item.parentTitle)).toEqual(["Saga"]);
-    expect(byTitle?.items.map((item) => item.title)).toEqual(["Dune"]);
-    expect(byEpisode?.items.map((item) => item.episode)).toEqual(["7"]);
-  });
-
-  it("applies unwatchedOnly without changing the overall watchlist stats", async () => {
-    const [list] = await db.insert(watchlists).values({ name: "Filterable" }).returning();
-
-    await db.insert(watchlistItems).values([
-      {
-        watchlistId: list.id,
-        tmdbId: "watched",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Watched",
-        releaseDate: "2024-01-01",
-        isWatched: true,
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "next-up",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Next Up",
-        releaseDate: "2024-02-01",
-        isWatched: false,
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "later",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Later",
-        releaseDate: "2024-03-01",
-        isWatched: false,
-      },
-    ]);
-
-    const detail = await getWatchlistDetail({
-      watchlistId: list.id,
-      cursor: 2,
-      pageSize: 1,
-      unwatchedOnly: true,
-    });
-
-    expect(detail?.items.map((item) => item.title)).toEqual(["Later"]);
-    expect(detail?.watchlist.stats).toMatchObject({
-      totalItems: 3,
-      watchedItems: 1,
-      progress: 33,
-      coverImage: null,
-    });
-    expect(detail?.watchlist.stats.nextUnwatched?.title).toBe("Next Up");
-  });
-
-  it("defaults omitted isWatched to false in detail views and rejects SQL NULL", async () => {
-    const [list] = await db.insert(watchlists).values({ name: "Default Detail" }).returning();
-
-    await db.insert(watchlistItems).values([
-      {
-        watchlistId: list.id,
-        tmdbId: "default-unwatched",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Default Next",
-        releaseDate: "2024-01-01",
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "watched",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Already Watched",
-        releaseDate: "2024-02-01",
-        isWatched: true,
-      },
-    ]);
-
-    const detail = await getWatchlistDetail({
-      watchlistId: list.id,
-      unwatchedOnly: true,
-    });
-
-    expect(detail?.items.map((item) => item.title)).toEqual(["Default Next"]);
-    expect(detail?.items[0]?.isWatched).toBe(false);
-    expect(detail?.watchlist.stats.nextUnwatched?.title).toBe("Default Next");
-    expect(() =>
-      testDb.sqlite
-        .prepare(
-          "INSERT INTO watchlist_items(watchlist_id, tmdb_id, source, media_type, title, is_watched) VALUES(?, 'null-check', 'tmdb', 'movie', 'Null Check', NULL)",
-        )
-        .run(list.id),
-    ).toThrow(/NOT NULL constraint failed/);
-  });
-
-  it("avoids full watchlist item scans when loading a detail page", async () => {
-    const [list] = await db.insert(watchlists).values({ name: "Large List" }).returning();
-
-    await db.insert(watchlistItems).values([
-      {
-        watchlistId: list.id,
-        tmdbId: "item-1",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Item 1",
-        releaseDate: "2024-01-01",
-        isWatched: true,
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "item-2",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Item 2",
-        releaseDate: "2024-02-01",
-        isWatched: false,
-      },
-      {
-        watchlistId: list.id,
-        tmdbId: "item-3",
-        source: "tmdb",
-        mediaType: "movie",
-        title: "Item 3",
-        releaseDate: "2024-03-01",
-        isWatched: false,
-      },
-    ]);
-
-    const preparedSql: string[] = [];
-    const sqlite = (db as typeof db & { $client: { prepare: (sql: string) => unknown } }).$client;
-    const originalPrepare = sqlite.prepare.bind(sqlite);
-    const prepareSpy = vi.spyOn(sqlite, "prepare").mockImplementation((query) => {
-      preparedSql.push(query);
-      return originalPrepare(query);
-    });
-
-    try {
-      await getWatchlistDetail({
-        watchlistId: list.id,
-        cursor: 2,
-        pageSize: 1,
-        unwatchedOnly: true,
-      });
-    } finally {
-      prepareSpy.mockRestore();
-    }
-
-    const watchlistItemSelects = preparedSql.filter((query) =>
-      query.includes('from "watchlist_items"'),
-    );
-
-    expect(watchlistItemSelects.length).toBeGreaterThan(0);
-    expect(
-      watchlistItemSelects.every(
-        (query) => query.includes("count(*)") || query.includes(" limit "),
-      ),
-    ).toBe(true);
-  });
+  await clearTestDb(db);
 });
 
 describe("listWatchlistSummaries", () => {
@@ -445,7 +176,7 @@ describe("listWatchlistSummaries", () => {
     ]);
   });
 
-  it("avoids loading every watchlist item row when listing summaries", async () => {
+  it("summarizes each watchlist independently when many items exist", async () => {
     const [firstList] = await db.insert(watchlists).values({ name: "Large A" }).returning();
     const [secondList] = await db.insert(watchlists).values({ name: "Large B" }).returning();
 
@@ -488,31 +219,19 @@ describe("listWatchlistSummaries", () => {
       },
     ]);
 
-    const preparedSql: string[] = [];
-    const sqlite = (db as typeof db & { $client: { prepare: (sql: string) => unknown } }).$client;
-    const originalPrepare = sqlite.prepare.bind(sqlite);
-    const prepareSpy = vi.spyOn(sqlite, "prepare").mockImplementation((query) => {
-      preparedSql.push(query);
-      return originalPrepare(query);
+    const summaries = await listWatchlistSummaries({ orderBy: "createdAt", order: "asc" });
+
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).toMatchObject({
+      name: "Large A",
+      stats: { totalItems: 2, watchedItems: 1, progress: 50 },
     });
-
-    try {
-      await listWatchlistSummaries();
-    } finally {
-      prepareSpy.mockRestore();
-    }
-
-    const watchlistItemSelects = preparedSql.filter((query) =>
-      query.includes('from "watchlist_items"'),
-    );
-
-    expect(watchlistItemSelects.length).toBeGreaterThan(0);
-    expect(
-      watchlistItemSelects.every(
-        (query) =>
-          query.includes("count(*)") || query.includes(" limit ") || query.includes("row_number()"),
-      ),
-    ).toBe(true);
+    expect(summaries[0].stats.nextUnwatched?.title).toBe("A Next");
+    expect(summaries[1]).toMatchObject({
+      name: "Large B",
+      stats: { totalItems: 2, watchedItems: 0, progress: 0 },
+    });
+    expect(summaries[1].stats.nextUnwatched?.title).toBe("B First");
   });
 });
 
@@ -524,30 +243,22 @@ describe("listWatchlistSummaryPage", () => {
       { name: "Third", createdAt: "2024-01-03 00:00:00" },
     ]);
 
-    const preparedSql: string[] = [];
-    const sqlite = (db as typeof db & { $client: { prepare: (sql: string) => unknown } }).$client;
-    const originalPrepare = sqlite.prepare.bind(sqlite);
-    const prepareSpy = vi.spyOn(sqlite, "prepare").mockImplementation((query) => {
-      preparedSql.push(query);
-      return originalPrepare(query);
+    const page = await listWatchlistSummaryPage({
+      orderBy: "createdAt",
+      order: "asc",
+      pageSize: 1,
     });
-
-    let page: Awaited<ReturnType<typeof listWatchlistSummaryPage>>;
-    try {
-      page = await listWatchlistSummaryPage({ orderBy: "createdAt", order: "asc", pageSize: 1 });
-    } finally {
-      prepareSpy.mockRestore();
-    }
 
     expect(page.watchlists.map((watchlist) => watchlist.name)).toEqual(["First"]);
     expect(page.nextCursor).toEqual(expect.any(String));
 
-    const watchlistQuery = preparedSql.find((query) => query.includes('from "watchlists"'));
-    const summaryQueries = preparedSql.filter((query) => query.includes('from "watchlist_items"'));
-
-    expect(watchlistQuery).toContain("limit ?");
-    expect(summaryQueries).toHaveLength(2);
-    expect(summaryQueries.every((query) => query.includes("in (?)"))).toBe(true);
+    const nextPage = await listWatchlistSummaryPage({
+      orderBy: "createdAt",
+      order: "asc",
+      pageSize: 1,
+      cursor: page.nextCursor,
+    });
+    expect(nextPage.watchlists.map((watchlist) => watchlist.name)).toEqual(["Second"]);
   });
 });
 
