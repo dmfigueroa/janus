@@ -22,32 +22,79 @@ function pageMarkup() {
         <dialog
           id="watchlist-dialog"
           class="dialog"
+          closedby="any"
           aria-labelledby="watchlist-dialog-title"
+          aria-describedby="watchlist-dialog-help"
+          data-watchlist-dialog
         >
           <header class="dialog-header">
             <h2 id="watchlist-dialog-title">Edit watchlist</h2>
-            <p class="dialog-help">Update your watchlist details.</p>
+            <p id="watchlist-dialog-help" class="dialog-help">Update your watchlist details.</p>
           </header>
-          <button type="button" class="dialog-close" aria-label="Close dialog">Close</button>
-          <form class="dialog-form">
+          <button
+            type="button"
+            class="dialog-close"
+            commandfor="watchlist-dialog"
+            command="request-close"
+            data-watchlist-dialog-close
+            aria-label="Close dialog"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+          <form
+            id="watchlist-form"
+            class="dialog-form"
+            method="post"
+            action="/v2/watchlists/41"
+            hx-post="/v2/watchlists/41"
+            hx-target="#watchlist-form"
+            hx-swap="outerHTML"
+            hx-disabled-elt="#watchlist-dialog button"
+            hx-indicator="#watchlist-form-pending"
+          >
+            <input type="hidden" name="watchlistId" value="41" />
             <fieldset class="dialog-fields">
+              <legend class="visually-hidden">Edit watchlist</legend>
               <div class="form-field">
                 <label for="watchlist-name">Name</label>
-                <input id="watchlist-name" type="text" value="Marvel Cinematic Universe" />
+                <input id="watchlist-name" name="name" type="text" value="Marvel Cinematic Universe" placeholder="e.g., Marvel Cinematic Universe" autocomplete="off" required autofocus />
               </div>
               <div class="form-field">
                 <label for="watchlist-description">Description</label>
-                <textarea id="watchlist-description">Every MCU film in release order.</textarea>
+                <textarea id="watchlist-description" name="description" placeholder="Optional description..." rows="2">Every MCU film in release order.</textarea>
+              </div>
+              <div class="form-field order-field" role="group" aria-labelledby="watchlist-order-label">
+                <span id="watchlist-order-label" class="field-label">Order</span>
+                <div class="order-options">
+                  <label>
+                    <input type="radio" name="itemOrderMode" value="release" checked />
+                    Release order
+                  </label>
+                  <label>
+                    <input type="radio" name="itemOrderMode" value="custom" />
+                    Custom order
+                  </label>
+                </div>
               </div>
             </fieldset>
             <footer class="dialog-footer">
-              <button type="button" class="button-secondary">Cancel</button>
+              <span id="watchlist-form-pending" class="htmx-indicator" role="status">Saving…</span>
+              <button type="button" class="button-secondary" commandfor="watchlist-dialog" command="request-close" data-watchlist-dialog-close>Cancel</button>
               <button type="submit" class="button-primary">Save changes</button>
             </footer>
           </form>
         </dialog>
       </body>
     </html>`;
+}
+
+function dialogIsSettled() {
+  const dialog = document.getElementById("watchlist-dialog");
+  if (!dialog || !dialog.open) return false;
+  return Number.parseFloat(getComputedStyle(dialog).opacity) === 1;
 }
 
 function dialogBounds(page) {
@@ -83,7 +130,7 @@ for (const browserName of browserNames) {
           await page.evaluate(() => window.scrollTo(0, 700));
           assert.equal(await page.evaluate(() => window.scrollY), 700);
           await page.evaluate(() => document.getElementById("watchlist-dialog").showModal());
-          await page.waitForTimeout(250);
+          await page.waitForFunction(dialogIsSettled);
           assert.equal(
             await page.evaluate(() => window.scrollY),
             700,

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
+const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
@@ -20,25 +21,8 @@ function editFormHtml() {
 }
 
 function patchDom(window) {
-  const evaluate = window.XPathExpression.prototype.evaluate;
-  window.XPathExpression.prototype.evaluate = function (context, type, result) {
-    return evaluate.call(this, context, type ?? 0, result);
-  };
-  const prototype = window.HTMLDialogElement.prototype;
-  prototype.showModal = function showModal() {
-    this.open = true;
-    this.setAttribute("open", "");
-    this.querySelector("[autofocus]")?.focus();
-  };
-  prototype.close = function close() {
-    this.open = false;
-    this.removeAttribute("open");
-    this.dispatchEvent(new window.Event("close"));
-  };
-  prototype.requestClose = function requestClose() {
-    const cancel = new window.Event("cancel", { cancelable: true });
-    if (this.dispatchEvent(cancel)) this.close();
-  };
+  patchXPathEvaluate(window);
+  patchHtmlDialogElement(window);
 }
 
 function installItemEditModules(window) {

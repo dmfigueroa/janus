@@ -5,6 +5,38 @@ const path = require("node:path");
 const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 
 const root = path.resolve(__dirname, "..");
+
+function readDragSignals() {
+  const timeline = document.querySelector("watchlist-reorder");
+  timeline.setDragging(true);
+  const unrelated = new CustomEvent("htmx:beforeSwap", {
+    cancelable: true,
+    detail: { target: document.querySelector("#unrelated") },
+  });
+  document.dispatchEvent(unrelated);
+  const own = new CustomEvent("htmx:beforeSwap", {
+    cancelable: true,
+    detail: { target: timeline },
+  });
+  document.dispatchEvent(own);
+  timeline.remove();
+  const detached = new CustomEvent("htmx:beforeSwap", {
+    cancelable: true,
+    detail: { target: document.querySelector("#page") },
+  });
+  document.dispatchEvent(detached);
+  const trigger = timeline.querySelector("[data-item-actions-trigger]");
+  const handle = timeline.querySelector(".reorder-handle");
+  return {
+    actionTriggerDisabled: Boolean(trigger?.disabled),
+    handleDisabled: Boolean(handle?.disabled),
+    ariaBusy: timeline.hasAttribute("aria-busy"),
+    status: timeline.querySelector("#reorder-status").textContent,
+    unrelatedBlocked: unrelated.defaultPrevented,
+    ownBlocked: own.defaultPrevented,
+    detachedBlocked: detached.defaultPrevented,
+  };
+}
 const browserNames = (process.env.PLAYWRIGHT_BROWSERS ?? "chromium")
   .split(",")
   .map((name) => name.trim())
@@ -21,7 +53,7 @@ for (const browserName of browserNames) {
         <section id="unrelated">Dialog content</section>
         <watchlist-reorder class="timeline" hx-post="/reorder" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML">
           <p id="reorder-status" role="status"></p>
-          <article data-item-id="1"><button class="reorder-handle">Move</button></article>
+          <article data-item-id="1"><button class="reorder-handle">Move</button><button type="button" data-item-actions-trigger="1">...</button></article>
         </watchlist-reorder>
       </main>`);
       await page.addScriptTag({ path: path.join(root, "static/vendor/Sortable.min.js") });
@@ -59,7 +91,7 @@ for (const browserName of browserNames) {
         timeline.innerHTML = `
         <p id="reorder-status" role="status"></p>
         <details open><summary>Watched</summary>
-          <article data-item-id="2"><button class="reorder-handle">Move</button></article>
+          <article data-item-id="2"><button class="reorder-handle">Move</button><button type="button" data-item-actions-trigger="2">...</button></article>
         </details>`;
         timeline.dispatchEvent(
           new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: timeline } }),
@@ -71,34 +103,12 @@ for (const browserName of browserNames) {
       });
       assert.deepEqual(replacement, { rootSortable: true, detailsSortable: true });
 
-      const scoped = await page.evaluate(() => {
-        const timeline = document.querySelector("watchlist-reorder");
-        Sortable.get(timeline).options.onStart();
-        const unrelated = new CustomEvent("htmx:beforeSwap", {
-          cancelable: true,
-          detail: { target: document.querySelector("#unrelated") },
-        });
-        document.dispatchEvent(unrelated);
-        const own = new CustomEvent("htmx:beforeSwap", {
-          cancelable: true,
-          detail: { target: timeline },
-        });
-        document.dispatchEvent(own);
-        timeline.remove();
-        const detached = new CustomEvent("htmx:beforeSwap", {
-          cancelable: true,
-          detail: { target: document.querySelector("#page") },
-        });
-        document.dispatchEvent(detached);
-        return {
-          dragging: timeline.dragging,
-          unrelatedBlocked: unrelated.defaultPrevented,
-          ownBlocked: own.defaultPrevented,
-          detachedBlocked: detached.defaultPrevented,
-        };
-      });
+      const scoped = await page.evaluate(readDragSignals);
       assert.deepEqual(scoped, {
-        dragging: true,
+        actionTriggerDisabled: true,
+        handleDisabled: false,
+        ariaBusy: false,
+        status: "",
         unrelatedBlocked: false,
         ownBlocked: true,
         detachedBlocked: false,

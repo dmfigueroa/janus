@@ -32,6 +32,10 @@ function setScrollPosition(window, scrollY) {
   Object.defineProperty(window, "scrollY", { value: scrollY, configurable: true });
 }
 
+function stubClientRects(window) {
+  window.HTMLElement.prototype.getClientRects = () => [1];
+}
+
 function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
   const dom = new JSDOM(markup, {
     url: "https://janus.example/v2/watchlists/41?query=first",
@@ -41,7 +45,7 @@ function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
   const scrolled = [];
   window.scrollTo = ({ top }) => scrolled.push(top);
   setScrollPosition(window, scrollY);
-  window.HTMLElement.prototype.getClientRects = () => [1];
+  stubClientRects(window);
   window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
   const calls = [];
   function requestOptions(event) {
@@ -87,4 +91,56 @@ function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
   return { dom, window, calls, scrolled };
 }
 
-module.exports = { page, timeline, openReorderPage, installReorderModules };
+function whenStatus(window, pattern) {
+  const timelineElement = window.document.querySelector(".timeline");
+  const matches = () =>
+    pattern.test(window.document.getElementById("reorder-status")?.textContent ?? "");
+  return new Promise((resolve) => {
+    const observer = new window.MutationObserver(() => {
+      if (!matches()) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(timelineElement, { childList: true, characterData: true, subtree: true });
+    if (matches()) {
+      observer.disconnect();
+      resolve();
+    }
+  });
+}
+
+function whenReorderSettled(window, statusText) {
+  const timelineElement = window.document.querySelector(".timeline");
+  const ready = () => {
+    const status = window.document.getElementById("reorder-status");
+    return status?.textContent === statusText && !timelineElement.hasAttribute("aria-busy");
+  };
+  return new Promise((resolve) => {
+    const observer = new window.MutationObserver(() => {
+      if (!ready()) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(timelineElement, {
+      attributes: true,
+      attributeFilter: ["aria-busy"],
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    if (ready()) {
+      observer.disconnect();
+      resolve();
+    }
+  });
+}
+
+module.exports = {
+  installReorderModules,
+  openReorderPage,
+  page,
+  stubClientRects,
+  timeline,
+  whenReorderSettled,
+  whenStatus,
+};

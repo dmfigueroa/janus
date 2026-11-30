@@ -34,6 +34,9 @@ function openPage(heights) {
     url: "https://janus.example/v2/watchlists",
     runScripts: "outside-only",
   });
+  const style = dom.window.document.createElement("style");
+  style.textContent = fs.readFileSync(path.join(root, "static/app.css"), "utf8");
+  dom.window.document.head.append(style);
   setHeights(dom.window, heights);
   dom.window.eval(fs.readFileSync(path.join(root, "static/browse.js"), "utf8"));
   return dom;
@@ -46,6 +49,7 @@ test("create tile geometry is owned by CSS across resizes and swapped grids", ()
   setHeights(window, [500, 520]);
   window.dispatchEvent(new window.Event("resize"));
   assert.equal(tile.style.height, "");
+  assert.equal(window.getComputedStyle(tile).aspectRatio, "2 / 3");
 
   window.document.querySelector(".watchlist-grid").replaceChildren(
     Object.assign(window.document.createElement("div"), {
@@ -60,8 +64,7 @@ test("create tile geometry is owned by CSS across resizes and swapped grids", ()
   window.document.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { bubbles: true }));
   const swappedTile = window.document.querySelector(".create-tile");
   assert.equal(swappedTile.style.height, "");
-  const stylesheet = fs.readFileSync(path.join(root, "static/app.css"), "utf8");
-  assert.match(stylesheet, /\.create-tile\s*\{[^}]*aspect-ratio:\s*2\s*\/\s*3/s);
+  assert.equal(window.getComputedStyle(swappedTile).aspectRatio, "2 / 3");
   dom.window.close();
 });
 
