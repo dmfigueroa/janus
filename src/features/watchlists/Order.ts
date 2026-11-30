@@ -1,5 +1,6 @@
 import type { Watchlist } from "@/db/Schema";
 import type { WatchlistItem } from "@/db/Schema";
+import { isAnchorPosition } from "@/features/watchlists/InsertionAnchor";
 
 export type WatchlistItemOrderMode = Watchlist["itemOrderMode"];
 
@@ -117,10 +118,6 @@ function positionItem(
     return spliceAroundReference(sorted, newItem, position, referenceItemId ?? NaN);
   }
   return positionFunctions[position](sorted, newItem);
-}
-
-function isAnchorPosition(position: InsertionPosition): position is "before" | "after" {
-  return position === "before" || position === "after";
 }
 
 function spliceAroundReference(

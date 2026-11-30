@@ -1,4 +1,5 @@
 import type { InsertionPosition } from "@/features/watchlists/Order";
+import { isAnchorPosition } from "@/features/watchlists/InsertionAnchor";
 
 type HasReleaseDate = { releaseDate?: string | null };
 type ExistingOrderItem = HasReleaseDate & { id: number; customRank: number | null };
@@ -87,10 +88,6 @@ function getAnchorKey(insertion: PendingInsertion): string | null {
     return `${insertionPosition}:${referenceItemId}`;
   }
   return null;
-}
-
-function isAnchorPosition(position: InsertionPosition): position is "before" | "after" {
-  return position === "before" || position === "after";
 }
 
 function anchoredSpliceIndex(

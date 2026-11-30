@@ -1,44 +1,25 @@
 import { z } from "zod";
+import {
+  insertionPositionSchema,
+  refineInsertionAnchor,
+} from "@/features/watchlists/InsertionAnchor";
 
-export const moveInsertionPositionSchema = z.enum(["beginning", "end", "before", "after"]);
+export const moveInsertionPositionSchema = insertionPositionSchema;
 
 type AnchorShape = {
   position?: z.infer<typeof moveInsertionPositionSchema>;
   referenceItemId?: number;
 };
 
-function isAnchorPosition(position: AnchorShape["position"]): boolean {
-  return position === "before" || position === "after";
-}
-
-function requireReferenceItemId(value: AnchorShape, context: z.RefinementCtx): void {
-  if (value.referenceItemId !== undefined) {
-    return;
-  }
-  context.addIssue({
-    code: z.ZodIssueCode.custom,
-    path: ["referenceItemId"],
-    message: "referenceItemId is required when position is before or after.",
-  });
-}
-
-function forbidReferenceItemId(value: AnchorShape, context: z.RefinementCtx): void {
-  if (value.referenceItemId === undefined) {
-    return;
-  }
-  context.addIssue({
-    code: z.ZodIssueCode.custom,
-    path: ["referenceItemId"],
-    message: "referenceItemId may only be set when position is before or after.",
-  });
-}
-
 export function anchorReferenceRefinement(value: AnchorShape, context: z.RefinementCtx): void {
-  if (isAnchorPosition(value.position)) {
-    requireReferenceItemId(value, context);
-    return;
-  }
-  forbidReferenceItemId(value, context);
+  refineInsertionAnchor(
+    {
+      positionField: "position",
+      position: value.position,
+      referenceItemId: value.referenceItemId,
+    },
+    context,
+  );
 }
 
 export const moveItemToWatchlistSchema = z

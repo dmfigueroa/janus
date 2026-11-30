@@ -8,14 +8,10 @@ import {
   tmdbIdSchema,
 } from "@/integrations/ProviderIds";
 import { UnifiedMediaSchema } from "@/shared/media/UnifiedMedia";
+import { insertionPositionSchema } from "@/features/watchlists/InsertionAnchor";
 import { anchorInsertionRefinement } from "./InsertionRefinement";
 
-export const addToWatchlistInsertionPositionSchema = z.enum([
-  "beginning",
-  "end",
-  "before",
-  "after",
-]);
+export const addToWatchlistInsertionPositionSchema = insertionPositionSchema;
 
 const providerIdSchemaBySource = {
   google_books: googleBooksIdSchema,
