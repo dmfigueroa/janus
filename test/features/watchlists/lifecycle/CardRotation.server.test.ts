@@ -1,17 +1,19 @@
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
 import { eq } from "drizzle-orm";
 import { watchlists, watchlistItems } from "@/db/Schema";
-import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { createTestWatchlistItem } from "@test/features/watchlists/test/WatchlistTestData.server";
 
-const state = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => state.db }));
 let database: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 beforeAll(async () => {
   database = await createIsolatedTestDb();
-  state.db = database.db;
+  setTestDb(database.db);
 });
-afterAll(() => database.close());
+afterAll(() => {
+  resetTestDb();
+  database.close();
+});
 
 it("marks the displayed next item and restores both watched state and rotation on undo", async () => {
   const { createWatchlist } = await import("@/features/watchlists/Repository.server");

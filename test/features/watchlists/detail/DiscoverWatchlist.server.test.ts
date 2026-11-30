@@ -1,14 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createWatchlistOrderToken,
   getWatchlistOrderState,
 } from "@/features/watchlists/order/SetWatchlistOrder.server";
-
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
@@ -19,15 +17,17 @@ let discovery: typeof import("@/features/watchlists/detail/DiscoverWatchlist.ser
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
   discovery = await import("@/features/watchlists/detail/DiscoverWatchlist.server");
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
+  await clearTestDb(db);
 });
 
 async function seedDiscoveryWatchlist() {

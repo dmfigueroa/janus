@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { ProviderRequestError } from "@/integrations/ProviderRequest.server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
@@ -27,8 +28,6 @@ const {
   getSeasonDetailsMock: vi.fn(),
   getTVDetailsMock: vi.fn(),
 }));
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-
 vi.mock("@/server/providers/TmdbApi.server", () => ({
   fetchTmdbMovie: getMovieDetailsMock,
   fetchTmdbSeason: getSeasonDetailsMock,
@@ -45,8 +44,6 @@ vi.mock("@/integrations/comicvine/ComicvineVolume.server", () => ({
 vi.mock("@/integrations/comicvine/ComicvineIssueDetail.server", () => ({
   getComicIssue: getComicIssueMock,
 }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
-
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 let addToWatchlistMutation: typeof import("@/features/watchlists/add/Mutation.server").addToWatchlistMutation;
@@ -56,7 +53,7 @@ let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.serve
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
   const [addModule, addProviderMediaModule, readModule] = await Promise.all([
     import("@/features/watchlists/add/Mutation.server"),
     import("@/features/watchlists/add/AddProviderMedia.server"),
@@ -67,7 +64,10 @@ beforeAll(async () => {
   readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
   vi.clearAllMocks();

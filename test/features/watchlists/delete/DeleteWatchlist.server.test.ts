@@ -1,13 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import * as schema from "@/db/Schema";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
-
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
@@ -18,7 +16,7 @@ let listWatchlists: typeof import("@/features/watchlists/list/Query.server").lis
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
   const [deleteModule, detailModule, listModule] = await Promise.all([
     import("@/features/watchlists/delete/DeleteWatchlist.server"),
     import("@/features/watchlists/detail/Query.server"),
@@ -29,11 +27,13 @@ beforeAll(async () => {
   listWatchlists = listModule.listWatchlistSummaries;
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
-  await db.delete(schema.watchlistItems);
-  await db.delete(schema.watchlists);
+  await clearTestDb(db);
 });
 
 describe("delete watchlist mutation", () => {

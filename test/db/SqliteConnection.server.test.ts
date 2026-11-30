@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
 import * as schema from "@/db/Schema";
 import {
   SQLITE_BUSY_TIMEOUT_MS,
@@ -14,14 +15,11 @@ import {
 } from "@/db/SqliteConnection.server";
 import { scrubSqliteOrphans } from "@/db/ScrubOrphans.server";
 import { registerUnicodeCaseFold } from "@/db/UnicodeCaseFold.server";
-import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { createIsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
-
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 
 const temporaryDirectories: string[] = [];
 
@@ -89,7 +87,7 @@ function holdWriteLockInChildProcess(databasePath: string, holdMilliseconds: num
 }
 
 afterEach(() => {
-  dbState.db = undefined;
+  resetTestDb();
   while (temporaryDirectories.length > 0) {
     const directory = temporaryDirectories.pop()!;
     fs.rmSync(directory, { recursive: true, force: true });
@@ -264,7 +262,7 @@ describe("shared SQLite connection contract", () => {
 describe("cascading deletes and IMMEDIATE write transactions", () => {
   it("cascades watchlist_items and lineup_watchlists on deleteWatchlist, mergeWatchlists, and deleteLineup", async () => {
     const testDb = await createIsolatedTestDb();
-    dbState.db = testDb.db;
+    setTestDb(testDb.db);
 
     try {
       const [{ deleteWatchlistMutation }, { mergeWatchlistsMutation }, lineupsModule] =
@@ -350,7 +348,7 @@ describe("cascading deletes and IMMEDIATE write transactions", () => {
 
   it("waits cleanly through a concurrent write lock on mergeWatchlistsMutation and deleteLineup", async () => {
     const fileDb = createTempFileDb();
-    dbState.db = fileDb.db;
+    setTestDb(fileDb.db);
 
     try {
       const [{ mergeWatchlistsMutation }, lineupsModule] = await Promise.all([

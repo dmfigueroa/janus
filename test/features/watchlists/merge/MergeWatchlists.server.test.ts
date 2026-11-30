@@ -1,13 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
-
-const dbState = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
@@ -22,7 +21,7 @@ function getMergeTargetId(result: Awaited<ReturnType<typeof mergeWatchlistsMutat
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
-  dbState.db = db;
+  setTestDb(db);
   const [mergeModule, readModule] = await Promise.all([
     import("@/features/watchlists/merge/Mutation.server"),
     import("@/features/watchlists/detail/Query.server"),
@@ -31,11 +30,13 @@ beforeAll(async () => {
   readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 beforeEach(async () => {
-  await db.delete(schema.watchlistItems);
-  await db.delete(schema.watchlists);
+  await clearTestDb(db);
 });
 
 describe("merge watchlists mutation", () => {
@@ -229,8 +230,7 @@ describe("merge watchlists mutation", () => {
     "guards legacy nullable is_watched rows on pre-migration merges (target=$targetWatched, source=$sourceWatched -> $expectedWatched)",
     async ({ targetWatched, sourceWatched, expectedWatched }) => {
       const legacyDb = await createIsolatedTestDb({ maxMigrationIndex: 11 });
-      const previousDb = dbState.db;
-      dbState.db = legacyDb.db;
+      setTestDb(legacyDb.db);
       try {
         for (const itemOrderMode of ["release", "custom"] as const) {
           const target = await createTestWatchlist(legacyDb.db, {
@@ -273,7 +273,7 @@ describe("merge watchlists mutation", () => {
           expect(sourceOnly?.isWatched).toBe(sourceWatched === 1);
         }
       } finally {
-        dbState.db = previousDb;
+        setTestDb(db);
         legacyDb.close();
       }
     },

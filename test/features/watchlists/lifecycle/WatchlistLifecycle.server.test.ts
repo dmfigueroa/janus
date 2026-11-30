@@ -1,19 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
 import { eq } from "drizzle-orm";
 import { watchlists, watchlistItems } from "@/db/Schema";
-import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { createTestWatchlistItem } from "@test/features/watchlists/test/WatchlistTestData.server";
 import { buildWatchlistHome } from "@/features/watchlists/home/WatchlistHome";
 
-const state = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => state.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
-  state.db = testDb.db;
+  setTestDb(testDb.db);
 });
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 describe("persisted watchlist lifecycle", () => {
   it("moves each watch or skip to the back even when actions share a clock tick", async () => {

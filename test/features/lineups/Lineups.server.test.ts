@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { eq } from "drizzle-orm";
 import { watchlists } from "@/db/Schema";
 import {
@@ -7,8 +8,6 @@ import {
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
 
-const state = vi.hoisted(() => ({ db: undefined as IsolatedTestDb | undefined }));
-vi.mock("@/db/Db.server", () => ({ getDb: () => state.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let listLineups: typeof import("@/features/lineups/manage/LineupConfiguration.server").listLineups;
 let createLineup: typeof import("@/features/lineups/manage/LineupConfiguration.server").createLineup;
@@ -20,12 +19,15 @@ let deleteLineup: typeof import("@/features/lineups/manage/LineupConfiguration.s
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
-  state.db = testDb.db;
+  setTestDb(testDb.db);
   ({ readLineups } = await import("@/features/lineups/read/LineupRead.server"));
   ({ createLineup, deleteLineup, listLineups, reorderLineups, setLineupWatchlists, updateLineup } =
     await import("@/features/lineups/manage/LineupConfiguration.server"));
 });
-afterAll(() => testDb.close());
+afterAll(() => {
+  resetTestDb();
+  testDb.close();
+});
 
 describe("lineups", () => {
   it("starts with the five enabled automatic lineups in their existing order", async () => {
