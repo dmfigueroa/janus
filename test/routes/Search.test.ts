@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { Route } from "@/routes/search";
 import { searchMediaInfiniteQueryOptions } from "@/features/search/useSearchResults";
-import { DEPRECATED_MEDIA_MESSAGE } from "@/server/Media";
+import { DEPRECATED_MEDIA_MESSAGE } from "@/shared/media/UnifiedMedia";
 
 const routeConfig = Route as unknown as {
   validateSearch: (input: Record<string, unknown>) => { query: string; type: string };

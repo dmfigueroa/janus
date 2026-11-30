@@ -1,4 +1,4 @@
-import { type UnifiedMedia } from "../Media";
+import { type UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { fetchTmdbSearch, type TMDBMedia } from "./TmdbApi.server";
 
 export {

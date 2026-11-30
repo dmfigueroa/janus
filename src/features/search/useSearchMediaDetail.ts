@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
 import {
   addToWatchlist,

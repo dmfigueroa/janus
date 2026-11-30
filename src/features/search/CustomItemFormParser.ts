@@ -1,5 +1,5 @@
 import { releaseDateSchema } from "@/features/watchlists/ReleaseDate";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 
 type CreatableCustomMediaType = Exclude<UnifiedMedia["mediaType"], "episode">;
 

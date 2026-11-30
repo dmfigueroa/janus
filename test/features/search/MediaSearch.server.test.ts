@@ -7,7 +7,9 @@ const providers = vi.hoisted(() => ({
   searchMultimedia: vi.fn(),
 }));
 
-vi.mock("@/server/providers/Comicvine.server", () => ({ searchComics: providers.searchComics }));
+vi.mock("@/integrations/comicvine/Comicvine.server", () => ({
+  searchComics: providers.searchComics,
+}));
 vi.mock("@/server/providers/GoogleBooks.server", () => ({ searchBooks: providers.searchBooks }));
 vi.mock("@/server/providers/Rawg.server", () => ({ searchGames: providers.searchGames }));
 vi.mock("@/server/providers/Tmdb.server", () => ({
@@ -19,7 +21,7 @@ import {
   PROVIDER_UNAVAILABLE_MESSAGE,
 } from "@/features/search/search/MediaSearch";
 import { searchMedia } from "@/features/search/search/MediaSearch.server";
-import { DEPRECATED_MEDIA_MESSAGE } from "@/server/Media";
+import { DEPRECATED_MEDIA_MESSAGE } from "@/shared/media/UnifiedMedia";
 
 const movieResult = {
   id: "550",

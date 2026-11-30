@@ -5,7 +5,7 @@ import { captureServerLogs, restoreServerLogs } from "@test/support/LogCapture";
 import { ProviderRequestError } from "@/integrations/ProviderRequest.server";
 import { getComicIssue } from "@/integrations/comicvine/ComicvineIssueDetail.server";
 import { getComicVolumeDetails } from "@/integrations/comicvine/ComicvineVolume.server";
-import { getComicIssues, searchComics } from "@/server/providers/Comicvine.server";
+import { getComicIssues, searchComics } from "@/integrations/comicvine/Comicvine.server";
 
 vi.stubGlobal("fetch", vi.fn());
 
@@ -86,6 +86,7 @@ async function waitForCalls(mockedFn: ReturnType<typeof vi.fn>, expectedCalls: n
 describe("getComicIssues", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.COMICVINE_API_KEY = "api-key";
   });
 
   it("fetches remaining pages in parallel and preserves issue order", async () => {
@@ -107,7 +108,7 @@ describe("getComicIssues", () => {
       });
     });
 
-    const issuesPromise = getComicIssues("123", "api-key", { concurrency: 3 });
+    const issuesPromise = getComicIssues("123", { concurrency: 3 });
 
     await waitForCalls(vi.mocked(fetch), 4);
 
@@ -135,7 +136,7 @@ describe("getComicIssues", () => {
       return Promise.resolve(okResponse([makeIssues(1, 1)[0]], 1));
     });
 
-    const issues = await getComicIssues("123", "api-key");
+    const issues = await getComicIssues("123");
 
     expect(issues.map((issue) => issue.id)).toEqual(["1"]);
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -160,7 +161,7 @@ describe("getComicIssues", () => {
       return Promise.resolve(okResponse([makeIssues(6, 6)[0]], 5));
     });
 
-    const issues = await getComicIssues("123", "api-key", {
+    const issues = await getComicIssues("123", {
       knownIssueIds: new Set(["9", "8", "7"]),
     });
 
@@ -172,6 +173,7 @@ describe("getComicIssues", () => {
 describe("getComicIssue", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.COMICVINE_API_KEY = "api-key";
   });
 
   it("maps a provider issue ID with its canonical volume", async () => {
@@ -191,7 +193,7 @@ describe("getComicIssue", () => {
       ),
     );
 
-    await expect(getComicIssue("9001", "api-key")).resolves.toMatchObject({
+    await expect(getComicIssue("9001")).resolves.toMatchObject({
       id: "9001",
       title: "Selected Issue",
       issueNumber: "7",
@@ -207,12 +209,13 @@ describe("getComicIssue", () => {
 describe("comicvine provider ids", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.COMICVINE_API_KEY = "api-key";
   });
 
   it.each(adversarialComicIds)("rejects volume id %s before fetching issues", async (volumeId) => {
     vi.mocked(fetch).mockResolvedValue(okResponse(makeIssues(1, 1), 1));
 
-    await expect(getComicIssues(volumeId, "api-key")).rejects.toSatisfy(isRejectedProviderId);
+    await expect(getComicIssues(volumeId)).rejects.toSatisfy(isRejectedProviderId);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -232,7 +235,7 @@ describe("comicvine provider ids", () => {
       ),
     );
 
-    await expect(getComicIssue(issueId, "api-key")).rejects.toSatisfy(isRejectedProviderId);
+    await expect(getComicIssue(issueId)).rejects.toSatisfy(isRejectedProviderId);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
@@ -242,6 +245,7 @@ describe("comicvine error envelopes", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.COMICVINE_API_KEY = "api-key";
     logs = captureServerLogs();
   });
 
@@ -252,7 +256,7 @@ describe("comicvine error envelopes", () => {
   it("rejects a limit-exceeded search envelope", async () => {
     vi.mocked(fetch).mockResolvedValue(limitExceededResponse());
 
-    await expect(searchComics("watchmen", "api-key")).rejects.toBeInstanceOf(ProviderRequestError);
+    await expect(searchComics("watchmen")).rejects.toBeInstanceOf(ProviderRequestError);
     expectProviderErrorLog(logs, "search_comics");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -260,9 +264,7 @@ describe("comicvine error envelopes", () => {
   it("rejects a limit-exceeded volume envelope", async () => {
     vi.mocked(fetch).mockResolvedValue(limitExceededResponse());
 
-    await expect(getComicVolumeDetails("4050", "api-key")).rejects.toBeInstanceOf(
-      ProviderRequestError,
-    );
+    await expect(getComicVolumeDetails("4050")).rejects.toBeInstanceOf(ProviderRequestError);
     expectProviderErrorLog(logs, "get_volume_details");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -270,8 +272,18 @@ describe("comicvine error envelopes", () => {
   it("rejects a limit-exceeded issue envelope as a provider error", async () => {
     vi.mocked(fetch).mockResolvedValue(limitExceededResponse());
 
-    await expect(getComicIssue("9001", "api-key")).rejects.toBeInstanceOf(ProviderRequestError);
+    await expect(getComicIssue("9001")).rejects.toBeInstanceOf(ProviderRequestError);
     expectProviderErrorLog(logs, "get_issue_details");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws provider_not_configured when COMICVINE_API_KEY is missing", async () => {
+    delete process.env.COMICVINE_API_KEY;
+
+    await expect(searchComics("watchmen")).rejects.toMatchObject({
+      name: "ProviderRequestError",
+      code: "provider_not_configured",
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

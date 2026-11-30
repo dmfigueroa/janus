@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, cleanup } from "../../utils/Render";
 import { SearchMediaCard } from "@/features/search/SearchMediaCard";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 
 afterEach(() => {
   cleanup();

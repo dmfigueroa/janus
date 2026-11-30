@@ -1,12 +1,14 @@
 import { rawgIdSchema, providerResourceUrl } from "@/integrations/ProviderIds";
+import { logMissingProviderConfiguration } from "@/integrations/ProviderLogging.server";
 import {
+  ProviderRequestError,
   requestProviderJson,
   parseProviderData,
   rethrowProviderFailure,
 } from "@/integrations/ProviderRequest.server";
 import { z } from "zod";
 import { API_PAGE_SIZE } from "../Constants";
-import { type UnifiedMedia } from "../Media";
+import { type UnifiedMedia } from "@/shared/media/UnifiedMedia";
 
 const RawgGameSchema = z.object({
   id: z.number(),
@@ -56,13 +58,19 @@ function formatGameSearch(data: z.infer<typeof RawgResponseSchema>) {
   };
 }
 
-async function searchGamesRequest(
-  query: string,
-  apiKey: string,
-  page: number,
-  signal?: AbortSignal,
-) {
+function getRawgApiKey(operation: string) {
+  const apiKey = process.env.RAWG_API_KEY;
+  if (!apiKey) {
+    logMissingProviderConfiguration("rawg", operation);
+    throw new ProviderRequestError("provider_not_configured");
+  }
+  return apiKey;
+}
+
+async function searchGamesRequest(query: string, page: number, signal?: AbortSignal) {
   const pageSize = API_PAGE_SIZE;
+  const context = { provider: "rawg", operation: "search_games" };
+  const apiKey = getRawgApiKey(context.operation);
   const url = new URL("https://api.rawg.io/api/games");
   url.search = new URLSearchParams({
     key: apiKey,
@@ -71,15 +79,14 @@ async function searchGamesRequest(
     page_size: pageSize.toString(),
   }).toString();
 
-  const context = { provider: "rawg", operation: "search_games" };
   const rawData = await requestProviderJson(url.toString(), { signal }, context);
   const data = parseProviderData(RawgResponseSchema, rawData, context);
   return formatGameSearch(data);
 }
 
-async function getGameDetailsRequest(id: string, apiKey: string, signal?: AbortSignal) {
-  const gameId = rawgIdSchema.parse(id);
+async function getGameDetailsRequest(gameId: string, signal?: AbortSignal) {
   const context = { provider: "rawg", operation: "get_game_details" };
+  const apiKey = getRawgApiKey(context.operation);
   const url = providerResourceUrl({
     prefix: "https://api.rawg.io/api/games/",
     segment: gameId,
@@ -91,12 +98,11 @@ async function getGameDetailsRequest(id: string, apiKey: string, signal?: AbortS
 
 export async function searchGames(
   query: string,
-  apiKey: string,
   page: number = 1,
   signal?: AbortSignal,
 ): Promise<{ results: UnifiedMedia[]; totalResults: number }> {
   try {
-    return await searchGamesRequest(query, apiKey, page, signal);
+    return await searchGamesRequest(query, page, signal);
   } catch (error) {
     rethrowProviderFailure(error, "RAWG API Error", {
       provider: "rawg",
@@ -105,6 +111,14 @@ export async function searchGames(
   }
 }
 
-export async function getGameDetails(id: string, apiKey: string, signal?: AbortSignal) {
-  return getGameDetailsRequest(id, apiKey, signal);
+export async function getGameDetails(id: string, signal?: AbortSignal) {
+  const gameId = rawgIdSchema.parse(id);
+  try {
+    return await getGameDetailsRequest(gameId, signal);
+  } catch (error) {
+    rethrowProviderFailure(error, "RAWG API Error", {
+      provider: "rawg",
+      operation: "get_game_details",
+    });
+  }
 }

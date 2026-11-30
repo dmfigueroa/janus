@@ -1,4 +1,4 @@
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 import { useState, type Ref } from "react";
 import { SearchMediaDetailSheet } from "./SearchMediaDetailSheet";

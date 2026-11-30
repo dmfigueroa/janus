@@ -1,6 +1,6 @@
 import { Drawer, Portal } from "@chakra-ui/react";
 import { X } from "lucide-react";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import { SearchMediaSummary } from "./SearchMediaSummary";
 import { SearchMediaWatchlistControls } from "./SearchMediaWatchlistControls";
 import { useSearchMediaDetail } from "./useSearchMediaDetail";

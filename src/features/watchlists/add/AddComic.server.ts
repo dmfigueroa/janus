@@ -2,15 +2,11 @@ import { providerAdditionFailure } from "./ProviderAdditionFailure.server";
 import { watchlistItems } from "@/db/Schema";
 import type { WatchlistMedia } from "./Mutation";
 import * as repository from "@/features/watchlists/Repository.server";
-import { getComicIssues } from "@/server/providers/Comicvine.server";
+import { getComicIssues } from "@/integrations/comicvine/Comicvine.server";
 import { getComicVolumeDetails } from "@/integrations/comicvine/ComicvineVolume.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
-import { rejectAdd, addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
-import { logMissingProviderConfiguration } from "@/integrations/ProviderLogging.server";
-
-const COMICVINE_UNAVAILABLE_MESSAGE =
-  "Comic additions are unavailable because the ComicVine integration is not configured.";
+import { addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
 
 export async function addComicToWatchlist(
   watchlistId: number,
@@ -19,14 +15,8 @@ export async function addComicToWatchlist(
   insertionPosition?: AddToWatchlistInsertionPosition,
   referenceItemId?: number,
 ): Promise<WatchlistWriteResult> {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    logMissingProviderConfiguration("comicvine", "add_comic");
-    return rejectAdd(COMICVINE_UNAVAILABLE_MESSAGE, "provider_not_configured");
-  }
-
   const existingIssueIds = await repository.getExistingComicsInWatchlist(watchlistId, volumeId);
-  return fetchVolumeIssues(media, volumeId, apiKey, existingIssueIds).then(
+  return fetchVolumeIssues(media, volumeId, existingIssueIds).then(
     ({ mediaWithTitle, issues }) =>
       persistComicIssues(
         watchlistId,
@@ -44,13 +34,12 @@ export async function addComicToWatchlist(
 async function fetchVolumeIssues(
   media: WatchlistMedia,
   volumeId: string,
-  apiKey: string,
   existingIssueIds: Set<string>,
 ) {
   const mediaWithTitle = media.title
     ? media
-    : { ...media, title: (await getComicVolumeDetails(volumeId, apiKey)).title };
-  const issues = await getComicIssues(volumeId, apiKey, { knownIssueIds: existingIssueIds });
+    : { ...media, title: (await getComicVolumeDetails(volumeId)).title };
+  const issues = await getComicIssues(volumeId, { knownIssueIds: existingIssueIds });
   return { mediaWithTitle, issues };
 }
 
@@ -82,12 +71,6 @@ async function persistComicIssues(
       : getNoNewIssuesMessage(existingIssueIds.size),
     "no_new_items",
   );
-}
-
-// --- Implementation Details ---
-
-function getApiKey() {
-  return process.env.COMICVINE_API_KEY;
 }
 
 function mapToWatchlistComics(

@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type RefObject } from "react";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 import {
   Button,
   Dialog,

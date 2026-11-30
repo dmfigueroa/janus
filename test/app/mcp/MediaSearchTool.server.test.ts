@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toMcpMediaSearchOutcome } from "@/app/mcp/MediaSearchTool.server";
 import { PROVIDER_UNAVAILABLE_MESSAGE } from "@/features/search/search/MediaSearch";
-import { DEPRECATED_MEDIA_MESSAGE } from "@/server/Media";
+import { DEPRECATED_MEDIA_MESSAGE } from "@/shared/media/UnifiedMedia";
 
 describe("search_media MCP responses", () => {
   it("returns provider results for a successful search", () => {

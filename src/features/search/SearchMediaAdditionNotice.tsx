@@ -1,6 +1,6 @@
 import { HStack, Text } from "@chakra-ui/react";
 import { Info } from "lucide-react";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 
 interface SearchMediaAdditionNoticeProps {
   mediaType: UnifiedMedia["mediaType"];

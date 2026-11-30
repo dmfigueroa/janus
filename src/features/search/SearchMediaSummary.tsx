@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { Calendar, Star } from "lucide-react";
 import { Box, Drawer, Flex, Heading, HStack, Stack, Text } from "@chakra-ui/react";
-import type { UnifiedMedia } from "@/server/Media";
+import type { UnifiedMedia } from "@/shared/media/UnifiedMedia";
 
 function MediaBackdrop({ title, backdrop }: Pick<UnifiedMedia, "title" | "backdrop">) {
   if (!backdrop) return null;

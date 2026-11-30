@@ -1,9 +1,12 @@
 import { comicVineIdSchema } from "@/integrations/ProviderIds";
 import { parseComicVineResponse } from "@/integrations/comicvine/ParseComicVineResponse.server";
-import { requestProviderJson } from "@/integrations/ProviderRequest.server";
+import {
+  getComicVineApiKey,
+  requestComicVineJson,
+} from "@/integrations/comicvine/ComicvineRequest.server";
 import { z } from "zod";
 
-const ComicIssueItemSchema = z.object({
+export const ComicIssueItemSchema = z.object({
   id: z.number(),
   name: z.string().nullable().optional(),
   issue_number: z.string().nullable().optional(),
@@ -53,21 +56,14 @@ function buildIssuePageUrl(
 
 export async function fetchIssuePage(
   volumeId: string,
-  apiKey: string,
   offset: number,
   direction: ComicIssueSortDirection,
   signal?: AbortSignal,
 ): Promise<ComicIssueResponse> {
   const parsedVolumeId = comicVineIdSchema.parse(volumeId);
   const context = { provider: "comicvine", operation: "fetch_issue_page" };
+  const apiKey = getComicVineApiKey(context.operation);
   const url = buildIssuePageUrl(parsedVolumeId, apiKey, offset, direction);
-  const rawData = await requestProviderJson(
-    url,
-    {
-      headers: { "User-Agent": "JanusApp/1.0" },
-      signal,
-    },
-    context,
-  );
+  const rawData = await requestComicVineJson(url, signal, context);
   return parseComicVineResponse(ComicIssueResponseSchema, rawData, context);
 }

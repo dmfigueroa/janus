@@ -1,25 +1,18 @@
 import { comicVineIdSchema, providerResourceUrl } from "@/integrations/ProviderIds";
 import { parseComicVineResponse } from "@/integrations/comicvine/ParseComicVineResponse.server";
-import { requestProviderJson } from "@/integrations/ProviderRequest.server";
-import { z } from "zod";
+import {
+  getComicVineApiKey,
+  requestComicVineJson,
+} from "@/integrations/comicvine/ComicvineRequest.server";
+import { ComicIssueItemSchema } from "@/integrations/comicvine/ComicvineIssuePages.server";
 import {
   mapIssueToComicIssue,
   type ComicIssue,
-} from "@/server/providers/ComicvineIssueMapping.server";
+} from "@/integrations/comicvine/ComicvineIssueMapping.server";
+import { rethrowProviderFailure } from "@/integrations/ProviderRequest.server";
+import { z } from "zod";
 
-const ComicVineIssueDetailSchema = z.object({
-  id: z.number(),
-  name: z.string().nullable().optional(),
-  issue_number: z.string().nullable().optional(),
-  image: z
-    .object({
-      medium_url: z.string().nullable().optional(),
-      small_url: z.string().nullable().optional(),
-    })
-    .optional(),
-  cover_date: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  deck: z.string().nullable().optional(),
+const ComicVineIssueDetailSchema = ComicIssueItemSchema.extend({
   volume: z.object({ id: z.number(), name: z.string().nullable().optional() }),
 });
 
@@ -31,33 +24,42 @@ export type ComicIssueDetail = ComicIssue & {
   parent: { id: string; title: string | null };
 };
 
-export async function getComicIssue(
-  issueId: string,
-  apiKey: string,
+const getIssueDetailsContext = { provider: "comicvine", operation: "get_issue_details" };
+
+async function getComicIssueRequest(
+  parsedIssueId: string,
   signal?: AbortSignal,
 ): Promise<ComicIssueDetail> {
-  const parsedIssueId = comicVineIdSchema.parse(issueId);
+  const apiKey = getComicVineApiKey(getIssueDetailsContext.operation);
   const url = providerResourceUrl({
     prefix: "https://comicvine.gamespot.com/api/issue/",
     segment: `4000-${parsedIssueId}`,
     searchParams: new URLSearchParams({ api_key: apiKey, format: "json" }),
     trailingSlash: true,
   });
-  const context = { provider: "comicvine", operation: "get_issue_details" };
-  const rawData = await requestProviderJson(
-    url,
-    {
-      headers: { "User-Agent": "JanusApp/1.0" },
-      signal,
-    },
-    context,
+  const rawData = await requestComicVineJson(url, signal, getIssueDetailsContext);
+  const data = parseComicVineResponse(
+    comicVineIssueDetailResponseSchema,
+    rawData,
+    getIssueDetailsContext,
   );
-  const data = parseComicVineResponse(comicVineIssueDetailResponseSchema, rawData, context);
 
   return {
     ...mapIssueToComicIssue(data.results),
     parent: mapIssueParent(data.results),
   };
+}
+
+export async function getComicIssue(
+  issueId: string,
+  signal?: AbortSignal,
+): Promise<ComicIssueDetail> {
+  const parsedIssueId = comicVineIdSchema.parse(issueId);
+  try {
+    return await getComicIssueRequest(parsedIssueId, signal);
+  } catch (error) {
+    rethrowProviderFailure(error, "ComicVine API Error", getIssueDetailsContext);
+  }
 }
 
 function mapIssueParent(

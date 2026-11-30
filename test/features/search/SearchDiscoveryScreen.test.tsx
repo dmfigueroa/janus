@@ -51,7 +51,7 @@ vi.mock("@/features/search/SearchResults", () => ({
   ),
 }));
 
-vi.mock("@/server/Media", () => ({
+vi.mock("@/shared/media/UnifiedMedia", () => ({
   DEPRECATED_MEDIA_MESSAGE:
     "Anime and manga categories are deprecated while we revisit provider data quality.",
 }));
