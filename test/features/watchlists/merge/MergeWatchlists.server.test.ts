@@ -12,7 +12,7 @@ vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 let mergeWatchlistsMutation: typeof import("@/features/watchlists/merge/Mutation.server").mergeWatchlistsMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
+let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 function getMergeTargetId(result: Awaited<ReturnType<typeof mergeWatchlistsMutation>>) {
   if (!result.success) throw new Error(result.message);
@@ -25,10 +25,10 @@ beforeAll(async () => {
   dbState.db = db;
   const [mergeModule, readModule] = await Promise.all([
     import("@/features/watchlists/merge/Mutation.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
   ]);
   mergeWatchlistsMutation = mergeModule.mergeWatchlistsMutation;
-  readWatchlistDetail = readModule.WatchlistsRead.detailScreen;
+  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => testDb.close());

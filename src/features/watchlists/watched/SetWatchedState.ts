@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { setWatchedStateMutation } from "../lifecycle/WatchlistLifecycle.server";
 
 export const setWatchedStateSchema = z.object({
   itemId: z.number(),
@@ -11,7 +10,8 @@ export const setWatchedStateSchema = z.object({
 export type SetWatchedStateInput = z.infer<typeof setWatchedStateSchema>;
 
 export const setWatchedState = createServerFn({ method: "POST" })
-  .inputValidator((data) => setWatchedStateSchema.parse(data))
+  .validator((data) => setWatchedStateSchema.parse(data))
   .handler(async ({ data }) => {
+    const { setWatchedStateMutation } = await import("../lifecycle/WatchlistLifecycle.server");
     return setWatchedStateMutation(data);
   });

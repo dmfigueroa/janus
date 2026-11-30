@@ -1,8 +1,9 @@
-import type { WatchlistHomeData } from "@/features/watchlists/home/WatchlistHome";
-import { UpcomingWatchlistChip } from "@/features/watchlists/home/UpcomingWatchlistChip";
+import { Box, Flex, Text } from "@chakra-ui/react";
+import type { WatchlistSummary } from "@/features/watchlists/list/Query";
+import { UpcomingWatchlistChip } from "@/features/lineups/components/UpcomingWatchlistChip";
 
 type UpcomingWatchlistChipsProps = {
-  watchlists: Awaited<WatchlistHomeData>["featuredSections"][number]["upcomingWatchlists"];
+  watchlists: WatchlistSummary[];
 };
 
 export function UpcomingWatchlistChips({ watchlists }: UpcomingWatchlistChipsProps) {
@@ -26,7 +27,6 @@ function UpcomingWatchlistChipItems({ watchlists }: UpcomingWatchlistChipsProps)
   return watchlists.map(UpcomingWatchlistChipItem);
 }
 
-function UpcomingWatchlistChipItem(watchlist: UpcomingWatchlistChipsProps["watchlists"][number]) {
+function UpcomingWatchlistChipItem(watchlist: WatchlistSummary) {
   return <UpcomingWatchlistChip key={watchlist.id} watchlist={watchlist} />;
 }
-import { Box, Flex, Text } from "@chakra-ui/react";

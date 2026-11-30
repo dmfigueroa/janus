@@ -8,7 +8,6 @@ import {
   tmdbIdSchema,
 } from "@/integrations/ProviderIds";
 import { UnifiedMediaSchema } from "@/server/Media";
-import { addToWatchlistMutation } from "./Mutation.server";
 import { anchorInsertionRefinement } from "./InsertionRefinement";
 
 export const addToWatchlistInsertionPositionSchema = z.enum([
@@ -74,7 +73,8 @@ export type GenericMedia = Omit<WatchlistMedia, "mediaType"> & {
 };
 
 export const addToWatchlist = createServerFn({ method: "POST" })
-  .inputValidator((data) => addToWatchlistSchema.parse(data))
+  .validator((data) => addToWatchlistSchema.parse(data))
   .handler(async ({ data }) => {
+    const { addToWatchlistMutation } = await import("./Mutation.server");
     return addToWatchlistMutation(data);
   });

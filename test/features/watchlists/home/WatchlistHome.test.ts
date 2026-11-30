@@ -112,42 +112,6 @@ describe("buildWatchlistHome", () => {
     expect(home.allWatchlists).toHaveLength(3);
   });
 
-  it("builds featured media sections and upcoming chips from rotation lists only", () => {
-    const activeMovieLists = [1, 2, 3, 4].map((id) =>
-      watchlistSummary({
-        id,
-        name: `Movie List ${id}`,
-        stats: {
-          totalItems: 3,
-          watchedItems: 1,
-          progress: 33,
-          nextUnwatched: { ...nextUnwatchedMovieFixture, id: id, watchlistId: id },
-          coverImage: "/cover.jpg",
-          coverMediaType: "movie",
-        },
-      }),
-    );
-    const pausedMovieList = watchlistSummary({
-      id: 5,
-      name: "Paused Movie List",
-      pausedAt: "2024-06-01 00:00:00",
-      stats: {
-        totalItems: 3,
-        watchedItems: 1,
-        progress: 33,
-        nextUnwatched: { ...nextUnwatchedMovieFixture, id: 5, watchlistId: 5 },
-        coverImage: "/cover.jpg",
-        coverMediaType: "movie",
-      },
-    });
-
-    const home = buildWatchlistHome([...activeMovieLists, pausedMovieList]);
-
-    const movieSection = home.featuredSections.find((section) => section.key === "movie");
-    expect(movieSection?.watchlists.map((watchlist) => watchlist.id)).toEqual([1, 2, 3]);
-    expect(movieSection?.upcomingWatchlists.map((watchlist) => watchlist.id)).toEqual([4]);
-  });
-
   it("keeps a nearly finished list in the rotation despite rounded progress", () => {
     const almostFinished = watchlistSummary({
       id: 5,

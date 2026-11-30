@@ -1,12 +1,9 @@
 import { Link as ChakraLink, Text } from "@chakra-ui/react";
 import { Link } from "@tanstack/react-router";
-import type { WatchlistHomeData } from "@/features/watchlists/home/WatchlistHome";
+import type { WatchlistSummary } from "@/features/watchlists/list/Query";
 import { formatNextItemWithParentTitle } from "@/features/watchlists/NextItemLabel";
 
-type UpcomingWatchlist =
-  Awaited<WatchlistHomeData>["featuredSections"][number]["upcomingWatchlists"][number];
-
-function formatIncomingWatchlistLabel(watchlist: UpcomingWatchlist) {
+function formatIncomingWatchlistLabel(watchlist: WatchlistSummary) {
   const nextItem = watchlist.stats.nextUnwatched;
   if (!nextItem) {
     return null;
@@ -16,7 +13,7 @@ function formatIncomingWatchlistLabel(watchlist: UpcomingWatchlist) {
 }
 
 type UpcomingWatchlistChipProps = {
-  watchlist: UpcomingWatchlist;
+  watchlist: WatchlistSummary;
 };
 
 export function UpcomingWatchlistChip({ watchlist }: UpcomingWatchlistChipProps) {

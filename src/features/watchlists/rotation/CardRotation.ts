@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { applyCardRotation, undoCardRotation } from "./CardRotation.server";
 
 const actionSchema = z.object({
   watchlistId: z.number().int().positive(),
@@ -14,8 +13,14 @@ const receiptSchema = actionSchema.extend({
 });
 export type CardRotationReceipt = z.infer<typeof receiptSchema>;
 export const rotateWatchlistCard = createServerFn({ method: "POST" })
-  .inputValidator((data) => actionSchema.parse(data))
-  .handler(({ data }) => applyCardRotation(data));
+  .validator((data) => actionSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { applyCardRotation } = await import("./CardRotation.server");
+    return applyCardRotation(data);
+  });
 export const undoWatchlistCard = createServerFn({ method: "POST" })
-  .inputValidator((data) => receiptSchema.parse(data))
-  .handler(({ data }) => undoCardRotation(data));
+  .validator((data) => receiptSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { undoCardRotation } = await import("./CardRotation.server");
+    return undoCardRotation(data);
+  });

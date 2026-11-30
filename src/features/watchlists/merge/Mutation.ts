@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { mergeWatchlistsMutation } from "./Mutation.server";
 
 const watchlistIdSchema = z.number().int().positive();
 
@@ -26,7 +25,8 @@ export type MergeTarget = z.infer<typeof mergeTargetSchema>;
 export type MergeWatchlistsInput = z.infer<typeof mergeWatchlistsSchema>;
 
 export const mergeWatchlists = createServerFn({ method: "POST" })
-  .inputValidator((data) => mergeWatchlistsSchema.parse(data))
+  .validator((data) => mergeWatchlistsSchema.parse(data))
   .handler(async ({ data }) => {
+    const { mergeWatchlistsMutation } = await import("./Mutation.server");
     return mergeWatchlistsMutation(data);
   });

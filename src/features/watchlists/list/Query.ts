@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { listWatchlistSummaries } from "./Query.server";
 
 export type { WatchlistListOrder, WatchlistSummary } from "./Query.server";
 
@@ -22,7 +21,8 @@ export function watchlistListQueryKey(filters: WatchlistListFilters = {}) {
 }
 
 export const getWatchlistList = createServerFn()
-  .inputValidator((data) => normalizeWatchlistListFilters(data || {}))
+  .validator((data) => normalizeWatchlistListFilters(data || {}))
   .handler(async ({ data }) => {
+    const { listWatchlistSummaries } = await import("./Query.server");
     return listWatchlistSummaries(data);
   });

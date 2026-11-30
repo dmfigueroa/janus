@@ -1,18 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { moveItemToWatchlistSchema, moveParentToWatchlistSchema } from "./Schema";
-import {
-  moveItemToWatchlistMutation,
-  moveParentAndChildrenToWatchlistMutation,
-} from "./MoveWatchlistItems.server";
 
 export const moveItemToWatchlist = createServerFn({ method: "POST" })
-  .inputValidator((data) => moveItemToWatchlistSchema.parse(data))
+  .validator((data) => moveItemToWatchlistSchema.parse(data))
   .handler(async ({ data }) => {
+    const { moveItemToWatchlistMutation } = await import("./MoveWatchlistItems.server");
     return moveItemToWatchlistMutation(data);
   });
 
 export const moveParentToWatchlist = createServerFn({ method: "POST" })
-  .inputValidator((data) => moveParentToWatchlistSchema.parse(data))
+  .validator((data) => moveParentToWatchlistSchema.parse(data))
   .handler(async ({ data }) => {
+    const { moveParentAndChildrenToWatchlistMutation } =
+      await import("./MoveWatchlistItems.server");
     return moveParentAndChildrenToWatchlistMutation(data);
   });

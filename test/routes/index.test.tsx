@@ -133,14 +133,6 @@ function homeData(overrides?: Partial<HomeData>): HomeData {
       watchlists: 2,
       items: 2,
     },
-    featuredSections: [
-      {
-        key: "movie",
-        title: "Movies",
-        watchlists: [featuredMovie],
-        upcomingWatchlists: [],
-      },
-    ],
     allWatchlists: [featuredMovie, backlog],
     rotation: [featuredMovie, backlog],
     completed: [],

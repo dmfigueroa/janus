@@ -10,7 +10,7 @@ import {
 } from "@chakra-ui/react";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
-import { UpcomingWatchlistChips } from "@/features/watchlists/home/UpcomingWatchlistChips";
+import { UpcomingWatchlistChips } from "@/features/lineups/components/UpcomingWatchlistChips";
 import type { LineupData } from "@/features/lineups/manage/Lineups";
 import { LineupCards } from "@/features/lineups/components/LineupCards";
 type Lineup = LineupData["lineups"][number];

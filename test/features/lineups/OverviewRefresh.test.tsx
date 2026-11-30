@@ -60,7 +60,6 @@ function lineupSnapshot(title: string): LineupData {
 function homeSnapshot(count: number): WatchlistHomeData {
   return {
     totals: { watchlists: count, items: count },
-    featuredSections: [],
     allWatchlists: [],
     rotation: [],
     completed: [],

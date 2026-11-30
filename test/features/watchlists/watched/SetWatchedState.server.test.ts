@@ -13,7 +13,7 @@ vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 let setWatchedStateMutation: typeof import("@/features/watchlists/lifecycle/WatchlistLifecycle.server").setWatchedStateMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
+let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
@@ -21,10 +21,10 @@ beforeAll(async () => {
   dbState.db = db;
   const [toggleModule, readModule] = await Promise.all([
     import("@/features/watchlists/lifecycle/WatchlistLifecycle.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
   ]);
   setWatchedStateMutation = toggleModule.setWatchedStateMutation;
-  readWatchlistDetail = readModule.WatchlistsRead.detailScreen;
+  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => testDb.close());
