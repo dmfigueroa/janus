@@ -3,29 +3,21 @@ import { resetTestDb, setTestDb } from "@/db/Db.server";
 import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import {
+  getWatchlistParentRemovalPreview,
+  removeWatchlistItemMutation,
+  removeWatchlistParentMutation,
+} from "@/features/watchlists/remove/RemoveFromWatchlist.server";
+import { getWatchlistDetail as readWatchlistDetailScreen } from "@/features/watchlists/detail/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
-let removeWatchlistItemMutation: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").removeWatchlistItemMutation;
-let removeWatchlistParentMutation: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").removeWatchlistParentMutation;
-let getWatchlistParentRemovalPreview: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").getWatchlistParentRemovalPreview;
-let readWatchlistDetailScreen: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-
-  const [removeModule, readModule] = await Promise.all([
-    import("@/features/watchlists/remove/RemoveFromWatchlist.server"),
-    import("@/features/watchlists/detail/Query.server"),
-  ]);
-
-  removeWatchlistItemMutation = removeModule.removeWatchlistItemMutation;
-  removeWatchlistParentMutation = removeModule.removeWatchlistParentMutation;
-  getWatchlistParentRemovalPreview = removeModule.getWatchlistParentRemovalPreview;
-  readWatchlistDetailScreen = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {

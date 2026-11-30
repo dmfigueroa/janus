@@ -7,11 +7,16 @@ import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { mergeWatchlistsMutation } from "@/features/watchlists/merge/Mutation.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
+import { readLineups } from "@/features/lineups/read/LineupRead.server";
+import {
+  createLineup,
+  setLineupWatchlists,
+} from "@/features/lineups/manage/LineupConfiguration.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let mergeWatchlistsMutation: typeof import("@/features/watchlists/merge/Mutation.server").mergeWatchlistsMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 function getMergeTargetId(result: Awaited<ReturnType<typeof mergeWatchlistsMutation>>) {
   if (!result.success) throw new Error(result.message);
@@ -22,12 +27,6 @@ beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  const [mergeModule, readModule] = await Promise.all([
-    import("@/features/watchlists/merge/Mutation.server"),
-    import("@/features/watchlists/detail/Query.server"),
-  ]);
-  mergeWatchlistsMutation = mergeModule.mergeWatchlistsMutation;
-  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {
@@ -390,9 +389,6 @@ describe("lineup membership during merge", () => {
   it.each(["existing", "new"] as const)(
     "preserves the union for a %s target",
     async (targetKind) => {
-      const { readLineups } = await import("@/features/lineups/read/LineupRead.server");
-      const { createLineup, setLineupWatchlists } =
-        await import("@/features/lineups/manage/LineupConfiguration.server");
       const first = await createTestWatchlist(db, { name: "First" });
       const second = await createTestWatchlist(db, { name: "Second" });
       const firstLineup = await createLineup(`First ${targetKind}`);

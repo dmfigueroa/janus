@@ -8,17 +8,15 @@ import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { addCustomItemToWatchlist } from "@/features/watchlists/add/AddCustomItem.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let addCustomItemToWatchlist: typeof import("@/features/watchlists/add/AddCustomItem.server").addCustomItemToWatchlist;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  addCustomItemToWatchlist = (await import("@/features/watchlists/add/AddCustomItem.server"))
-    .addCustomItemToWatchlist;
 });
 
 afterAll(() => {

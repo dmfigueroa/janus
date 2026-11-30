@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
@@ -23,8 +24,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.delete(watchlistItems);
-  await db.delete(watchlists);
+  await clearTestDb(db);
 });
 
 describe("reorderItems mutation", () => {

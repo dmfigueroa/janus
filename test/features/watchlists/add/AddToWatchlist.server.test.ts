@@ -2,12 +2,16 @@ import { sql } from "drizzle-orm";
 import { ProviderRequestError } from "@/integrations/ProviderRequest.server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetTestDb, setTestDb } from "@/db/Db.server";
+import { clearTestDb } from "@test/support/ResetTestDb";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { addToWatchlistMutation } from "@/features/watchlists/add/Mutation.server";
+import { addProviderMediaToWatchlist } from "@/features/watchlists/add/AddProviderMedia.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 const {
   getBookDetailsMock,
@@ -46,22 +50,11 @@ vi.mock("@/integrations/comicvine/ComicvineIssueDetail.server", () => ({
 }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let addToWatchlistMutation: typeof import("@/features/watchlists/add/Mutation.server").addToWatchlistMutation;
-let addProviderMediaToWatchlist: typeof import("@/features/watchlists/add/AddProviderMedia.server").addProviderMediaToWatchlist;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  const [addModule, addProviderMediaModule, readModule] = await Promise.all([
-    import("@/features/watchlists/add/Mutation.server"),
-    import("@/features/watchlists/add/AddProviderMedia.server"),
-    import("@/features/watchlists/detail/Query.server"),
-  ]);
-  addToWatchlistMutation = addModule.addToWatchlistMutation;
-  addProviderMediaToWatchlist = addProviderMediaModule.addProviderMediaToWatchlist;
-  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {
@@ -71,8 +64,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.delete(schema.watchlistItems);
-  await db.delete(schema.watchlists);
+  await clearTestDb(db);
 });
 
 describe("add to watchlist mutation", () => {

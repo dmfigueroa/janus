@@ -6,25 +6,17 @@ import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { deleteWatchlistMutation } from "@/features/watchlists/delete/DeleteWatchlist.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
+import { listWatchlistSummaries as listWatchlists } from "@/features/watchlists/list/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let deleteWatchlistMutation: typeof import("@/features/watchlists/delete/DeleteWatchlist.server").deleteWatchlistMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
-let listWatchlists: typeof import("@/features/watchlists/list/Query.server").listWatchlistSummaries;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  const [deleteModule, detailModule, listModule] = await Promise.all([
-    import("@/features/watchlists/delete/DeleteWatchlist.server"),
-    import("@/features/watchlists/detail/Query.server"),
-    import("@/features/watchlists/list/Query.server"),
-  ]);
-  deleteWatchlistMutation = deleteModule.deleteWatchlistMutation;
-  readWatchlistDetail = detailModule.getWatchlistDetail;
-  listWatchlists = listModule.listWatchlistSummaries;
 });
 
 afterAll(() => {

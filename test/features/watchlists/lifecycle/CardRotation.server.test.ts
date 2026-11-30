@@ -4,6 +4,11 @@ import { eq } from "drizzle-orm";
 import { watchlists, watchlistItems } from "@/db/Schema";
 import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { createTestWatchlistItem } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { createWatchlist } from "@/features/watchlists/Repository.server";
+import {
+  applyCardRotation,
+  undoCardRotation,
+} from "@/features/watchlists/rotation/CardRotation.server";
 
 let database: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 beforeAll(async () => {
@@ -16,9 +21,6 @@ afterAll(() => {
 });
 
 it("marks the displayed next item and restores both watched state and rotation on undo", async () => {
-  const { createWatchlist } = await import("@/features/watchlists/Repository.server");
-  const { applyCardRotation, undoCardRotation } =
-    await import("@/features/watchlists/rotation/CardRotation.server");
   const watchlist = await createWatchlist({ name: "Card action" });
   const item = await createTestWatchlistItem(database.db, { watchlistId: watchlist.id });
   const result = applyCardRotation({
@@ -45,9 +47,6 @@ it("marks the displayed next item and restores both watched state and rotation o
 });
 
 it("skip leaves items unchanged, rejects stale actions, and never undoes a newer rotation", async () => {
-  const { createWatchlist } = await import("@/features/watchlists/Repository.server");
-  const { applyCardRotation, undoCardRotation } =
-    await import("@/features/watchlists/rotation/CardRotation.server");
   const watchlist = await createWatchlist({ name: "Skip card" });
   const item = await createTestWatchlistItem(database.db, { watchlistId: watchlist.id });
   expect(

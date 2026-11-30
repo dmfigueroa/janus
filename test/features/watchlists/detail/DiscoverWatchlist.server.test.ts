@@ -7,18 +7,16 @@ import {
   createWatchlistOrderToken,
   getWatchlistOrderState,
 } from "@/features/watchlists/order/SetWatchlistOrder.server";
+import * as discovery from "@/features/watchlists/detail/DiscoverWatchlist.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
 
-let discovery: typeof import("@/features/watchlists/detail/DiscoverWatchlist.server");
-
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  discovery = await import("@/features/watchlists/detail/DiscoverWatchlist.server");
 });
 
 afterAll(() => {

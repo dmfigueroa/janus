@@ -20,6 +20,9 @@ import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { deleteWatchlistMutation } from "@/features/watchlists/delete/DeleteWatchlist.server";
+import { mergeWatchlistsMutation } from "@/features/watchlists/merge/Mutation.server";
+import * as lineupsModule from "@/features/lineups/manage/LineupConfiguration.server";
 
 const temporaryDirectories: string[] = [];
 
@@ -105,6 +108,7 @@ describe("shared SQLite connection contract", () => {
       expect(sqlite.pragma("busy_timeout", { simple: true })).toBe(SQLITE_BUSY_TIMEOUT_MS);
       expect(sqlite.pragma("journal_mode", { simple: true })).toBe("wal");
     } finally {
+      resetTestDb();
       sqlite.close();
     }
   });
@@ -116,6 +120,7 @@ describe("shared SQLite connection contract", () => {
       expect(testDb.sqlite.pragma("busy_timeout", { simple: true })).toBe(SQLITE_BUSY_TIMEOUT_MS);
       expect(checkForeignKeys(testDb.sqlite)).toEqual([]);
     } finally {
+      resetTestDb();
       testDb.close();
     }
   });
@@ -143,6 +148,7 @@ describe("shared SQLite connection contract", () => {
           .run(),
       ).toThrow(/FOREIGN KEY constraint failed/);
     } finally {
+      resetTestDb();
       testDb.close();
     }
   });
@@ -191,6 +197,7 @@ describe("shared SQLite connection contract", () => {
         { id: 10, parent_id: 1 },
       ]);
     } finally {
+      resetTestDb();
       sqlite.close();
     }
   });
@@ -210,6 +217,7 @@ describe("shared SQLite connection contract", () => {
       ).toThrow(/foreign_key_check found 1 violation/);
       expect(testDb.sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
     } finally {
+      resetTestDb();
       testDb.close();
     }
   });
@@ -254,6 +262,7 @@ describe("shared SQLite connection contract", () => {
       runSqliteMigrations(legacyDb.sqlite, path.resolve(process.cwd(), "drizzle"));
       expect(checkForeignKeys(legacyDb.sqlite)).toEqual([]);
     } finally {
+      resetTestDb();
       legacyDb.close();
     }
   });
@@ -265,13 +274,6 @@ describe("cascading deletes and IMMEDIATE write transactions", () => {
     setTestDb(testDb.db);
 
     try {
-      const [{ deleteWatchlistMutation }, { mergeWatchlistsMutation }, lineupsModule] =
-        await Promise.all([
-          import("@/features/watchlists/delete/DeleteWatchlist.server"),
-          import("@/features/watchlists/merge/Mutation.server"),
-          import("@/features/lineups/manage/LineupConfiguration.server"),
-        ]);
-
       const deleteList = await createTestWatchlist(testDb.db, { name: "To Delete" });
       await createTestWatchlistItem(testDb.db, { watchlistId: deleteList.id, tmdbId: "del-1" });
       const keepList = await createTestWatchlist(testDb.db, { name: "Merge Target" });
@@ -342,6 +344,7 @@ describe("cascading deletes and IMMEDIATE write transactions", () => {
 
       expect(checkForeignKeys(testDb.sqlite)).toEqual([]);
     } finally {
+      resetTestDb();
       testDb.close();
     }
   });
@@ -351,11 +354,6 @@ describe("cascading deletes and IMMEDIATE write transactions", () => {
     setTestDb(fileDb.db);
 
     try {
-      const [{ mergeWatchlistsMutation }, lineupsModule] = await Promise.all([
-        import("@/features/watchlists/merge/Mutation.server"),
-        import("@/features/lineups/manage/LineupConfiguration.server"),
-      ]);
-
       const target = await createTestWatchlist(fileDb.db, { name: "Concurrent Target" });
       const source = await createTestWatchlist(fileDb.db, { name: "Concurrent Source" });
       await createTestWatchlistItem(fileDb.db, { watchlistId: source.id, tmdbId: "conc-1" });
@@ -377,6 +375,7 @@ describe("cascading deletes and IMMEDIATE write transactions", () => {
       expect(deleteResult).toEqual({ success: true });
       expect(checkForeignKeys(fileDb.sqlite)).toEqual([]);
     } finally {
+      resetTestDb();
       fileDb.close();
     }
   });
@@ -413,6 +412,7 @@ describe("orphan scrub utility", () => {
         .run();
       fileDb.sqlite.pragma("foreign_keys = ON");
     } finally {
+      resetTestDb();
       fileDb.close();
     }
 
@@ -457,6 +457,7 @@ describe("orphan scrub utility", () => {
       ).toEqual([{ lineup_id: 1, watchlist_id: 1 }]);
       expect(checkForeignKeys(verifyConnection)).toEqual([]);
     } finally {
+      resetTestDb();
       verifyConnection.close();
     }
   });

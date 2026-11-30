@@ -5,16 +5,20 @@ import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import { watchlistListQueryKey } from "@/features/watchlists/list/Query";
+import {
+  watchlistDetailInfiniteQueryOptions,
+  watchlistDetailQueryKey,
+} from "@/features/watchlists/detail/Query";
+import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  optimisticallyToggleWatchedItem,
+  restoreWatchlistDetailSnapshot,
+} from "@/features/watchlists/detail/WatchlistDetailCache";
+import { getWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
-let getWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
-let invalidateWatchlistQueries: typeof import("@/features/watchlists/Cache").invalidateWatchlistQueries;
-let optimisticallyToggleWatchedItem: typeof import("@/features/watchlists/detail/WatchlistDetailCache").optimisticallyToggleWatchedItem;
-let restoreWatchlistDetailSnapshot: typeof import("@/features/watchlists/detail/WatchlistDetailCache").restoreWatchlistDetailSnapshot;
-let watchlistDetailInfiniteQueryOptions: typeof import("@/features/watchlists/detail/Query").watchlistDetailInfiniteQueryOptions;
-let watchlistDetailQueryKey: typeof import("@/features/watchlists/detail/Query").watchlistDetailQueryKey;
 type WatchlistDetailQueryFilters =
   import("@/features/watchlists/detail/Query").WatchlistDetailQueryFilters;
 type WatchlistDetailQueryData =
@@ -24,17 +28,6 @@ beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-
-  const queryModule = await import("@/features/watchlists/detail/Query");
-  const cacheModule = await import("@/features/watchlists/Cache");
-  const detailCacheModule = await import("@/features/watchlists/detail/WatchlistDetailCache");
-  const queryServerModule = await import("@/features/watchlists/detail/Query.server");
-  getWatchlistDetail = queryServerModule.getWatchlistDetail;
-  invalidateWatchlistQueries = cacheModule.invalidateWatchlistQueries;
-  optimisticallyToggleWatchedItem = detailCacheModule.optimisticallyToggleWatchedItem;
-  restoreWatchlistDetailSnapshot = detailCacheModule.restoreWatchlistDetailSnapshot;
-  watchlistDetailInfiniteQueryOptions = queryModule.watchlistDetailInfiniteQueryOptions;
-  watchlistDetailQueryKey = queryModule.watchlistDetailQueryKey;
 });
 
 afterAll(() => {

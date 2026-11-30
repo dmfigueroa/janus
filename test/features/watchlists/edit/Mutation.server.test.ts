@@ -4,18 +4,16 @@ import { clearTestDb } from "@test/support/ResetTestDb";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
+import { editWatchlistItemMutation } from "@/features/watchlists/edit/Mutation.server";
+import { getWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let editWatchlistItemMutation: typeof import("@/features/watchlists/edit/Mutation.server").editWatchlistItemMutation;
-let getWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  ({ editWatchlistItemMutation } = await import("@/features/watchlists/edit/Mutation.server"));
-  ({ getWatchlistDetail } = await import("@/features/watchlists/detail/Query.server"));
 });
 
 afterAll(() => {

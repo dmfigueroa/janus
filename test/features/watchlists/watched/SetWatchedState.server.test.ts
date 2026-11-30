@@ -8,22 +8,16 @@ import {
   createTestWatchlist,
   createTestWatchlistItem,
 } from "@test/features/watchlists/test/WatchlistTestData.server";
+import { setWatchedStateMutation } from "@/features/watchlists/lifecycle/WatchlistLifecycle.server";
+import { getWatchlistDetail as readWatchlistDetail } from "@/features/watchlists/detail/Query.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let setWatchedStateMutation: typeof import("@/features/watchlists/lifecycle/WatchlistLifecycle.server").setWatchedStateMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  const [toggleModule, readModule] = await Promise.all([
-    import("@/features/watchlists/lifecycle/WatchlistLifecycle.server"),
-    import("@/features/watchlists/detail/Query.server"),
-  ]);
-  setWatchedStateMutation = toggleModule.setWatchedStateMutation;
-  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {

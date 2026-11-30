@@ -5,6 +5,15 @@ import { watchlists, watchlistItems } from "@/db/Schema";
 import { createIsolatedTestDb } from "@test/IsolatedDb";
 import { createTestWatchlistItem } from "@test/features/watchlists/test/WatchlistTestData.server";
 import { buildWatchlistHome } from "@/features/watchlists/home/WatchlistHome";
+import { createWatchlist } from "@/features/watchlists/Repository.server";
+import {
+  pauseWatchlistMutation,
+  resumeWatchlistMutation,
+  setWatchedStateMutation,
+  skipWatchlistMutation,
+} from "@/features/watchlists/lifecycle/WatchlistLifecycle.server";
+import { listWatchlistSummaries } from "@/features/watchlists/list/Query.server";
+import { readLineups } from "@/features/lineups/read/LineupRead.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 
@@ -19,10 +28,6 @@ afterAll(() => {
 
 describe("persisted watchlist lifecycle", () => {
   it("moves each watch or skip to the back even when actions share a clock tick", async () => {
-    const { createWatchlist } = await import("@/features/watchlists/Repository.server");
-    const { skipWatchlistMutation, setWatchedStateMutation } =
-      await import("@/features/watchlists/lifecycle/WatchlistLifecycle.server");
-    const { listWatchlistSummaries } = await import("@/features/watchlists/list/Query.server");
     const first = await createWatchlist({ name: "First" });
     const second = await createWatchlist({ name: "Second" });
     const ids = [first.id, second.id];
@@ -44,11 +49,6 @@ describe("persisted watchlist lifecycle", () => {
   });
 
   it("keeps home and Watch Now consistent through pause, completion, reopening and emptying", async () => {
-    const { createWatchlist } = await import("@/features/watchlists/Repository.server");
-    const { pauseWatchlistMutation, resumeWatchlistMutation, setWatchedStateMutation } =
-      await import("@/features/watchlists/lifecycle/WatchlistLifecycle.server");
-    const { listWatchlistSummaries } = await import("@/features/watchlists/list/Query.server");
-    const { readLineups } = await import("@/features/lineups/read/LineupRead.server");
     const watchlist = await createWatchlist({ name: "Lifecycle" });
     const read = async () => ({
       home: buildWatchlistHome(await listWatchlistSummaries()),
@@ -101,9 +101,6 @@ describe("persisted watchlist lifecycle", () => {
   });
 
   it("preserves the original pause start across retries", async () => {
-    const { createWatchlist } = await import("@/features/watchlists/Repository.server");
-    const { pauseWatchlistMutation } =
-      await import("@/features/watchlists/lifecycle/WatchlistLifecycle.server");
     const watchlist = await createWatchlist({ name: "Pause retry" });
     await testDb.db
       .update(watchlists)

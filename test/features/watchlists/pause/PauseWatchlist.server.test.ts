@@ -5,18 +5,18 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
 import { createTestWatchlist } from "@test/features/watchlists/test/WatchlistTestData.server";
+import {
+  pauseWatchlistMutation,
+  resumeWatchlistMutation,
+} from "@/features/watchlists/lifecycle/WatchlistLifecycle.server";
 
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
-let pauseWatchlistMutation: typeof import("@/features/watchlists/lifecycle/WatchlistLifecycle.server").pauseWatchlistMutation;
-let resumeWatchlistMutation: typeof import("@/features/watchlists/lifecycle/WatchlistLifecycle.server").resumeWatchlistMutation;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   setTestDb(db);
-  ({ pauseWatchlistMutation, resumeWatchlistMutation } =
-    await import("@/features/watchlists/lifecycle/WatchlistLifecycle.server"));
 });
 
 afterAll(() => {
