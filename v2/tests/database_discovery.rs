@@ -758,13 +758,40 @@ async fn summary_discovery_page_matches_all_summaries() {
 #[tokio::test]
 async fn summary_discovery_stays_coherent_during_concurrent_writes() {
     use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use std::sync::{Arc, Mutex};
+
+    // summaries_for reads headers, then counts, then cover/next selections.
+    // Commit after counts so selections would see the post-write state if the
+    // transaction were removed (watched=1 with cover set / no next_unwatched).
+    const COMMIT_AFTER_STATEMENTS: usize = 2;
+
     let fixture = Fixture::v1().await;
-    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
-    let held = HeldWrite::watch_all(&fixture.0);
+    let mut database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let held = Arc::new(Mutex::new(Some(HeldWrite::watch_all(&fixture.0))));
+    let statements = Arc::new(AtomicUsize::new(0));
+    let held_callback = Arc::clone(&held);
+    let statements_callback = Arc::clone(&statements);
+    database.set_metric_callback(move |_| {
+        let count = statements_callback.fetch_add(1, Ordering::SeqCst) + 1;
+        if count == COMMIT_AFTER_STATEMENTS {
+            if let Some(write) = held_callback.lock().unwrap().take() {
+                write.commit();
+            }
+        }
+    });
+    let lists = Watchlists(database);
     let during = lists
         .summaries(Operation::List, Request::default())
         .await
         .unwrap();
+    assert!(
+        held.lock().unwrap().is_none(),
+        "writer must commit between summary queries"
+    );
+    assert!(
+        statements.load(Ordering::SeqCst) > COMMIT_AFTER_STATEMENTS,
+        "summary read must continue after the mid-flight commit"
+    );
     let during_stats = &during
         .watchlists
         .iter()
@@ -775,7 +802,7 @@ async fn summary_discovery_stays_coherent_during_concurrent_writes() {
     assert_eq!(during_stats.watched_items, 1);
     assert_eq!(during_stats.progress, 33);
     assert_eq!(during_stats.next_unwatched.as_ref().unwrap().id, 101);
-    held.commit();
+    assert!(during_stats.cover_image.is_none());
     let after = lists
         .summaries(Operation::List, Request::default())
         .await
