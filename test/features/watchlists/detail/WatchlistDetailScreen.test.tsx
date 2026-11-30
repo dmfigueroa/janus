@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider, dehydrate, hydrate } from "@tanstack/
 import { ChakraProvider } from "@chakra-ui/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WatchlistItem } from "@/db/Schema";
-import type { WatchlistSummary } from "@/features/watchlists/list/Query.server";
+import type { WatchlistSummary } from "@/features/watchlists/list/Query";
 import {
   getWatchlistDetailPage,
   watchlistDetailInfiniteQueryOptions,
@@ -40,7 +40,6 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
     return mocks.save;
   },
 }));
-vi.mock("@/features/watchlists/detail/Query.server", () => ({ getWatchlistDetail: vi.fn() }));
 vi.mock("@/features/watchlists/reorder/Mutation", () => ({ reorderWatchlistItems: vi.fn() }));
 vi.mock("@/features/watchlists/lifecycle/WatchlistLifecycleActions", () => ({
   pauseWatchlist: mocks.pause,
