@@ -39,13 +39,10 @@ RUN pnpm exec esbuild src/db/Migrate.ts --bundle --platform=node --format=esm --
 # ---------------------------------------------------------------------------
 FROM base AS prod-deps
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
-COPY tools/dockerfile-prod-manifest.mjs tools/dockerfile-prod-manifest.mjs
+COPY tools/runtime/package.json tools/runtime/pnpm-lock.yaml ./
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   printf 'node-linker=hoisted\n' > .npmrc \
-  && node tools/dockerfile-prod-manifest.mjs \
-  && rm -f pnpm-lock.yaml \
-  && pnpm install --prod
+  && pnpm install --prod --frozen-lockfile
 
 # ---------------------------------------------------------------------------
 # runner — slim image with only the compiled output, migrations, and minimal
