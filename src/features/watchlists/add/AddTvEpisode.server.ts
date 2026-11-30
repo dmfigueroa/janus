@@ -2,6 +2,7 @@ import type { TMDBEpisode } from "@/server/providers/TmdbApi.server";
 import { providerAdditionFailure } from "./ProviderAdditionFailure.server";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
+import { prevalidateAdditionDestination } from "./AdditionDestination";
 import { fetchShowEpisodes, filterNewEpisodes, mapToWatchlistEpisodes } from "./AddTv.server";
 import { addedItemsResult, rejectAdd, type WatchlistWriteResult } from "./AdditionOutcome";
 
@@ -26,6 +27,10 @@ export async function addTvEpisodeToWatchlist({
   insertionPosition?: AddToWatchlistInsertionPosition;
   referenceItemId?: number;
 }): Promise<WatchlistWriteResult> {
+  const destinationFailure = prevalidateAdditionDestination(watchlistId, insertionPosition);
+  if (destinationFailure) {
+    return destinationFailure;
+  }
   return resolveEpisode(episodeId, parent).then(
     (resolution) =>
       resolution

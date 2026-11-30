@@ -1,6 +1,7 @@
 import type { AddToWatchlistInput, GenericMedia } from "./Mutation";
 import { getDeprecatedWatchlistAddRejection } from "@/shared/media/UnifiedMedia";
 import { rejectAdd, type WatchlistWriteResult } from "./AdditionOutcome";
+import { prevalidateAdditionDestination } from "./AdditionDestination";
 import { addTVShowToWatchlist } from "./AddTv.server";
 import { addMovieToWatchlist } from "./AddMovie.server";
 import { addComicToWatchlist } from "./AddComic.server";
@@ -20,6 +21,11 @@ export async function addToWatchlistMutation({
   const deprecatedRejection = getDeprecatedWatchlistAddRejection(media.mediaType);
   if (deprecatedRejection) {
     return rejectAdd(deprecatedRejection.message, "unsupported");
+  }
+
+  const destinationFailure = prevalidateAdditionDestination(watchlistId, insertionPosition);
+  if (destinationFailure) {
+    return destinationFailure;
   }
 
   return dispatchWatchlistAddition({ watchlistId, media, insertionPosition, referenceItemId });

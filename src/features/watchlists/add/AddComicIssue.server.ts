@@ -3,6 +3,7 @@ import { watchlistItems } from "@/db/Schema";
 import { getComicIssue } from "@/integrations/comicvine/ComicvineIssueDetail.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { persistAddedItems } from "./InsertWatchlistItems.server";
+import { prevalidateAdditionDestination } from "./AdditionDestination";
 import { addedItemsResult, type WatchlistWriteResult } from "./AdditionOutcome";
 
 export async function addComicIssueToWatchlist({
@@ -18,6 +19,10 @@ export async function addComicIssueToWatchlist({
   insertionPosition?: AddToWatchlistInsertionPosition;
   referenceItemId?: number;
 }): Promise<WatchlistWriteResult> {
+  const destinationFailure = prevalidateAdditionDestination(watchlistId, insertionPosition);
+  if (destinationFailure) {
+    return destinationFailure;
+  }
   return getComicIssue(issueId).then(
     (issue) =>
       persistComicIssue({ watchlistId, issue, parent, insertionPosition, referenceItemId }),
