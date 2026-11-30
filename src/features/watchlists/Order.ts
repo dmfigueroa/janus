@@ -1,10 +1,15 @@
 import type { Watchlist } from "@/db/Schema";
 import type { WatchlistItem } from "@/db/Schema";
-import { isAnchorPosition } from "@/features/watchlists/InsertionAnchor";
 
 export type WatchlistItemOrderMode = Watchlist["itemOrderMode"];
 
 export type InsertionPosition = "beginning" | "end" | "before" | "after";
+
+export function isAnchorPosition(
+  position: InsertionPosition | undefined,
+): position is "before" | "after" {
+  return position === "before" || position === "after";
+}
 
 export type ExistingOrderItem = {
   id: number;

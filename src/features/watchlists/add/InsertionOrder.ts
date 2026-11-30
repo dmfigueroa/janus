@@ -40,7 +40,7 @@ export function computeCustomOrderInsertion({
     return null;
   }
 
-  const orderedPendingItems = orderPendingItemsByReleaseDate(dedupedItems);
+  const orderedPendingItems = orderPendingItemsForPosition(dedupedItems, insertionPosition);
   const plan = planCustomOrderInsertion({
     existingItems,
     pendingItems: orderedPendingItems,
@@ -49,6 +49,15 @@ export function computeCustomOrderInsertion({
   });
 
   return planAsCustomOrderInsertion(plan, orderedPendingItems);
+}
+
+function orderPendingItemsForPosition(
+  items: PendingWatchlistItem[],
+  insertionPosition: InsertionPosition,
+): OrderedPendingWatchlistItem[] {
+  const ordered = orderPendingItemsByReleaseDate(items);
+  // Old OrderSplice inserted each beginning row at index 0, which reversed release order.
+  return insertionPosition === "beginning" ? [...ordered].reverse() : ordered;
 }
 
 export function orderPendingItemsByReleaseDate<T extends HasReleaseDate>(

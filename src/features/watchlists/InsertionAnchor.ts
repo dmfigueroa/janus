@@ -1,16 +1,16 @@
 import { z } from "zod";
-import type { InsertionPosition, WatchlistItemOrderMode } from "@/features/watchlists/Order";
+import {
+  isAnchorPosition,
+  type InsertionPosition,
+  type WatchlistItemOrderMode,
+} from "@/features/watchlists/Order";
 import { CUSTOM_ORDER_INSERTION_REQUIRED_MESSAGE } from "@/features/watchlists/add/Constants";
+
+export { isAnchorPosition };
 
 export const insertionPositionSchema = z.enum(["beginning", "end", "before", "after"]);
 
 export type InsertionAnchorPosition = z.infer<typeof insertionPositionSchema>;
-
-export function isAnchorPosition(
-  position: InsertionPosition | InsertionAnchorPosition | undefined,
-): position is "before" | "after" {
-  return position === "before" || position === "after";
-}
 
 export type DestinationOrderModeFailure = {
   code: "insertion_choice_required" | "not_custom_mode";

@@ -90,11 +90,14 @@ export function sameListAnchorFailure(): MoveItemFailureResult {
   };
 }
 
-export function invalidReferenceFailure(referenceItemId: number): MoveItemFailureResult {
+export function invalidReferenceFailure(referenceItemId: number | null): MoveItemFailureResult {
   return {
     success: false,
     code: "invalid_reference",
-    message: `Reference item ${referenceItemId} is not in this watchlist.`,
+    message:
+      referenceItemId === null
+        ? "Reference item is required for anchored insertion."
+        : `Reference item ${referenceItemId} is not in this watchlist.`,
   };
 }
 

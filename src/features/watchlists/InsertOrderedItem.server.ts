@@ -12,8 +12,12 @@ import { applyCustomOrderWrites } from "@/features/watchlists/ApplyCustomOrder.s
 export type { InsertionPosition };
 
 export class InsertItemReferenceError extends Error {
-  constructor(public referenceItemId: number) {
-    super(`Reference item ${referenceItemId} cannot anchor this insertion.`);
+  constructor(public referenceItemId: number | null) {
+    super(
+      referenceItemId === null
+        ? "Reference item is required for anchored insertion."
+        : `Reference item ${referenceItemId} cannot anchor this insertion.`,
+    );
   }
 }
 
@@ -59,7 +63,7 @@ function planSingleItemInsertion(
 
 export function requireSuccessfulPlan(plan: CustomOrderPlan) {
   if (isPlanFailure(plan)) {
-    throw new InsertItemReferenceError(plan.referenceItemId ?? Number.NaN);
+    throw new InsertItemReferenceError(plan.referenceItemId);
   }
   return plan;
 }
