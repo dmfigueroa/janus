@@ -4,7 +4,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { WatchlistItem } from "@/db/Schema";
 import type { WatchlistSummary } from "../list/Query";
-import { getWatchlistDetail } from "./Query.server";
 
 export const WATCHLIST_DETAIL_STALE_TIME_MS = 30_000;
 
@@ -95,8 +94,9 @@ export function normalizeFiltersFromDetailQueryKey(queryKey: QueryKey, watchlist
 }
 
 export const getWatchlistDetailPage = createServerFn()
-  .inputValidator((data) => watchlistDetailPageSchema.parse(data))
+  .validator((data) => watchlistDetailPageSchema.parse(data))
   .handler(async ({ data }) => {
+    const { getWatchlistDetail } = await import("./Query.server");
     return getWatchlistDetail(data);
   });
 

@@ -16,7 +16,6 @@ let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 const { watchlists, watchlistItems } = schema;
 let getWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
-let readWatchlistDetailScreen: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
 let invalidateWatchlistQueries: typeof import("@/features/watchlists/Cache").invalidateWatchlistQueries;
 let optimisticallyToggleWatchedItem: typeof import("@/features/watchlists/detail/WatchlistDetailCache").optimisticallyToggleWatchedItem;
 let restoreWatchlistDetailSnapshot: typeof import("@/features/watchlists/detail/WatchlistDetailCache").restoreWatchlistDetailSnapshot;
@@ -36,9 +35,7 @@ beforeAll(async () => {
   const cacheModule = await import("@/features/watchlists/Cache");
   const detailCacheModule = await import("@/features/watchlists/detail/WatchlistDetailCache");
   const queryServerModule = await import("@/features/watchlists/detail/Query.server");
-  const readModule = await import("@/features/watchlists/Read.server");
   getWatchlistDetail = queryServerModule.getWatchlistDetail;
-  readWatchlistDetailScreen = readModule.WatchlistsRead.detailScreen;
   invalidateWatchlistQueries = cacheModule.invalidateWatchlistQueries;
   optimisticallyToggleWatchedItem = detailCacheModule.optimisticallyToggleWatchedItem;
   restoreWatchlistDetailSnapshot = detailCacheModule.restoreWatchlistDetailSnapshot;
@@ -62,7 +59,7 @@ async function seedRouteLoadedDetail({
   queryClient: QueryClient;
   filters: WatchlistDetailQueryFilters;
 }) {
-  const detail = await readWatchlistDetailScreen({ ...filters, cursor: 1 });
+  const detail = await getWatchlistDetail({ ...filters, cursor: 1 });
 
   if (!detail) {
     return null;
@@ -175,7 +172,7 @@ describe("watchlist detail query contract", () => {
       },
     ]);
 
-    const detail = await readWatchlistDetailScreen({ watchlistId: watchlist.id });
+    const detail = await getWatchlistDetail({ watchlistId: watchlist.id });
 
     expect(detail?.watchlist.itemOrderMode).toBe("custom");
     expect(detail?.items.map((item) => item.title)).toEqual([
@@ -230,12 +227,12 @@ describe("watchlist detail query contract", () => {
       },
     ]);
 
-    const firstPage = await readWatchlistDetailScreen({
+    const firstPage = await getWatchlistDetail({
       watchlistId: watchlist.id,
       pageSize: 2,
       cursor: 1,
     });
-    const secondPage = await readWatchlistDetailScreen({
+    const secondPage = await getWatchlistDetail({
       watchlistId: watchlist.id,
       pageSize: 2,
       cursor: 2,
@@ -292,7 +289,7 @@ describe("watchlist detail query contract", () => {
       },
     ]);
 
-    const detail = await readWatchlistDetailScreen({ watchlistId: watchlist.id, query: "Alpha" });
+    const detail = await getWatchlistDetail({ watchlistId: watchlist.id, query: "Alpha" });
 
     expect(detail?.items.map((item) => item.title)).toEqual([
       "Alpha Origin",
@@ -350,7 +347,7 @@ describe("watchlist detail query contract", () => {
       },
     ]);
 
-    const detail = await readWatchlistDetailScreen({
+    const detail = await getWatchlistDetail({
       watchlistId: watchlist.id,
       unwatchedOnly: true,
     });

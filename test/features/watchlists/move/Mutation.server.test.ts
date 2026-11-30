@@ -17,7 +17,7 @@ const { watchlists, watchlistItems } = schema;
 let moveItemToWatchlistMutation: typeof import("@/features/watchlists/move/MoveWatchlistItems.server").moveItemToWatchlistMutation;
 let moveParentAndChildrenToWatchlistMutation: typeof import("@/features/watchlists/move/MoveWatchlistItems.server").moveParentAndChildrenToWatchlistMutation;
 let moveParentToWatchlistMutation: typeof import("@/features/watchlists/move/MoveWatchlistItems.server").moveParentToWatchlistMutation;
-let readWatchlistDetailScreen: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
+let readWatchlistDetailScreen: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
@@ -26,13 +26,13 @@ beforeAll(async () => {
 
   const [moveModule, readModule] = await Promise.all([
     import("@/features/watchlists/move/MoveWatchlistItems.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
   ]);
 
   moveItemToWatchlistMutation = moveModule.moveItemToWatchlistMutation;
   moveParentAndChildrenToWatchlistMutation = moveModule.moveParentAndChildrenToWatchlistMutation;
   moveParentToWatchlistMutation = moveModule.moveParentToWatchlistMutation;
-  readWatchlistDetailScreen = readModule.WatchlistsRead.detailScreen;
+  readWatchlistDetailScreen = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {

@@ -9,11 +9,6 @@ import {
   optimisticallyRemoveWatchlistParent,
   restoreWatchlistDetailSnapshot,
 } from "@/features/watchlists/detail/WatchlistDetailCache";
-import {
-  getWatchlistParentRemovalPreview,
-  removeWatchlistItemMutation,
-  removeWatchlistParentMutation,
-} from "./RemoveFromWatchlist.server";
 
 const removeWatchlistItemSchema = z.object({
   watchlistId: z.number(),
@@ -33,20 +28,23 @@ export type WatchlistRemovalPreview = {
 };
 
 export const removeWatchlistItem = createServerFn({ method: "POST" })
-  .inputValidator((data) => removeWatchlistItemSchema.parse(data))
+  .validator((data) => removeWatchlistItemSchema.parse(data))
   .handler(async ({ data }) => {
+    const { removeWatchlistItemMutation } = await import("./RemoveFromWatchlist.server");
     return removeWatchlistItemMutation(data);
   });
 
 export const removeWatchlistParent = createServerFn({ method: "POST" })
-  .inputValidator((data) => watchlistParentRemovalSchema.parse(data))
+  .validator((data) => watchlistParentRemovalSchema.parse(data))
   .handler(async ({ data }) => {
+    const { removeWatchlistParentMutation } = await import("./RemoveFromWatchlist.server");
     return removeWatchlistParentMutation(data);
   });
 
 export const getWatchlistParentRemovalPreviewQuery = createServerFn()
-  .inputValidator((data) => watchlistParentRemovalSchema.parse(data))
+  .validator((data) => watchlistParentRemovalSchema.parse(data))
   .handler(async ({ data }) => {
+    const { getWatchlistParentRemovalPreview } = await import("./RemoveFromWatchlist.server");
     return getWatchlistParentRemovalPreview(data);
   });
 

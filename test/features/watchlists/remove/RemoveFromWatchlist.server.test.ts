@@ -16,7 +16,7 @@ const { watchlists, watchlistItems } = schema;
 let removeWatchlistItemMutation: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").removeWatchlistItemMutation;
 let removeWatchlistParentMutation: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").removeWatchlistParentMutation;
 let getWatchlistParentRemovalPreview: typeof import("@/features/watchlists/remove/RemoveFromWatchlist.server").getWatchlistParentRemovalPreview;
-let readWatchlistDetailScreen: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
+let readWatchlistDetailScreen: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
@@ -25,13 +25,13 @@ beforeAll(async () => {
 
   const [removeModule, readModule] = await Promise.all([
     import("@/features/watchlists/remove/RemoveFromWatchlist.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
   ]);
 
   removeWatchlistItemMutation = removeModule.removeWatchlistItemMutation;
   removeWatchlistParentMutation = removeModule.removeWatchlistParentMutation;
   getWatchlistParentRemovalPreview = removeModule.getWatchlistParentRemovalPreview;
-  readWatchlistDetailScreen = readModule.WatchlistsRead.detailScreen;
+  readWatchlistDetailScreen = readModule.getWatchlistDetail;
 });
 
 afterAll(() => {

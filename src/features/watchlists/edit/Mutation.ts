@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { releaseDateSchema } from "@/features/watchlists/ReleaseDate";
-import { editWatchlistItemMutation } from "./Mutation.server";
 
 export const posterPathSchema = z
   .union([
@@ -33,5 +32,8 @@ export const editWatchlistItemSchema = z
 export type EditWatchlistItemInput = z.infer<typeof editWatchlistItemSchema>;
 
 export const editWatchlistItem = createServerFn({ method: "POST" })
-  .inputValidator((data) => editWatchlistItemSchema.parse(data))
-  .handler(async ({ data }) => editWatchlistItemMutation(data));
+  .validator((data) => editWatchlistItemSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { editWatchlistItemMutation } = await import("./Mutation.server");
+    return editWatchlistItemMutation(data);
+  });

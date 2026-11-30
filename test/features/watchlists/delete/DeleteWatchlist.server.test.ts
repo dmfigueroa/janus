@@ -12,20 +12,21 @@ vi.mock("@/db/Db.server", () => ({ getDb: () => dbState.db }));
 let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 let deleteWatchlistMutation: typeof import("@/features/watchlists/delete/DeleteWatchlist.server").deleteWatchlistMutation;
-let readWatchlistDetail: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
-let listWatchlists: typeof import("@/features/watchlists/Read.server").WatchlistsRead.listScreen;
+let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
+let listWatchlists: typeof import("@/features/watchlists/list/Query.server").listWatchlistSummaries;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
   db = testDb.db;
   dbState.db = db;
-  const [deleteModule, readModule] = await Promise.all([
+  const [deleteModule, detailModule, listModule] = await Promise.all([
     import("@/features/watchlists/delete/DeleteWatchlist.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
+    import("@/features/watchlists/list/Query.server"),
   ]);
   deleteWatchlistMutation = deleteModule.deleteWatchlistMutation;
-  readWatchlistDetail = readModule.WatchlistsRead.detailScreen;
-  listWatchlists = readModule.WatchlistsRead.listScreen;
+  readWatchlistDetail = detailModule.getWatchlistDetail;
+  listWatchlists = listModule.listWatchlistSummaries;
 });
 
 afterAll(() => testDb.close());

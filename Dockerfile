@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
 
 # Node 24 with the native toolchain needed to install the better-sqlite3 addon.
+# Prepare pnpm in base so deps / builder / prod-deps inherit it and do not
+# re-download via Corepack on every uncached stage (Coolify preview flakes).
 FROM node:24.18.0-bookworm AS base
-RUN corepack enable
+RUN corepack enable \
+  && corepack prepare pnpm@10.34.9 --activate
 
 # ---------------------------------------------------------------------------
 # deps — install the full dependency tree once. This layer is keyed only on the

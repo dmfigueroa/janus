@@ -51,7 +51,7 @@ let testDb: Awaited<ReturnType<typeof createIsolatedTestDb>>;
 let db: IsolatedTestDb;
 let addToWatchlistMutation: typeof import("@/features/watchlists/add/Mutation.server").addToWatchlistMutation;
 let addProviderMediaToWatchlist: typeof import("@/features/watchlists/add/AddProviderMedia.server").addProviderMediaToWatchlist;
-let readWatchlistDetail: typeof import("@/features/watchlists/Read.server").WatchlistsRead.detailScreen;
+let readWatchlistDetail: typeof import("@/features/watchlists/detail/Query.server").getWatchlistDetail;
 
 beforeAll(async () => {
   testDb = await createIsolatedTestDb();
@@ -60,11 +60,11 @@ beforeAll(async () => {
   const [addModule, addProviderMediaModule, readModule] = await Promise.all([
     import("@/features/watchlists/add/Mutation.server"),
     import("@/features/watchlists/add/AddProviderMedia.server"),
-    import("@/features/watchlists/Read.server"),
+    import("@/features/watchlists/detail/Query.server"),
   ]);
   addToWatchlistMutation = addModule.addToWatchlistMutation;
   addProviderMediaToWatchlist = addProviderMediaModule.addProviderMediaToWatchlist;
-  readWatchlistDetail = readModule.WatchlistsRead.detailScreen;
+  readWatchlistDetail = readModule.getWatchlistDetail;
 });
 
 afterAll(() => testDb.close());

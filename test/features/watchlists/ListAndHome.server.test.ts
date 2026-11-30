@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/Schema";
 import { createIsolatedTestDb, type IsolatedTestDb } from "@test/IsolatedDb";
-import { watchlistListQueryKey, type WatchlistSummary } from "@/features/watchlists/list/Query";
-import { WatchlistsRead } from "@/features/watchlists/Read.server";
+import { watchlistListQueryKey } from "@/features/watchlists/list/Query";
+import { listWatchlistSummaries } from "@/features/watchlists/list/Query.server";
+import { buildWatchlistHome } from "@/features/watchlists/home/WatchlistHome";
+
+async function readWatchlistHome() {
+  return buildWatchlistHome(await listWatchlistSummaries({ orderBy: "recency" }));
+}
 
 const dbState = vi.hoisted(() => ({
   db: undefined as IsolatedTestDb | undefined,
@@ -31,7 +36,7 @@ beforeEach(async () => {
   await db.delete(watchlists);
 });
 
-describe("WatchlistsRead.listScreen", () => {
+describe("listWatchlistSummaries", () => {
   it("keys list queries by normalized filters", () => {
     expect(watchlistListQueryKey({ orderBy: "lastAdded" })).toEqual([
       "watchlists",
@@ -52,7 +57,7 @@ describe("WatchlistsRead.listScreen", () => {
   });
 
   it("returns an empty list when there are no watchlists", async () => {
-    await expect(WatchlistsRead.listScreen()).resolves.toEqual([]);
+    await expect(listWatchlistSummaries()).resolves.toEqual([]);
   });
 
   it("returns sorted summaries with derived watchlist stats", async () => {
@@ -95,7 +100,7 @@ describe("WatchlistsRead.listScreen", () => {
       },
     ]);
 
-    const summaries = await WatchlistsRead.listScreen({
+    const summaries = await listWatchlistSummaries({
       orderBy: "lastWatched",
       order: "asc",
     });
@@ -158,7 +163,7 @@ describe("WatchlistsRead.listScreen", () => {
       },
     ]);
 
-    const [summary] = await WatchlistsRead.listScreen();
+    const [summary] = await listWatchlistSummaries();
 
     expect(summary?.stats.nextUnwatched?.title).toBe("Custom First");
   });
@@ -194,7 +199,7 @@ describe("WatchlistsRead.listScreen", () => {
       },
     ]);
 
-    const [summary] = await WatchlistsRead.listScreen();
+    const [summary] = await listWatchlistSummaries();
 
     expect(summary?.stats).toMatchObject({
       coverImage: "/custom-first.jpg",
@@ -233,7 +238,7 @@ describe("WatchlistsRead.listScreen", () => {
       },
     ]);
 
-    const [summary] = await WatchlistsRead.listScreen();
+    const [summary] = await listWatchlistSummaries();
 
     expect(summary?.stats.nextUnwatched?.title).toBe("Release First");
     expect(summary?.stats).toMatchObject({
@@ -243,8 +248,8 @@ describe("WatchlistsRead.listScreen", () => {
   });
 });
 
-describe("WatchlistsRead.homeScreen", () => {
-  it("returns featured sections from next-unwatched items while keeping the full watchlist list", async () => {
+describe("buildWatchlistHome from listed summaries", () => {
+  it("partitions rotation and completed lists while keeping the full watchlist list", async () => {
     const [movieList] = await db
       .insert(watchlists)
       .values({
@@ -281,124 +286,32 @@ describe("WatchlistsRead.homeScreen", () => {
       },
     ]);
 
-    const home = await WatchlistsRead.homeScreen();
+    const home = await readWatchlistHome();
 
-    expect(home.featuredSections).toHaveLength(1);
-    expect(home.featuredSections[0]).toMatchObject({
-      key: "movie",
-      title: "Movies",
-    });
-    expect(home.featuredSections[0]?.watchlists.map((watchlist) => watchlist.name)).toEqual([
-      "Movie Night",
-    ]);
+    expect(home.rotation.map((watchlist) => watchlist.name)).toEqual(["Movie Night"]);
+    expect(home.completed.map((watchlist) => watchlist.name)).toEqual(["Finished Queue"]);
     expect(home.allWatchlists.map((watchlist) => watchlist.name)).toEqual([
       "Movie Night",
       "Finished Queue",
     ]);
   });
 
-  it("caps each media section at three watchlists and breaks stale ties by oldest created date", async () => {
-    const insertedLists = await db
-      .insert(watchlists)
-      .values([
-        {
-          name: "Newest Created",
-          createdAt: "2024-01-04 00:00:00",
-        },
-        {
-          name: "Third Created",
-          createdAt: "2024-01-03 00:00:00",
-        },
-        {
-          name: "Second Created",
-          createdAt: "2024-01-02 00:00:00",
-        },
-        {
-          name: "Oldest Created",
-          createdAt: "2024-01-01 00:00:00",
-        },
-      ])
-      .returning();
-
-    await db.insert(watchlistItems).values(
-      insertedLists.map((watchlist, index) => ({
-        watchlistId: watchlist.id,
-        tmdbId: `movie-${index + 1}`,
-        source: "tmdb" as const,
-        mediaType: "movie" as const,
-        title: `Movie ${index + 1}`,
-        releaseDate: `2024-01-0${index + 1}`,
-        isWatched: false,
-      })),
-    );
-
-    const home = await WatchlistsRead.homeScreen();
-
-    expect(home.featuredSections).toHaveLength(1);
-    expect(home.featuredSections[0]?.watchlists.map((watchlist) => watchlist.name)).toEqual([
-      "Oldest Created",
-      "Second Created",
-      "Third Created",
+  it("orders never-watched home lists by oldest created date", async () => {
+    await db.insert(watchlists).values([
+      { name: "Newest Created", createdAt: "2024-01-04 00:00:00" },
+      { name: "Third Created", createdAt: "2024-01-03 00:00:00" },
+      { name: "Second Created", createdAt: "2024-01-02 00:00:00" },
+      { name: "Oldest Created", createdAt: "2024-01-01 00:00:00" },
     ]);
+
+    const home = await readWatchlistHome();
+
     expect(home.allWatchlists.map((watchlist) => watchlist.name)).toEqual([
       "Oldest Created",
       "Second Created",
       "Third Created",
       "Newest Created",
     ]);
-  });
-
-  it("exposes up to three incoming watchlists per section after the featured ones", async () => {
-    const insertedLists = await db
-      .insert(watchlists)
-      .values([
-        {
-          name: "Fifth Created",
-          createdAt: "2024-01-05 00:00:00",
-        },
-        {
-          name: "Fourth Created",
-          createdAt: "2024-01-04 00:00:00",
-        },
-        {
-          name: "Third Created",
-          createdAt: "2024-01-03 00:00:00",
-        },
-        {
-          name: "Second Created",
-          createdAt: "2024-01-02 00:00:00",
-        },
-        {
-          name: "Oldest Created",
-          createdAt: "2024-01-01 00:00:00",
-        },
-      ])
-      .returning();
-
-    await db.insert(watchlistItems).values(
-      insertedLists.map((watchlist, index) => ({
-        watchlistId: watchlist.id,
-        tmdbId: `movie-${index + 1}`,
-        source: "tmdb" as const,
-        mediaType: "movie" as const,
-        title: `Movie ${index + 1}`,
-        releaseDate: `2024-01-0${index + 1}`,
-        isWatched: false,
-      })),
-    );
-
-    const home = await WatchlistsRead.homeScreen();
-
-    expect(home.featuredSections[0]?.watchlists.map((watchlist) => watchlist.name)).toEqual([
-      "Oldest Created",
-      "Second Created",
-      "Third Created",
-    ]);
-    expect(
-      home.featuredSections[0]?.upcomingWatchlists.map(
-        (watchlist: WatchlistSummary) => watchlist.name,
-      ),
-    ).toEqual(["Fourth Created", "Fifth Created"]);
   });
 
   it("sorts null lastWatchedAt before non-null so never-watched lists surface on the home page", async () => {
@@ -435,7 +348,7 @@ describe("WatchlistsRead.homeScreen", () => {
       },
     ]);
 
-    const home = await WatchlistsRead.homeScreen();
+    const home = await readWatchlistHome();
 
     expect(home.allWatchlists.map((watchlist) => watchlist.name)).toEqual([
       "Never Watched",

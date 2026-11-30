@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { loadPwaRegistration } from "@/lib/PwaRegistration";
+import { loadPwaRegistration } from "@/components/PwaRegistration";
 import { toaster } from "@/app/Toaster";
 
 const UPDATE_TOAST_ID = "pwa-update-available";

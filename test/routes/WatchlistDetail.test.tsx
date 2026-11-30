@@ -9,10 +9,6 @@ const mocks = vi.hoisted(() => ({
   ensureCustomLineup: vi.fn(),
 }));
 
-vi.mock("@/features/watchlists/detail/Query.server", () => ({
-  getWatchlistDetail: mocks.getWatchlistDetailPage,
-}));
-
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-start")>();
   return {

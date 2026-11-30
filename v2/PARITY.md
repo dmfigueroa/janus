@@ -96,7 +96,7 @@ Sources: `src/features/search/search/MediaSearch.server.ts`, `src/server/provide
 
 ## PWA inventory at the baseline
 
-Sources: `vite.config.ts`, `src/lib/PwaRegistration.ts`, `src/components/PwaUpdatePrompt.tsx`. No v2 PWA port or PWA acceptance is claimed yet.
+Sources: `vite.config.ts`, `src/components/PwaRegistration.ts`, `src/components/PwaUpdatePrompt.tsx`. No v2 PWA port or PWA acceptance is claimed yet.
 
 - [ ] Manifest: Janus name/icons, standalone display, root start URL, pink theme/dark background.
 - [ ] Credential-aware service-worker registration, prompt-based updates, and startup update checks.

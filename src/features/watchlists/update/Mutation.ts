@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { updateWatchlistMutation } from "./Mutation.server";
 
 export const updateWatchlistSchema = z
   .object({
@@ -18,7 +17,8 @@ export const updateWatchlistSchema = z
 export type UpdateWatchlistInput = z.infer<typeof updateWatchlistSchema>;
 
 export const updateWatchlist = createServerFn({ method: "POST" })
-  .inputValidator((data) => updateWatchlistSchema.parse(data))
+  .validator((data) => updateWatchlistSchema.parse(data))
   .handler(async ({ data }) => {
+    const { updateWatchlistMutation } = await import("./Mutation.server");
     return updateWatchlistMutation(data);
   });

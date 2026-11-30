@@ -5,10 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Provider } from "@/app/Provider";
 import { Toaster } from "@/app/Toaster";
-import { loadPwaRegistration } from "@/lib/PwaRegistration";
+import { loadPwaRegistration } from "@/components/PwaRegistration";
 import { PwaUpdatePrompt } from "@/components/PwaUpdatePrompt";
 
-vi.mock("@/lib/PwaRegistration", () => ({
+vi.mock("@/components/PwaRegistration", () => ({
   loadPwaRegistration: vi.fn(),
 }));
 
