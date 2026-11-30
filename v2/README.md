@@ -176,42 +176,54 @@ dialog and form styles are scoped to the native dialog. Web dialogs validate, an
 pending/failed requests, restore focus and refresh their list or detail surface through HTMX.
 See [PARITY.md](PARITY.md) for evidence and outstanding acceptance.
 
-V2 DOM regressions: `pnpm run test:v2:dom` runs `v2/tests/htmx-browser.cjs` and
-`v2/tests/reorder-browser.cjs` with Node's test runner. The suites use jsdom to exercise real
-HTMX requests and swaps, optimistic keyboard reorder, drop anchors, blocked swaps during drags
-and saves, failed-save reconciliation, and filter/scroll/focus restoration. They need the
-`.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom` on the host) and root
-`pnpm install --frozen-lockfile`, but no downloaded browser. Every pull request runs the same command in the "V2 DOM
-Tests" job, so a failing DOM regression fails the check.
-Dialog DOM regression: `node --test v2/tests/watchlist-form-browser.cjs`.
-Dialog viewport layout: `node --test v2/tests/dialog-layout-browser.cjs` (requires Chromium;
-set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit).
-Browse card sizing: `node --test v2/tests/browse-browser.cjs`.
-Reorder custom-element lifecycle: `node --test v2/tests/reorder-lifecycle-browser.cjs` (Chromium/WebKit).
-Full-page layout regression: `node --test v2/tests/layout-browser.cjs`. The check builds the v2
-debug binary, creates a disposable v1-migrated fixture database, starts its own v2 process on a
-free port and stops it afterwards. It renders `/v2/watchlists` at `390x844` and `1280x800` and
-fails with measured and expected values when footer items leave one row or drift horizontally,
-the grid loses its two mobile or four desktop columns, a card exceeds the 220px cap, or the
-visible `Watchlists` section `<h2>` (under `<h1>My Lists</h1>`) regresses. Expected values come from
+V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
+The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
+`v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
+`v2/tests/browse-browser.cjs`, and `v2/tests/watchlist-form-browser.cjs`. The suites exercise
+real HTMX requests and swaps, optimistic keyboard reorder, drop anchors, blocked swaps during
+drags and saves, failed-save reconciliation, filter/scroll/focus restoration, browse card
+sizing, and watchlist-dialog open, cancel, focus restoration, validation, and pending or error
+states. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
+on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
+request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
+check.
+
+V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
+`v2/tests/layout-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`, and
+`v2/tests/reorder-lifecycle-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
+to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
+`PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
+the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch
+with the playwright-core default executable. Install those browsers once with
+`pnpm exec playwright-core install chromium webkit`. The Rust Tests job runs this script from
+the repository root with `PLAYWRIGHT_BROWSERS=chromium,webkit`.
+
+Dialog viewport layout (`dialog-layout-browser.cjs`) checks that the dialog stays inside the
+viewport at `1280x900` and `390x844` after the page scrolls.
+
+Reorder custom-element lifecycle (`reorder-lifecycle-browser.cjs`) checks that
+`<watchlist-reorder>` upgrades, rebinds after an inner fragment swap, and releases listeners
+after the element is removed.
+
+Full-page layout regression (`layout-browser.cjs`) builds the v2 debug binary, creates a
+disposable v1-migrated fixture database, starts its own v2 process on a free port, and stops
+it afterwards. It renders `/v2/watchlists` at `390x844` and `1280x800` and fails with measured
+and expected values when footer items leave one row or drift horizontally, the grid loses its
+two mobile or four desktop columns, a card exceeds the 220px cap, or the visible `Watchlists`
+section `<h2>` (under `<h1>My Lists</h1>`) regresses. Expected values come from
 `v2/tests/v1-layout-baseline.json`, recorded from the v1 home. To refresh that baseline, start
 `pnpm run preview:local` in another terminal and run
 `JANUS_LAYOUT_RECORD=1 node --test v2/tests/layout-browser.cjs` (set `JANUS_V1_BASE_URL` for a
-different v1 address). It needs Chromium: install it once with
-`pnpm exec playwright-core install chromium` or point `PLAYWRIGHT_CHROMIUM` at an existing executable.
+different v1 address). That record path launches Chromium only.
 
-Watchlists home layout: `node --test v2/tests/watchlists-home-browser.cjs` (also
-`pnpm run test:v2:home`). It boots the same disposable fixture database and v2
-process, then renders `/v2/watchlists` at `320x568`, `390x844`, `768x1024` and `1280x800`. It
-fails with measured and expected values when the grid density per width (two phone columns and
-four tablet/desktop columns, with the expected rows), horizontal overflow, a sort control, the
-hidden empty-search clear control, or the populated clear control's placement inside the search
-field regresses. Failed viewports write full-page screenshots to
-`v2/tests/artifacts/watchlists-home` (override the directory with `JANUS_VISUAL_ARTIFACTS`), and
-CI uploads them as artifacts. The check launches only the Chromium build pinned by the
-checked-in `playwright-core` version, so install exactly that build once with
-`pnpm exec playwright-core install chromium`; it does not use whichever cached Playwright browser or
-in-app browser connection is available.
+Watchlists home layout (`watchlists-home-browser.cjs`, also `pnpm run test:v2:home`) boots the
+same disposable fixture database and v2 process, then renders `/v2/watchlists` at `320x568`,
+`390x844`, `768x1024`, and `1280x800`. It fails with measured and expected values when the grid
+density per width (two phone columns and four tablet/desktop columns, with the expected rows),
+horizontal overflow, a sort control, the hidden empty-search clear control, or the populated
+clear control's placement inside the search field regresses. Failed viewports write full-page
+screenshots to `v2/tests/artifacts/watchlists-home` (override the directory with
+`JANUS_VISUAL_ARTIFACTS`), and CI uploads them as artifacts.
 
 For isolated end-to-end verification across both v1 and v2 against a disposable SQLite database
 with saved transcripts, ARIA snapshots, and screenshots, use the `verify` skill

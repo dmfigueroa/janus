@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { launchBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 
 const root = path.resolve(__dirname, "..");
 const styles = [
@@ -71,7 +71,7 @@ const browserNames = (process.env.PLAYWRIGHT_BROWSERS ?? "chromium")
 
 for (const browserName of browserNames) {
   test(`${browserName}: the dialog stays centered in the viewport after scrolling`, async () => {
-    const browser = await launchBrowser(browserName);
+    const browser = await launchPinnedBrowser(browserName);
     try {
       for (const viewport of [
         { width: 1280, height: 900 },

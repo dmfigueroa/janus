@@ -53,11 +53,16 @@ function pinnedChromiumExecutable() {
   return executable;
 }
 
+function chromiumExecutablePath() {
+  if (process.env.PLAYWRIGHT_CHROMIUM) return process.env.PLAYWRIGHT_CHROMIUM;
+  return pinnedChromiumExecutable();
+}
+
 function launchPinnedBrowser(name = "chromium") {
-  if (name !== "chromium") {
-    throw new Error(`Only the pinned Chromium build is supported, received: ${name}`);
+  if (name === "chromium") {
+    return chromium.launch({ executablePath: chromiumExecutablePath(), headless: true });
   }
-  return chromium.launch({ executablePath: pinnedChromiumExecutable(), headless: true });
+  return browserFor(name).launch({ headless: true });
 }
 
 module.exports = { findChromium, launchBrowser, launchPinnedBrowser, pinnedChromiumExecutable };
