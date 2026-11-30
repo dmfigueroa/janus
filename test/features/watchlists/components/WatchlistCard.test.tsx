@@ -4,8 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@test/utils/Render"
 import type { PropsWithChildren, ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EnrichedWatchlist } from "@/features/watchlists/components/WatchlistCard";
 import { WatchlistCard } from "@/features/watchlists/components/WatchlistCard";
+import {
+  activeWatchlistStats,
+  nextUnwatchedItem,
+  watchlist,
+} from "@test/features/watchlists/WatchlistFixtures";
 
 const {
   rotateMock,
@@ -95,56 +99,11 @@ vi.mock("@/features/watchlists/components/DeleteWatchlistDialog", () => ({
     open ? <div>Delete confirmation dialog</div> : null,
 }));
 
-type NextUnwatchedFixture = NonNullable<EnrichedWatchlist["stats"]["nextUnwatched"]>;
-
-function nextUnwatchedFixture(
-  watchlistId: number,
-  overrides?: { mediaType?: NextUnwatchedFixture["mediaType"] },
-): NextUnwatchedFixture {
-  return {
-    id: 10,
-    watchlistId,
-    tmdbId: "movie-10",
-    source: "tmdb",
-    mediaType: overrides?.mediaType ?? "movie",
-    title: "Next Movie",
-    parentId: null,
-    parentTitle: null,
-    season: null,
-    episode: null,
-    posterPath: null,
-    releaseDate: "2024-01-01",
-    voteAverage: null,
-    runtime: null,
-    customRank: null,
-    isWatched: false,
-    authors: null,
-    addedAt: "2024-01-01 00:00:00",
-  };
-}
-
-function createWatchlist(
-  overrides: Partial<EnrichedWatchlist> & Pick<EnrichedWatchlist, "id" | "name">,
-): EnrichedWatchlist {
-  return {
-    id: overrides.id,
-    name: overrides.name,
-    description: overrides.description ?? null,
-    itemOrderMode: overrides.itemOrderMode ?? "release",
-    createdAt: overrides.createdAt ?? "2024-01-01 00:00:00",
-    updatedAt: overrides.updatedAt ?? null,
-    lastWatchedAt: overrides.lastWatchedAt ?? null,
-    lastItemAddedAt: overrides.lastItemAddedAt ?? null,
-    pausedAt: overrides.pausedAt ?? null,
-    stats: overrides.stats ?? {
-      totalItems: 1,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: nextUnwatchedFixture(overrides.id),
-      coverImage: null,
-      coverMediaType: "movie",
-    },
-  };
+function listedWatchlist(overrides: Parameters<typeof watchlist>[0]) {
+  return watchlist({
+    ...overrides,
+    stats: overrides.stats ?? activeWatchlistStats(overrides.id),
+  });
 }
 
 function renderCard(ui: ReactElement) {
@@ -180,7 +139,7 @@ describe("WatchlistCard", () => {
   it("skips an up next watchlist from the card menu and invalidates the route data", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         showUpNextBadge={false}
       />,
     );
@@ -201,7 +160,7 @@ describe("WatchlistCard", () => {
   it("pauses a watchlist from the card menu and invalidates the route data", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         showUpNextBadge={false}
       />,
     );
@@ -227,7 +186,7 @@ describe("WatchlistCard", () => {
   it("resumes a paused watchlist from the card menu", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night", pausedAt: "2024-06-01 00:00:00" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night", pausedAt: "2024-06-01 00:00:00" })}
         showUpNextBadge={false}
       />,
     );
@@ -253,7 +212,7 @@ describe("WatchlistCard", () => {
   it("offers skip only when a next unwatched item exists", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({
+        watchlist={listedWatchlist({
           id: 1,
           name: "Movie Night",
           stats: {
@@ -278,7 +237,7 @@ describe("WatchlistCard", () => {
   it("hides skip in the card menu when a watchlist is paused", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({
+        watchlist={listedWatchlist({
           id: 1,
           name: "Paused Night",
           pausedAt: "2024-06-01 00:00:00",
@@ -296,7 +255,7 @@ describe("WatchlistCard", () => {
   it("opens the delete confirmation dialog from the card menu", async () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         showUpNextBadge={false}
       />,
     );
@@ -310,7 +269,7 @@ describe("WatchlistCard", () => {
   it("marks the card wrapper as a group for hover actions", () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         showUpNextBadge={false}
       />,
     );
@@ -323,14 +282,14 @@ describe("WatchlistCard", () => {
   it("shows item titles instead of the watchlist name in featured up next cards", () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({
+        watchlist={listedWatchlist({
           id: 1,
           name: "Movie Night",
           stats: {
             totalItems: 3,
             watchedItems: 1,
             progress: 33,
-            nextUnwatched: nextUnwatchedFixture(1, { mediaType: "episode" }),
+            nextUnwatched: nextUnwatchedItem({ watchlistId: 1, mediaType: "episode" }),
             coverImage: null,
             coverMediaType: "episode",
           },
@@ -347,22 +306,22 @@ describe("WatchlistCard", () => {
   it("formats comic numbering ahead of the item title in featured up next cards", () => {
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({
+        watchlist={listedWatchlist({
           id: 1,
           name: "Comic Night",
           stats: {
             totalItems: 12,
             watchedItems: 5,
             progress: 42,
-            nextUnwatched: {
-              ...nextUnwatchedFixture(1),
+            nextUnwatched: nextUnwatchedItem({
+              watchlistId: 1,
               tmdbId: "comic-10",
               source: "comicvine",
               mediaType: "comic",
               title: "The Trial",
               parentTitle: "Saga",
               episode: "Issue 12",
-            },
+            }),
             coverImage: null,
             coverMediaType: "comic",
           },
@@ -379,7 +338,7 @@ describe("WatchlistCard", () => {
   it("exposes whether a watchlist is selected to assistive technology", () => {
     const { rerender } = renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         selectionMode
         isSelected={false}
       />,
@@ -390,7 +349,7 @@ describe("WatchlistCard", () => {
 
     rerender(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         selectionMode
         isSelected
       />,
@@ -405,7 +364,7 @@ describe("WatchlistCard", () => {
 
     renderCard(
       <WatchlistCard
-        watchlist={createWatchlist({ id: 1, name: "Movie Night" })}
+        watchlist={listedWatchlist({ id: 1, name: "Movie Night" })}
         selectionMode
         onToggle={onToggle}
       />,
@@ -418,41 +377,39 @@ describe("WatchlistCard", () => {
     expect(document.activeElement).toBe(selectionButton);
     expect(onToggle).toHaveBeenCalledOnce();
   });
-});
 
-it("marks the displayed next item directly and shares the pending lock across cards", async () => {
-  let finish: ((value: unknown) => void) | undefined;
-  rotateMock.mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
-  renderCard(
-    <>
-      <WatchlistCard watchlist={createWatchlist({ id: 1, name: "First" })} />
-      <WatchlistCard watchlist={createWatchlist({ id: 2, name: "Second" })} />
-    </>,
-  );
-  const buttons = screen.getAllByRole("button", { name: "Mark Next Movie watched" });
-  fireEvent.click(buttons[0]);
-  fireEvent.click(buttons[1]);
-  expect(rotateMock).toHaveBeenCalledTimes(1);
-  expect(rotateMock).toHaveBeenCalledWith({
-    data: { watchlistId: 1, itemId: 10, action: "watched" },
+  it("marks the displayed next item directly and shares the pending lock across cards", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    rotateMock.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderCard(
+      <>
+        <WatchlistCard watchlist={listedWatchlist({ id: 1, name: "First" })} />
+        <WatchlistCard watchlist={listedWatchlist({ id: 2, name: "Second" })} />
+      </>,
+    );
+    const buttons = screen.getAllByRole("button", { name: "Mark Next Movie watched" });
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+    expect(rotateMock).toHaveBeenCalledTimes(1);
+    expect(rotateMock).toHaveBeenCalledWith({
+      data: { watchlistId: 1, itemId: 10, action: "watched" },
+    });
+    expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
+    finish?.({ success: false, message: "Changed" });
+    await waitFor(() => expect((buttons[1] as HTMLButtonElement).disabled).toBe(false));
   });
-  expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
-  finish?.({ success: false, message: "Changed" });
-  await waitFor(() => expect((buttons[1] as HTMLButtonElement).disabled).toBe(false));
-  cleanup();
-});
 
-it("keeps quick-action buttons outside the artwork navigation link", () => {
-  renderCard(<WatchlistCard watchlist={createWatchlist({ id: 1, name: "Movie Night" })} />);
-  const watched = screen.getByRole("button", { name: "Mark Next Movie watched" });
-  const skip = screen.getByRole("button", { name: "Skip turn for Movie Night" });
-  expect(watched.closest("a")).toBeNull();
-  expect(skip.closest("a")).toBeNull();
-  expect(watched.textContent).toBe("");
-  expect(skip.textContent).toBe("");
-  cleanup();
+  it("keeps quick-action buttons outside the artwork navigation link", () => {
+    renderCard(<WatchlistCard watchlist={listedWatchlist({ id: 1, name: "Movie Night" })} />);
+    const watched = screen.getByRole("button", { name: "Mark Next Movie watched" });
+    const skip = screen.getByRole("button", { name: "Skip turn for Movie Night" });
+    expect(watched.closest("a")).toBeNull();
+    expect(skip.closest("a")).toBeNull();
+    expect(watched.textContent).toBe("");
+    expect(skip.textContent).toBe("");
+  });
 });

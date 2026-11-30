@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@test/utils/Render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MergeWatchlistDialog } from "@/features/watchlists/merge/MergeWatchlistDialog";
-import type { EnrichedWatchlist } from "@/features/watchlists/components/WatchlistCard";
+import { watchlist } from "@test/features/watchlists/WatchlistFixtures";
 
 const { invalidateMock, mergeWatchlistsFnMock, mergeWatchlistsServerFn, toasterMock } = vi.hoisted(
   () => ({
@@ -41,30 +41,6 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 
 vi.mock("@/app/Toaster", () => ({ toaster: toasterMock }));
-
-function watchlist(
-  overrides: Partial<EnrichedWatchlist> & Pick<EnrichedWatchlist, "id" | "name">,
-): EnrichedWatchlist {
-  return {
-    id: overrides.id,
-    name: overrides.name,
-    description: overrides.description ?? null,
-    itemOrderMode: overrides.itemOrderMode ?? "release",
-    createdAt: overrides.createdAt ?? "2024-01-01 00:00:00",
-    updatedAt: overrides.updatedAt ?? null,
-    lastWatchedAt: overrides.lastWatchedAt ?? null,
-    lastItemAddedAt: overrides.lastItemAddedAt ?? null,
-    pausedAt: overrides.pausedAt ?? null,
-    stats: overrides.stats ?? {
-      totalItems: 0,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: null,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
-}
 
 describe("MergeWatchlistDialog", () => {
   beforeEach(() => {

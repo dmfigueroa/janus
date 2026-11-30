@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WatchlistItem } from "@/db/Schema";
 import type { WatchlistSummary } from "@/features/watchlists/list/Query";
 import { TimelineItem } from "@/features/watchlists/components/TimelineItem";
+import { watchlist } from "@test/features/watchlists/WatchlistFixtures";
 
 const toggleWatchedMutate = vi.fn();
 const toggleWatchedWithoutRecencyMutate = vi.fn();
@@ -336,36 +337,10 @@ function renderTimelineItem(overrides: Partial<WatchlistItem> = {}) {
   );
 }
 
-function createDestinationWatchlists(): WatchlistSummary[] {
+function createDestinationWatchlists() {
   return [
-    createWatchlistSummary({ id: 1, name: "Current list", itemOrderMode: "release" }),
-    createWatchlistSummary({ id: 2, name: "Release queue", itemOrderMode: "release" }),
-    createWatchlistSummary({ id: 3, name: "Manual queue", itemOrderMode: "custom" }),
+    watchlist({ id: 1, name: "Current list", itemOrderMode: "release" }),
+    watchlist({ id: 2, name: "Release queue", itemOrderMode: "release" }),
+    watchlist({ id: 3, name: "Manual queue", itemOrderMode: "custom" }),
   ];
-}
-
-function createWatchlistSummary({
-  id,
-  name,
-  itemOrderMode,
-}: Pick<WatchlistSummary, "id" | "name" | "itemOrderMode">): WatchlistSummary {
-  return {
-    id,
-    name,
-    itemOrderMode,
-    description: null,
-    createdAt: "2024-01-01 00:00:00",
-    updatedAt: null,
-    lastWatchedAt: null,
-    lastItemAddedAt: null,
-    pausedAt: null,
-    stats: {
-      totalItems: 1,
-      watchedItems: 0,
-      progress: 0,
-      nextUnwatched: null,
-      coverImage: null,
-      coverMediaType: null,
-    },
-  };
 }
