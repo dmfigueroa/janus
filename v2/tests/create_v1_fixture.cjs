@@ -13,6 +13,7 @@ const {
 } = require("./order-mode-fixtures.cjs");
 const { rejectItemTitle, editItemFromV1, checkV2EditedItems } = require("./item-edit-fixtures.cjs");
 const { sqliteContractActions } = require("./sqlite-contract-fixtures.cjs");
+const { seedBaseline, publishTemplate } = require("./v1-template-fixture.cjs");
 const database = openSqliteConnection(process.argv[2]);
 const customOrder = "ORDER BY custom_rank IS NULL, custom_rank, id";
 const watchlistItemIds = (watchlistId) =>
@@ -130,6 +131,11 @@ const actions = {
   ...sqliteContractActions(database),
 };
 const requestedAction = process.argv[3];
+if (requestedAction === "publish-template") {
+  publishTemplate(database);
+  database.close();
+  process.exit(0);
+}
 const action = actions[requestedAction];
 if (requestedAction && !action) {
   throw new Error(`Unknown fixture action: ${requestedAction}`);
@@ -140,61 +146,5 @@ if (action) {
   process.exit(0);
 }
 runSqliteMigrations(database, path.resolve(__dirname, "../../drizzle"));
-database
-  .prepare("INSERT INTO watchlists(id,name,description,item_order_mode) VALUES(41, ?, ?, 'custom')")
-  .run("Café 東京 <collection>", "Existing v1 collection");
-database
-  .prepare(
-    "UPDATE watchlists SET created_at = '2020-01-01 12:30:00', updated_at = '2020-01-01T12:30:00.000Z' WHERE id = 41",
-  )
-  .run();
-database.prepare("INSERT INTO watchlists(id,name) VALUES(42, 'ΟΣ')").run();
-const insert = database.prepare(
-  "INSERT INTO watchlist_items(id,watchlist_id,tmdb_id,source,media_type,title,parent_id,parent_title,episode,custom_rank,is_watched,authors,release_date,poster_path) VALUES(?,41,?,?,?,?,?,?,?,?,?,?,?,?)",
-);
-insert.run(
-  101,
-  "ep-1",
-  "tmdb",
-  "episode",
-  "Opening <script>",
-  "show-1",
-  "A Show",
-  "1",
-  2,
-  0,
-  JSON.stringify(["Écrivain", "著者"]),
-  "2020-01-02",
-  null,
-);
-insert.run(
-  102,
-  "ep-2",
-  "tmdb",
-  "episode",
-  "Second",
-  "show-1",
-  "A Show",
-  "2",
-  1,
-  1,
-  null,
-  "2020-02-02",
-  "/poster.jpg",
-);
-insert.run(
-  103,
-  "book-1",
-  "google_books",
-  "book",
-  "Last",
-  null,
-  null,
-  null,
-  null,
-  0,
-  "[]",
-  null,
-  "https://images.example/poster.jpg",
-);
+seedBaseline(database);
 database.close();
