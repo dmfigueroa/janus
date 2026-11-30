@@ -129,7 +129,7 @@ describe("watchlist lifecycle cache synchronization", () => {
 
     expect(mocks.toast).toHaveBeenCalledWith({
       type: "error",
-      title: "Failed to change the pause state. Please try again.",
+      title: "Watchlist not found.",
     });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["watchlists"] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["lineups"] });

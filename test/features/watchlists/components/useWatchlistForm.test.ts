@@ -37,9 +37,12 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/app/Toaster", () => ({ toaster: { create: toasterCreateMock } }));
 
 vi.mock("@/features/watchlists/Cache", () => ({
-  invalidateWatchlistQueries: (queryClient: unknown) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (queryClient as any).invalidateQueries({ queryKey: ["watchlists"] });
+  synchronizeWatchlistCaches: async (
+    queryClient: { invalidateQueries: (input: unknown) => unknown },
+    router: { invalidate: () => unknown },
+  ) => {
+    queryClient.invalidateQueries({ queryKey: ["watchlists"] });
+    await router.invalidate();
   },
 }));
 

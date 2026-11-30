@@ -1,8 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
 import type { WatchlistItem } from "@/db/Schema";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  synchronizeWatchlistCaches,
+  watchlistMutationErrorTitle,
+} from "@/features/watchlists/Cache";
 import {
   optimisticallyToggleWatchedItem,
   restoreWatchlistDetailSnapshot,
@@ -18,6 +22,7 @@ export function useToggleWatchedItem(
   { updateWatchlistRecency = true }: UseToggleWatchedItemOptions = {},
 ) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const setWatchedStateFn = useServerFn(setWatchedState);
   const previousIsWatched = item.isWatched;
   const nextIsWatched = !previousIsWatched;
@@ -44,10 +49,13 @@ export function useToggleWatchedItem(
         previousIsWatched,
         nextIsWatched,
       }),
-    onError: (_error, _variables, snapshot) => {
+    onError: (error, _variables, snapshot) => {
       restoreWatchlistDetailSnapshot({ queryClient, snapshot });
-      toaster.create({ type: "error", title: "Failed to update status" });
+      toaster.create({
+        type: "error",
+        title: watchlistMutationErrorTitle(error, "Failed to update status"),
+      });
     },
-    onSettled: () => invalidateWatchlistQueries(queryClient),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 }

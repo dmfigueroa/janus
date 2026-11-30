@@ -1,7 +1,11 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { invalidateLineupQueries, lineupQueryKey } from "@/features/lineups/Cache";
+import type { QueryClient } from "@tanstack/react-query";
+import { invalidateLineupQueries } from "@/features/lineups/Cache";
 
 export const watchlistHomeQueryKey = ["watchlists", "home"] as const;
+
+type WatchlistCacheRouter = {
+  invalidate: () => Promise<unknown>;
+};
 
 export function invalidateWatchlistQueries(queryClient: QueryClient) {
   return Promise.all([
@@ -10,16 +14,18 @@ export function invalidateWatchlistQueries(queryClient: QueryClient) {
   ]);
 }
 
-function isKeyPrefix(queryKey: QueryKey, prefix: readonly unknown[]) {
-  return prefix.every((segment, index) => queryKey[index] === segment);
+export async function synchronizeWatchlistCaches(
+  queryClient: QueryClient,
+  router: WatchlistCacheRouter,
+) {
+  await invalidateWatchlistQueries(queryClient);
+  await router.invalidate();
 }
 
-export function invalidateWatchlistReorderQueries(queryClient: QueryClient, watchlistId: number) {
-  const detailPrefix = ["watchlists", "detail", watchlistId] as const;
-  return queryClient.invalidateQueries({
-    predicate: ({ queryKey }) =>
-      [detailPrefix, watchlistHomeQueryKey, lineupQueryKey].some((prefix) =>
-        isKeyPrefix(queryKey, prefix),
-      ),
-  });
+export function watchlistMutationErrorTitle(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message.trim() !== "") {
+    return error.message;
+  }
+
+  return fallback;
 }

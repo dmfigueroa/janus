@@ -12,27 +12,47 @@ type RotationEffects = {
   notify: (notice: Notice) => void;
 };
 
-// One coordinator per mounted application, shared by all card hooks.
-export class CardRotationCoordinator {
-  private pending = false;
-  private tail = Promise.resolve();
-  private readonly listeners = new Set<() => void>();
-  private publish(value: boolean) {
-    this.pending = value;
-    this.listeners.forEach((listener) => listener());
+export const CARD_ROTATION_COOLDOWN_MS = 600;
+
+type CardRotationCoordinatorState = {
+  pending: boolean;
+  tail: Promise<void>;
+  listeners: Set<() => void>;
+};
+
+export type CardRotationCoordinator = {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => boolean;
+  perform: (input: CardRotationInput, title: string, effects: RotationEffects) => Promise<void>;
+};
+
+export function createCardRotationCoordinator(
+  cooldownMs: number = CARD_ROTATION_COOLDOWN_MS,
+): CardRotationCoordinator {
+  const state: CardRotationCoordinatorState = {
+    pending: false,
+    tail: Promise.resolve(),
+    listeners: new Set(),
+  };
+
+  function publish(value: boolean) {
+    state.pending = value;
+    state.listeners.forEach((listener) => listener());
   }
-  private enqueue(operation: () => Promise<void>) {
-    const wasPending = this.pending;
-    this.publish(true);
-    const work = wasPending ? this.tail.then(operation) : operation();
-    this.tail = work.catch(() => {});
-    const settled = this.tail;
-    void this.tail.then(() => {
-      if (this.tail === settled) this.publish(false);
+
+  function enqueue(operation: () => Promise<void>) {
+    const wasPending = state.pending;
+    publish(true);
+    const work = wasPending ? state.tail.then(operation) : operation();
+    state.tail = work.catch(() => {});
+    const settled = state.tail;
+    void state.tail.then(() => {
+      if (state.tail === settled) publish(false);
     });
     return work;
   }
-  private async refresh(effects: RotationEffects) {
+
+  async function refresh(effects: RotationEffects) {
     try {
       await effects.refresh();
       return true;
@@ -40,8 +60,9 @@ export class CardRotationCoordinator {
       return false;
     }
   }
-  private undo(receipt: CardRotationReceipt, effects: RotationEffects) {
-    return this.enqueue(async () => {
+
+  function undo(receipt: CardRotationReceipt, effects: RotationEffects) {
+    return enqueue(async () => {
       let result: Result;
       try {
         result = await effects.undo(receipt);
@@ -49,54 +70,59 @@ export class CardRotationCoordinator {
         effects.notify({ type: "error", title: "Could not undo. Please try again." });
         return;
       }
-      const refreshed = await this.refresh(effects);
+      const refreshed = await refresh(effects);
       effects.notify(undoNotice(result, refreshed));
     });
   }
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  getSnapshot = () => this.pending;
-  perform(input: CardRotationInput, title: string, effects: RotationEffects) {
-    if (this.pending) return Promise.resolve();
-    return this.enqueue(async () => {
-      try {
-        let result: RotationResult;
-        try {
-          result = await effects.rotate(input);
-        } catch {
-          effects.notify({ type: "error", title: "Could not update watchlist. Please try again." });
-          return;
-        }
-        const refreshed = await this.refresh(effects);
-        if (!result.success) {
-          effects.notify({ type: "error", title: result.message });
-          return;
-        }
-        const receipt = result.receipt;
-        effects.notify({
-          ...savedNotice(refreshed, title),
-          undo: () => {
-            void this.undo(receipt, effects);
-          },
-        });
-      } finally {
-        await new Promise<void>((resolve) => setTimeout(resolve, 600));
-      }
-    });
-  }
-}
 
-export const cardRotationCoordinator = new CardRotationCoordinator();
+  return {
+    subscribe: (listener) => {
+      state.listeners.add(listener);
+      return () => {
+        state.listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => state.pending,
+    perform(input, title, effects) {
+      if (state.pending) return Promise.resolve();
+      return enqueue(async () => {
+        try {
+          let result: RotationResult;
+          try {
+            result = await effects.rotate(input);
+          } catch {
+            effects.notify({
+              type: "error",
+              title: "Could not update watchlist. Please try again.",
+            });
+            return;
+          }
+          const refreshed = await refresh(effects);
+          if (!result.success) {
+            effects.notify({ type: "error", title: result.message });
+            return;
+          }
+          const receipt = result.receipt;
+          effects.notify({
+            ...savedNotice(refreshed, title),
+            undo: () => {
+              void undo(receipt, effects);
+            },
+          });
+        } finally {
+          await new Promise<void>((resolve) => setTimeout(resolve, cooldownMs));
+        }
+      });
+    },
+  };
+}
 
 function savedNotice(refreshed: boolean, title: string): Notice {
   if (!refreshed)
     return { type: "error", title: "Saved, but could not refresh. Please refresh the page." };
   return { type: "success", title };
 }
+
 function undoNotice(result: Result, refreshed: boolean): Notice {
   if (!result.success) return { type: "error", title: result.message };
   if (!refreshed)

@@ -1,9 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
 import type { WatchlistItem } from "@/db/Schema";
 import type { InsertionPosition } from "@/features/watchlists/Order";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  synchronizeWatchlistCaches,
+  watchlistMutationErrorTitle,
+} from "@/features/watchlists/Cache";
 import {
   optimisticallyRemoveWatchlistItem,
   restoreWatchlistDetailSnapshot,
@@ -13,6 +17,7 @@ import { moveItemToWatchlist } from "./Mutation";
 
 export function useMoveWatchlistItemMutation({ item }: { item: WatchlistItem }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const moveItemToWatchlistFn = useServerFn(moveItemToWatchlist);
 
   return useMutation({
@@ -49,16 +54,19 @@ export function useMoveWatchlistItemMutation({ item }: { item: WatchlistItem }) 
 
       return { snapshot };
     },
-    onError: (_error, _variables, context) => {
+    onError: (error, _variables, context) => {
       restoreWatchlistDetailSnapshot({
         queryClient,
         snapshot: context?.snapshot,
       });
-      toaster.create({ type: "error", title: "Failed to move item" });
+      toaster.create({
+        type: "error",
+        title: watchlistMutationErrorTitle(error, "Failed to move item"),
+      });
     },
     onSuccess: (result) => {
       toaster.create({ type: "success", title: result.message });
     },
-    onSettled: () => invalidateWatchlistQueries(queryClient),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 }

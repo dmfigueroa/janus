@@ -12,9 +12,10 @@ import type { WatchlistItemOrderMode } from "@/features/watchlists/Order";
 import { resolveReorderIntent, type ReorderIntent } from "@/features/watchlists/detail/Reorder";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
-import { invalidateWatchlistReorderQueries } from "@/features/watchlists/Cache";
+import { synchronizeWatchlistCaches } from "@/features/watchlists/Cache";
 import {
   optimisticallyReorderWatchlistItems,
   restoreWatchlistDetailSnapshot,
@@ -33,6 +34,7 @@ function useReorderSave({
   activeFilters: WatchlistDetailQueryFilters;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const reorderWatchlistItemsFn = useServerFn(reorderWatchlistItems);
   const activeQueryKey = watchlistDetailQueryKey(activeFilters);
 
@@ -73,7 +75,7 @@ function useReorderSave({
         title: error instanceof Error ? error.message : "Failed to reorder watchlist",
       });
     },
-    onSettled: () => invalidateWatchlistReorderQueries(queryClient, watchlistId),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 
   return {

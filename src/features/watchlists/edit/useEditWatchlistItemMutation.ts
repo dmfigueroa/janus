@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { WatchlistItem } from "@/db/Schema";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import { synchronizeWatchlistCaches } from "@/features/watchlists/Cache";
 import { editWatchlistItem } from "./Mutation";
 
 export type EditWatchlistItemValues = {
@@ -12,6 +13,7 @@ export type EditWatchlistItemValues = {
 
 export function useEditWatchlistItemMutation(item: WatchlistItem) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const editWatchlistItemFn = useServerFn(editWatchlistItem);
 
   return useMutation({
@@ -28,7 +30,7 @@ export function useEditWatchlistItemMutation(item: WatchlistItem) {
       }),
     onSuccess: (result) => {
       if (result.success) {
-        return invalidateWatchlistQueries(queryClient);
+        return synchronizeWatchlistCaches(queryClient, router);
       }
     },
   });
