@@ -178,28 +178,23 @@ function assignDifferentialRanks(
   existingItems: readonly ExistingOrderItem[],
 ): CustomOrderWrites {
   const previousRanks = new Map(existingItems.map((item) => [item.id, item.customRank]));
-  const inserts: CustomOrderWrites["inserts"] = [];
-  const updates: CustomOrderWrites["updates"] = [];
-
-  for (const [index, item] of ordered.entries()) {
-    recordRankAssignment(item, index + 1, previousRanks, inserts, updates);
-  }
-
-  return { inserts, updates };
+  return {
+    inserts: ordered.flatMap((item, index) => pendingInsert(item, index + 1)),
+    updates: ordered.flatMap((item, index) => existingUpdate(item, index + 1, previousRanks)),
+  };
 }
 
-function recordRankAssignment(
+function pendingInsert(item: OrderSlot, rank: number): CustomOrderWrites["inserts"] {
+  return "pendingIndex" in item ? [{ pendingIndex: item.pendingIndex, rank }] : [];
+}
+
+function existingUpdate(
   item: OrderSlot,
   rank: number,
   previousRanks: Map<number, number | null>,
-  inserts: CustomOrderWrites["inserts"],
-  updates: CustomOrderWrites["updates"],
-) {
-  if ("pendingIndex" in item) {
-    inserts.push({ pendingIndex: item.pendingIndex, rank });
-    return;
+): CustomOrderWrites["updates"] {
+  if ("pendingIndex" in item || previousRanks.get(item.id) === rank) {
+    return [];
   }
-  if (previousRanks.get(item.id) !== rank) {
-    updates.push({ id: item.id, rank });
-  }
+  return [{ id: item.id, rank }];
 }

@@ -63,10 +63,10 @@ function moveGroupByAppendInTransaction(
   items: WatchlistItemRow[],
   destination: MoveDestination,
 ) {
-  for (const item of items) {
+  items.forEach((item) => {
     deleteItemFromSource(transaction, item.id);
     insertItemIntoDestination(transaction, itemAsInsertFields(item), destination);
-  }
+  });
   markLastItemAddedInTransaction(transaction, destination.id);
 }
 
@@ -76,9 +76,7 @@ function moveGroupWithAnchorInTransaction(
   destination: MoveDestination,
   input: MoveInput,
 ) {
-  for (const item of items) {
-    deleteItemFromSource(transaction, item.id);
-  }
+  items.forEach((item) => deleteItemFromSource(transaction, item.id));
   applyAnchoredGroupInsertion(
     transaction,
     items,

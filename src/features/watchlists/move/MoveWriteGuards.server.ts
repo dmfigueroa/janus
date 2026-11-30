@@ -107,10 +107,9 @@ function throwIfDuplicateCandidate(
   items: WatchlistItemRow[],
   candidates: Array<{ tmdbId: string; mediaType: string }>,
 ) {
-  for (const item of items) {
-    if (hasDuplicateCandidate(item, candidates)) {
-      throw new MoveItemError("Item already exists in the destination watchlist.", "duplicate");
-    }
+  const duplicate = items.find((item) => hasDuplicateCandidate(item, candidates));
+  if (duplicate) {
+    throw new MoveItemError("Item already exists in the destination watchlist.", "duplicate");
   }
 }
 

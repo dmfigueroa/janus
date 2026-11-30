@@ -28,13 +28,13 @@ function applyRankUpdates(
   watchlistId: number,
   updates: CustomOrderWrites["updates"],
 ) {
-  for (const { id, rank } of updates) {
+  updates.forEach(({ id, rank }) => {
     transaction
       .update(watchlistItems)
       .set({ customRank: rank })
       .where(and(eq(watchlistItems.id, id), eq(watchlistItems.watchlistId, watchlistId)))
       .run();
-  }
+  });
 }
 
 function insertPendingItems(
@@ -53,8 +53,13 @@ export function insertWatchlistItemChunks(
   transaction: DatabaseTransaction,
   values: Array<typeof watchlistItems.$inferInsert>,
 ) {
-  for (let index = 0; index < values.length; index += DB_INSERT_CHUNK_SIZE) {
-    const chunk = values.slice(index, index + DB_INSERT_CHUNK_SIZE);
+  chunkValues(values, DB_INSERT_CHUNK_SIZE).forEach((chunk) => {
     transaction.insert(watchlistItems).values(chunk).run();
-  }
+  });
+}
+
+export function chunkValues<Value>(values: readonly Value[], chunkSize: number): Value[][] {
+  return Array.from({ length: Math.ceil(values.length / chunkSize) }, (_, chunkIndex) =>
+    values.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize),
+  );
 }

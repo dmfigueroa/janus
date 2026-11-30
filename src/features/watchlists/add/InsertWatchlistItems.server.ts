@@ -10,6 +10,7 @@ import { customRankOrder } from "@/features/watchlists/Order.server";
 import type { InsertionPosition } from "@/features/watchlists/Order";
 import {
   applyCustomOrderWrites,
+  chunkValues,
   DB_INSERT_CHUNK_SIZE,
 } from "@/features/watchlists/ApplyCustomOrder.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
@@ -133,17 +134,15 @@ function insertWithReleaseDateOrder({
   transaction: DatabaseTransaction;
   items: PendingWatchlistItem[];
 }): PersistAddedItemsResult {
-  let insertedCount = 0;
-  for (let index = 0; index < items.length; index += DB_INSERT_CHUNK_SIZE) {
-    const chunk = items.slice(index, index + DB_INSERT_CHUNK_SIZE);
+  const insertedCount = chunkValues(items, DB_INSERT_CHUNK_SIZE).reduce((count, chunk) => {
     const inserted = transaction
       .insert(watchlistItems)
       .values(chunk)
       .onConflictDoNothing()
       .returning({ id: watchlistItems.id })
       .all();
-    insertedCount += inserted.length;
-  }
+    return count + inserted.length;
+  }, 0);
 
   return { success: true, insertedCount } as const;
 }
