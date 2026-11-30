@@ -6,21 +6,32 @@ export type WatchlistItemOrderMode = Watchlist["itemOrderMode"];
 
 export type InsertionPosition = "beginning" | "end" | "before" | "after";
 
-type ItemWithOrder = {
-  id?: number;
-  tmdbId: string;
-  mediaType: string;
-  releaseDate: string | null;
+export type ExistingOrderItem = {
+  id: number;
   customRank: number | null;
+  releaseDate?: string | null;
 };
 
-type OrderedItem = ItemWithOrder & { newRank: number };
+export type PendingOrderItem = {
+  pendingIndex: number;
+  releaseDate?: string | null;
+};
 
-export class InvalidInsertionReferenceError extends Error {
-  constructor(public referenceItemId: number) {
-    super(`Reference item ${referenceItemId} cannot anchor this insertion.`);
-  }
-}
+export type CustomOrderWrites = {
+  inserts: Array<{ pendingIndex: number; rank: number }>;
+  updates: Array<{ id: number; rank: number }>;
+};
+
+export type CustomOrderPlanFailure = {
+  success: false;
+  code: "invalid_reference";
+  referenceItemId: number | null;
+  message: string;
+};
+
+export type CustomOrderPlan = CustomOrderWrites | CustomOrderPlanFailure;
+
+type OrderSlot = ExistingOrderItem | PendingOrderItem;
 
 export function compareReleaseDates(
   left: Pick<WatchlistItem, "id" | "releaseDate">,
@@ -67,104 +78,123 @@ export function compareItemsByOrderMode(
   return compareReleaseDates(left, right);
 }
 
-export function computeItemInsertionOrder(
-  existingItems: ItemWithOrder[],
-  newItem: ItemWithOrder,
-  position: InsertionPosition,
-  itemOrderMode: WatchlistItemOrderMode,
-  referenceItemId?: number,
-): OrderedItem[] {
-  if (itemOrderMode === "release") {
-    return [{ ...newItem, newRank: 1 }];
+export function planCustomOrderInsertion({
+  existingItems,
+  pendingItems,
+  insertionPosition,
+  referenceItemId,
+}: {
+  existingItems: readonly ExistingOrderItem[];
+  pendingItems: readonly PendingOrderItem[];
+  insertionPosition: InsertionPosition;
+  referenceItemId?: number;
+}): CustomOrderPlan {
+  if (pendingItems.length === 0) {
+    return { inserts: [], updates: [] };
   }
 
-  const sortedExisting = sortItemsByCustomOrder(existingItems);
-  return positionItem(sortedExisting, newItem, position, referenceItemId);
-}
-
-function sortItemsByCustomOrder(items: ItemWithOrder[]): ItemWithOrder[] {
-  return [...items].sort((left, right) => {
-    const rankComparison = compareSortRanks(left.customRank, right.customRank);
-    if (rankComparison !== null) return rankComparison;
-    return (
-      compareNullableReleaseDates(left.releaseDate, right.releaseDate) ||
-      itemIdOrZero(left) - itemIdOrZero(right)
-    );
-  });
-}
-
-function compareSortRanks(left: number | null, right: number | null) {
-  const leftRank = rankOrInfinity(left);
-  const rightRank = rankOrInfinity(right);
-  if (leftRank !== rightRank) return leftRank - rightRank;
-  return null;
-}
-
-function rankOrInfinity(rank: number | null) {
-  return rank ?? Infinity;
-}
-
-function itemIdOrZero(item: ItemWithOrder) {
-  return item.id ?? 0;
-}
-
-function positionItem(
-  sorted: ItemWithOrder[],
-  newItem: ItemWithOrder,
-  position: InsertionPosition,
-  referenceItemId?: number,
-): OrderedItem[] {
-  if (isAnchorPosition(position)) {
-    return spliceAroundReference(sorted, newItem, position, referenceItemId ?? NaN);
+  const finalOrder = buildFinalOrder(
+    existingItems,
+    pendingItems,
+    insertionPosition,
+    referenceItemId,
+  );
+  if (!Array.isArray(finalOrder)) {
+    return finalOrder;
   }
-  return positionFunctions[position](sorted, newItem);
+  return assignDifferentialRanks(finalOrder, existingItems);
 }
 
-function spliceAroundReference(
-  sorted: ItemWithOrder[],
-  newItem: ItemWithOrder,
-  position: "before" | "after",
+function buildFinalOrder(
+  existingItems: readonly ExistingOrderItem[],
+  pendingItems: readonly PendingOrderItem[],
+  insertionPosition: InsertionPosition,
+  referenceItemId: number | undefined,
+): OrderSlot[] | CustomOrderPlanFailure {
+  const spliceIndex = computeSpliceIndex(existingItems, insertionPosition, referenceItemId);
+  if (typeof spliceIndex !== "number") {
+    return spliceIndex;
+  }
+  const nextOrder: OrderSlot[] = [...existingItems];
+  nextOrder.splice(spliceIndex, 0, ...pendingItems);
+  return nextOrder;
+}
+
+function computeSpliceIndex(
+  currentOrder: readonly ExistingOrderItem[],
+  insertionPosition: InsertionPosition,
+  referenceItemId: number | undefined,
+): number | CustomOrderPlanFailure {
+  if (!isAnchorPosition(insertionPosition)) {
+    return insertionPosition === "beginning" ? 0 : currentOrder.length;
+  }
+  return anchoredSpliceIndex(currentOrder, insertionPosition, referenceItemId);
+}
+
+function anchoredSpliceIndex(
+  currentOrder: readonly ExistingOrderItem[],
+  direction: "before" | "after",
+  referenceItemId: number | undefined,
+): number | CustomOrderPlanFailure {
+  if (referenceItemId === undefined) {
+    return invalidReferenceFailure(null);
+  }
+  return referenceSpliceIndex(currentOrder, referenceItemId, direction);
+}
+
+function referenceSpliceIndex(
+  currentOrder: readonly ExistingOrderItem[],
   referenceItemId: number,
-): OrderedItem[] {
-  const reference = sorted.find((item) => item.id === referenceItemId);
-  if (!reference || reference.customRank === null) {
-    throw new InvalidInsertionReferenceError(referenceItemId);
+  direction: "before" | "after",
+): number | CustomOrderPlanFailure {
+  const referenceIndex = currentOrder.findIndex(
+    (item) => item.id === referenceItemId && item.customRank !== null,
+  );
+  if (referenceIndex === -1) {
+    return invalidReferenceFailure(referenceItemId);
   }
-  const nextOrder: (ItemWithOrder | OrderedItem)[] = [...sorted];
-  const spliceAt = anchorSpliceIndex(nextOrder, referenceItemId, position);
-  nextOrder.splice(spliceAt, 0, { ...newItem, customRank: reference.customRank });
-  return renumberOrder(nextOrder);
+  return referenceIndex + Number(direction === "after");
 }
 
-function anchorSpliceIndex(
-  currentOrder: (ItemWithOrder | OrderedItem)[],
-  referenceItemId: number,
-  position: "before" | "after",
-): number {
-  const referenceIndex = currentOrder.findIndex((item) => item.id === referenceItemId);
-  return position === "before" ? referenceIndex : referenceIndex + 1;
+function invalidReferenceFailure(referenceItemId: number | null): CustomOrderPlanFailure {
+  return {
+    success: false,
+    code: "invalid_reference",
+    referenceItemId,
+    message:
+      referenceItemId === null
+        ? "Reference item is required for anchored insertion."
+        : `Reference item ${referenceItemId} is not in this watchlist.`,
+  };
 }
 
-function renumberOrder<T extends ItemWithOrder>(order: T[]): (T & { newRank: number })[] {
-  return order.map((item, index) => ({ ...item, newRank: index + 1 }));
+function assignDifferentialRanks(
+  ordered: OrderSlot[],
+  existingItems: readonly ExistingOrderItem[],
+): CustomOrderWrites {
+  const previousRanks = new Map(existingItems.map((item) => [item.id, item.customRank]));
+  const inserts: CustomOrderWrites["inserts"] = [];
+  const updates: CustomOrderWrites["updates"] = [];
+
+  for (const [index, item] of ordered.entries()) {
+    recordRankAssignment(item, index + 1, previousRanks, inserts, updates);
+  }
+
+  return { inserts, updates };
 }
 
-const positionFunctions = {
-  beginning: positionAtBeginning,
-  end: positionAtEnd,
-} satisfies Record<Exclude<InsertionPosition, "before" | "after">, typeof positionAtBeginning>;
-
-function positionAtBeginning(sorted: ItemWithOrder[], newItem: ItemWithOrder): OrderedItem[] {
-  const rankedNew = [{ ...newItem, newRank: 1 }];
-  const rankedExisting = sorted
-    .filter((item): item is ItemWithOrder & { id: number } => item.id !== undefined)
-    .map((item, index) => ({ ...item, newRank: rankedNew.length + index + 1 }));
-  return [...rankedNew, ...rankedExisting];
-}
-
-function positionAtEnd(sorted: ItemWithOrder[], newItem: ItemWithOrder): OrderedItem[] {
-  const rankedExisting = sorted
-    .filter((item): item is ItemWithOrder & { id: number } => item.id !== undefined)
-    .map((item, index) => ({ ...item, newRank: index + 1 }));
-  return [...rankedExisting, { ...newItem, newRank: rankedExisting.length + 1 }];
+function recordRankAssignment(
+  item: OrderSlot,
+  rank: number,
+  previousRanks: Map<number, number | null>,
+  inserts: CustomOrderWrites["inserts"],
+  updates: CustomOrderWrites["updates"],
+) {
+  if ("pendingIndex" in item) {
+    inserts.push({ pendingIndex: item.pendingIndex, rank });
+    return;
+  }
+  if (previousRanks.get(item.id) !== rank) {
+    updates.push({ id: item.id, rank });
+  }
 }

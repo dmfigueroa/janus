@@ -1,11 +1,12 @@
 import type { InsertWatchlistItem, WatchlistItem } from "@/db/Schema";
 import { toWatchlistItemKey } from "@/features/watchlists/ItemKey";
-import { compareReleaseDates, type InsertionPosition } from "@/features/watchlists/Order";
 import {
-  buildFinalOrder,
-  type AnchoredOrderFailure,
-  type OrderedWatchlistItem,
-} from "./OrderSplice";
+  compareReleaseDates,
+  planCustomOrderInsertion,
+  type CustomOrderPlanFailure,
+  type CustomOrderWrites,
+  type InsertionPosition,
+} from "@/features/watchlists/Order";
 
 export type PendingWatchlistItem = InsertWatchlistItem;
 
@@ -15,15 +16,11 @@ export type PersistedWatchlistItem = Pick<
 >;
 
 type HasReleaseDate = { releaseDate?: string | null };
-type PendingWatchlistItemWithIndex = PendingWatchlistItem & { pendingIndex: number };
 
-export type CustomOrderWrites = {
-  inserts: Array<{ item: PendingWatchlistItemWithIndex; rank: number }>;
-  updates: Array<{ id: number; rank: number }>;
-};
+export type OrderedPendingWatchlistItem = PendingWatchlistItem & { pendingIndex: number };
 
 export type CustomOrderInsertion =
-  | CustomOrderWrites
+  | (CustomOrderWrites & { pendingItems: OrderedPendingWatchlistItem[] })
   | null
   | { failure: { success: false; code: "invalid_reference"; message: string } };
 
@@ -44,26 +41,14 @@ export function computeCustomOrderInsertion({
   }
 
   const orderedPendingItems = orderPendingItemsByReleaseDate(dedupedItems);
-  const finalOrder = buildFinalOrder({
+  const plan = planCustomOrderInsertion({
     existingItems,
-    pendingInsertions: orderedPendingItems.map((pendingItem) => ({
-      pendingItem,
-      insertionPosition,
-      referenceItemId,
-    })),
+    pendingItems: orderedPendingItems,
+    insertionPosition,
+    referenceItemId,
   });
 
-  if (!Array.isArray(finalOrder)) {
-    return {
-      failure: {
-        success: false,
-        code: finalOrder.code,
-        message: anchorFailureMessage(finalOrder.code, finalOrder.referenceItemId),
-      },
-    };
-  }
-
-  return assignCustomRanks(finalOrder);
+  return planAsCustomOrderInsertion(plan, orderedPendingItems);
 }
 
 export function orderPendingItemsByReleaseDate<T extends HasReleaseDate>(
@@ -79,21 +64,20 @@ export function orderPendingItemsByReleaseDate<T extends HasReleaseDate>(
     );
 }
 
-function assignCustomRanks(ordered: OrderedWatchlistItem[]): CustomOrderWrites {
-  const inserts: CustomOrderWrites["inserts"] = [];
-  const updates: CustomOrderWrites["updates"] = [];
-
-  for (const [index, item] of ordered.entries()) {
-    const rank = index + 1;
-
-    if ("pendingIndex" in item) {
-      inserts.push({ item: item as PendingWatchlistItemWithIndex, rank });
-    } else {
-      updates.push({ id: item.id, rank });
-    }
+function planAsCustomOrderInsertion(
+  plan: CustomOrderWrites | CustomOrderPlanFailure,
+  pendingItems: OrderedPendingWatchlistItem[],
+): CustomOrderInsertion {
+  if ("success" in plan && plan.success === false) {
+    return {
+      failure: {
+        success: false,
+        code: plan.code,
+        message: plan.message,
+      },
+    };
   }
-
-  return { inserts, updates };
+  return { ...plan, pendingItems };
 }
 
 function dedupePendingItems(
@@ -112,13 +96,4 @@ function dedupePendingItems(
     pendingKeys.add(itemKey);
     return true;
   });
-}
-
-function anchorFailureMessage(code: AnchoredOrderFailure["code"], referenceItemId: number): string {
-  if (code === "invalid_reference") {
-    return Number.isNaN(referenceItemId)
-      ? "Reference item is required for anchored insertion."
-      : `Reference item ${referenceItemId} is not in this watchlist.`;
-  }
-  return "Anchored insertion is not available.";
 }
