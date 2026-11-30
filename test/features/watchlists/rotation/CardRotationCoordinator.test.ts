@@ -1,11 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { CardRotationCoordinator } from "@/features/watchlists/rotation/CardRotationCoordinator";
+import {
+  CARD_ROTATION_COOLDOWN_MS,
+  createCardRotationCoordinator,
+} from "@/features/watchlists/rotation/CardRotationCoordinator";
 
 const input = { watchlistId: 1, itemId: 2, action: "skip" as const };
 const receipt = { ...input, previousPosition: null, appliedPosition: "position" };
 afterEach(() => vi.useRealTimers());
 function setup() {
-  const coordinator = new CardRotationCoordinator();
+  const coordinator = createCardRotationCoordinator();
   const notices: { title: string; undo?: () => void }[] = [];
   const effects = {
     rotate: vi.fn().mockResolvedValue({ success: true, receipt }),
@@ -34,7 +37,7 @@ it("retains undo after a saved action fails to refresh and serializes waiting un
   );
   notices[0].undo?.();
   notices[0].undo?.();
-  await vi.advanceTimersByTimeAsync(600);
+  await vi.advanceTimersByTimeAsync(CARD_ROTATION_COOLDOWN_MS);
   await action;
   expect(effects.undo).toHaveBeenCalledTimes(1);
   expect(coordinator.getSnapshot()).toBe(true);
@@ -48,7 +51,7 @@ it("releases pending after request failure and cooldown", async () => {
   const { coordinator, effects, notices } = setup();
   effects.rotate.mockRejectedValueOnce(new Error("offline"));
   const action = coordinator.perform(input, "Skipped", effects);
-  await vi.advanceTimersByTimeAsync(599);
+  await vi.advanceTimersByTimeAsync(CARD_ROTATION_COOLDOWN_MS - 1);
   expect(coordinator.getSnapshot()).toBe(true);
   await vi.advanceTimersByTimeAsync(1);
   await action;
@@ -64,7 +67,7 @@ it("continues queued undo after a request failure", async () => {
   effects.undo.mockRejectedValueOnce(new Error("offline"));
   notices[0].undo?.();
   notices[0].undo?.();
-  await vi.advanceTimersByTimeAsync(600);
+  await vi.advanceTimersByTimeAsync(CARD_ROTATION_COOLDOWN_MS);
   await action;
   expect(effects.undo).toHaveBeenCalledTimes(2);
   expect(notices[1].title).toContain("Could not undo");

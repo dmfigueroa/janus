@@ -2,7 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  synchronizeWatchlistCaches,
+  watchlistMutationErrorTitle,
+} from "@/features/watchlists/Cache";
 import {
   deleteWatchlist,
   pauseWatchlist,
@@ -32,10 +35,13 @@ export function useToggleWatchlistPause(watchlist: WatchlistLifecycleTarget) {
         : await pauseWatchlistFn({ data: { watchlistId: watchlist.id } });
       requireSuccess(result);
     },
-    onError: () => {
+    onError: (error) => {
       toaster.create({
         type: "error",
-        title: "Failed to change the pause state. Please try again.",
+        title: watchlistMutationErrorTitle(
+          error,
+          "Failed to change the pause state. Please try again.",
+        ),
       });
     },
     onSettled: synchronize,
@@ -51,8 +57,11 @@ export function useSkipWatchlist(watchlistId: number) {
     mutationFn: async () => {
       requireSuccess(await skipWatchlistFn({ data: { watchlistId } }));
     },
-    onError: () => {
-      toaster.create({ type: "error", title: "Failed to skip watchlist. Please try again." });
+    onError: (error) => {
+      toaster.create({
+        type: "error",
+        title: watchlistMutationErrorTitle(error, "Failed to skip watchlist. Please try again."),
+      });
     },
     onSettled: synchronize,
   });
@@ -73,8 +82,11 @@ export function useDeleteWatchlist(
     onSuccess: async () => {
       await onDeleted?.();
     },
-    onError: () => {
-      toaster.create({ type: "error", title: "Failed to delete watchlist. Please try again." });
+    onError: (error) => {
+      toaster.create({
+        type: "error",
+        title: watchlistMutationErrorTitle(error, "Failed to delete watchlist. Please try again."),
+      });
     },
     onSettled: synchronize,
   });
@@ -84,10 +96,7 @@ function useSynchronizeLifecycleCaches() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  return async () => {
-    await invalidateWatchlistQueries(queryClient);
-    await router.invalidate();
-  };
+  return () => synchronizeWatchlistCaches(queryClient, router);
 }
 
 function requireSuccess(result: { success: boolean; message?: string }) {

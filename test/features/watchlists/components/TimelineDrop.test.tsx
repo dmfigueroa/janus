@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useWatchlistReorder } from "@/features/watchlists/detail/useWatchlistReorder";
 const persistence = vi.hoisted(() => ({ prepare: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({ success: true }) }));
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ invalidate: vi.fn().mockResolvedValue(undefined) }),
+}));
 vi.mock("@/features/watchlists/reorder/Mutation", () => ({ reorderWatchlistItems: vi.fn() }));
 vi.mock("@/app/Toaster", () => ({ toaster: { create: vi.fn() } }));
 vi.mock("@/features/watchlists/detail/WatchlistDetailCache", () => ({

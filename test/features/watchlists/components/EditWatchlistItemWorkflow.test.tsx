@@ -33,6 +33,10 @@ vi.mock("@tanstack/react-start", async () => {
   };
 });
 
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ invalidate: vi.fn().mockResolvedValue(undefined) }),
+}));
+
 const item: WatchlistItem = {
   id: 1,
   watchlistId: 1,

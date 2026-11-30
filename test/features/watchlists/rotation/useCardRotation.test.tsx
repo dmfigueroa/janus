@@ -18,6 +18,15 @@ vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: mocks
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mocks.refresh }),
 }));
+vi.mock("@/features/watchlists/Cache", () => ({
+  synchronizeWatchlistCaches: async (
+    queryClient: { invalidateQueries: () => Promise<unknown> },
+    router: { invalidate: () => Promise<unknown> },
+  ) => {
+    await queryClient.invalidateQueries();
+    await router.invalidate();
+  },
+}));
 vi.mock("@/app/Toaster", () => ({ toaster: { create: mocks.toast } }));
 afterEach(() => {
   cleanup();

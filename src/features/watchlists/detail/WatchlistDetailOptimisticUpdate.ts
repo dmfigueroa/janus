@@ -1,8 +1,8 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import type { WatchlistItem } from "@/db/Schema";
-import { compareItemsByOrderMode } from "@/features/watchlists/Order";
 import { calculateWatchlistProgress } from "@/features/watchlists/Progress";
 import type { WatchlistDetailPage } from "./Query";
+import { resolveOptimisticNextUnwatched } from "./WatchlistDetailNextUnwatched";
 
 type WatchlistDetailCounts = {
   totalItems: number;
@@ -102,16 +102,9 @@ function updateWatchlistDetailPages({
   updateItems: (items: WatchlistItem[]) => WatchlistItem[];
   updateCounts: (stats: WatchlistDetailPage["watchlist"]["stats"]) => WatchlistDetailCounts;
 }) {
-  if (!data) {
-    return data;
-  }
-
+  if (!data) return data;
   const firstPage = data.pages[0];
-
-  if (!firstPage) {
-    return data;
-  }
-
+  if (!firstPage) return data;
   return refreshWatchlistDetailPages({ data, firstPage, updateItems, updateCounts });
 }
 
@@ -152,7 +145,12 @@ function updateWatchlistDetailStats(
       totalItems: counts.totalItems,
       watchedItems: counts.watchedItems,
       progress: calculateWatchlistProgress(counts),
-      nextUnwatched: findNextUnwatchedItem(items, watchlist.itemOrderMode),
+      nextUnwatched: resolveOptimisticNextUnwatched({
+        items,
+        itemOrderMode: watchlist.itemOrderMode,
+        previousNextUnwatched: watchlist.stats.nextUnwatched,
+        counts,
+      }),
     },
   };
 }
@@ -162,24 +160,10 @@ function normalizeWatchlistDetailCounts({
   watchedItems,
 }: WatchlistDetailCounts): WatchlistDetailCounts {
   const normalizedTotal = Math.max(0, totalItems);
-
   return {
     totalItems: normalizedTotal,
     watchedItems: Math.min(normalizedTotal, Math.max(0, watchedItems)),
   };
-}
-
-function findNextUnwatchedItem(
-  items: WatchlistItem[],
-  itemOrderMode: WatchlistDetailPage["watchlist"]["itemOrderMode"],
-) {
-  return items
-    .filter((item) => !item.isWatched)
-    .reduce<WatchlistItem | null>(
-      (nextItem, item) =>
-        nextItem && compareItemsByOrderMode(item, nextItem, itemOrderMode) >= 0 ? nextItem : item,
-      null,
-    );
 }
 
 function calculateWatchedDelta({
@@ -189,10 +173,7 @@ function calculateWatchedDelta({
   previousIsWatched: boolean;
   nextIsWatched: boolean;
 }) {
-  if (previousIsWatched === nextIsWatched) {
-    return 0;
-  }
-
+  if (previousIsWatched === nextIsWatched) return 0;
   return nextIsWatched ? 1 : -1;
 }
 
@@ -211,6 +192,5 @@ function updateItemsAfterToggle(
   if (removeWatchedFromUnwatchedOnly && nextIsWatched) {
     return items.filter((item) => item.id !== itemId);
   }
-
   return items.map((item) => (item.id === itemId ? { ...item, isWatched: nextIsWatched } : item));
 }

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import { synchronizeWatchlistCaches } from "@/features/watchlists/Cache";
 import type { EnrichedWatchlist } from "@/features/watchlists/components/WatchlistCard";
 import { mergeWatchlists } from "./Mutation";
 import {
@@ -115,8 +115,7 @@ export function MergeWatchlistDialog({
 
   const completeMerge = async () => {
     toaster.create({ type: "success", title: "Watchlists merged successfully" });
-    await invalidateWatchlistQueries(queryClient);
-    await router.invalidate?.();
+    await synchronizeWatchlistCaches(queryClient, router);
     onSuccess?.();
     onOpenChange(false);
     setNewName("");

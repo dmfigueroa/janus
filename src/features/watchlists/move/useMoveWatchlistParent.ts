@@ -1,9 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toaster } from "@/app/Toaster";
 import type { WatchlistItem } from "@/db/Schema";
 import type { InsertionPosition } from "@/features/watchlists/Order";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  synchronizeWatchlistCaches,
+  watchlistMutationErrorTitle,
+} from "@/features/watchlists/Cache";
 import {
   optimisticallyRemoveWatchlistParent,
   restoreWatchlistDetailSnapshot,
@@ -21,6 +25,7 @@ export function useMoveWatchlistParentMutation({
   };
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const moveParentToWatchlistFn = useServerFn(moveParentToWatchlist);
 
   return useMutation({
@@ -63,13 +68,13 @@ export function useMoveWatchlistParentMutation({
       restoreWatchlistDetailSnapshot({ queryClient, snapshot });
       toaster.create({
         type: "error",
-        title: error instanceof Error ? error.message : "Failed to move group",
+        title: watchlistMutationErrorTitle(error, "Failed to move group"),
       });
     },
     onSuccess: (result) => {
       toaster.create({ type: "success", title: result.message });
     },
-    onSettled: () => invalidateWatchlistQueries(queryClient),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 }
 

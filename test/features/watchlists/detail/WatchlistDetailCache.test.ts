@@ -95,6 +95,34 @@ describe("watchlist detail optimistic cache", () => {
     });
   });
 
+  it("does not clear nextUnwatched when remaining unwatched items are on unloaded pages", async () => {
+    const queryClient = new QueryClient();
+    const unfilteredKey = detailKey({ unwatchedOnly: false });
+    const pageOneItem = watchlistItem({ id: 1, title: "First", releaseDate: "2024-01-01" });
+
+    seedDetail(queryClient, unfilteredKey, {
+      totalItems: 51,
+      watchedItems: 0,
+      items: [pageOneItem],
+      nextUnwatched: pageOneItem,
+    });
+
+    await optimisticallyToggleWatchedItem({
+      queryClient,
+      watchlistId: 1,
+      itemId: 1,
+      previousIsWatched: false,
+      nextIsWatched: true,
+    });
+
+    expect(readStats(queryClient, unfilteredKey)).toMatchObject({
+      totalItems: 51,
+      watchedItems: 1,
+      nextUnwatched: expect.objectContaining({ id: 1 }),
+    });
+    expect(readStats(queryClient, unfilteredKey)?.nextUnwatched).not.toBeNull();
+  });
+
   it("removes one item from every cached detail query and advances nextUnwatched", async () => {
     const queryClient = new QueryClient();
     const unfilteredKey = detailKey({ unwatchedOnly: false });
@@ -284,11 +312,13 @@ function seedDetail(
     totalItems,
     watchedItems,
     items,
+    nextUnwatched,
   }: {
     itemOrderMode?: WatchlistSummary["itemOrderMode"];
     totalItems?: number;
     watchedItems?: number;
     items: WatchlistItem[];
+    nextUnwatched?: WatchlistItem | null;
   },
 ) {
   const nextTotalItems = totalItems ?? items.length;
@@ -306,7 +336,10 @@ function seedDetail(
             watchedItems: nextWatchedItems,
             progress:
               nextTotalItems === 0 ? 0 : Math.round((nextWatchedItems / nextTotalItems) * 100),
-            nextUnwatched: items.find((item) => !item.isWatched) ?? null,
+            nextUnwatched:
+              nextUnwatched === undefined
+                ? (items.find((item) => !item.isWatched) ?? null)
+                : nextUnwatched,
             coverImage: null,
             coverMediaType: null,
           },

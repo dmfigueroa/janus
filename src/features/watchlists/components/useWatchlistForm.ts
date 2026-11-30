@@ -8,7 +8,7 @@ import type { Watchlist } from "@/db/Schema";
 import type { WatchlistItemOrderMode } from "@/features/watchlists/Order";
 import { createWatchlist as createWatchlistServerFn } from "@/features/watchlists/create/Mutation";
 import { updateWatchlist as updateWatchlistServerFn } from "@/features/watchlists/update/Mutation";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import { synchronizeWatchlistCaches } from "@/features/watchlists/Cache";
 
 export type UseWatchlistFormOptions =
   | { mode: "create"; watchlist?: never; onSuccess?: () => void; open?: boolean }
@@ -116,8 +116,7 @@ async function handleSubmitSuccess({
     title: mode === "create" ? "Watchlist created successfully" : "Changes saved successfully",
   });
 
-  await router.invalidate?.();
-  invalidateWatchlistQueries(queryClient);
+  await synchronizeWatchlistCaches(queryClient, router);
 }
 
 function handleSubmitError(error: unknown) {

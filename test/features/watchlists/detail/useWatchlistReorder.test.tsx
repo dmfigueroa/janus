@@ -11,8 +11,12 @@ const mocks = vi.hoisted(() => ({
   optimistic: vi.fn(),
   restore: vi.fn(),
   toast: vi.fn(),
+  routerInvalidate: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => mocks.save }));
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ invalidate: mocks.routerInvalidate }),
+}));
 vi.mock("@/features/watchlists/reorder/Mutation", () => ({ reorderWatchlistItems: vi.fn() }));
 vi.mock("@/app/Toaster", () => ({ toaster: { create: mocks.toast } }));
 vi.mock("@/features/watchlists/detail/WatchlistDetailCache", () => ({
@@ -48,6 +52,7 @@ describe("reorder save lifecycle", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.optimistic.mockResolvedValue([]);
+    mocks.routerInvalidate.mockResolvedValue(undefined);
   });
   afterEach(cleanup);
   it("cancels a drag without changing the cache or saving", () => {
@@ -84,12 +89,13 @@ describe("reorder save lifecycle", () => {
     await act(async () => {
       await drop();
     });
-    await waitFor(() => expect(invalidate).toHaveBeenCalledOnce());
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
     expect(result.current.isPending).toBe(true);
     expect(mocks.optimistic).toHaveBeenCalledOnce();
     await act(async () => finishRefresh());
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(mocks.restore).not.toHaveBeenCalled();
+    expect(mocks.routerInvalidate).toHaveBeenCalledOnce();
   });
   it("prepares the drop after the cache update without waiting for the save", async () => {
     let finishOptimistic = (_snapshot: []) => {};
@@ -142,7 +148,8 @@ describe("reorder save lifecycle", () => {
       await drop();
     });
     await waitFor(() => expect(result.current.isPending).toBe(false));
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(4);
+    expect(mocks.routerInvalidate).toHaveBeenCalledTimes(2);
     expect(mocks.restore).toHaveBeenCalledOnce();
   });
 });

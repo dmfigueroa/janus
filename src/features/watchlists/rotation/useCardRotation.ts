@@ -3,17 +3,18 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toaster } from "@/app/Toaster";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import { synchronizeWatchlistCaches } from "@/features/watchlists/Cache";
 import type { WatchlistSummary } from "../list/Query";
 import { formatNextItemDetail } from "../NextItemLabel";
 import { rotateWatchlistCard, undoWatchlistCard } from "./CardRotation";
+import { createCardRotationCoordinator } from "./CardRotationCoordinator";
 
-import { cardRotationCoordinator } from "./CardRotationCoordinator";
+const appCardRotationCoordinator = createCardRotationCoordinator();
 
 export function useCardRotation(watchlist: WatchlistSummary) {
   const pending = useSyncExternalStore(
-    cardRotationCoordinator.subscribe,
-    cardRotationCoordinator.getSnapshot,
+    appCardRotationCoordinator.subscribe,
+    appCardRotationCoordinator.getSnapshot,
     () => false,
   );
   const rotate = useServerFn(rotateWatchlistCard);
@@ -27,16 +28,13 @@ export function useCardRotation(watchlist: WatchlistSummary) {
       action === "watched"
         ? `Marked ${formatNextItemDetail(item)} watched`
         : `${watchlist.name} moved to back of rotation`;
-    return cardRotationCoordinator.perform(
+    return appCardRotationCoordinator.perform(
       { watchlistId: watchlist.id, itemId: item.id, action },
       title,
       {
         rotate: (input) => rotate({ data: input }),
         undo: (receipt) => undo({ data: receipt }),
-        refresh: async () => {
-          await invalidateWatchlistQueries(queryClient);
-          await router.invalidate();
-        },
+        refresh: () => synchronizeWatchlistCaches(queryClient, router),
         notify: ({ title, type, undo: onUndo }) => {
           toaster.create({
             title,

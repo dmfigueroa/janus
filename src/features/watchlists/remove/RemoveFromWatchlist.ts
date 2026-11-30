@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn, createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { toaster } from "@/app/Toaster";
 import type { WatchlistItem } from "@/db/Schema";
-import { invalidateWatchlistQueries } from "@/features/watchlists/Cache";
+import {
+  synchronizeWatchlistCaches,
+  watchlistMutationErrorTitle,
+} from "@/features/watchlists/Cache";
 import {
   optimisticallyRemoveWatchlistItem,
   optimisticallyRemoveWatchlistParent,
@@ -50,6 +54,7 @@ export const getWatchlistParentRemovalPreviewQuery = createServerFn()
 
 export function useRemoveWatchlistItemMutation({ item }: { item: WatchlistItem }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const removeWatchlistItemFn = useServerFn(removeWatchlistItem);
 
   return useMutation({
@@ -76,14 +81,17 @@ export function useRemoveWatchlistItemMutation({ item }: { item: WatchlistItem }
         removedCount: 1,
         watchedCount: item.isWatched ? 1 : 0,
       }),
-    onError: (_error, _variables, snapshot) => {
+    onError: (error, _variables, snapshot) => {
       restoreWatchlistDetailSnapshot({ queryClient, snapshot });
-      toaster.create({ type: "error", title: "Failed to remove item" });
+      toaster.create({
+        type: "error",
+        title: watchlistMutationErrorTitle(error, "Failed to remove item"),
+      });
     },
     onSuccess: (result) => {
       toaster.create({ type: "success", title: result.message });
     },
-    onSettled: () => invalidateWatchlistQueries(queryClient),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 }
 
@@ -95,6 +103,7 @@ export function useRemoveWatchlistParentMutation({
   preview?: WatchlistRemovalPreview;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const removeWatchlistParentFn = useServerFn(removeWatchlistParent);
 
   return useMutation({
@@ -122,13 +131,13 @@ export function useRemoveWatchlistParentMutation({
       restoreWatchlistDetailSnapshot({ queryClient, snapshot });
       toaster.create({
         type: "error",
-        title: error instanceof Error ? error.message : "Failed to remove group",
+        title: watchlistMutationErrorTitle(error, "Failed to remove group"),
       });
     },
     onSuccess: (result) => {
       toaster.create({ type: "success", title: result.message });
     },
-    onSettled: () => invalidateWatchlistQueries(queryClient),
+    onSettled: () => synchronizeWatchlistCaches(queryClient, router),
   });
 }
 
