@@ -141,21 +141,3 @@ async function fetchWatchlistOrThrow(
   }
   return watchlist;
 }
-
-export async function ensureNoDuplicate(
-  db: ReturnType<typeof getDb>,
-  item: typeof watchlistItems.$inferSelect,
-  destinationWatchlistId: number,
-) {
-  const duplicate = await db.query.watchlistItems.findFirst({
-    where: (table, { and, eq: drizzleEq }) =>
-      and(
-        drizzleEq(table.watchlistId, destinationWatchlistId),
-        drizzleEq(table.tmdbId, item.tmdbId),
-        drizzleEq(table.mediaType, item.mediaType),
-      ),
-  });
-  if (duplicate) {
-    throw new MoveItemError("Item already exists in the destination watchlist.", "duplicate");
-  }
-}

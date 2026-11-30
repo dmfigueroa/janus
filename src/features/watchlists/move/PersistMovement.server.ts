@@ -11,27 +11,34 @@ import {
   applyAnchoredGroupInsertion,
   type GroupItemInsertFields,
 } from "./AnchoredGroupInsertion.server";
-import type { WatchlistItemOrderMode } from "@/features/watchlists/Order";
-type MoveDestination = { id: number; itemOrderMode: WatchlistItemOrderMode };
+import { assertMoveAllowed } from "./MoveWriteGuards.server";
+import type { MoveDestination } from "./MoveWatchlistItems.server";
+
 type WatchlistItemRow = typeof watchlistItems.$inferSelect;
+
+type MoveInput = {
+  destinationWatchlistId: number;
+  position?: InsertionPosition;
+  referenceItemId?: number;
+};
 
 export function executeMove(
   db: ReturnType<typeof getDb>,
   item: WatchlistItemRow,
   destination: MoveDestination,
-  position?: InsertionPosition,
-  referenceItemId?: number,
+  input: MoveInput,
 ) {
   return db.transaction((transaction) => {
+    const resolvedDestination = assertMoveAllowed(transaction, [item], destination, input, true);
     deleteItemFromSource(transaction, item.id);
     insertItemIntoDestination(
       transaction,
       itemAsInsertFields(item),
-      destination,
-      position,
-      referenceItemId,
+      resolvedDestination,
+      input.position,
+      input.referenceItemId,
     );
-    markLastItemAddedInTransaction(transaction, destination.id);
+    markLastItemAddedInTransaction(transaction, resolvedDestination.id);
   });
 }
 
@@ -39,50 +46,48 @@ export function executeGroupMove(
   db: ReturnType<typeof getDb>,
   items: WatchlistItemRow[],
   destination: MoveDestination,
-  position?: InsertionPosition,
-  referenceItemId?: number,
+  input: MoveInput,
 ) {
-  if (destination.itemOrderMode !== "custom") {
-    return moveGroupByAppend(db, items, destination);
+  return db.transaction((transaction) => {
+    const resolvedDestination = assertMoveAllowed(transaction, items, destination, input, false);
+    if (resolvedDestination.itemOrderMode !== "custom") {
+      moveGroupByAppendInTransaction(transaction, items, resolvedDestination);
+      return;
+    }
+    moveGroupWithAnchorInTransaction(transaction, items, resolvedDestination, input);
+  });
+}
+
+function moveGroupByAppendInTransaction(
+  transaction: DatabaseTransaction,
+  items: WatchlistItemRow[],
+  destination: MoveDestination,
+) {
+  for (const item of items) {
+    deleteItemFromSource(transaction, item.id);
+    insertItemIntoDestination(transaction, itemAsInsertFields(item), destination);
   }
-  return moveGroupWithAnchor(db, items, destination, position, referenceItemId);
+  markLastItemAddedInTransaction(transaction, destination.id);
 }
 
-function moveGroupByAppend(
-  db: ReturnType<typeof getDb>,
+function moveGroupWithAnchorInTransaction(
+  transaction: DatabaseTransaction,
   items: WatchlistItemRow[],
   destination: MoveDestination,
+  input: MoveInput,
 ) {
-  return db.transaction((transaction) => {
-    for (const item of items) {
-      deleteItemFromSource(transaction, item.id);
-      insertItemIntoDestination(transaction, itemAsInsertFields(item), destination);
-    }
-    markLastItemAddedInTransaction(transaction, destination.id);
-  });
-}
-
-function moveGroupWithAnchor(
-  db: ReturnType<typeof getDb>,
-  items: WatchlistItemRow[],
-  destination: MoveDestination,
-  position: InsertionPosition | undefined,
-  referenceItemId: number | undefined,
-) {
-  return db.transaction((transaction) => {
-    for (const item of items) {
-      deleteItemFromSource(transaction, item.id);
-    }
-    applyAnchoredGroupInsertion(
-      transaction,
-      items,
-      { id: destination.id },
-      position,
-      referenceItemId,
-      itemAsInsertFields,
-    );
-    markLastItemAddedInTransaction(transaction, destination.id);
-  });
+  for (const item of items) {
+    deleteItemFromSource(transaction, item.id);
+  }
+  applyAnchoredGroupInsertion(
+    transaction,
+    items,
+    { id: destination.id },
+    input.position,
+    input.referenceItemId,
+    itemAsInsertFields,
+  );
+  markLastItemAddedInTransaction(transaction, destination.id);
 }
 
 function deleteItemFromSource(transaction: DatabaseTransaction, itemId: number) {

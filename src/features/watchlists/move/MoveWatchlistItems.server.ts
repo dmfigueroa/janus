@@ -4,16 +4,12 @@ import { MoveItemError, type MoveItemFailureCode } from "@/features/watchlists/E
 import { InsertItemReferenceError } from "@/features/watchlists/InsertOrderedItem.server";
 import { executeMove, executeGroupMove } from "./PersistMovement.server";
 import {
-  customInsertionFailure,
-  ensureNoDuplicate,
   invalidReferenceFailure,
-  isAnchorPosition,
   loadItemMoveContext,
   loadGroupDestination,
   findParentGroupItems,
   moveItemFailure,
   parentSelectionFailure,
-  sameListAnchorFailure,
 } from "./MovementSelection.server";
 
 export type MoveItemFailureResult = { success: false; code: MoveItemFailureCode; message: string };
@@ -36,8 +32,6 @@ export async function moveItemToWatchlistMutation(input: ItemMoveInput): Promise
   const context = await loadItemMoveContext(getDb(), input.itemId, input.destinationWatchlistId);
   if (!context.success) return context;
   const { item, destination } = context;
-  const failure = await validateSingleMove(item, destination, input);
-  if (failure) return failure;
   return persistMovement([item], destination, input, false);
 }
 
@@ -50,7 +44,7 @@ export async function moveParentAndChildrenToWatchlistMutation(
   const failure = parentSelectionFailure(item, destination, input.position, input.referenceItemId);
   if (failure) return failure;
   const items = await findParentGroupItems(getDb(), item.watchlistId, item.parentId!, true);
-  return moveSelectedGroup(items, destination, input);
+  return persistMovement(items, destination, input, true);
 }
 
 export async function moveParentToWatchlistMutation(
@@ -67,30 +61,7 @@ export async function moveParentToWatchlistMutation(
     input.referenceItemId,
   );
   if (!context.success) return context;
-  return moveSelectedGroup(items, context.destination, input);
-}
-
-async function moveSelectedGroup(
-  items: SelectedItem[],
-  destination: MoveDestination,
-  input: MoveInput,
-): Promise<MoveItemResult> {
-  const failure = await checkDuplicates(items, destination.id);
-  if (failure) return failure;
-  return persistMovement(items, destination, input, true);
-}
-
-async function checkDuplicates(
-  items: SelectedItem[],
-  destinationId: number,
-): Promise<MoveItemFailureResult | null> {
-  try {
-    // Sequential checks preserve selection order and the first expected failure.
-    for (const item of items) await ensureNoDuplicate(getDb(), item, destinationId);
-    return null;
-  } catch (error) {
-    return translateDuplicateFailure(error);
-  }
+  return persistMovement(items, context.destination, input, true);
 }
 
 function persistMovement(
@@ -101,9 +72,9 @@ function persistMovement(
 ): MoveItemResult {
   try {
     if (grouped) {
-      executeGroupMove(getDb(), items, destination, input.position, input.referenceItemId);
+      executeGroupMove(getDb(), items, destination, input);
     } else {
-      executeMove(getDb(), items[0]!, destination, input.position, input.referenceItemId);
+      executeMove(getDb(), items[0]!, destination, input);
     }
     const label = movementLabel(items);
     return {
@@ -112,36 +83,12 @@ function persistMovement(
       message: `Moved ${label} to ${destination.name}.`,
     };
   } catch (error) {
-    return translateInsertionFailure(error);
+    return translateMoveFailure(error);
   }
 }
 
-async function validateSingleMove(
-  item: SelectedItem,
-  destination: MoveDestination,
-  input: MoveInput,
-) {
-  const sameListFailure = validateSameList(item, destination, input);
-  if (sameListFailure) return sameListFailure;
-  const duplicateFailure = await checkDuplicates([item], destination.id);
-  return (
-    duplicateFailure ??
-    customInsertionFailure(destination.itemOrderMode, input.position, input.referenceItemId)
-  );
-}
-
-function validateSameList(item: SelectedItem, destination: MoveDestination, input: MoveInput) {
-  if (isAnchorPosition(input.position) && item.watchlistId === destination.id)
-    return sameListAnchorFailure();
-  return null;
-}
-
-function translateDuplicateFailure(error: unknown): MoveItemFailureResult {
+function translateMoveFailure(error: unknown): MoveItemFailureResult {
   if (error instanceof MoveItemError) return moveItemFailure(error);
-  throw error;
-}
-
-function translateInsertionFailure(error: unknown): MoveItemFailureResult {
   if (error instanceof InsertItemReferenceError)
     return invalidReferenceFailure(error.referenceItemId);
   throw error;
