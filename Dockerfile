@@ -41,10 +41,6 @@ FROM base AS prod-deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 COPY tools/dockerfile-prod-manifest.mjs tools/dockerfile-prod-manifest.mjs
-# Pin better-sqlite3 + drizzle-orm from the lockfile. Skip full `pnpm deploy
-# --prod`: it would install the whole production tree already bundled by Vite.
-# Hoist this stage for a flat node_modules COPY. Keep packageManager and
-# onlyBuiltDependencies so Corepack stays on pnpm 10 and better-sqlite3 builds.
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   printf 'node-linker=hoisted\n' > .npmrc \
   && node tools/dockerfile-prod-manifest.mjs \
