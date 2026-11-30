@@ -1,7 +1,3 @@
-// Renders the real v2 watchlists home and checks the layout at phone, tablet, and desktop
-// widths. PLAYWRIGHT_BROWSERS selects the browsers (default chromium). The check creates its
-// own disposable v1 fixture database and starts the v2 process, so it depends on neither a
-// deployed preview, a manually started server, nor the in-app browser connection.
 const { describe, test, before, after } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");

@@ -1,8 +1,3 @@
-// Renders the real v2 watchlist home and compares its footer and grid geometry with the v1
-// baseline in v1-layout-baseline.json. PLAYWRIGHT_BROWSERS selects the browsers (default
-// chromium). The record path launches Chromium only. The check creates its own disposable v1
-// fixture database and starts the v2 process, so it depends on neither a deployed preview nor
-// a manually started server.
 const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

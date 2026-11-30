@@ -1,6 +1,39 @@
-// Geometry for the v1 and v2 watchlist homes. Page scripts return raw rects.
-// Rounding happens here, because page.evaluate cannot require this module.
 const { geometryOf } = require("./geometry-readers.cjs");
+
+function roundV1LayoutSnapshot(snapshot) {
+  const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
+  return {
+    footer: {
+      items: snapshot.footerItems.map((item) => ({
+        label: item.label,
+        ...geometryOf(item.rect),
+      })),
+    },
+    grid: {
+      columns: snapshot.columns,
+      cardWidths: [...new Set(cards.map((card) => card.width))],
+    },
+    heading: snapshot.heading,
+  };
+}
+
+function roundV2LayoutSnapshot(snapshot) {
+  const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
+  return {
+    footer: {
+      items: snapshot.footerItems.map((item) => ({
+        label: item.label,
+        ...geometryOf(item.rect),
+      })),
+    },
+    grid: {
+      columns: snapshot.columns,
+      cardCount: cards.length,
+      cardWidths: [...new Set(cards.map((card) => card.width))],
+    },
+    heading: snapshot.heading,
+  };
+}
 
 function v1Layout(page) {
   return page
@@ -51,22 +84,7 @@ function v1Layout(page) {
         heading: heading(),
       };
     })
-    .then((snapshot) => {
-      const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
-      return {
-        footer: {
-          items: snapshot.footerItems.map((item) => ({
-            label: item.label,
-            ...geometryOf(item.rect),
-          })),
-        },
-        grid: {
-          columns: snapshot.columns,
-          cardWidths: [...new Set(cards.map((card) => card.width))],
-        },
-        heading: snapshot.heading,
-      };
-    });
+    .then(roundV1LayoutSnapshot);
 }
 
 function v2Layout(page) {
@@ -112,23 +130,7 @@ function v2Layout(page) {
         heading: heading(),
       };
     })
-    .then((snapshot) => {
-      const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
-      return {
-        footer: {
-          items: snapshot.footerItems.map((item) => ({
-            label: item.label,
-            ...geometryOf(item.rect),
-          })),
-        },
-        grid: {
-          columns: snapshot.columns,
-          cardCount: cards.length,
-          cardWidths: [...new Set(cards.map((card) => card.width))],
-        },
-        heading: snapshot.heading,
-      };
-    });
+    .then(roundV2LayoutSnapshot);
 }
 
 module.exports = { v1Layout, v2Layout };

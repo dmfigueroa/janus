@@ -1,5 +1,3 @@
-// jsdom shims shared by the v2 DOM suites. Each caller applies only the patches it needs.
-
 function patchHtmlDialogElement(window) {
   const prototype = window.HTMLDialogElement?.prototype;
   if (!prototype) return;

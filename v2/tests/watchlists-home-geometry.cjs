@@ -1,5 +1,3 @@
-// Measurements for the watchlists home layout check. Page scripts return raw rects.
-// Rounding happens here, because page.evaluate cannot require this module.
 const { geometryOf } = require("./geometry-readers.cjs");
 
 function rowsOf(cards) {
@@ -12,8 +10,41 @@ function rowsOf(cards) {
   return rows.sort((left, right) => left.top - right.top);
 }
 
-function roundedRect(rect) {
+function roundHomeLayoutSnapshot(snapshot) {
+  const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
+  return {
+    grid: {
+      columns: snapshot.columns,
+      cardCount: cards.length,
+      rows: rowsOf(cards),
+      cardWidths: [...new Set(cards.map((card) => card.width))],
+      cards,
+    },
+    overflow: snapshot.overflow,
+    heading: snapshot.heading,
+  };
+}
+
+function roundOptionalRect(rect) {
   return rect ? geometryOf(rect) : null;
+}
+
+function roundClearControls(clear) {
+  if (!clear) return null;
+  return {
+    ...clear,
+    rect: roundOptionalRect(clear.rect),
+    field: roundOptionalRect(clear.field),
+    input: roundOptionalRect(clear.input),
+  };
+}
+
+function roundHomeControlsSnapshot(snapshot) {
+  return {
+    sortControls: snapshot.sortControls,
+    searchValue: snapshot.searchValue,
+    clear: roundClearControls(snapshot.clear),
+  };
 }
 
 function evaluateLayout(page) {
@@ -58,20 +89,7 @@ function evaluateLayout(page) {
         heading: headingSnapshot(),
       };
     })
-    .then((snapshot) => {
-      const cards = snapshot.cards.map(geometryOf).filter((card) => card.width > 0);
-      return {
-        grid: {
-          columns: snapshot.columns,
-          cardCount: cards.length,
-          rows: rowsOf(cards),
-          cardWidths: [...new Set(cards.map((card) => card.width))],
-          cards,
-        },
-        overflow: snapshot.overflow,
-        heading: snapshot.heading,
-      };
-    });
+    .then(roundHomeLayoutSnapshot);
 }
 
 function evaluateControls(page) {
@@ -136,18 +154,7 @@ function evaluateControls(page) {
         searchValue: searchValue(),
       };
     })
-    .then((snapshot) => ({
-      sortControls: snapshot.sortControls,
-      searchValue: snapshot.searchValue,
-      clear: snapshot.clear
-        ? {
-            ...snapshot.clear,
-            rect: roundedRect(snapshot.clear.rect),
-            field: roundedRect(snapshot.clear.field),
-            input: roundedRect(snapshot.clear.input),
-          }
-        : null,
-    }));
+    .then(roundHomeControlsSnapshot);
 }
 
 async function measureHome(page) {
