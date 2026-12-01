@@ -33,6 +33,24 @@ pub enum UpdateOutcome {
     NotFound,
 }
 
+/// Explicit watched-state write. `update_watchlist_recency` false is quiet-watch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetWatched {
+    pub item_id: i64,
+    pub is_watched: bool,
+    pub update_watchlist_recency: bool,
+    /// `Some` rejects an item that belongs to a different watchlist.
+    pub expect_watchlist_id: Option<i64>,
+}
+
+/// Result of [`Watchlists::set_watched`]. Database failures stay in [`DbErr`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetWatchedOutcome {
+    Updated { watchlist_id: i64 },
+    Unchanged { watchlist_id: i64 },
+    NotFound,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldPatch<T> {
     Keep,
@@ -458,6 +476,71 @@ impl Watchlists {
         } else {
             UpdateOutcome::NotFound
         })
+    }
+
+    /// Sets one item's watched flag to an explicit target.
+    ///
+    /// A rising unwatched-to-watched edge advances `last_watched_at` when
+    /// `update_watchlist_recency` is set. An equal target writes nothing.
+    /// The caller must not retry an ambiguous commit.
+    ///
+    /// # Errors
+    ///
+    /// Returns database failures, including lock contention and a rejected recency write.
+    pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
+        let transaction = self.0.begin().await?;
+        // Take the writer lock before the read; roll it back unless the item changes.
+        let locked = transaction
+            .execute_raw(statement(
+                "UPDATE watchlist_items SET id=id WHERE id=?",
+                vec![command.item_id.into()],
+            ))
+            .await?;
+        if locked.rows_affected() == 0 {
+            transaction.rollback().await?;
+            return Ok(SetWatchedOutcome::NotFound);
+        }
+        let Some(row) = transaction
+            .query_one_raw(statement(
+                "SELECT watchlist_id, is_watched FROM watchlist_items WHERE id=?",
+                vec![command.item_id.into()],
+            ))
+            .await?
+        else {
+            transaction.rollback().await?;
+            return Ok(SetWatchedOutcome::NotFound);
+        };
+        let watchlist_id = row.try_get::<i64>("", "watchlist_id")?;
+        if command
+            .expect_watchlist_id
+            .is_some_and(|expected| expected != watchlist_id)
+        {
+            transaction.rollback().await?;
+            return Ok(SetWatchedOutcome::NotFound);
+        }
+        let stored_watched = row.try_get::<i64>("", "is_watched")? == 1;
+        if stored_watched == command.is_watched {
+            transaction.rollback().await?;
+            return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
+        }
+        transaction
+            .execute_raw(statement(
+                "UPDATE watchlist_items SET is_watched=? WHERE id=?",
+                vec![i64::from(command.is_watched).into(), command.item_id.into()],
+            ))
+            .await?;
+        if command.is_watched && command.update_watchlist_recency {
+            transaction
+                .execute_raw(statement(
+                    &format!(
+                        "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION} WHERE id=?"
+                    ),
+                    vec![watchlist_id.into()],
+                ))
+                .await?;
+        }
+        transaction.commit().await?;
+        Ok(SetWatchedOutcome::Updated { watchlist_id })
     }
 }
 
