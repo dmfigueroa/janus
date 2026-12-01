@@ -78,10 +78,14 @@ pub(super) async fn call(
 fn message_for(operation: DiscoveryOperation, error: DiscoveryError) -> String {
     match error {
         DiscoveryError::InvalidInput(message) => message,
-        DiscoveryError::Database(_) if operation.is_summary() => {
-            "Unable to load watchlists.".into()
+        DiscoveryError::Database(error) => {
+            eprintln!("MCP discovery database error: {error}");
+            if operation.is_summary() {
+                "Unable to load watchlists.".into()
+            } else {
+                "Unable to load watchlist.".into()
+            }
         }
-        DiscoveryError::Database(_) => "Unable to load watchlist.".into(),
     }
 }
 
@@ -215,7 +219,10 @@ fn normalize(contract: &Contract, arguments: Map<String, Value>) -> Map<String, 
 
 fn coerced_number(value: &Value, in_array: bool) -> Option<f64> {
     match value {
-        Value::Number(number) => number.as_f64(),
+        Value::Number(number) => number
+            .as_i64()
+            .map(|number| number as f64)
+            .or_else(|| number.as_f64()),
         Value::Bool(true) if !in_array => Some(1.0),
         Value::String(text) => {
             let text = text.trim();
@@ -241,6 +248,24 @@ fn coerced_number(value: &Value, in_array: bool) -> Option<f64> {
     }
 }
 
+fn positive_json_integer(value: &Value) -> Option<i64> {
+    match value {
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| {
+                number.as_f64().and_then(|number| {
+                    (number.is_finite()
+                        && number.fract() == 0.0
+                        && number > 0.0
+                        && number < i64::MAX as f64)
+                        .then_some(number as i64)
+                })
+            })
+            .filter(|number| *number > 0),
+        _ => None,
+    }
+}
+
 fn request_from_arguments(arguments: &Map<String, Value>) -> Result<DiscoveryRequest, String> {
     let text = |key: &str| -> Result<Option<String>, String> {
         arguments
@@ -256,18 +281,7 @@ fn request_from_arguments(arguments: &Map<String, Value>) -> Result<DiscoveryReq
     let number = |key: &str| -> Result<Option<i64>, String> {
         arguments
             .get(key)
-            .map(|value| {
-                value
-                    .as_f64()
-                    .filter(|number| {
-                        number.is_finite()
-                            && number.fract() == 0.0
-                            && *number > 0.0
-                            && *number < i64::MAX as f64
-                    })
-                    .map(|number| number as i64)
-                    .ok_or_else(|| format!("Invalid {key}."))
-            })
+            .map(|value| positive_json_integer(value).ok_or_else(|| format!("Invalid {key}.")))
             .transpose()
     };
     Ok(DiscoveryRequest {
