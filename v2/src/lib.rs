@@ -4,7 +4,7 @@ pub mod integrations;
 pub use assets::{EmbeddedAsset, asset_url, static_assets};
 pub use database::open_database;
 mod features;
-mod http;
+pub mod http;
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
 use integrations::tmdb::{TmdbCatalog, TmdbClient};
@@ -143,6 +143,7 @@ pub use features::watchlists::browse;
 pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
+pub use features::watchlists::mcp::legacy_json_response;
 pub use features::watchlists::{
     FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, PosterPath, ReleaseDate, SetWatched,
     SetWatchedOutcome, SummarySelection, TimelineFilters, TimelineView, WatchlistDetail,
