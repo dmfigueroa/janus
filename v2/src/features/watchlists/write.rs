@@ -65,7 +65,6 @@ pub enum SkipOutcome {
     Paused,
 }
 
-/// Watch Now card action. Skip leaves items unwatched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardAction {
     Watched,
