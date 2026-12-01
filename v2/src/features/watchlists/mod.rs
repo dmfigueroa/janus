@@ -21,7 +21,7 @@ pub mod mcp;
 
 pub mod discovery;
 
-mod browse;
+pub mod browse;
 
 pub mod dialog;
 

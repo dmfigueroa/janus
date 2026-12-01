@@ -224,6 +224,7 @@ fn length_limit_exceeded(error: &dyn std::error::Error) -> bool {
 
 pub use features::search;
 pub use features::watchlists::addition;
+pub use features::watchlists::browse;
 pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
 pub use features::watchlists::{
