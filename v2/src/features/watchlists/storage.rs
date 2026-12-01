@@ -146,52 +146,28 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
            SELECT watchlist_items.*,\
              row_number() OVER (\
                PARTITION BY watchlist_id ORDER BY is_watched, {order}\
-             ) AS cover_rank,\
-             row_number() OVER (\
-               PARTITION BY watchlist_id, is_watched ORDER BY {order}\
-             ) AS unwatched_rank \
+             ) AS cover_rank \
            FROM watchlist_items WHERE watchlist_id IN ({placeholders})\
-         ) WHERE cover_rank=1 OR (is_watched=0 AND unwatched_rank=1)"
+         ) WHERE cover_rank=1"
     );
     let values = watchlist_ids.iter().map(|id| (*id).into()).collect();
-    let selected = database
+    database
         .query_all_raw(statement(&sql, values))
         .await?
         .iter()
-        .try_fold(HashMap::<i64, SelectedItems>::new(), |mut selected, row| {
-            let id = row.try_get::<i64>("", "watchlist_id")?;
-            let cover_rank = row.try_get::<i64>("", "cover_rank")?;
-            let unwatched_rank = row.try_get::<i64>("", "unwatched_rank")?;
-            let entry = selected.entry(id).or_default();
-            let item = item(row)?;
-            if cover_rank == 1 {
-                entry.cover_item = Some(item.clone());
-            }
-            if unwatched_rank == 1 && item.is_unwatched() {
-                entry.next_unwatched = Some(item);
-            }
-            Ok::<_, DbErr>(selected)
-        })?;
-    Ok(selected
-        .into_iter()
-        .filter_map(|(id, selected)| {
-            selected.cover_item.map(|cover_item| {
-                (
-                    id,
-                    SelectedSummary {
-                        next_unwatched: selected.next_unwatched,
-                        cover_item,
-                    },
-                )
-            })
+        .map(|row| {
+            let watchlist_id = row.try_get::<i64>("", "watchlist_id")?;
+            let cover_item = item(row)?;
+            let next_unwatched = cover_item.is_unwatched().then(|| cover_item.clone());
+            Ok((
+                watchlist_id,
+                SelectedSummary {
+                    next_unwatched,
+                    cover_item,
+                },
+            ))
         })
-        .collect())
-}
-
-#[derive(Default)]
-struct SelectedItems {
-    cover_item: Option<WatchlistItem>,
-    next_unwatched: Option<WatchlistItem>,
+        .collect()
 }
 
 pub(super) fn record(row: &QueryResult) -> Result<WatchlistRecord, DbErr> {
