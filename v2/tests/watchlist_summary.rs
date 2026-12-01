@@ -1,12 +1,15 @@
-use janus_v2::{SummarySelection, WatchlistItem, build_stats, progress, stats_from_items};
+use janus_v2::{
+    ItemOrderMode, MediaType, SummarySelection, WatchlistItem, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, build_stats, progress, stats_from_items,
+};
 
-fn item(id: i64, watched: bool, poster: Option<&str>, media: &str) -> WatchlistItem {
+fn item(id: i64, watched: bool, poster: Option<&str>, media: MediaType) -> WatchlistItem {
     WatchlistItem {
         id,
         watchlist_id: 1,
         tmdb_id: format!("tmdb-{id}"),
         source: "tmdb".into(),
-        media_type: media.into(),
+        media_type: media,
         title: format!("Item {id}"),
         parent_id: None,
         parent_title: None,
@@ -20,6 +23,30 @@ fn item(id: i64, watched: bool, poster: Option<&str>, media: &str) -> WatchlistI
         is_watched: watched,
         authors: None,
         added_at: "2020-01-01 00:00:00".into(),
+    }
+}
+
+fn summary(total_items: usize, watched_items: usize, paused_at: Option<&str>) -> WatchlistSummary {
+    WatchlistSummary {
+        watchlist: WatchlistRecord {
+            id: 1,
+            name: "List".into(),
+            description: None,
+            item_order_mode: ItemOrderMode::Release,
+            created_at: "2020-01-01 00:00:00".into(),
+            updated_at: None,
+            last_watched_at: None,
+            last_item_added_at: None,
+            paused_at: paused_at.map(str::to_owned),
+        },
+        stats: WatchlistStats {
+            total_items,
+            watched_items,
+            progress: progress(total_items, watched_items),
+            next_unwatched: None,
+            cover_image: None,
+            cover_media_type: None,
+        },
     }
 }
 
@@ -43,9 +70,9 @@ fn partial_progress_stays_below_one_hundred() {
 #[test]
 fn detail_stats_select_next_unwatched_for_cover_media_type() {
     let items = vec![
-        item(1, true, Some("/watched.jpg"), "movie"),
-        item(2, false, None, "episode"),
-        item(3, false, Some("/later.jpg"), "book"),
+        item(1, true, Some("/watched.jpg"), MediaType::Movie),
+        item(2, false, None, MediaType::Episode),
+        item(3, false, Some("/later.jpg"), MediaType::Book),
     ];
     let stats = stats_from_items(&items);
     assert_eq!(stats.total_items, 3);
@@ -53,12 +80,12 @@ fn detail_stats_select_next_unwatched_for_cover_media_type() {
     assert_eq!(stats.progress, 33);
     assert_eq!(stats.next_unwatched.as_ref().unwrap().id, 2);
     assert_eq!(stats.cover_image, None);
-    assert_eq!(stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(stats.cover_media_type, Some(MediaType::Episode));
 }
 
 #[test]
 fn completed_detail_stats_use_the_first_item_cover() {
-    let watched = vec![item(1, true, Some("/first.jpg"), "movie")];
+    let watched = vec![item(1, true, Some("/first.jpg"), MediaType::Movie)];
     let completed = stats_from_items(&watched);
     assert_eq!(completed.progress, 100);
     assert!(completed.next_unwatched.is_none());
@@ -67,10 +94,39 @@ fn completed_detail_stats_use_the_first_item_cover() {
 
 #[test]
 fn summary_builds_cover_from_the_selected_item_without_extra_state() {
-    let next = item(2, false, Some("/next.jpg"), "episode");
-    let first = item(3, false, None, "book");
+    let next = item(2, false, Some("/next.jpg"), MediaType::Episode);
+    let first = item(3, false, None, MediaType::Book);
     let stats = build_stats(3, 1, SummarySelection::new(Some(next), Some(&first)));
     assert_eq!(stats.progress, 33);
     assert_eq!(stats.cover_image.as_deref(), Some("/next.jpg"));
-    assert_eq!(stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(stats.cover_media_type, Some(MediaType::Episode));
+}
+
+#[test]
+fn lifecycle_classifies_empty_completed_paused_and_rotation() {
+    assert_eq!(summary(0, 0, None).lifecycle(), WatchlistLifecycle::Empty);
+    assert_eq!(
+        summary(2, 2, None).lifecycle(),
+        WatchlistLifecycle::Completed
+    );
+    assert_eq!(
+        summary(2, 1, Some("2020-01-02 00:00:00")).lifecycle(),
+        WatchlistLifecycle::Paused
+    );
+    assert_eq!(
+        summary(2, 1, None).lifecycle(),
+        WatchlistLifecycle::Rotation
+    );
+}
+
+#[test]
+fn lifecycle_empty_and_completed_win_over_paused() {
+    assert_eq!(
+        summary(0, 0, Some("2020-01-02 00:00:00")).lifecycle(),
+        WatchlistLifecycle::Empty
+    );
+    assert_eq!(
+        summary(3, 3, Some("2020-01-02 00:00:00")).lifecycle(),
+        WatchlistLifecycle::Completed
+    );
 }

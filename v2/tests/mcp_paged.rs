@@ -3,7 +3,7 @@ mod common;
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
 use janus_v2::mcp::paged::{contract, contracts, item_envelope, summary_envelope};
 use janus_v2::{
-    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, SummaryPage, WatchlistItem,
+    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, MediaType, SummaryPage, WatchlistItem,
     WatchlistRecord, WatchlistStats, WatchlistSummary,
 };
 use serde_json::Value;
@@ -14,7 +14,7 @@ fn item() -> WatchlistItem {
         watchlist_id: 3,
         tmdb_id: "tmdb-7".into(),
         source: "tmdb".into(),
-        media_type: "episode".into(),
+        media_type: MediaType::Episode,
         title: "Pilot".into(),
         parent_id: Some("tmdb-1".into()),
         parent_title: Some("Show".into()),
@@ -50,7 +50,7 @@ fn summary() -> WatchlistSummary {
             progress: 0,
             next_unwatched: Some(item()),
             cover_image: Some("/pilot.jpg".into()),
-            cover_media_type: Some("episode".into()),
+            cover_media_type: Some(MediaType::Episode),
         },
     }
 }
@@ -95,7 +95,7 @@ fn title_pages_satisfy_the_find_schema() {
         results: ItemResults::Titles(vec![GroupedTitle {
             source: "tmdb".into(),
             provider_id: "tmdb-1".into(),
-            media_type: "episode".into(),
+            media_type: MediaType::Episode,
             title: "Show".into(),
             matching_item_count: 1,
         }]),
