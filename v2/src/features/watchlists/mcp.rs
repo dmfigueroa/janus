@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 
 pub mod batched;
+pub mod lineups;
 pub mod media;
 pub mod paged;
 
@@ -30,6 +31,7 @@ pub(super) enum McpCallError {
 
 enum Route {
     Paged(&'static paged::Contract),
+    Lineups(&'static lineups::Contract),
     Batched(&'static batched::Contract),
     Search,
     Add,
@@ -57,6 +59,7 @@ pub(super) fn output_schema(properties: Value, required: Option<Value>) -> Arc<M
 fn tools() -> Vec<Tool> {
     paged::tools()
         .into_iter()
+        .chain(lineups::tools())
         .chain(media::tools())
         .chain(batched::tools())
         .collect()
@@ -64,6 +67,7 @@ fn tools() -> Vec<Tool> {
 
 fn tool(name: &str) -> Option<Tool> {
     paged::tool(name)
+        .or_else(|| lineups::tool(name))
         .or_else(|| media::tool(name))
         .or_else(|| batched::tool(name))
 }
@@ -77,6 +81,7 @@ fn route(name: &str) -> Option<Route> {
     }
     paged::contract(name)
         .map(Route::Paged)
+        .or_else(|| lineups::contract(name).map(Route::Lineups))
         .or_else(|| batched::contract(name).map(Route::Batched))
 }
 
@@ -129,6 +134,7 @@ impl ServerHandler for WatchlistMcp {
         let arguments = request.arguments.unwrap_or_default();
         let called = match route {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
+            Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
             Route::Search => media::call_search(self.catalog.as_ref(), arguments).await,
             Route::Add => media::call_add(&self.lists, self.catalog.as_ref(), arguments).await,

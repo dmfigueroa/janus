@@ -1,11 +1,13 @@
 use super::Watchlists;
-use super::browse::{BrowseError, BrowseFilters, BrowseView, WatchNowView};
+use super::browse::{BrowseError, BrowseFilters, BrowseView};
 use super::web::{self, ListFilters};
 use super::write::{
     CardAction, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoCard, UndoOutcome,
 };
+use crate::features::lineups::{self, Lineup, LineupReference};
 use crate::http::{
-    FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other, with_api_vary,
+    FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other, see_other_owned,
+    with_api_vary,
 };
 use askama::Template;
 use axum::{
@@ -20,6 +22,8 @@ use serde::Deserialize;
 #[serde(default)]
 pub(crate) struct LifecycleBody {
     surface: String,
+    #[serde(rename = "lineupId")]
+    lineup_id: String,
     query: String,
     cursor: String,
     #[serde(rename = "itemId")]
@@ -29,45 +33,6 @@ pub(crate) struct LifecycleBody {
     previous_position: Option<String>,
     #[serde(rename = "appliedPosition")]
     applied_position: String,
-}
-
-#[derive(Template)]
-#[template(path = "watch-now-list.html")]
-struct WatchNowFragment<'a> {
-    view: &'a WatchNowView,
-}
-
-#[derive(Template)]
-#[template(path = "watch-now.html")]
-struct WatchNowPage<'a> {
-    view: &'a WatchNowView,
-    nav: crate::features::PrimaryNav,
-}
-
-pub(crate) async fn page(
-    State(lists): State<Watchlists>,
-) -> Result<Html<String>, (StatusCode, &'static str)> {
-    let summaries = lists.all_summaries().await.map_err(|error| {
-        eprintln!("Watch Now failed: {error}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to load Watch Now.",
-        )
-    })?;
-    let view = WatchNowView::from_summaries(&summaries);
-    WatchNowPage {
-        view: &view,
-        nav: crate::features::PrimaryNav::watch(),
-    }
-    .render()
-    .map(Html)
-    .map_err(|error| {
-        eprintln!("Watch Now render failed: {error}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to load Watch Now.",
-        )
-    })
 }
 
 #[derive(Template)]
@@ -85,6 +50,7 @@ struct UndoNotice<'a> {
     href: &'a str,
     target: &'a str,
     surface: &'a str,
+    lineup_id: &'a str,
     query: &'a str,
     cursor: &'a str,
     item_id: i64,
@@ -411,12 +377,14 @@ async fn respond(
         };
     }
     if format.representation() == Representation::Html {
-        let location = if body.surface == "watch-now" {
-            "/v2"
-        } else {
-            "/v2/watchlists"
+        return match body.surface.as_str() {
+            "watch-now" => see_other("/v2"),
+            "lineup" => match parse_lineup_id(&body.lineup_id) {
+                Some(lineup_id) => see_other_owned(format!("/v2/rotations/custom/{lineup_id}")),
+                None => see_other("/v2"),
+            },
+            _ => see_other("/v2/watchlists"),
         };
-        return see_other(location);
     }
     json_outcome(StatusCode::OK, id, &saved)
 }
@@ -428,25 +396,47 @@ async fn render_surface(
     saved: &Saved,
 ) -> Result<String, Rejection> {
     let surface = body.surface.as_str();
-    let summaries = lists.all_summaries().await.map_err(|error| {
-        eprintln!("Lifecycle refresh failed: {error}");
-        Rejection::Internal
-    })?;
-    let markup = if surface == "watch-now" {
-        let view = WatchNowView::from_summaries(&summaries);
-        WatchNowFragment { view: &view }
-            .render()
-            .map_err(|_| Rejection::Internal)?
-    } else {
-        let view =
-            BrowseView::build(&summaries, &refresh_filters(filters, body)).map_err(|error| {
-                match error {
+    let (markup, target) = match surface {
+        "watch-now" => {
+            let all_lineups = lineups::read_lineups(lists).await.map_err(|error| {
+                eprintln!("Watch Now lifecycle refresh failed: {error}");
+                Rejection::Internal
+            })?;
+            let html = lineups::web::render_watch_now_fragment(&all_lineups)
+                .map_err(|_| Rejection::Internal)?;
+            (html, "#watch-now")
+        }
+        "lineup" => {
+            let lineup_id = parse_lineup_id(&body.lineup_id)
+                .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
+            let lineup = lineups::read_lineup(lists, LineupReference::Custom(lineup_id))
+                .await
+                .map_err(|error| {
+                    eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {error}");
+                    Rejection::Internal
+                })?;
+            let Some(Lineup::Custom(custom)) = lineup else {
+                return Err(Rejection::NotFound);
+            };
+            let html = lineups::web::render_custom_lineup_fragment(&custom)
+                .map_err(|_| Rejection::Internal)?;
+            (html, "#lineup-detail")
+        }
+        _ => {
+            let summaries = lists.all_summaries().await.map_err(|error| {
+                eprintln!("Lifecycle refresh failed: {error}");
+                Rejection::Internal
+            })?;
+            let view = BrowseView::build(&summaries, &refresh_filters(filters, body)).map_err(
+                |error| match error {
                     BrowseError::InvalidCursor => {
                         Rejection::BadRequest("Invalid watchlist cursor.")
                     }
-                }
-            })?;
-        web::render_browse(&view).map_err(|_| Rejection::Internal)?
+                },
+            )?;
+            let html = web::render_browse(&view).map_err(|_| Rejection::Internal)?;
+            (html, "#watchlist-browse")
+        }
     };
     if saved.notice.is_empty() {
         return Ok(markup);
@@ -454,12 +444,9 @@ async fn render_surface(
     let href = undo_href(saved);
     let undo = saved.undo.as_ref().map(|undo| UndoNotice {
         href: &href,
-        target: if surface == "watch-now" {
-            "#watch-now"
-        } else {
-            "#watchlist-browse"
-        },
+        target,
         surface,
+        lineup_id: &body.lineup_id,
         query: &body.query,
         cursor: &body.cursor,
         item_id: undo.item_id,
@@ -475,6 +462,10 @@ async fn render_surface(
         .render()
         .map_err(|_| Rejection::Internal)?;
     Ok(format!("{markup}{extra}"))
+}
+
+fn parse_lineup_id(raw: &str) -> Option<i64> {
+    raw.trim().parse::<i64>().ok().filter(|id| *id > 0)
 }
 
 fn refresh_filters(filters: &ListFilters, body: &LifecycleBody) -> BrowseFilters {

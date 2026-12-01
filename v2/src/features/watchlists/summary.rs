@@ -129,3 +129,17 @@ pub fn progress(total_items: usize, watched_items: usize) -> u64 {
         percentage.min(99.0) as u64
     }
 }
+
+pub fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {
+    left.watchlist
+        .last_watched_at
+        .is_some()
+        .cmp(&right.watchlist.last_watched_at.is_some())
+        .then_with(|| {
+            left.watchlist
+                .last_watched_at
+                .cmp(&right.watchlist.last_watched_at)
+        })
+        .then_with(|| left.watchlist.created_at.cmp(&right.watchlist.created_at))
+        .then_with(|| left.watchlist.id.cmp(&right.watchlist.id))
+}

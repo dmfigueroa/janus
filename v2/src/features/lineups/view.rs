@@ -1,0 +1,114 @@
+use super::{CustomLineup, Lineup};
+use crate::features::watchlists::browse::{BrowseCard, lineup_card, next_item_with_parent_label};
+
+const FEATURED_LIMIT: usize = 3;
+const UPCOMING_LIMIT: usize = 6;
+
+#[derive(Debug)]
+pub struct UpcomingChip {
+    pub watchlist_id: i64,
+    pub label: String,
+}
+
+#[derive(Debug)]
+pub struct WatchNowLineupView {
+    pub name: String,
+    pub custom_href: Option<String>,
+    pub featured: Vec<BrowseCard>,
+    pub upcoming: Vec<UpcomingChip>,
+    pub show_view_all: bool,
+}
+
+#[derive(Debug)]
+pub struct WatchNowView {
+    pub lineups: Vec<WatchNowLineupView>,
+    pub empty: bool,
+}
+
+impl WatchNowView {
+    pub fn from_lineups(lineups: &[Lineup]) -> Self {
+        let visible = lineups
+            .iter()
+            .filter(|lineup| lineup.is_visible_on_watch_now())
+            .map(watch_now_lineup)
+            .collect::<Vec<_>>();
+        let empty = visible.is_empty();
+        Self {
+            lineups: visible,
+            empty,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct CustomLineupView {
+    pub id: i64,
+    pub name: String,
+    pub cards: Vec<BrowseCard>,
+    pub empty: bool,
+}
+
+impl CustomLineupView {
+    pub fn from_lineup(lineup: &CustomLineup) -> Self {
+        let scope = format!("lineup-{}", lineup.identity.id);
+        let cards = lineup
+            .eligible_watchlists
+            .iter()
+            .map(|summary| {
+                lineup_card(
+                    summary,
+                    "lineup",
+                    "#lineup-detail",
+                    &scope,
+                    Some(lineup.identity.id),
+                )
+            })
+            .collect::<Vec<_>>();
+        let empty = cards.is_empty();
+        Self {
+            id: lineup.identity.id,
+            name: lineup.identity.name.clone(),
+            cards,
+            empty,
+        }
+    }
+}
+
+fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
+    let (custom_href, menu_scope) = match lineup {
+        Lineup::System(system) => (
+            None,
+            format!("watch-now-system-{}", system.system_key.as_str()),
+        ),
+        Lineup::Custom(custom) => (
+            Some(format!("/v2/rotations/custom/{}", custom.identity.id)),
+            format!("watch-now-custom-{}", custom.identity.id),
+        ),
+    };
+    let eligible = lineup.eligible_watchlists();
+    let featured = eligible
+        .iter()
+        .take(FEATURED_LIMIT)
+        .map(|summary| lineup_card(summary, "watch-now", "#watch-now", &menu_scope, None))
+        .collect();
+    let upcoming = eligible
+        .iter()
+        .skip(FEATURED_LIMIT)
+        .take(UPCOMING_LIMIT - FEATURED_LIMIT)
+        .filter_map(|summary| {
+            let next_item = summary.stats.next_unwatched.as_ref()?;
+            Some(UpcomingChip {
+                watchlist_id: summary.watchlist.id,
+                label: next_item_with_parent_label(next_item),
+            })
+        })
+        .collect();
+    let show_view_all = custom_href.is_some() && eligible.len() > UPCOMING_LIMIT;
+    WatchNowLineupView {
+        name: lineup.identity().name.clone(),
+        custom_href,
+        featured,
+        upcoming,
+        show_view_all,
+    }
+}

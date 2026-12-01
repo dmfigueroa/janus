@@ -1,0 +1,437 @@
+use janus_v2::{
+    LifecycleOutcome, Lineup, LineupReference, SetWatched, SkipOutcome, SystemLineupKey,
+    Watchlists, read_lineup, read_lineups,
+};
+use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
+use std::{
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct Fixture(PathBuf);
+
+impl Fixture {
+    fn v1() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "janus-v2-lineups-{}-{}.db",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/create_v1_fixture.cjs"
+            ))
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "v1 fixture creation failed");
+        Self(path)
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = self.0.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(sidecar);
+        }
+    }
+}
+
+async fn lists(fixture: &Fixture) -> Watchlists {
+    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+}
+
+async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
+    lists
+        .0
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            sql,
+            values,
+        ))
+        .await
+        .unwrap();
+}
+
+async fn insert_watchlist(
+    lists: &Watchlists,
+    id: i64,
+    name: &str,
+    last_watched_at: Option<&str>,
+    paused_at: Option<&str>,
+) {
+    execute(
+        lists,
+        "INSERT INTO watchlists(id, name, item_order_mode, created_at, last_watched_at, paused_at) \
+         VALUES(?, ?, 'release', '2024-01-01 00:00:00', ?, ?)",
+        vec![
+            id.into(),
+            name.into(),
+            last_watched_at.map(str::to_owned).into(),
+            paused_at.map(str::to_owned).into(),
+        ],
+    )
+    .await;
+}
+
+async fn insert_item(
+    lists: &Watchlists,
+    id: i64,
+    watchlist_id: i64,
+    media_type: &str,
+    title: &str,
+    is_watched: bool,
+) {
+    execute(
+        lists,
+        "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, is_watched, added_at) \
+         VALUES(?, ?, ?, 'tmdb', ?, ?, ?, '2024-01-01 00:00:00')",
+        vec![
+            id.into(),
+            watchlist_id.into(),
+            format!("ext-{id}").into(),
+            media_type.into(),
+            title.into(),
+            i64::from(is_watched).into(),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn starts_with_five_enabled_automatic_lineups_in_default_order_idempotently() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+
+    let first = read_lineups(&lists).await.unwrap();
+    let second = read_lineups(&lists).await.unwrap();
+    assert_eq!(first, second);
+
+    let summary: Vec<(LineupReference, String, bool, i64)> = first
+        .iter()
+        .map(|lineup| {
+            let identity = lineup.identity();
+            (
+                lineup.reference(),
+                identity.name.clone(),
+                identity.enabled,
+                identity.rank,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            (
+                LineupReference::System(SystemLineupKey::Movie),
+                "Movies".into(),
+                true,
+                0
+            ),
+            (
+                LineupReference::System(SystemLineupKey::Television),
+                "TV".into(),
+                true,
+                1
+            ),
+            (
+                LineupReference::System(SystemLineupKey::Game),
+                "Games".into(),
+                true,
+                2
+            ),
+            (
+                LineupReference::System(SystemLineupKey::Book),
+                "Books".into(),
+                true,
+                3
+            ),
+            (
+                LineupReference::System(SystemLineupKey::Comic),
+                "Comics".into(),
+                true,
+                4
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn maps_all_seven_media_types_to_their_automatic_lineup() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(&lists, "DELETE FROM watchlists", vec![]).await;
+
+    let mappings = [
+        (100, "movie", SystemLineupKey::Movie),
+        (101, "episode", SystemLineupKey::Television),
+        (102, "anime", SystemLineupKey::Television),
+        (103, "game", SystemLineupKey::Game),
+        (104, "book", SystemLineupKey::Book),
+        (105, "comic", SystemLineupKey::Comic),
+        (106, "manga", SystemLineupKey::Comic),
+    ];
+    for (id, media_type, _) in mappings {
+        insert_watchlist(&lists, id, &format!("List {media_type}"), None, None).await;
+        insert_item(&lists, id * 10, id, media_type, "Next item", false).await;
+    }
+
+    let lineups = read_lineups(&lists).await.unwrap();
+    for (watchlist_id, media_type, expected_key) in mappings {
+        let lineup = lineups
+            .iter()
+            .find(|entry| entry.reference() == LineupReference::System(expected_key))
+            .unwrap();
+        let eligible_ids: Vec<i64> = lineup
+            .eligible_watchlists()
+            .iter()
+            .map(|summary| summary.watchlist.id)
+            .collect();
+        assert!(
+            eligible_ids.contains(&watchlist_id),
+            "expected media type {media_type} (watchlist {watchlist_id}) in {expected_key:?}, got {eligible_ids:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn preserves_custom_membership_enabled_state_names_display_order_and_eligibility() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(&lists, "DELETE FROM watchlists", vec![]).await;
+
+    insert_watchlist(&lists, 1, "Active Older", Some("2024-01-02 00:00:00"), None).await;
+    insert_watchlist(&lists, 2, "Active Newer", Some("2024-01-05 00:00:00"), None).await;
+    insert_watchlist(
+        &lists,
+        3,
+        "Paused Member",
+        Some("2024-01-01 00:00:00"),
+        Some("2024-02-01 00:00:00"),
+    )
+    .await;
+    insert_watchlist(
+        &lists,
+        4,
+        "Completed Member",
+        Some("2024-01-01 00:00:00"),
+        None,
+    )
+    .await;
+    insert_watchlist(&lists, 5, "Empty Member", None, None).await;
+
+    insert_item(&lists, 10, 1, "movie", "Film A", false).await;
+    insert_item(&lists, 20, 2, "game", "Game B", false).await;
+    insert_item(&lists, 30, 3, "book", "Paused Book", false).await;
+    insert_item(&lists, 40, 4, "movie", "Done Film", true).await;
+
+    let _ = read_lineups(&lists).await.unwrap();
+    execute(&lists, "UPDATE lineups SET rank = rank + 2", vec![]).await;
+    execute(
+        &lists,
+        "UPDATE lineups SET rank = 10 WHERE system_key = 'movie'",
+        vec![],
+    )
+    .await;
+    execute(
+        &lists,
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) \
+         VALUES (50, 'custom', NULL, 'Weekend Binge', 1, 0), \
+                (51, 'custom', NULL, 'Archived Shelf', 0, 1)",
+        vec![],
+    )
+    .await;
+    for watchlist_id in [1_i64, 2, 3, 4, 5] {
+        execute(
+            &lists,
+            "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES(50, ?)",
+            vec![watchlist_id.into()],
+        )
+        .await;
+    }
+    execute(
+        &lists,
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES(51, 1)",
+        vec![],
+    )
+    .await;
+
+    let lineups = read_lineups(&lists).await.unwrap();
+    assert_eq!(lineups[0].identity().name, "Weekend Binge");
+    assert!(lineups[0].identity().enabled);
+    assert!(lineups[0].is_visible_on_watch_now());
+
+    let Lineup::Custom(weekend) = &lineups[0] else {
+        panic!("expected custom lineup at rank 0");
+    };
+    let configured_ids: Vec<i64> = weekend
+        .configured_watchlists
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect();
+    assert_eq!(configured_ids, vec![5, 3, 4, 1, 2]);
+    let eligible_ids: Vec<i64> = weekend
+        .eligible_watchlists
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect();
+    assert_eq!(eligible_ids, vec![1, 2]);
+
+    assert_eq!(lineups[1].identity().name, "Archived Shelf");
+    assert!(!lineups[1].identity().enabled);
+    assert!(!lineups[1].is_visible_on_watch_now());
+    let Lineup::Custom(archived) = &lineups[1] else {
+        panic!("expected custom lineup at rank 1");
+    };
+    assert_eq!(archived.configured_watchlists.len(), 1);
+    assert_eq!(archived.eligible_watchlists.len(), 1);
+
+    assert_eq!(
+        lineups.last().unwrap().reference(),
+        LineupReference::System(SystemLineupKey::Movie)
+    );
+    let movies = read_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
+        .await
+        .unwrap()
+        .unwrap();
+    let movie_ids: Vec<i64> = movies
+        .eligible_watchlists()
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect();
+    assert_eq!(movie_ids, vec![1]);
+
+    assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
+    let after_skip = read_lineup(&lists, LineupReference::Custom(50))
+        .await
+        .unwrap()
+        .unwrap();
+    let after_skip_ids: Vec<i64> = after_skip
+        .eligible_watchlists()
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect();
+    assert_eq!(after_skip_ids, vec![2, 1]);
+
+    assert_eq!(
+        lists.pause_watchlist(2).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    let after_pause = read_lineup(&lists, LineupReference::Custom(50))
+        .await
+        .unwrap()
+        .unwrap();
+    let Lineup::Custom(after_pause) = after_pause else {
+        panic!("expected custom lineup");
+    };
+    assert_eq!(after_pause.configured_watchlists.len(), 5);
+    assert_eq!(
+        after_pause
+            .eligible_watchlists
+            .iter()
+            .map(|summary| summary.watchlist.id)
+            .collect::<Vec<_>>(),
+        vec![1]
+    );
+
+    assert_eq!(
+        lists.resume_watchlist(2).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    let _ = lists
+        .set_watched(SetWatched {
+            item_id: 40,
+            is_watched: false,
+            update_watchlist_recency: false,
+            expect_watchlist_id: Some(4),
+        })
+        .await
+        .unwrap();
+    let reopened = read_lineup(&lists, LineupReference::Custom(50))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reopened
+            .eligible_watchlists()
+            .iter()
+            .map(|summary| summary.watchlist.id)
+            .collect::<Vec<_>>(),
+        vec![4, 2, 1]
+    );
+}
+
+#[tokio::test]
+async fn read_lineup_rejects_missing_non_positive_and_system_id_as_custom() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+
+    let seeded = read_lineups(&lists).await.unwrap();
+    let movie_id = seeded
+        .iter()
+        .find(|entry| entry.reference() == LineupReference::System(SystemLineupKey::Movie))
+        .unwrap()
+        .identity()
+        .id;
+
+    assert!(
+        read_lineup(&lists, LineupReference::Custom(movie_id))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        read_lineup(&lists, LineupReference::Custom(0))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        read_lineup(&lists, LineupReference::Custom(-5))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        read_lineup(&lists, LineupReference::Custom(999_999))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn open_database_rejects_invalid_stored_lineup_rows() {
+    let invalid_rows = [
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'system', NULL, 'Broken', 1, 0)",
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'custom', 'movie', 'Broken', 1, 0)",
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'system', 'anime', 'Broken', 1, 0)",
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'custom', NULL, 'Broken', 2, 0)",
+    ];
+    for sql in invalid_rows {
+        let fixture = Fixture::v1();
+        {
+            let database = janus_v2::open_database(&fixture.0).await.unwrap();
+            database
+                .execute_raw(Statement::from_string(DbBackend::Sqlite, sql.to_owned()))
+                .await
+                .unwrap();
+        }
+        let error = janus_v2::open_database(&fixture.0)
+            .await
+            .expect_err(&format!("invalid lineup row must fail open: {sql}"));
+        assert!(
+            error.to_string().contains("Incompatible v1 stored values"),
+            "unexpected error for {sql}: {error}"
+        );
+    }
+}

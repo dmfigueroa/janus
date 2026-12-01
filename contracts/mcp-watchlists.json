@@ -89,6 +89,18 @@
           "destructiveHint": false,
           "idempotentHint": false
         }
+      },
+      {
+        "name": "list_lineups",
+        "title": "List lineups",
+        "description": "List all lineups in configured order.",
+        "annotations": { "readOnlyHint": true, "destructiveHint": false }
+      },
+      {
+        "name": "get_lineup",
+        "title": "Get lineup",
+        "description": "Read configured and eligible watchlists in a lineup.",
+        "annotations": { "readOnlyHint": true, "destructiveHint": false }
       }
     ],
     "pending": [
@@ -96,8 +108,6 @@
       "create_lineups",
       "delete_lineups",
       "delete_watchlists",
-      "get_lineup",
-      "list_lineups",
       "merge_watchlists",
       "move_watchlist_items",
       "move_watchlist_parents",
@@ -777,6 +787,74 @@
           "expect": { "kind": "toolError" }
         }
       ]
+    },
+    {
+      "id": "lineups-list-and-get-configured-and-eligible",
+      "description": "list_lineups and get_lineup seed automatic defaults, preserve custom order/enabled/memberships, and exclude empty/paused lists from eligibleWatchlists",
+      "mutating": false,
+      "setupSql": [
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES (1, 'system', 'movie', 'Movies', 1, 2), (2, 'system', 'television', 'TV', 1, 3), (3, 'system', 'game', 'Games', 1, 4), (4, 'system', 'book', 'Books', 1, 5), (5, 'system', 'comic', 'Comics', 1, 6), (10, 'custom', NULL, 'Weekend Mix', 1, 0), (11, 'custom', NULL, 'Disabled Shelf', 0, 1)",
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES (10, 41), (10, 42), (10, 43), (11, 41)"
+      ],
+      "steps": [
+        {
+          "tool": "list_lineups",
+          "arguments": {},
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "system", "key": "television" } },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 10 } },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 11 } },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 1 } },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 999 } },
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "lineups-seed-on-first-read-and-reject-bad-reference",
+      "description": "first lineup read seeds all five automatic lineups and invalid references return toolError",
+      "mutating": false,
+      "steps": [
+        {
+          "tool": "list_lineups",
+          "arguments": {},
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "system", "key": "movie" } },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 0 } },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "get_lineup",
+          "arguments": {},
+          "expect": { "kind": "toolError" }
+        }
+      ]
     }
   ],
   "statefulSequences": [
@@ -916,6 +994,48 @@
             "mediaType": "episode",
             "resultView": "titles"
           },
+          "mutating": false
+        }
+      ]
+    },
+    {
+      "id": "v1-lineup-configuration-v2-reads-and-rotation-interleaved",
+      "description": "v1 creates and configures a custom lineup, both agree on list_lineups/get_lineup, v2 skips a watchlist, and both agree on updated rotation order",
+      "steps": [
+        {
+          "actor": "v1",
+          "tool": "create_lineups",
+          "arguments": { "lineups": [{ "name": "Shared Evening" }] },
+          "mutating": true
+        },
+        {
+          "actor": "v1",
+          "tool": "set_lineup_watchlists",
+          "arguments": { "reference": { "kind": "custom", "id": 6 }, "watchlistIds": [41, 42, 43] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "list_lineups",
+          "arguments": {},
+          "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 6 } },
+          "mutating": false
+        },
+        {
+          "actor": "v2",
+          "tool": "skip_watchlists",
+          "arguments": { "watchlistIds": [43] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "get_lineup",
+          "arguments": { "reference": { "kind": "custom", "id": 6 } },
           "mutating": false
         }
       ]

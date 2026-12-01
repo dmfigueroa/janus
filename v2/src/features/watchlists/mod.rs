@@ -5,10 +5,11 @@ pub struct Watchlists(pub DatabaseConnection);
 
 pub use item_order::ItemOrderMode;
 pub use media_type::MediaType;
+pub(crate) use snapshot::all_summaries_in;
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord};
 pub use summary::{
-    SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats, progress,
-    stats_from_items,
+    SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
+    compare_recency, progress, stats_from_items,
 };
 pub use write::{
     CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemTitle, LifecycleOutcome,

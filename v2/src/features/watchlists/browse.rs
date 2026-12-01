@@ -6,7 +6,7 @@
 //! search fragment; they do not re-implement these rules.
 
 use super::discovery::folded;
-use super::{MediaType, WatchlistItem, WatchlistLifecycle, WatchlistSummary};
+use super::{MediaType, WatchlistItem, WatchlistLifecycle, WatchlistSummary, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 const PAGE_SIZE: usize = 50;
@@ -58,6 +58,8 @@ pub struct BrowseCard {
     pub paused_since: Option<String>,
     pub surface: &'static str,
     pub target: &'static str,
+    pub menu_id: String,
+    pub lineup_id: String,
     pub query: String,
     pub cursor: String,
     pub next_item_id: Option<i64>,
@@ -120,10 +122,15 @@ impl BrowseView {
                     summary.lifecycle(),
                     card(
                         summary,
-                        "browse",
-                        &query,
-                        filters.cursor.as_deref().unwrap_or(""),
-                        false,
+                        CardContext {
+                            surface: "browse",
+                            target: "#watchlist-browse",
+                            menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
+                            lineup_id: "",
+                            query: &query,
+                            cursor: filters.cursor.as_deref().unwrap_or(""),
+                            up_next: false,
+                        },
                     ),
                 )
             })
@@ -223,35 +230,40 @@ fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<Brows
         .collect()
 }
 
-#[derive(Debug)]
-pub struct WatchNowView {
-    pub cards: Vec<BrowseCard>,
-    pub empty: bool,
+struct CardContext<'a> {
+    surface: &'static str,
+    target: &'static str,
+    menu_id: &'a str,
+    lineup_id: &'a str,
+    query: &'a str,
+    cursor: &'a str,
+    up_next: bool,
 }
 
-impl WatchNowView {
-    pub fn from_summaries(summaries: &[WatchlistSummary]) -> Self {
-        let mut eligible = summaries
-            .iter()
-            .filter(|summary| summary.eligible())
-            .collect::<Vec<_>>();
-        eligible.sort_by(|left, right| compare_recency(left, right));
-        let cards = eligible
-            .into_iter()
-            .map(|summary| card(summary, "watch-now", "", "", true))
-            .collect::<Vec<_>>();
-        let empty = cards.is_empty();
-        Self { cards, empty }
-    }
-}
-
-fn card(
+pub(crate) fn lineup_card(
     summary: &WatchlistSummary,
     surface: &'static str,
-    query: &str,
-    cursor: &str,
-    up_next: bool,
+    target: &'static str,
+    menu_scope: &str,
+    lineup_id: Option<i64>,
 ) -> BrowseCard {
+    let menu_id = format!("card-menu-{}-{menu_scope}", summary.watchlist.id);
+    let lineup_id = lineup_id.map(|id| id.to_string()).unwrap_or_default();
+    card(
+        summary,
+        CardContext {
+            surface,
+            target,
+            menu_id: &menu_id,
+            lineup_id: &lineup_id,
+            query: "",
+            cursor: "",
+            up_next: true,
+        },
+    )
+}
+
+fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> BrowseCard {
     let stats = &summary.stats;
     let cover = stats.cover_image.as_deref().unwrap_or_default();
     let next_item = stats.next_unwatched.as_ref();
@@ -268,20 +280,18 @@ fn card(
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
         next_label: next_item.map(next_label),
         paused_since: summary.watchlist.paused_at.as_deref().map(paused_date),
-        surface,
-        target: if surface == "watch-now" {
-            "#watch-now"
-        } else {
-            "#watchlist-browse"
-        },
-        query: query.to_owned(),
-        cursor: cursor.to_owned(),
+        surface: context.surface,
+        target: context.target,
+        menu_id: context.menu_id.to_owned(),
+        lineup_id: context.lineup_id.to_owned(),
+        query: context.query.to_owned(),
+        cursor: context.cursor.to_owned(),
         next_item_id: next_item.map(|item| item.id),
         next_title: next_item.map(|item| item.title.clone()).unwrap_or_default(),
         can_skip: summary.eligible() && next_item.is_some(),
         can_rotate: next_item.is_some() && !summary.is_paused(),
         paused: summary.is_paused(),
-        up_next,
+        up_next: context.up_next,
         featured_title,
         featured_subtitle,
     }
@@ -303,6 +313,28 @@ fn featured(summary: &WatchlistSummary) -> (String, Option<String>) {
 
 pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
     next_label(item)
+}
+
+pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
+    let detail = next_label(item);
+    let Some(parent_title) = item
+        .parent_title
+        .as_deref()
+        .filter(|title| !title.is_empty())
+    else {
+        return detail;
+    };
+    if detail == item.title {
+        return parent_title.to_owned();
+    }
+    match detail
+        .split(" • ")
+        .next()
+        .filter(|marker| !marker.is_empty())
+    {
+        Some(marker) => format!("{parent_title} • {marker}"),
+        None => parent_title.to_owned(),
+    }
 }
 
 fn next_label(item: &WatchlistItem) -> String {
@@ -355,20 +387,6 @@ fn paused_date(value: &str) -> String {
 
 fn poster(path: &str) -> String {
     super::poster::poster_url(path, TMDB_POSTER_PREFIX)
-}
-
-fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {
-    left.watchlist
-        .last_watched_at
-        .is_some()
-        .cmp(&right.watchlist.last_watched_at.is_some())
-        .then_with(|| {
-            left.watchlist
-                .last_watched_at
-                .cmp(&right.watchlist.last_watched_at)
-        })
-        .then_with(|| left.watchlist.created_at.cmp(&right.watchlist.created_at))
-        .then_with(|| left.watchlist.id.cmp(&right.watchlist.id))
 }
 
 #[derive(Deserialize, Serialize)]

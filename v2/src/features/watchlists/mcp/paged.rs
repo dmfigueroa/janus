@@ -208,7 +208,7 @@ fn title_schema(media: &Value) -> Value {
     json!({"type":"object","properties":{"provider":{"type":"string"},"providerId":{"type":"string"},"mediaType":media,"title":{"type":"string"},"matchingItemCount":{"type":"number"}},"required":["provider","providerId","mediaType","title","matchingItemCount"]})
 }
 
-fn summary_schema(media: &Value) -> Value {
+pub(super) fn summary_schema(media: &Value) -> Value {
     let nullable_string = json!({"type":["string","null"]});
     let next_unwatched = stored_watchlist_item_schema(media);
     json!({"type":"object","properties":{"id":{"type":"number"},"name":{"type":"string"},"description":nullable_string,"itemOrderMode":{"type":"string","enum":["release","custom"]},"createdAt":{"type":"string"},"updatedAt":nullable_string,"lastWatchedAt":nullable_string,"lastItemAddedAt":nullable_string,"pausedAt":nullable_string,"stats":{"type":"object","properties":{"totalItems":{"type":"number"},"watchedItems":{"type":"number"},"progress":{"type":"number"},"nextUnwatched":next_unwatched,"coverImage":nullable_string,"coverMediaType":{"anyOf":[media,{"type":"null"}]}},"required":["totalItems","watchedItems","progress","nextUnwatched","coverImage","coverMediaType"]}},"required":["id","name","description","itemOrderMode","createdAt","updatedAt","lastWatchedAt","lastItemAddedAt","pausedAt","stats"]})
@@ -486,7 +486,7 @@ fn stats_json(stats: &WatchlistStats) -> Value {
     })
 }
 
-fn summary_json(summary: &WatchlistSummary) -> Value {
+pub(super) fn summary_json(summary: &WatchlistSummary) -> Value {
     let mut value = record_json(&summary.watchlist);
     value["stats"] = stats_json(&summary.stats);
     value

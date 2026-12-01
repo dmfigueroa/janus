@@ -1,5 +1,6 @@
 pub mod smoke;
 
+pub mod lineups;
 pub mod search;
 pub mod watchlists;
 
@@ -33,6 +34,14 @@ impl PrimaryNav {
             watch: "false",
             lists: "false",
             search: "page",
+        }
+    }
+
+    pub fn none() -> Self {
+        Self {
+            watch: "false",
+            lists: "false",
+            search: "false",
         }
     }
 }

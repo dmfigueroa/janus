@@ -1,3 +1,5 @@
+let notificationDismissTimer = 0;
+
 function hideRequestError() {
   document.getElementById("request-error")?.setAttribute("hidden", "");
 }
@@ -59,8 +61,20 @@ document.addEventListener("click", (event) => {
   syncWatchlistFilterToggle(button.dataset.unwatched === "true");
 });
 
+function scheduleNotificationDismiss(event) {
+  const notification = event.target;
+  if (!(notification instanceof HTMLElement) || notification.id !== "notification") return;
+  window.clearTimeout(notificationDismissTimer);
+  if (notification.hidden) return;
+  const duration = Number(notification.dataset.dismissMs) || 5000;
+  notificationDismissTimer = window.setTimeout(() => {
+    notification.hidden = true;
+  }, duration);
+}
+
 document.addEventListener("htmx:responseError", showResponseError);
 document.addEventListener("htmx:sendError", showSendError);
 document.addEventListener("htmx:beforeRequest", markCardBusy);
 document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
+document.addEventListener("htmx:oobAfterSwap", scheduleNotificationDismiss);

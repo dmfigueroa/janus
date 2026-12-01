@@ -85,8 +85,12 @@ pub fn database_router_with(
         catalog,
     };
     Router::new()
-        .route("/v2", get(features::watchlists::lifecycle_http::page))
-        .route("/v2/", get(features::watchlists::lifecycle_http::page))
+        .route("/v2", get(features::lineups::web::watch_now_page))
+        .route("/v2/", get(features::lineups::web::watch_now_page))
+        .route(
+            "/v2/rotations/custom/{id}",
+            get(features::lineups::web::custom_lineup_page),
+        )
         .route(
             "/v2/watchlists",
             get(features::watchlists::web::list).post(features::watchlists::web::create),
@@ -164,6 +168,11 @@ fn sessions() -> Arc<LocalSessionManager> {
     Arc::new(manager)
 }
 
+pub use features::lineups;
+pub use features::lineups::{
+    CustomLineup, Lineup, LineupIdentity, LineupReference, SystemLineup, SystemLineupKey,
+    read_lineup, read_lineups,
+};
 pub use features::search;
 pub use features::watchlists::addition;
 pub use features::watchlists::browse;
