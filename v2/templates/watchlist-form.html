@@ -8,7 +8,7 @@
   hx-swap="outerHTML"
   hx-disabled-elt="#watchlist-dialog button"
   hx-indicator="#watchlist-form-pending"
-  {% if form.error.is_some() %}aria-describedby="watchlist-form-error"{% endif %}
+  {% if form.error_message().is_some() %}aria-describedby="watchlist-form-error"{% endif %}
 >
   {% if let Some(id) = form.watchlist_id %}
   <input type="hidden" name="watchlistId" value="{{id}}" />
@@ -62,7 +62,7 @@
       </div>
     </div>
   </fieldset>
-  {% if let Some(error) = form.error %}
+  {% if let Some(error) = form.error_message() %}
   <p id="watchlist-form-error" class="form-error" role="alert">{{error}}</p>
   {% endif %}
   <footer class="dialog-footer">

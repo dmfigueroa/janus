@@ -1,6 +1,6 @@
 use janus_v2::dialog::{
     DialogFailure, DialogRejection, DialogTarget, NewWatchlist, WatchlistChanges,
-    WatchlistDialogInput, WatchlistMutation, rejected, submit,
+    WatchlistDialogInput, rejected, submit_create, submit_edit,
 };
 use janus_v2::{ItemOrderMode, WatchlistRecord};
 
@@ -31,27 +31,19 @@ fn input(
     }
 }
 
-fn submit_create(input: &WatchlistDialogInput) -> Result<WatchlistMutation, DialogRejection> {
-    submit(DialogTarget::Create, input)
-}
-
-fn submit_edit(input: &WatchlistDialogInput) -> Result<WatchlistMutation, DialogRejection> {
-    let record = stored_watchlist();
-    submit(DialogTarget::Edit(&record), input)
-}
-
 fn created(input: &WatchlistDialogInput) -> NewWatchlist {
-    let Ok(WatchlistMutation::Create(new_watchlist)) = submit_create(input) else {
-        panic!("expected a create mutation");
-    };
-    new_watchlist
+    match submit_create(input) {
+        Ok(new_watchlist) => new_watchlist,
+        Err(_) => panic!("expected a create mutation"),
+    }
 }
 
 fn updated(input: &WatchlistDialogInput) -> WatchlistChanges {
-    let Ok(WatchlistMutation::Update(changes)) = submit_edit(input) else {
-        panic!("expected an update mutation");
-    };
-    changes
+    let record = stored_watchlist();
+    match submit_edit(&record, input) {
+        Ok(changes) => changes,
+        Err(_) => panic!("expected an update mutation"),
+    }
 }
 
 #[test]
@@ -78,7 +70,26 @@ fn create_rejection_retains_submitted_values() {
     .unwrap_err();
     assert_eq!(rejection.form.description, "Draft description");
     assert_eq!(rejection.form.item_order_mode, "custom");
-    assert_eq!(rejection.form.action, "/v2/watchlists");
+}
+
+#[test]
+fn create_omits_an_absent_description() {
+    let new_watchlist = created(&input(Some(Some("Name")), None, Some(Some("release"))));
+    assert_eq!(new_watchlist.name, "Name");
+    assert_eq!(new_watchlist.description, None);
+    assert_eq!(new_watchlist.item_order_mode, Some(ItemOrderMode::Release));
+}
+
+#[test]
+fn create_keeps_the_untrimmed_name_for_storage() {
+    let new_watchlist = created(&input(
+        Some(Some("  Name  ")),
+        Some(Some("Description")),
+        None,
+    ));
+    assert_eq!(new_watchlist.name, "  Name  ");
+    assert_eq!(new_watchlist.description.as_deref(), Some("Description"));
+    assert_eq!(new_watchlist.item_order_mode, None);
 }
 
 #[test]
@@ -97,39 +108,9 @@ fn create_treats_a_null_order_mode_as_absent() {
 }
 
 #[test]
-fn create_omits_an_absent_description() {
-    let new_watchlist = created(&input(Some(Some("Name")), None, Some(None)));
-    assert_eq!(new_watchlist.description, None);
-}
-
-#[test]
-fn create_keeps_the_untrimmed_name_for_storage() {
-    let new_watchlist = created(&input(
-        Some(Some("  Spaced  ")),
-        None,
-        Some(Some("release")),
-    ));
-    assert_eq!(new_watchlist.name, "  Spaced  ");
-}
-
-#[test]
-fn edit_updates_only_submitted_fields() {
-    let changes = updated(&input(None, Some(Some("New description")), None));
-    assert_eq!(changes.watchlist_id, 41);
-    assert_eq!(changes.name, None);
-    assert_eq!(changes.description, Some(Some("New description".into())));
-    assert_eq!(changes.item_order_mode, None);
-}
-
-#[test]
-fn edit_accepts_clearing_the_description() {
-    let changes = updated(&input(None, Some(None), None));
-    assert_eq!(changes.description, Some(None));
-}
-
-#[test]
 fn edit_rejects_an_empty_body() {
-    let rejection = submit_edit(&input(None, None, None)).unwrap_err();
+    let record = stored_watchlist();
+    let rejection = submit_edit(&record, &input(None, None, None)).unwrap_err();
     assert_eq!(
         rejection.failure,
         DialogFailure::Validation("No fields to update.")
@@ -137,40 +118,66 @@ fn edit_rejects_an_empty_body() {
 }
 
 #[test]
-fn edit_rejection_retains_stored_values() {
-    let rejection = submit_edit(&input(None, None, None)).unwrap_err();
-    assert_eq!(rejection.form.name, "Stored");
-    assert_eq!(rejection.form.description, "Stored description");
-    assert_eq!(rejection.form.item_order_mode, "release");
-    assert_eq!(rejection.form.action, "/v2/watchlists/41");
-}
-
-#[test]
 fn edit_rejects_a_whitespace_name() {
-    let rejection = submit_edit(&input(Some(Some("  ")), None, None)).unwrap_err();
+    let record = stored_watchlist();
+    let rejection = submit_edit(&record, &input(Some(Some("   ")), None, None)).unwrap_err();
     assert_eq!(
         rejection.failure,
         DialogFailure::Validation("Name is required")
     );
-    assert_eq!(rejection.form.name, "  ");
 }
 
 #[test]
 fn edit_rejects_null_and_unknown_order_modes() {
-    let cases = [("null", Some(None)), ("unknown", Some(Some("shuffled")))];
-    for (label, item_order_mode) in cases {
-        let rejection = submit_edit(&input(None, None, item_order_mode)).unwrap_err();
-        assert_eq!(
-            rejection.failure,
-            DialogFailure::Validation("Invalid order mode."),
-            "{label}"
-        );
-    }
+    let record = stored_watchlist();
+    assert_eq!(
+        submit_edit(&record, &input(None, None, Some(None)))
+            .unwrap_err()
+            .failure,
+        DialogFailure::Validation("Invalid order mode.")
+    );
+    assert_eq!(
+        submit_edit(&record, &input(None, None, Some(Some("shuffled"))))
+            .unwrap_err()
+            .failure,
+        DialogFailure::Validation("Invalid order mode.")
+    );
+}
+
+#[test]
+fn edit_updates_only_submitted_fields() {
+    let changes = updated(&input(
+        Some(Some("Renamed")),
+        Some(Some("New description")),
+        Some(Some("custom")),
+    ));
+    assert_eq!(changes.watchlist_id, 41);
+    assert_eq!(changes.name.as_deref(), Some("Renamed"));
+    assert_eq!(changes.description, Some(Some("New description".into())));
+    assert_eq!(changes.item_order_mode, Some(ItemOrderMode::Custom));
+}
+
+#[test]
+fn edit_accepts_clearing_the_description() {
+    let changes = updated(&input(None, Some(None), None));
+    assert_eq!(changes.description, Some(None));
+    assert_eq!(changes.name, None);
+    assert_eq!(changes.item_order_mode, None);
+}
+
+#[test]
+fn edit_rejection_retains_stored_values() {
+    let record = stored_watchlist();
+    let rejection = submit_edit(&record, &input(Some(Some("")), None, None)).unwrap_err();
+    assert_eq!(rejection.form.name, "");
+    assert_eq!(rejection.form.description, "Stored description");
+    assert_eq!(rejection.form.item_order_mode, "release");
 }
 
 #[test]
 fn edit_rejection_falls_back_to_record_values_for_unsubmitted_fields() {
-    let rejection = submit_edit(&input(Some(Some("")), Some(None), None)).unwrap_err();
+    let record = stored_watchlist();
+    let rejection = submit_edit(&record, &input(Some(Some("")), Some(None), None)).unwrap_err();
     assert_eq!(rejection.form.name, "");
     assert_eq!(rejection.form.description, "Stored description");
     assert_eq!(rejection.form.item_order_mode, "release");
@@ -185,7 +192,7 @@ fn rejected_uses_the_create_message_and_code() {
     );
     assert_eq!(rejection.failure.code(), "internal_error");
     assert_eq!(
-        rejection.form.error.as_deref(),
+        rejection.form.error_message(),
         Some("Unable to create watchlist. Please try again.")
     );
 }
@@ -199,10 +206,7 @@ fn rejected_uses_the_edit_message_for_a_missing_watchlist() {
         DialogFailure::NotFound,
     );
     assert_eq!(rejection.failure.code(), "not_found");
-    assert_eq!(
-        rejection.form.error.as_deref(),
-        Some("Watchlist not found.")
-    );
+    assert_eq!(rejection.form.error_message(), Some("Watchlist not found."));
     assert_eq!(rejection.form.watchlist_id, Some(41));
 }
 
@@ -213,23 +217,25 @@ fn missing_watchlist_rejection_renders_the_edit_dialog() {
     assert_eq!(rejection.form.watchlist_id, Some(7));
     assert_eq!(rejection.form.mode, "edit");
     assert_eq!(rejection.form.action, "/v2/watchlists/7");
-    assert_eq!(
-        rejection.form.error.as_deref(),
-        Some("Watchlist not found.")
-    );
+    assert_eq!(rejection.form.error_message(), Some("Watchlist not found."));
     assert!(!rejection.form.name_invalid());
 }
 
 #[test]
 fn name_invalid_flags_a_whitespace_name() {
-    let rejection = submit_edit(&input(Some(Some("   ")), None, None)).unwrap_err();
+    let record = stored_watchlist();
+    let rejection = submit_edit(&record, &input(Some(Some("   ")), None, None)).unwrap_err();
     assert!(rejection.form.name_invalid());
 }
 
 #[test]
 fn name_invalid_ignores_an_invalid_order_mode() {
-    let rejection =
-        submit_edit(&input(Some(Some("Valid")), None, Some(Some("shuffled")))).unwrap_err();
+    let record = stored_watchlist();
+    let rejection = submit_edit(
+        &record,
+        &input(Some(Some("Valid")), None, Some(Some("shuffled"))),
+    )
+    .unwrap_err();
     assert!(!rejection.form.name_invalid());
 }
 

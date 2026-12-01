@@ -8,6 +8,8 @@ use super::ItemOrderMode;
 use super::WatchlistRecord;
 pub use super::write::{NewWatchlist, WatchlistChanges};
 
+const NAME_REQUIRED: &str = "Name is required";
+
 /// Display values for the create/edit dialog form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistForm {
@@ -20,7 +22,7 @@ pub struct WatchlistForm {
     pub name: String,
     pub description: String,
     pub item_order_mode: String,
-    pub error: Option<String>,
+    pub failure: Option<DialogFailure>,
 }
 
 impl WatchlistForm {
@@ -35,12 +37,17 @@ impl WatchlistForm {
             name: String::new(),
             description: String::new(),
             item_order_mode: "release".into(),
-            error: None,
+            failure: None,
         }
     }
 
     pub fn name_invalid(&self) -> bool {
-        self.error.as_deref() == Some("Name is required")
+        matches!(self.failure, Some(DialogFailure::Validation(NAME_REQUIRED)))
+    }
+
+    pub fn error_message(&self) -> Option<&'static str> {
+        self.failure
+            .map(|failure| failure.message(self.mode == "create"))
     }
 
     pub fn release_selected(&self) -> bool {
@@ -62,7 +69,7 @@ impl WatchlistForm {
             name: String::new(),
             description: String::new(),
             item_order_mode: "release".into(),
-            error: Some("Watchlist not found.".into()),
+            failure: Some(DialogFailure::NotFound),
         }
     }
 
@@ -77,7 +84,7 @@ impl WatchlistForm {
             name: record.name.clone(),
             description: record.description.clone().unwrap_or_default(),
             item_order_mode: record.item_order_mode.as_str().into(),
-            error: None,
+            failure: None,
         }
     }
 }
@@ -121,23 +128,14 @@ impl DialogFailure {
         }
     }
 
-    fn message(self, target: DialogTarget<'_>) -> &'static str {
+    fn message(self, create: bool) -> &'static str {
         match self {
             Self::Validation(message) => message,
             Self::NotFound => "Watchlist not found.",
-            Self::Internal => match target {
-                DialogTarget::Create => "Unable to create watchlist. Please try again.",
-                DialogTarget::Edit(_) => "Unable to update watchlist. Please try again.",
-            },
+            Self::Internal if create => "Unable to create watchlist. Please try again.",
+            Self::Internal => "Unable to update watchlist. Please try again.",
         }
     }
-}
-
-/// Validated write produced by a dialog submission.
-#[derive(Debug)]
-pub enum WatchlistMutation {
-    Create(NewWatchlist),
-    Update(WatchlistChanges),
 }
 
 /// A rejected submission together with the values the dialog shows again.
@@ -159,20 +157,24 @@ impl DialogRejection {
     }
 }
 
-/// Validates a dialog submission against its target.
+/// Validates a create dialog submission.
 ///
 /// # Errors
-/// Returns the rejection whose form retains the submitted values, so callers can
-/// re-render without rebuilding presentation values.
-pub fn submit(
-    target: DialogTarget<'_>,
+/// Returns the rejection whose form retains the submitted values.
+pub fn submit_create(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogRejection> {
+    create_mutation(input).map_err(|failure| rejected(DialogTarget::Create, input, failure))
+}
+
+/// Validates an edit dialog submission against the loaded record.
+///
+/// # Errors
+/// Returns the rejection whose form retains the submitted values.
+pub fn submit_edit(
+    record: &WatchlistRecord,
     input: &WatchlistDialogInput,
-) -> Result<WatchlistMutation, DialogRejection> {
-    match target {
-        DialogTarget::Create => create_mutation(input).map(WatchlistMutation::Create),
-        DialogTarget::Edit(record) => update_mutation(record, input).map(WatchlistMutation::Update),
-    }
-    .map_err(|failure| rejected(target, input, failure))
+) -> Result<WatchlistChanges, DialogRejection> {
+    update_mutation(record, input)
+        .map_err(|failure| rejected(DialogTarget::Edit(record), input, failure))
 }
 
 /// Builds the rejection for a failure discovered after validation, such as a
@@ -191,7 +193,7 @@ pub fn rejected(
 fn create_mutation(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogFailure> {
     let name = match input.name.as_ref() {
         Some(Some(name)) if !name.trim().is_empty() => name.clone(),
-        _ => return Err(DialogFailure::Validation("Name is required")),
+        _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
     };
     let description = match input.description.clone() {
         None => None,
@@ -216,7 +218,7 @@ fn update_mutation(
     let name = match input.name.as_ref() {
         None => None,
         Some(Some(name)) if !name.trim().is_empty() => Some(name.clone()),
-        Some(_) => return Err(DialogFailure::Validation("Name is required")),
+        Some(_) => return Err(DialogFailure::Validation(NAME_REQUIRED)),
     };
     if matches!(input.item_order_mode, Some(None)) {
         return Err(DialogFailure::Validation("Invalid order mode."));
@@ -243,7 +245,6 @@ fn retained_form(
     input: &WatchlistDialogInput,
     failure: DialogFailure,
 ) -> WatchlistForm {
-    let error = Some(failure.message(target).into());
     match target {
         DialogTarget::Create => WatchlistForm {
             name: input.name.clone().flatten().unwrap_or_default(),
@@ -253,10 +254,16 @@ fn retained_form(
                 .clone()
                 .flatten()
                 .unwrap_or_else(|| "release".into()),
-            error,
+            failure: Some(failure),
             ..WatchlistForm::create()
         },
         DialogTarget::Edit(record) => WatchlistForm {
+            mode: "edit",
+            watchlist_id: Some(record.id),
+            action: format!("/v2/watchlists/{}", record.id),
+            title: "Edit watchlist",
+            help: "Update your watchlist details.",
+            submit_label: "Save changes",
             name: input
                 .name
                 .clone()
@@ -272,8 +279,7 @@ fn retained_form(
                 .clone()
                 .flatten()
                 .unwrap_or_else(|| record.item_order_mode.as_str().into()),
-            error,
-            ..WatchlistForm::edit(record)
+            failure: Some(failure),
         },
     }
 }

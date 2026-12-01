@@ -112,7 +112,7 @@
       "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "*.{json,css,html,md}": [
-      "oxfmt --write"
+      "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "ARCHITECTURE.md": [
       "node tools/check-agent-skill-mappings.mjs ARCHITECTURE.md"
