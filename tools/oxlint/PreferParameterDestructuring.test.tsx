@@ -99,4 +99,17 @@ describe("prefer-parameter-destructuring", () => {
     `);
     expect(result).toMatchObject({ status: 0 });
   });
+
+  it("reports the matching declarator when the first statement declares multiple bindings", () => {
+    const result = lint(`
+      type Input = { id: string };
+      export function inspect(input: Input) {
+        let cached, { id } = input;
+        return id + String(cached);
+      }
+    `);
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain("Destructure this object in the parameter list");
+    expect(result.output).toContain("binding `input`");
+  });
 });

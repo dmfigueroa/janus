@@ -20,13 +20,15 @@ function firstBodyStatement(node) {
   return node.body.body[0] ?? null;
 }
 
-function isImmediateObjectDestructureFromParameter(statement, names) {
-  if (statement?.type !== "VariableDeclaration") return false;
-  return statement.declarations.some((declarator) => {
-    if (declarator.id.type !== "ObjectPattern") return false;
-    const source = unwrapExpression(declarator.init);
-    return source?.type === "Identifier" && names.includes(source.name);
-  });
+function findImmediateObjectDestructureFromParameter(statement, names) {
+  if (statement?.type !== "VariableDeclaration") return null;
+  return (
+    statement.declarations.find((declarator) => {
+      if (declarator.id.type !== "ObjectPattern") return false;
+      const source = unwrapExpression(declarator.init);
+      return source?.type === "Identifier" && names.includes(source.name);
+    }) ?? null
+  );
 }
 
 export const preferParameterDestructuring = {
@@ -48,13 +50,14 @@ export const preferParameterDestructuring = {
       if (names.length === 0) return;
 
       const statement = firstBodyStatement(node);
-      if (!isImmediateObjectDestructureFromParameter(statement, names)) return;
+      const matchingDeclarator = findImmediateObjectDestructureFromParameter(statement, names);
+      if (!matchingDeclarator) return;
 
-      const source = unwrapExpression(statement.declarations[0].init);
+      const source = unwrapExpression(matchingDeclarator.init);
       context.report({
         messageId: "preferParameterDestructuring",
         data: { name: source.name },
-        node: statement,
+        node: matchingDeclarator,
       });
     }
 
