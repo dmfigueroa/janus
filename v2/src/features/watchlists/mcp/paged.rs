@@ -210,7 +210,68 @@ fn title_schema(media: &Value) -> Value {
 
 fn summary_schema(media: &Value) -> Value {
     let nullable_string = json!({"type":["string","null"]});
-    json!({"type":"object","properties":{"id":{"type":"number"},"name":{"type":"string"},"description":nullable_string,"itemOrderMode":{"type":"string","enum":["release","custom"]},"createdAt":{"type":"string"},"updatedAt":nullable_string,"lastWatchedAt":nullable_string,"lastItemAddedAt":nullable_string,"pausedAt":nullable_string,"stats":{"type":"object","properties":{"totalItems":{"type":"number"},"watchedItems":{"type":"number"},"progress":{"type":"number"},"nextUnwatched":{},"coverImage":nullable_string,"coverMediaType":{"anyOf":[media,{"type":"null"}]}},"required":["totalItems","watchedItems","progress","nextUnwatched","coverImage","coverMediaType"]}},"required":["id","name","description","itemOrderMode","createdAt","updatedAt","lastWatchedAt","lastItemAddedAt","pausedAt","stats"]})
+    let next_unwatched = stored_watchlist_item_schema(media);
+    json!({"type":"object","properties":{"id":{"type":"number"},"name":{"type":"string"},"description":nullable_string,"itemOrderMode":{"type":"string","enum":["release","custom"]},"createdAt":{"type":"string"},"updatedAt":nullable_string,"lastWatchedAt":nullable_string,"lastItemAddedAt":nullable_string,"pausedAt":nullable_string,"stats":{"type":"object","properties":{"totalItems":{"type":"number"},"watchedItems":{"type":"number"},"progress":{"type":"number"},"nextUnwatched":next_unwatched,"coverImage":nullable_string,"coverMediaType":{"anyOf":[media,{"type":"null"}]}},"required":["totalItems","watchedItems","progress","nextUnwatched","coverImage","coverMediaType"]}},"required":["id","name","description","itemOrderMode","createdAt","updatedAt","lastWatchedAt","lastItemAddedAt","pausedAt","stats"]})
+}
+
+/// Advertised shape of `stats.nextUnwatched`. Matches v1's
+/// `storedWatchlistItemSchema.nullable()` after JSON Schema conversion.
+fn stored_watchlist_item_schema(media: &Value) -> Value {
+    let nullable_string = json!({"type":["string","null"]});
+    let nullable_number = json!({"type":["number","null"]});
+    json!({
+        "anyOf": [
+            {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "number"},
+                    "watchlistId": {"type": "number"},
+                    "tmdbId": {"type": "string"},
+                    "source": {"type": "string"},
+                    "mediaType": media,
+                    "title": {"type": "string"},
+                    "parentId": nullable_string,
+                    "parentTitle": nullable_string,
+                    "season": nullable_number,
+                    "episode": nullable_string,
+                    "posterPath": nullable_string,
+                    "releaseDate": nullable_string,
+                    "voteAverage": nullable_number,
+                    "runtime": nullable_number,
+                    "customRank": nullable_number,
+                    "isWatched": {"type": "boolean"},
+                    "authors": {
+                        "anyOf": [
+                            {"type": "array", "items": {"type": "string"}},
+                            {"type": "null"}
+                        ]
+                    },
+                    "addedAt": {"type": "string"}
+                },
+                "required": [
+                    "id",
+                    "watchlistId",
+                    "tmdbId",
+                    "source",
+                    "mediaType",
+                    "title",
+                    "parentId",
+                    "parentTitle",
+                    "season",
+                    "episode",
+                    "posterPath",
+                    "releaseDate",
+                    "voteAverage",
+                    "runtime",
+                    "customRank",
+                    "isWatched",
+                    "authors",
+                    "addedAt"
+                ]
+            },
+            {"type": "null"}
+        ]
+    })
 }
 
 /// Only `get_watchlist` coerces its selector: v1's Zod schema used JavaScript

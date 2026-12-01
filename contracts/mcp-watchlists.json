@@ -763,28 +763,9 @@
     },
     {
       "id": "batch-malformed-params-characterization",
-      "description": "entry constraint failures return per-entry results; empty batches still abort the call",
+      "description": "empty batches abort the call",
       "mutating": false,
       "steps": [
-        {
-          "tool": "update_watchlists",
-          "arguments": { "watchlists": [{ "watchlistId": 41, "itemOrderMode": "sideways" }] },
-          "expect": { "kind": "ok" }
-        },
-        {
-          "tool": "reorder_watchlist_items",
-          "arguments": {
-            "reorders": [
-              {
-                "watchlistId": 41,
-                "movedItemId": 101,
-                "referenceItemId": 102,
-                "position": "sideways"
-              }
-            ]
-          },
-          "expect": { "kind": "ok" }
-        },
         {
           "tool": "edit_watchlist_items",
           "arguments": { "edits": [] },

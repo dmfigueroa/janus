@@ -16,7 +16,7 @@ For visual work, [V1-UI-MAP.md](V1-UI-MAP.md) maps each parity-relevant v1 UI ar
 - `#304` (`7908ca2`): v1 timeline virtualization (no v2 impact) plus custom reorder ordering against displayed order and full list renumbering (already matched by v2 `#254`).
 - `#309` (`44db26d`): structured provider and MCP observability logging in v1.
 - `#311` (`456a15a`): opt-in `SEED_ON_STARTUP=true` preview seeding (`src/db/Seed.ts`); v2 compatibility unaffected.
-- `#383`: v1 mixed-batch MCP entry constraint and refinement failures that previously returned whole-call `-32602` now return per-entry `validation_error`. Empty batches and malformed containers still abort the call. `contracts/mcp-watchlists.json` case `batch-malformed-params-characterization` records that split. v2 still rejects those mixed batches at the outer schema, and its watchlist summary output still types `nextUnwatched` as an empty schema.
+- `#383`: v1 mixed-batch MCP entry constraint and refinement failures that previously returned whole-call `-32602` now return per-entry `validation_error`. Empty batches and malformed containers still abort the call. `test/integrations/McpBatchIsolation.test.ts` pins the v1 per-entry results. `contracts/mcp-watchlists.json` case `batch-malformed-params-characterization` records only the empty-batch abort. v2 still rejects an invalid `itemOrderMode` or reorder `position` for the whole call.
 
 For each later v1 commit, inspect `git diff <baseline>..<new revision> -- src public drizzle`, append the revision and behavioral delta here, update affected checklist rows, and re-verify before advancing the baseline. Schema deltas require compatibility reconciliation and regeneration of `v2/src/database/v1-schema.json`.
 
