@@ -233,15 +233,8 @@ async fn movie_count(database: &DatabaseConnection, watchlist_id: i64, tmdb_id: 
 }
 
 #[tokio::test]
-async fn movie_add_persists_canonical_metadata_and_a_duplicate_does_not_refetch() {
-    let harness = Harness::new(
-        vec![FixtureRoute {
-            path_contains: "/movie/550".into(),
-            body: FixtureBody::Json(canonical_movie()),
-        }],
-        Some("test-tmdb-key".into()),
-    )
-    .await;
+async fn media_add_tools_list() {
+    let harness = Harness::new(vec![], Some("test-tmdb-key".into())).await;
     let listed = harness
         .app
         .clone()
@@ -279,7 +272,18 @@ async fn movie_add_persists_canonical_metadata_and_a_duplicate_does_not_refetch(
             .unwrap()
             .contains("TV additions expand into episodes")
     );
+}
 
+#[tokio::test]
+async fn media_add_movie_persists_canonical_metadata() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     let added_payload = call(
         &harness.app,
         &harness.session,
@@ -371,6 +375,31 @@ async fn movie_add_persists_canonical_metadata_and_a_duplicate_does_not_refetch(
             .is_some(),
         "additions must advance updated_at like v1's $onUpdate hook"
     );
+}
+
+#[tokio::test]
+async fn media_add_movie_duplicate_does_not_refetch() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
+    let _ = call(
+        &harness.app,
+        &harness.session,
+        3,
+        json!({"additions": [{
+            "watchlistId": 42,
+            "provider": "tmdb",
+            "providerId": "550",
+            "mediaType": "movie"
+        }]}),
+    )
+    .await;
+    assert_eq!(harness.transport.calls().len(), 1);
 
     let duplicate_payload = call(
         &harness.app,
@@ -394,18 +423,12 @@ async fn movie_add_persists_canonical_metadata_and_a_duplicate_does_not_refetch(
 }
 
 #[tokio::test]
-async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() {
+async fn media_add_missing_watchlist_not_found() {
     let harness = Harness::new(
-        vec![
-            FixtureRoute {
-                path_contains: "/movie/550".into(),
-                body: FixtureBody::Json(canonical_movie()),
-            },
-            FixtureRoute {
-                path_contains: "/movie/551".into(),
-                body: FixtureBody::Json(canonical_movie()),
-            },
-        ],
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
         Some("test-tmdb-key".into()),
     )
     .await;
@@ -426,7 +449,18 @@ async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() 
     assert_eq!(missing["results"][0]["code"], "not_found");
     assert_eq!(missing["results"][0]["message"], "Watchlist not found.");
     assert_eq!(missing["results"][0]["affectedCount"], 0);
+}
 
+#[tokio::test]
+async fn media_add_custom_insertion_choice_required() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     let choice = structured(
         &call(
             &harness.app,
@@ -446,7 +480,18 @@ async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() 
         choice["results"][0]["message"],
         "Choose where to insert this item in the custom order."
     );
+}
 
+#[tokio::test]
+async fn media_add_release_anchor_not_custom_mode() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     let anchor = structured(
         &call(
             &harness.app,
@@ -471,7 +516,18 @@ async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() 
     assert!(harness.transport.calls().is_empty());
     assert_eq!(movie_count(&harness.database, 42, "550").await, 0);
     assert_eq!(movie_count(&harness.database, 41, "550").await, 0);
+}
 
+#[tokio::test]
+async fn media_add_custom_beginning_renumbers() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     let added = structured(
         &call(
             &harness.app,
@@ -515,6 +571,52 @@ async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() 
             ("book-1".into(), 4),
         ]
     );
+}
+
+#[tokio::test]
+async fn media_add_invalid_reference_writes_no_row() {
+    let harness = Harness::new(
+        vec![
+            FixtureRoute {
+                path_contains: "/movie/550".into(),
+                body: FixtureBody::Json(canonical_movie()),
+            },
+            FixtureRoute {
+                path_contains: "/movie/551".into(),
+                body: FixtureBody::Json(canonical_movie()),
+            },
+        ],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
+    let _ = call(
+        &harness.app,
+        &harness.session,
+        6,
+        json!({"additions": [{
+            "watchlistId": 41,
+            "provider": "tmdb",
+            "providerId": "550",
+            "mediaType": "movie",
+            "insertionPosition": "beginning"
+        }]}),
+    )
+    .await;
+    let ranks = query(
+        &harness.database,
+        "SELECT tmdb_id, custom_rank FROM watchlist_items WHERE watchlist_id = 41 ORDER BY custom_rank",
+        vec![],
+    )
+    .await;
+    let ranks: Vec<(String, i64)> = ranks
+        .iter()
+        .map(|row| {
+            (
+                row.try_get::<String>("", "tmdb_id").unwrap(),
+                row.try_get::<i64>("", "custom_rank").unwrap(),
+            )
+        })
+        .collect();
 
     let invalid = structured(
         &call(
@@ -559,34 +661,15 @@ async fn destination_failures_do_not_call_tmdb_and_custom_beginning_renumbers() 
 }
 
 #[tokio::test]
-async fn provider_failures_leave_no_rows_and_batches_stay_isolated() {
+async fn media_add_malformed_movie_provider_unavailable() {
     let harness = Harness::new(
-        vec![
-            FixtureRoute {
-                path_contains: "/movie/550".into(),
-                body: FixtureBody::Json(canonical_movie()),
-            },
-            FixtureRoute {
-                path_contains: "/movie/700".into(),
-                body: FixtureBody::Json(titled("Keep this addition")),
-            },
-            FixtureRoute {
-                path_contains: "/movie/701".into(),
-                body: FixtureBody::Json(titled("Fail this addition")),
-            },
-            FixtureRoute {
-                path_contains: "/movie/702".into(),
-                body: FixtureBody::Json(titled("Keep this addition")),
-            },
-            FixtureRoute {
-                path_contains: "/movie/404".into(),
-                body: FixtureBody::Json(json!({"invalid": true})),
-            },
-        ],
+        vec![FixtureRoute {
+            path_contains: "/movie/404".into(),
+            body: FixtureBody::Json(json!({"invalid": true})),
+        }],
         Some("test-tmdb-key".into()),
     )
     .await;
-
     let malformed = structured(
         &call(
             &harness.app,
@@ -608,7 +691,18 @@ async fn provider_failures_leave_no_rows_and_batches_stay_isolated() {
     );
     assert_eq!(movie_count(&harness.database, 42, "404").await, 0);
     assert_eq!(harness.transport.calls().len(), 1);
+}
 
+#[tokio::test]
+async fn media_add_batch_added_and_not_found() {
+    let harness = Harness::new(
+        vec![FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(canonical_movie()),
+        }],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     let batch = structured(
         &call(
             &harness.app,
@@ -628,7 +722,28 @@ async fn provider_failures_leave_no_rows_and_batches_stay_isolated() {
     assert_eq!(batch["results"][1]["code"], "not_found");
     assert_eq!(batch["results"][1]["affectedCount"], 0);
     assert_eq!(movie_count(&harness.database, 42, "550").await, 1);
+}
 
+#[tokio::test]
+async fn media_add_batch_isolates_internal_error() {
+    let harness = Harness::new(
+        vec![
+            FixtureRoute {
+                path_contains: "/movie/700".into(),
+                body: FixtureBody::Json(titled("Keep this addition")),
+            },
+            FixtureRoute {
+                path_contains: "/movie/701".into(),
+                body: FixtureBody::Json(titled("Fail this addition")),
+            },
+            FixtureRoute {
+                path_contains: "/movie/702".into(),
+                body: FixtureBody::Json(titled("Keep this addition")),
+            },
+        ],
+        Some("test-tmdb-key".into()),
+    )
+    .await;
     harness
         .database
         .execute_raw(Statement::from_sql_and_values(
@@ -705,8 +820,15 @@ async fn missing_tmdb_key_does_not_call_or_write() {
     assert_eq!(movie_count(&harness.database, 42, "550").await, 0);
 }
 
+fn bare_insertion() -> InsertionIntent {
+    InsertionIntent {
+        position: None,
+        reference_item_id: None,
+    }
+}
+
 #[tokio::test]
-async fn other_providers_keep_configuration_codes_without_http() {
+async fn media_add_other_providers_not_configured() {
     let fixture = Fixture::v1();
     let transport = FixtureTransport::new(vec![]);
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
@@ -717,22 +839,13 @@ async fn other_providers_keep_configuration_codes_without_http() {
         google_books: false,
         comicvine: false,
     };
-    let configured = ProviderConfig {
-        rawg: true,
-        google_books: true,
-        comicvine: true,
-    };
-    let bare = InsertionIntent {
-        position: None,
-        reference_item_id: None,
-    };
+    let bare = bare_insertion();
     let cases = [
         (
             MediaAddition::Game {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &none,
             "provider_not_configured",
             "Game additions are unavailable because the RAWG integration is not configured.",
         ),
@@ -741,7 +854,6 @@ async fn other_providers_keep_configuration_codes_without_http() {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &none,
             "provider_not_configured",
             "Google Books additions are unavailable because the integration is not configured.",
         ),
@@ -750,16 +862,38 @@ async fn other_providers_keep_configuration_codes_without_http() {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &none,
             "provider_not_configured",
             "Comic additions are unavailable because the ComicVine integration is not configured.",
         ),
+    ];
+    for (addition, code, message) in cases {
+        let result = add_provider_media(&lists, &catalog, &none, &addition).await;
+        assert_eq!(result.code(), code);
+        assert_eq!(result.message(), message);
+        assert_eq!(result.affected_count(), 0);
+    }
+    assert!(transport.calls().is_empty());
+}
+
+#[tokio::test]
+async fn media_add_other_providers_unavailable_without_http() {
+    let fixture = Fixture::v1();
+    let transport = FixtureTransport::new(vec![]);
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
+    let lists = Watchlists(database);
+    let configured = ProviderConfig {
+        rawg: true,
+        google_books: true,
+        comicvine: true,
+    };
+    let bare = bare_insertion();
+    let cases = [
         (
             MediaAddition::Game {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &configured,
             "provider_unavailable",
             "RAWG is temporarily unavailable. Please try again later.",
         ),
@@ -768,7 +902,6 @@ async fn other_providers_keep_configuration_codes_without_http() {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &configured,
             "provider_unavailable",
             "Google Books is temporarily unavailable. Please try again later.",
         ),
@@ -777,35 +910,78 @@ async fn other_providers_keep_configuration_codes_without_http() {
                 watchlist_id: 42,
                 insertion: bare.clone(),
             },
-            &configured,
             "provider_unavailable",
             "ComicVine is temporarily unavailable. Please try again later.",
         ),
-        (
-            MediaAddition::Deprecated {
-                watchlist_id: 42,
-                insertion: bare.clone(),
-            },
-            &none,
-            "unsupported",
-            "Anime and manga categories are deprecated while we revisit provider data quality. New anime and manga items cannot be added to watchlists.",
-        ),
-        (
-            MediaAddition::Deprecated {
-                watchlist_id: 41,
-                insertion: bare.clone(),
-            },
-            &none,
-            "insertion_choice_required",
-            "Choose where to insert this item in the custom order.",
-        ),
     ];
-    for (addition, config, code, message) in cases {
-        let result = add_provider_media(&lists, &catalog, config, &addition).await;
+    for (addition, code, message) in cases {
+        let result = add_provider_media(&lists, &catalog, &configured, &addition).await;
         assert_eq!(result.code(), code);
         assert_eq!(result.message(), message);
         assert_eq!(result.affected_count(), 0);
     }
+    assert!(transport.calls().is_empty());
+}
+
+#[tokio::test]
+async fn media_add_deprecated_unsupported() {
+    let fixture = Fixture::v1();
+    let transport = FixtureTransport::new(vec![]);
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
+    let lists = Watchlists(database);
+    let none = ProviderConfig {
+        rawg: false,
+        google_books: false,
+        comicvine: false,
+    };
+    let result = add_provider_media(
+        &lists,
+        &catalog,
+        &none,
+        &MediaAddition::Deprecated {
+            watchlist_id: 42,
+            insertion: bare_insertion(),
+        },
+    )
+    .await;
+    assert_eq!(result.code(), "unsupported");
+    assert_eq!(
+        result.message(),
+        "Anime and manga categories are deprecated while we revisit provider data quality. New anime and manga items cannot be added to watchlists."
+    );
+    assert_eq!(result.affected_count(), 0);
+    assert!(transport.calls().is_empty());
+}
+
+#[tokio::test]
+async fn media_add_deprecated_custom_insertion_choice() {
+    let fixture = Fixture::v1();
+    let transport = FixtureTransport::new(vec![]);
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
+    let lists = Watchlists(database);
+    let none = ProviderConfig {
+        rawg: false,
+        google_books: false,
+        comicvine: false,
+    };
+    let result = add_provider_media(
+        &lists,
+        &catalog,
+        &none,
+        &MediaAddition::Deprecated {
+            watchlist_id: 41,
+            insertion: bare_insertion(),
+        },
+    )
+    .await;
+    assert_eq!(result.code(), "insertion_choice_required");
+    assert_eq!(
+        result.message(),
+        "Choose where to insert this item in the custom order."
+    );
+    assert_eq!(result.affected_count(), 0);
     assert!(transport.calls().is_empty());
 }
 

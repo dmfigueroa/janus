@@ -143,18 +143,8 @@ async fn query(database: &DatabaseConnection, sql: &str) -> Vec<sea_orm::QueryRe
 }
 
 #[tokio::test]
-async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() {
-    let harness = Harness::new(vec![
-        FixtureRoute {
-            path_contains: "/search/movie".into(),
-            body: FixtureBody::Json(fight_club()),
-        },
-        FixtureRoute {
-            path_contains: "/search/tv".into(),
-            body: FixtureBody::Json(json!({"invalid": true})),
-        },
-    ])
-    .await;
+async fn search_web_nav_shell_no_tmdb_calls() {
+    let harness = Harness::new(vec![]).await;
 
     let (status, _, lists) = send(&harness.app, "GET", "/v2/watchlists", &[], "").await;
     assert_eq!(status, StatusCode::OK);
@@ -165,7 +155,6 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
         !lists.contains("href=\"/v2/search\"\n    aria-current=\"page\""),
         "search is not the current destination on the watchlist page"
     );
-    assert_eq!(harness.transport.calls().len(), 0);
 
     let (status, _, page) = send(&harness.app, "GET", "/v2/search", &[], "").await;
     assert_eq!(status, StatusCode::OK);
@@ -186,6 +175,15 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
     assert!(page.contains("/v2/static/search-dialog.js"));
     assert!(page.contains("type=\"module\""));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_htmx_movie_page2_fragment() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/movie".into(),
+        body: FixtureBody::Json(fight_club()),
+    }])
+    .await;
 
     let (status, _, fragment) = send(
         &harness.app,
@@ -210,6 +208,15 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
     assert!(fragment.contains("hx-get=\"/v2/search/detail\""));
     assert_eq!(harness.transport.calls().len(), 1);
     assert!(harness.transport.calls()[0].url.contains("page=2"));
+}
+
+#[tokio::test]
+async fn search_web_json_movie_results() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/movie".into(),
+        body: FixtureBody::Json(fight_club()),
+    }])
+    .await;
 
     let (status, _, json_body) = send(
         &harness.app,
@@ -233,8 +240,12 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
         payload["results"][0]["posterImage"],
         json!("https://image.tmdb.org/t/p/w500/fight-club.jpg")
     );
+}
 
-    let calls = harness.transport.calls().len();
+#[tokio::test]
+async fn search_web_htmx_provider_unavailable_game() {
+    let harness = Harness::new(vec![]).await;
+
     let (status, _, game) = send(
         &harness.app,
         "GET",
@@ -248,7 +259,12 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
         "Search is temporarily unavailable for this media type. Please try again later."
     ));
     assert!(game.contains("role=\"alert\""));
-    assert_eq!(harness.transport.calls().len(), calls);
+    assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_htmx_deprecated_anime_screen() {
+    let harness = Harness::new(vec![]).await;
 
     let (status, _, anime) = send(
         &harness.app,
@@ -262,7 +278,16 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
     assert!(anime.contains("Please switch to Movies, TV, Games, Books, or Comics."));
     assert!(anime.contains("id=\"search-screen\""));
     assert!(!anime.contains("<!doctype"));
-    assert_eq!(harness.transport.calls().len(), calls);
+    assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_json_tv_provider_unavailable() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/tv".into(),
+        body: FixtureBody::Json(json!({"invalid": true})),
+    }])
+    .await;
 
     let (status, _, unavailable) = send(
         &harness.app,
@@ -285,18 +310,8 @@ async fn search_page_renders_hits_and_skips_provider_calls_for_local_outcomes() 
 }
 
 #[tokio::test]
-async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
-    let harness = Harness::new(vec![
-        FixtureRoute {
-            path_contains: "/movie/550".into(),
-            body: FixtureBody::Json(movie("Canonical Movie Title")),
-        },
-        FixtureRoute {
-            path_contains: "/movie/552".into(),
-            body: FixtureBody::Json(json!({"invalid": true})),
-        },
-    ])
-    .await;
+async fn search_web_detail_sheet_tv_markup() {
+    let harness = Harness::new(vec![]).await;
 
     let (status, _, detail) = send(
         &harness.app,
@@ -326,6 +341,11 @@ async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
     assert!(detail.contains("id=\"search-watchlist-listbox\""));
     assert!(detail.contains("name=\"watchlistId\""));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_add_json_missing_watchlist() {
+    let harness = Harness::new(vec![]).await;
 
     let (status, _, missing) = send(
         &harness.app,
@@ -350,6 +370,11 @@ async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
     assert_eq!(missing_body["code"], json!("not_found"));
     assert_eq!(missing_body["message"], json!("Watchlist not found."));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_add_htmx_insertion_choice() {
+    let harness = Harness::new(vec![]).await;
 
     let (status, _, choice) = send(
         &harness.app,
@@ -366,6 +391,15 @@ async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
     assert!(choice.contains("Choose where to insert this item in the custom order."));
     assert!(choice.contains("id=\"search-add-alert\""));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_add_htmx_success_and_db_row() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/movie/550".into(),
+        body: FixtureBody::Json(movie("Canonical Movie Title")),
+    }])
+    .await;
 
     let (status, headers, body) = send(
         &harness.app,
@@ -401,6 +435,29 @@ async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
         rows[0].try_get::<Option<i64>>("", "is_watched").unwrap(),
         Some(0)
     );
+}
+
+#[tokio::test]
+async fn search_web_add_json_duplicate_no_refetch() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/movie/550".into(),
+        body: FixtureBody::Json(movie("Canonical Movie Title")),
+    }])
+    .await;
+
+    let (status, _, _) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(harness.transport.calls().len(), 1);
 
     let (status, _, duplicate) = send(
         &harness.app,
@@ -431,6 +488,15 @@ async fn detail_sheet_adds_a_movie_and_reports_destination_failures() {
         })
     );
     assert_eq!(harness.transport.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn search_web_add_json_provider_unavailable_no_row() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/movie/552".into(),
+        body: FixtureBody::Json(json!({"invalid": true})),
+    }])
+    .await;
 
     let (status, _, unavailable) = send(
         &harness.app,

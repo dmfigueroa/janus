@@ -331,7 +331,7 @@ fn bare() -> InsertionIntent {
 }
 
 #[tokio::test]
-async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
+async fn media_tv_insertion_choice_required() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let blocked = structured(
         &call(
@@ -349,7 +349,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
     );
     assert_eq!(blocked["results"][0]["code"], "insertion_choice_required");
     assert!(harness.transport.calls().is_empty());
+}
 
+#[tokio::test]
+async fn media_tv_invalid_reference() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let invalid = structured(
         &call(
             &harness.app,
@@ -386,7 +390,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
             .iter()
             .any(|call| call.url.contains("/season/0"))
     );
+}
 
+#[tokio::test]
+async fn media_tv_episode_add_metadata_and_duplicate() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let episode = structured(
         &call(
             &harness.app,
@@ -462,7 +470,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
     assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
     assert_eq!(duplicate["results"][0]["affectedCount"], 0);
+}
 
+#[tokio::test]
+async fn media_tv_episode_not_found() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let missing = structured(
         &call(
             &harness.app,
@@ -483,6 +495,24 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
         missing["results"][0]["message"],
         "TMDB episode was not found for this show."
     );
+}
+
+#[tokio::test]
+async fn media_tv_show_expand_new_and_no_new_episodes() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
+    let _ = call(
+        &harness.app,
+        &harness.session,
+        5,
+        json!({"additions": [{
+            "watchlistId": 42,
+            "provider": "tmdb",
+            "providerId": "1002",
+            "mediaType": "episode",
+            "parent": {"providerId": "tmdb:1399", "title": "Caller Title"}
+        }]}),
+    )
+    .await;
 
     let expanded = structured(
         &call(
@@ -530,7 +560,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
     );
     assert_eq!(again["results"][0]["affectedCount"], 0);
     assert_eq!(ids(&harness.database, 42).await.len(), 3);
+}
 
+#[tokio::test]
+async fn media_tv_custom_order_end_renumbers() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let ordered = structured(
         &call(
             &harness.app,
@@ -579,7 +613,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
             "6006".to_owned(),
         ]
     );
+}
 
+#[tokio::test]
+async fn media_tv_show_without_episodes_skips_season_calls() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let specials = structured(
         &call(
             &harness.app,
@@ -606,7 +644,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
             .iter()
             .any(|call| call.url.contains("/tv/43/season"))
     );
+}
 
+#[tokio::test]
+async fn media_tv_broken_show_provider_unavailable() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let broken_show = structured(
         &call(
             &harness.app,
@@ -629,7 +671,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
             .iter()
             .any(|call| call.url.contains("/tv/44/season"))
     );
+}
 
+#[tokio::test]
+async fn media_tv_batch_tv_failure_isolates_movie() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let batch = structured(
         &call(
             &harness.app,
@@ -654,7 +700,11 @@ async fn television_expansion_skips_specials_duplicates_and_failed_seasons() {
             .iter()
             .all(|id| id != "4501")
     );
+}
 
+#[tokio::test]
+async fn media_tv_direct_add_fallback_parent_titles() {
+    let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let lists = Watchlists(harness.database.clone());
     let config = ProviderConfig {
         rawg: false,

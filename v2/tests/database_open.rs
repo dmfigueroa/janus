@@ -24,7 +24,7 @@ async fn incompatible_database_is_rejected_without_modification() {
 }
 
 #[tokio::test]
-async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_readable() {
+async fn incompatible_schema_is_rejected_without_modification() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "incompatible");
     let before = std::fs::read(&fixture.0).unwrap();
@@ -40,6 +40,10 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
         "schema mismatch must name the table and report expected vs actual: {message}"
     );
     assert_eq!(before, std::fs::read(&fixture.0).unwrap());
+}
+
+#[tokio::test]
+async fn existing_wal_database_remains_readable() {
     let wal = Fixture::v1().await;
     change_v1(&wal, "wal");
     let database = janus_v2::open_database(&wal.0).await.unwrap();
@@ -56,7 +60,6 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
         .status(),
         StatusCode::OK
     );
-    // SQLite header byte 18 is the persisted write version: 2 means WAL.
     assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
 }
 
@@ -74,7 +77,7 @@ async fn missing_database_path_reports_required_file_signal() {
 }
 
 #[tokio::test]
-async fn reads_refresh_after_v1_writes_without_restarting_or_changing_schema() {
+async fn reads_refresh_progress_after_v1_mutate_without_restart() {
     let fixture = Fixture::v1().await;
     let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     let read = || {
@@ -90,12 +93,28 @@ async fn reads_refresh_after_v1_writes_without_restarting_or_changing_schema() {
     );
     change_v1(&fixture, "mutate");
     assert!(
-        body(app.clone().oneshot(read()).await.unwrap())
+        body(app.oneshot(read()).await.unwrap())
             .await
             .contains("2/3 Watched")
     );
+}
+
+#[tokio::test]
+async fn reads_refresh_release_order_and_year_headings_after_v1_write() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     change_v1(&fixture, "release");
-    let released = body(app.oneshot(read()).await.unwrap()).await;
+    let released = body(
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
     assert!(
         released.find("data-item-id=\"101\"").unwrap()
             < released.find("data-item-id=\"102\"").unwrap()
