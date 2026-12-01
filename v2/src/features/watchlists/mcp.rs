@@ -6,12 +6,9 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestConte
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
-mod batched;
-mod media;
-mod paged;
-
-#[cfg(test)]
-mod contract_check;
+pub mod batched;
+pub mod media;
+pub mod paged;
 
 #[derive(Clone)]
 pub struct WatchlistMcp {

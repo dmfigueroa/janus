@@ -1,14 +1,8 @@
-//! Test-only checks tying each contract's projection to its output schema.
-//!
-//! The check is deliberately partial: it verifies the types, enums and required
-//! keys a projection promises, and ignores unknown properties so that
-//! forward-compatible additions do not fail the suite.
-
 use rmcp::model::Tool;
 use serde_json::Value;
 
 /// Asserts that a projected value satisfies the tool's output schema.
-pub(super) fn assert_output_matches(name: &str, tool: &Tool, value: &Value) {
+pub fn assert_output_matches(name: &str, tool: &Tool, value: &Value) {
     let Some(schema) = tool.output_schema.as_ref() else {
         panic!("{name} declares no output schema");
     };
@@ -19,7 +13,7 @@ pub(super) fn assert_output_matches(name: &str, tool: &Tool, value: &Value) {
 }
 
 /// Asserts that call-time acceptance and the declared input schema agree.
-pub(super) fn assert_accepted_matches_declared(name: &str, tool: &Tool, accepted: &[&str]) {
+pub fn assert_accepted_matches_declared(name: &str, tool: &Tool, accepted: &[&str]) {
     let mut declared = tool
         .input_schema
         .get("properties")

@@ -8,7 +8,10 @@
 mod items;
 mod summary;
 
-pub use items::{GroupedTitle, ItemPage, ItemResults};
+pub use items::{
+    ExactSelector, FindQuery, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
+    ProviderIdentity,
+};
 pub use summary::SummaryPage;
 
 pub(crate) use summary::folded;
@@ -83,7 +86,7 @@ impl std::fmt::Display for DiscoveryError {
 
 /// A validated page window, shared by summary and item discovery.
 #[derive(Clone, Debug)]
-pub(super) struct Page {
+pub struct Page {
     size: usize,
     cursor: Option<String>,
 }

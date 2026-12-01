@@ -41,7 +41,7 @@ pub(super) fn tools() -> Vec<Tool> {
     vec![SEARCH.tool.clone(), ADD.tool.clone()]
 }
 
-pub(super) fn tool(name: &str) -> Option<Tool> {
+pub fn tool(name: &str) -> Option<Tool> {
     match name {
         "search_media" => Some(SEARCH.tool.clone()),
         "add_media_to_watchlists" => Some(ADD.tool.clone()),
@@ -340,7 +340,7 @@ fn validation_error(message: impl Into<String>) -> WatchlistWriteResult {
     WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
 }
 
-fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, String> {
+pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, String> {
     let watchlist_id = positive_int(entry.get("watchlistId")).ok_or("Invalid media addition.")?;
     let provider = entry
         .get("provider")
@@ -556,112 +556,4 @@ fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), Stri
 fn positive_int(value: Option<&Value>) -> Option<i64> {
     let number = value?.as_i64()?;
     (number > 0).then_some(number)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::features::watchlists::mcp::contract_check::assert_output_matches;
-
-    #[test]
-    fn search_projection_matches_its_output_schema() {
-        let success = json!({
-            "success": true,
-            "results": [{
-                "provider": "tmdb",
-                "providerId": "550",
-                "mediaType": "movie",
-                "title": "Fight Club",
-                "releaseDate": "1999-10-15",
-                "year": "1999",
-                "overview": "Club.",
-                "posterImage": null
-            }],
-            "page": 1,
-            "totalPages": 1,
-            "totalResults": 1
-        });
-        let rejected = json!({
-            "success": false,
-            "code": "empty_query",
-            "message": "Enter a search term to find media."
-        });
-        assert_output_matches("search_media", &SEARCH.tool, &success);
-        assert_output_matches("search_media", &SEARCH.tool, &rejected);
-    }
-
-    #[test]
-    fn addition_projection_matches_its_output_schema() {
-        let added = json!({
-            "results": [{
-                "index": 0,
-                "success": true,
-                "code": "added",
-                "message": "Added to watchlist",
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "550",
-                "affectedCount": 1
-            }]
-        });
-        let rejected = json!({
-            "results": [{
-                "index": 1,
-                "success": false,
-                "code": "validation_error",
-                "message": "Parent provider ID must be a TMDB numeric ID.",
-                "affectedCount": 0
-            }]
-        });
-        assert_output_matches("add_media_to_watchlists", &ADD.tool, &added);
-        assert_output_matches("add_media_to_watchlists", &ADD.tool, &rejected);
-    }
-
-    #[test]
-    fn episode_parents_and_anchors_keep_v1_messages() {
-        let cases = [
-            (
-                json!({"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "1399junk"}}),
-                "Parent provider ID must be a TMDB numeric ID.",
-            ),
-            (
-                json!({"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "0"}}),
-                "Parent provider ID must be a positive safe integer.",
-            ),
-            (
-                json!({"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "9007199254740992"}}),
-                "Parent provider ID must be a positive safe integer.",
-            ),
-            (
-                json!({"watchlistId": 42, "provider": "tmdb", "providerId": "550", "mediaType": "movie", "insertionPosition": "before"}),
-                "referenceItemId is required when insertionPosition is before or after.",
-            ),
-            (
-                json!({"watchlistId": 42, "provider": "tmdb", "providerId": "550", "mediaType": "movie", "referenceItemId": 101}),
-                "referenceItemId may only be set when insertionPosition is before or after.",
-            ),
-            (
-                json!({"watchlistId": 42, "provider": "rawg", "providerId": "   ", "mediaType": "game"}),
-                "Provider ID is required.",
-            ),
-        ];
-        for (entry, message) in cases {
-            let error = parse_addition(entry.as_object().unwrap()).unwrap_err();
-            assert_eq!(error, message);
-        }
-        let show = parse_addition(
-            json!({"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "tmdb:1399", "title": "Canonical Show"}})
-                .as_object()
-                .unwrap(),
-        )
-        .unwrap();
-        assert!(matches!(
-            show,
-            MediaAddition::Episode {
-                episode_id: 1002,
-                show_id: 1399,
-                ..
-            }
-        ));
-    }
 }

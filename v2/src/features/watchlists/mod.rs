@@ -5,7 +5,9 @@ pub struct Watchlists(pub DatabaseConnection);
 
 pub use item_order::ItemOrderMode;
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord};
-pub use summary::{WatchlistStats, WatchlistSummary};
+pub use summary::{
+    SummarySelection, WatchlistStats, WatchlistSummary, build_stats, progress, stats_from_items,
+};
 pub use write::{
     FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, SetWatched,
     SetWatchedOutcome, WatchlistItemChanges,

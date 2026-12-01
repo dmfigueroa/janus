@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod mcp_contract;
+
 use axum::{
     body::Body,
     http::{Request, StatusCode},
