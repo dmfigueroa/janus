@@ -14,6 +14,7 @@ fn embedded_assets_are_versioned_by_their_bytes() {
         let digest = Sha256::digest(asset.bytes);
         let version: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(asset.version, version, "{}", asset.path);
+        assert_eq!(asset.etag, format!("\"{version}\""), "{}", asset.path);
         assert_eq!(asset.url, format!("/v2/static/{}?v={version}", asset.path));
     }
 }

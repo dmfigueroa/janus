@@ -80,7 +80,7 @@ impl TimelineView {
             query: filters.query.clone(),
             unwatched: filters.unwatched,
             runs: runs(
-                &rows,
+                rows,
                 list.item_order_mode == ItemOrderMode::Release,
                 filters.unwatched,
             ),
@@ -305,32 +305,34 @@ fn media_label(media_type: &str) -> &'static str {
 }
 
 fn poster(path: &str) -> String {
-    if path.is_empty() {
-        String::new()
-    } else if path.starts_with("https://") || path.starts_with("http://") {
-        path.into()
-    } else {
-        format!("{TMDB_POSTER_PREFIX}{}", path.trim_start_matches('/'))
-    }
+    super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }
 
 /// Splits adjacent rows on watched state, and on release year in release mode.
-fn runs(rows: &[Row], release_mode: bool, unwatched: bool) -> Vec<Run> {
-    let groups: Vec<&[Row]> = rows
-        .chunk_by(|previous, next| {
-            previous.watched == next.watched && (!release_mode || previous.year == next.year)
-        })
-        .collect();
+fn runs(rows: Vec<Row>, release_mode: bool, unwatched: bool) -> Vec<Run> {
+    let mut rows = rows.into_iter().peekable();
+    let mut groups = Vec::new();
+    while let Some(first) = rows.next() {
+        let watched = first.watched;
+        let year = first.year.clone();
+        let mut chunk = vec![first];
+        while let Some(next) =
+            rows.next_if(|row| row.watched == watched && (!release_mode || row.year == year))
+        {
+            chunk.push(next);
+        }
+        let heading = release_mode
+            && groups
+                .last()
+                .is_none_or(|previous: &Run| previous.year != year);
+        groups.push(Run {
+            year,
+            heading,
+            collapsed: unwatched && watched,
+            rows: chunk,
+        });
+    }
     groups
-        .iter()
-        .enumerate()
-        .map(|(index, rows)| Run {
-            year: rows[0].year.clone(),
-            heading: release_mode && (index == 0 || groups[index - 1][0].year != rows[0].year),
-            collapsed: unwatched && rows[0].watched,
-            rows: rows.to_vec(),
-        })
-        .collect()
 }
 
 #[derive(Template)]

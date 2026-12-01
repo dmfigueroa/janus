@@ -270,13 +270,7 @@ fn paused_date(value: &str) -> String {
 }
 
 fn poster(path: &str) -> String {
-    if path.is_empty() {
-        String::new()
-    } else if path.starts_with("https://") || path.starts_with("http://") {
-        path.into()
-    } else {
-        format!("{TMDB_POSTER_PREFIX}{}", path.trim_start_matches('/'))
-    }
+    super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }
 
 fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {

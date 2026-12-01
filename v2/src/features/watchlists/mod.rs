@@ -28,6 +28,8 @@ pub mod discovery;
 
 pub mod browse;
 
+mod poster;
+
 pub mod dialog;
 
 pub mod item_dialog;
