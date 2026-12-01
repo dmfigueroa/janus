@@ -94,8 +94,7 @@ async function scrollPage(page, scroll) {
   if (scroll > 0) await page.evaluate((top) => window.scrollTo(0, top), scroll);
 }
 
-async function preparePage(page, captureOptions) {
-  const { clicks, scroll, waits } = captureOptions;
+async function preparePage(page, { clicks, scroll, waits }) {
   await scrollPage(page, scroll);
   await runClicks(page, clicks);
   await waitForSelectors(page, waits);
@@ -106,12 +105,11 @@ async function assertIfRequested(page, selector) {
   if (selector) await assertInViewport(page, selector);
 }
 
-async function capture(browser, url, captureOptions) {
-  const { assertSelector, file, viewport } = captureOptions;
+async function capture(browser, url, { assertSelector, file, viewport, clicks, scroll, waits }) {
   const page = await browser.newPage({ viewport });
   try {
     await page.goto(url, { waitUntil: "networkidle" });
-    await preparePage(page, captureOptions);
+    await preparePage(page, { clicks, scroll, waits });
     await page.screenshot({ path: file });
     await assertIfRequested(page, assertSelector);
   } finally {

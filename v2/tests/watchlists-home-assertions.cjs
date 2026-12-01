@@ -13,8 +13,7 @@ function formatRects(rects) {
     .join(", ");
 }
 
-function assertNoOverflow(measured, label) {
-  const { overflow, grid } = measured;
+function assertNoOverflow({ overflow, grid }, label) {
   assert.ok(
     overflow.documentScrollWidth <= overflow.documentClientWidth,
     `${label}: horizontal overflow measured: document scrollWidth ${overflow.documentScrollWidth}px exceeds clientWidth ${overflow.documentClientWidth}px`,
@@ -108,8 +107,7 @@ function assertClearHidden(measured, label) {
   );
 }
 
-function assertClearPlacement(measured, label) {
-  const { clear } = measured;
+function assertClearPlacement({ clear }, label) {
   assert.ok(
     clear,
     `${label}: clear search control: measured none, expected the search field to own one`,

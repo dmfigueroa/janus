@@ -25,8 +25,7 @@ const nextUnwatchedMovieFixture: NonNullable<WatchlistSummary["stats"]["nextUnwa
 
 type SummaryOverrides = Partial<WatchlistSummary> & Pick<WatchlistSummary, "id" | "name">;
 
-function watchlistSummary(overrides: SummaryOverrides): WatchlistSummary {
-  const { stats, ...recordOverrides } = overrides;
+function watchlistSummary({ stats, ...recordOverrides }: SummaryOverrides): WatchlistSummary {
   return {
     description: null,
     itemOrderMode: "release",

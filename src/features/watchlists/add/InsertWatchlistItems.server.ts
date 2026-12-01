@@ -202,9 +202,6 @@ function insertWithCustomOrder({
 
 function indexPendingItems(pendingItems: OrderedPendingWatchlistItem[]) {
   return new Map(
-    pendingItems.map((item) => {
-      const { pendingIndex, ...fields } = item;
-      return [pendingIndex, fields] as const;
-    }),
+    pendingItems.map(({ pendingIndex, ...fields }) => [pendingIndex, fields] as const),
   );
 }

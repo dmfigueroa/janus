@@ -16,3 +16,4 @@ Coding style for Janus **v1** (`src/`, React + TanStack Start + Chakra UI). File
 - Prefer declarative and functional code over imperative code.
 - Prefer array methods (`map`, `filter`, `reduce`, `find`), computed values, pure functions, declarative pipelines, and module-level constants/functions over class-based state.
 - Avoid manual `for`/`while` loops where array methods are clearer, mutating state in place, and procedural accumulation.
+- **Parameter destructuring (enforced by `pnpm run lint` / CI via `tools/oxlint/PreferParameterDestructuring.js`):** when a function immediately object-destructures one object parameter in its body, put that destructure in the parameter list instead (`({ watchlistId, media }: Input)`). Rebuild the object at a call site if a callee still needs the whole value.
