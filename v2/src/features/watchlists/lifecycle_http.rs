@@ -90,6 +90,8 @@ struct UndoNotice<'a> {
     href: &'a str,
     target: &'a str,
     surface: &'a str,
+    query: &'a str,
+    cursor: &'a str,
     item_id: i64,
     action_name: &'a str,
     previous_position: &'a str,
@@ -463,6 +465,8 @@ async fn render_surface(
             "#watchlist-browse"
         },
         surface,
+        query: &body.query,
+        cursor: &body.cursor,
         item_id: undo.item_id,
         action_name: undo.action_name,
         previous_position: &undo.previous_position,

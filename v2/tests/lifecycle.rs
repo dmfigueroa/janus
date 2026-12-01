@@ -674,6 +674,67 @@ async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
 }
 
 #[tokio::test]
+async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let rotated = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/rotate",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=browse&query=collection&cursor=&itemId=101&action=skip".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), axum::http::StatusCode::OK);
+    let rotated = text(rotated).await;
+    assert!(
+        rotated.contains("name=\"query\" value=\"collection\""),
+        "{rotated}"
+    );
+    assert!(rotated.contains("name=\"cursor\" value=\"\""), "{rotated}");
+    assert!(rotated.contains(">Undo<"), "{rotated}");
+    assert!(
+        rotated.contains("name=\"previousPosition\" value=\"2000-01-01 00:00:00\""),
+        "{rotated}"
+    );
+    let applied = position(&lists, 41).await.unwrap();
+    assert!(
+        rotated.contains(&format!("name=\"appliedPosition\" value=\"{applied}\"")),
+        "{rotated}"
+    );
+
+    let undone = app
+        .oneshot(post(
+            "/v2/watchlists/41/undo",
+            "application/x-www-form-urlencoded",
+            true,
+            format!(
+                "surface=browse&query=collection&cursor=&itemId=101&action=skip&previousPosition=2000-01-01%2000:00:00&appliedPosition={applied}"
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), axum::http::StatusCode::OK);
+    let undone = text(undone).await;
+    assert!(undone.contains("id=\"watchlist-browse\""), "{undone}");
+    assert!(undone.contains("value=\"collection\""), "{undone}");
+    assert!(
+        undone.contains("Café 東京 &#60;collection&#62;")
+            || undone.contains("Café 東京 &lt;collection&gt;")
+            || undone.contains("Café 東京 <collection>"),
+        "{undone}"
+    );
+    assert!(
+        !undone.contains(">ΟΣ<") && !undone.contains("ΟΣ"),
+        "{undone}"
+    );
+}
+
+#[tokio::test]
 async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
