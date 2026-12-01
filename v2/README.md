@@ -78,7 +78,7 @@ The pool has at most two connections, a five-second connect/acquire timeout and 
 SQLite busy timeout. V1 alone owns migrations. No schema-sync/migration features are enabled.
 The existing directory must be mounted, including WAL/SHM sidecars.
 
-- `/v2`: development landing page.
+- `/v2`: Watch Now when the database is ready, listing eligible watchlists in recency order with the next unwatched item, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured. Lineup sections are not part of this route.
 - `/v2/static/*`: every embedded static file is hashed with SHA-256 at build time and
   exposes a generated `*_URL` constant (`APP_CSS_URL`, `APP_JS_URL`, `BROWSE_JS_URL`, ...).
   Templates reference those constants, so a URL changes exactly when its bytes do. The
@@ -98,13 +98,15 @@ The existing directory must be mounted, including WAL/SHM sidecars.
 - `POST /v2/watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
   semantics.
 - `/v2/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
+- `POST /v2/watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
+- `POST /v2/watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
 - `/v2/search`: movie and television search. Game, book, and comic searches report the provider
   unavailable, and anime or manga shows the deprecation notice. Tabs, paged results, and the
   detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared addition operation.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.
 - `/v2/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
   `create_watchlists`, `update_watchlists`, `reorder_watchlist_items`, `edit_watchlist_items`,
-  `search_media`, `add_media_to_watchlists`.
+  `set_watchlist_items_watched`, `search_media`, `skip_watchlists`, `add_media_to_watchlists`.
 - `/v2/health/live`: HTTP liveness.
 - `/v2/health/ready`: compatibility-validated application readiness.
 
