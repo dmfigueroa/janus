@@ -19,6 +19,7 @@
     "check:v1-schema": "node tools/check-v1-schema.mjs",
     "check:v2-modules": "node tools/check-v2-module-boundaries.mjs",
     "check:v2-frontend": "node tools/check-v2-frontend.mjs",
+    "check:v2-comments": "node tools/check-v2-comments.mjs",
     "check:v2-css-tokens": "node tools/check-v2-css-tokens.mjs",
     "check:v2-ui-map": "node tools/check-v2-ui-map.mjs",
     "format": "oxfmt . --write",
