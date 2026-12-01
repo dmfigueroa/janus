@@ -104,6 +104,26 @@ pub fn database_router_with(
             "/v2/watchlists/{id}/items/{item_id}/watched",
             axum::routing::post(features::watchlists::web::set_item_watched),
         )
+        .route(
+            "/v2/watchlists/{id}/pause",
+            axum::routing::post(features::watchlists::lifecycle_http::pause),
+        )
+        .route(
+            "/v2/watchlists/{id}/resume",
+            axum::routing::post(features::watchlists::lifecycle_http::resume),
+        )
+        .route(
+            "/v2/watchlists/{id}/skip",
+            axum::routing::post(features::watchlists::lifecycle_http::skip),
+        )
+        .route(
+            "/v2/watchlists/{id}/rotate",
+            axum::routing::post(features::watchlists::lifecycle_http::rotate),
+        )
+        .route(
+            "/v2/watchlists/{id}/undo",
+            axum::routing::post(features::watchlists::lifecycle_http::undo),
+        )
         .route("/v2/search", get(features::search::web::search))
         .route("/v2/search/detail", get(features::search::web::detail))
         .route(

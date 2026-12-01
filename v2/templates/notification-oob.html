@@ -1,0 +1,25 @@
+<div
+  id="notification"
+  class="notification"
+  role="status"
+  aria-live="polite"
+  hx-swap-oob="outerHTML"
+>
+  {{ notice.message }} {% if let Some(undo) = notice.undo %}
+  <form
+    method="post"
+    action="{{undo.href}}"
+    hx-post="{{undo.href}}"
+    hx-target="{{undo.target}}"
+    hx-select="{{undo.target}}"
+    hx-swap="outerHTML"
+  >
+    <input type="hidden" name="surface" value="{{undo.surface}}" />
+    <input type="hidden" name="itemId" value="{{undo.item_id}}" />
+    <input type="hidden" name="action" value="{{undo.action_name}}" />
+    <input type="hidden" name="previousPosition" value="{{undo.previous_position}}" />
+    <input type="hidden" name="appliedPosition" value="{{undo.applied_position}}" />
+    <button type="submit">Undo</button>
+  </form>
+  {% endif %}
+</div>

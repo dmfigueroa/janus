@@ -24,6 +24,7 @@ mod summary;
 
 pub mod addition;
 
+pub mod lifecycle_http;
 pub mod web;
 
 pub mod mcp;

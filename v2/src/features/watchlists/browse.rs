@@ -200,6 +200,26 @@ fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<Brows
         .collect()
 }
 
+/// Eligible watchlists in global recency order for the flat Watch Now surface.
+#[derive(Debug)]
+pub struct WatchNowView {
+    pub cards: Vec<BrowseCard>,
+    pub empty: bool,
+}
+
+impl WatchNowView {
+    pub fn from_summaries(summaries: &[WatchlistSummary]) -> Self {
+        let mut eligible = summaries
+            .iter()
+            .filter(|summary| summary.eligible())
+            .collect::<Vec<_>>();
+        eligible.sort_by(|left, right| compare_recency(left, right));
+        let cards = eligible.into_iter().map(card).collect::<Vec<_>>();
+        let empty = cards.is_empty();
+        Self { cards, empty }
+    }
+}
+
 fn card(summary: &WatchlistSummary) -> BrowseCard {
     let stats = &summary.stats;
     let cover = stats.cover_image.as_deref().unwrap_or_default();
@@ -216,6 +236,10 @@ fn card(summary: &WatchlistSummary) -> BrowseCard {
         next_label: stats.next_unwatched.as_ref().map(next_label),
         paused_since: summary.watchlist.paused_at.as_deref().map(paused_date),
     }
+}
+
+pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
+    next_label(item)
 }
 
 fn next_label(item: &WatchlistItem) -> String {

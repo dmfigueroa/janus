@@ -1,13 +1,17 @@
+use axum::{body::Body, http::Request};
+use http_body_util::BodyExt;
 use janus_v2::{
     CardAction, LifecycleOutcome, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
     SkipOutcome, UndoCard, UndoOutcome, Watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
+use serde_json::{Value as Json, json};
 use std::{
     path::PathBuf,
     process::Command,
     sync::atomic::{AtomicUsize, Ordering},
 };
+use tower::ServiceExt;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -452,4 +456,219 @@ async fn card_rotation_rejects_a_paused_watchlist_without_writing() {
         paused_at(&lists, 41).await.as_deref(),
         Some("2024-06-01 00:00:00")
     );
+}
+
+fn post(uri: &str, content_type: &str, htmx: bool, body: String) -> Request<Body> {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", content_type);
+    if htmx {
+        request = request.header("hx-request", "true");
+    }
+    request.body(Body::from(body)).unwrap()
+}
+
+async fn text(response: axum::response::Response) -> String {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn json_pause_skip_and_resume_report_durable_outcomes() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    let paused = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/pause",
+            "application/json",
+            false,
+            "{}".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(paused.status(), axum::http::StatusCode::OK);
+    let paused_body: Json = serde_json::from_str(&text(paused).await).unwrap();
+    assert_eq!(paused_body["code"], "paused");
+    assert!(paused_at(&lists, 41).await.is_some());
+    assert_eq!(
+        position(&lists, 41).await.as_deref(),
+        Some("2000-01-01 00:00:00")
+    );
+
+    let skipped = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/skip",
+            "application/json",
+            false,
+            "{}".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(skipped.status(), axum::http::StatusCode::CONFLICT);
+    let skipped_body: Json = serde_json::from_str(&text(skipped).await).unwrap();
+    assert_eq!(skipped_body["code"], "validation_error");
+    assert_eq!(
+        skipped_body["message"],
+        "Paused watchlists cannot be skipped."
+    );
+    assert_eq!(
+        position(&lists, 41).await.as_deref(),
+        Some("2000-01-01 00:00:00")
+    );
+
+    let missing = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/999999/resume",
+            "application/json",
+            false,
+            "{}".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), axum::http::StatusCode::NOT_FOUND);
+
+    let resumed = app
+        .oneshot(post(
+            "/v2/watchlists/41/resume",
+            "application/json",
+            false,
+            "{}".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resumed.status(), axum::http::StatusCode::OK);
+    assert_eq!(paused_at(&lists, 41).await, None);
+    assert_eq!(
+        position(&lists, 41).await.as_deref(),
+        Some("2000-01-01 00:00:00")
+    );
+}
+
+#[tokio::test]
+async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/pause",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=browse".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert_eq!(response.headers()["vary"], "HX-Request, Accept");
+    let html = text(response).await;
+    assert!(html.contains("Paused"), "{html}");
+    assert!(html.contains("Watchlist paused"), "{html}");
+    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
+
+    let watch_now = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/pause",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=watch-now".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(watch_now.status(), axum::http::StatusCode::OK);
+    let watch_now_html = text(watch_now).await;
+    assert!(
+        watch_now_html.contains("No eligible watchlists"),
+        "{watch_now_html}"
+    );
+
+    let rejected = app
+        .oneshot(post(
+            "/v2/watchlists/41/skip",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=watch-now".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), axum::http::StatusCode::CONFLICT);
+    assert_eq!(
+        rejected.headers()["x-janus-message"],
+        "Paused watchlists cannot be skipped."
+    );
+}
+
+#[tokio::test]
+async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let rotated = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/rotate",
+            "application/json",
+            false,
+            json!({"itemId": 101, "action": "watched"}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), axum::http::StatusCode::OK);
+    let body: Json = serde_json::from_str(&text(rotated).await).unwrap();
+    assert_eq!(body["receipt"]["action"], "watched");
+    assert_eq!(body["receipt"]["itemId"], 101);
+    assert!(lists.item(41, 101).await.unwrap().unwrap().is_watched);
+    let applied = body["receipt"]["appliedPosition"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let previous = body["receipt"]["previousPosition"].clone();
+
+    let undone = app
+        .oneshot(post(
+            "/v2/watchlists/41/undo",
+            "application/json",
+            false,
+            json!({
+                "itemId": 101,
+                "action": "watched",
+                "previousPosition": previous,
+                "appliedPosition": applied,
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), axum::http::StatusCode::OK);
+    assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
+}
+
+#[tokio::test]
+async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(post(
+            "/v2/watchlists/41/rotate",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=watch-now&itemId=101&action=skip".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let html = text(response).await;
+    assert!(html.contains("id=\"watch-now\""), "{html}");
+    assert!(html.contains("moved to back of rotation"), "{html}");
+    assert!(html.contains(">Undo<"), "{html}");
+    assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
 }
