@@ -1,8 +1,8 @@
 //! Summary discovery: watchlist ordering, Unicode name search and summary pages.
 
 use super::{
-    CursorBinding, DiscoveryError, DiscoveryOperation, DiscoveryRequest, Page, encode, invalid,
-    trimmed_text,
+    CursorBinding, DiscoveryError, DiscoveryOperation, Page, SummaryDiscoveryRequest, encode,
+    invalid, trimmed_text,
 };
 use crate::features::watchlists::{WatchlistRecord, WatchlistSummary, Watchlists};
 use unicode_normalization::UnicodeNormalization;
@@ -87,7 +87,7 @@ impl SortOrder {
 impl SummaryQuery {
     fn validate(
         operation: DiscoveryOperation,
-        request: DiscoveryRequest,
+        request: SummaryDiscoveryRequest,
     ) -> Result<Self, DiscoveryError> {
         if !operation.is_summary() {
             return Err(invalid("Invalid discovery operation."));
@@ -122,7 +122,7 @@ impl Watchlists {
     pub async fn summaries(
         &self,
         operation: DiscoveryOperation,
-        request: DiscoveryRequest,
+        request: SummaryDiscoveryRequest,
     ) -> Result<SummaryPage, DiscoveryError> {
         let query = SummaryQuery::validate(operation, request)?;
         self.summary_page(query).await

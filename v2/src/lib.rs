@@ -150,8 +150,9 @@ pub use features::watchlists::{
     WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
     WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
-        DiscoveryError, DiscoveryOperation, DiscoveryRequest, ExactSelector, FindQuery, GetQuery,
-        GroupedTitle, ItemPage, ItemQuery, ItemResults, ProviderIdentity, SummaryPage,
+        DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
+        GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
+        ProviderIdentity, SummaryDiscoveryRequest, SummaryPage,
     },
     progress, stats_from_items,
 };

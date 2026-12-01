@@ -1,22 +1,22 @@
 use janus_v2::{
-    DiscoveryError, DiscoveryOperation, DiscoveryRequest, ExactSelector, FindQuery, GetQuery,
+    DiscoveryError, ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery,
     ItemQuery, ProviderIdentity,
 };
 
-fn find_request() -> DiscoveryRequest {
-    DiscoveryRequest {
+fn find_request() -> FindDiscoveryRequest {
+    FindDiscoveryRequest {
         watchlist_id: Some(41),
         ..Default::default()
     }
 }
 
-fn validate_find(request: DiscoveryRequest) -> Result<ItemQuery, DiscoveryError> {
-    ItemQuery::validate(DiscoveryOperation::Find, request)
+fn validate_find(request: FindDiscoveryRequest) -> Result<ItemQuery, DiscoveryError> {
+    ItemQuery::validate_find(request)
 }
 
 #[test]
 fn selector_accepts_an_item_id() {
-    let by_id = validate_find(DiscoveryRequest {
+    let by_id = validate_find(FindDiscoveryRequest {
         watchlist_item_id: Some(101),
         ..find_request()
     })
@@ -32,7 +32,7 @@ fn selector_accepts_an_item_id() {
 
 #[test]
 fn selector_accepts_a_provider_identity() {
-    let by_provider = validate_find(DiscoveryRequest {
+    let by_provider = validate_find(FindDiscoveryRequest {
         provider: Some("tmdb".into()),
         provider_id: Some("ep-1".into()),
         media_type: Some("episode".into()),
@@ -50,7 +50,7 @@ fn selector_accepts_a_provider_identity() {
 
 #[test]
 fn selector_accepts_a_text_query() {
-    let by_text = validate_find(DiscoveryRequest {
+    let by_text = validate_find(FindDiscoveryRequest {
         query: Some("show".into()),
         ..find_request()
     })
@@ -64,19 +64,19 @@ fn selector_accepts_a_text_query() {
 #[test]
 fn selector_rejects_conflicting_shapes() {
     for request in [
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             watchlist_item_id: Some(101),
             query: Some("show".into()),
             ..find_request()
         },
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             watchlist_item_id: Some(101),
             provider: Some("tmdb".into()),
             provider_id: Some("ep-1".into()),
             media_type: Some("episode".into()),
             ..find_request()
         },
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             provider: Some("tmdb".into()),
             provider_id: Some("ep-1".into()),
             media_type: Some("episode".into()),
@@ -95,16 +95,16 @@ fn selector_rejects_conflicting_shapes() {
 #[test]
 fn provider_selector_requires_every_identity_field() {
     for request in [
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             provider: Some("tmdb".into()),
             ..find_request()
         },
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             provider: Some("tmdb".into()),
             provider_id: Some("ep-1".into()),
             ..find_request()
         },
-        DiscoveryRequest {
+        FindDiscoveryRequest {
             provider_id: Some("ep-1".into()),
             media_type: Some("episode".into()),
             ..find_request()
@@ -120,7 +120,7 @@ fn provider_selector_requires_every_identity_field() {
 #[test]
 fn exact_selector_rejects_page_requests() {
     assert!(matches!(
-        validate_find(DiscoveryRequest {
+        validate_find(FindDiscoveryRequest {
             watchlist_item_id: Some(101),
             page_size: Some(1),
             ..find_request()
@@ -128,7 +128,7 @@ fn exact_selector_rejects_page_requests() {
         Err(DiscoveryError::InvalidInput(_))
     ));
     assert!(matches!(
-        validate_find(DiscoveryRequest {
+        validate_find(FindDiscoveryRequest {
             provider: Some("tmdb".into()),
             provider_id: Some("ep-1".into()),
             media_type: Some("episode".into()),
@@ -142,7 +142,7 @@ fn exact_selector_rejects_page_requests() {
 #[test]
 fn text_selector_allows_page_requests() {
     assert!(
-        validate_find(DiscoveryRequest {
+        validate_find(FindDiscoveryRequest {
             query: Some("show".into()),
             page_size: Some(1),
             ..find_request()
@@ -153,13 +153,10 @@ fn text_selector_allows_page_requests() {
 
 #[test]
 fn get_accepts_any_positive_watchlist_id() {
-    let query = ItemQuery::validate(
-        DiscoveryOperation::Get,
-        DiscoveryRequest {
-            watchlist_id: Some(41),
-            ..Default::default()
-        },
-    )
+    let query = ItemQuery::validate_get(GetDiscoveryRequest {
+        watchlist_id: Some(41),
+        ..Default::default()
+    })
     .unwrap();
     assert!(matches!(
         query,

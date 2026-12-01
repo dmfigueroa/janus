@@ -7,37 +7,86 @@
 //! watchlist item's grouped title is its parent identity and title when
 //! present, otherwise its own.
 
-use super::{
-    CursorBinding, DiscoveryError, DiscoveryOperation, DiscoveryRequest, Page, invalid, paginate,
-    positive_id, trimmed_text,
-};
+use super::{CursorBinding, DiscoveryError, Page, invalid, paginate, positive_id, trimmed_text};
 use crate::features::watchlists::{
     MediaType, WatchlistDetail, WatchlistItem, WatchlistSummary, Watchlists,
 };
 use std::collections::BTreeMap;
 
+/// Get-watchlist arguments after adapter-owned transport normalization.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GetDiscoveryRequest {
+    pub watchlist_id: Option<i64>,
+    pub page_size: Option<i64>,
+    pub cursor: Option<String>,
+    pub result_view: Option<String>,
+}
+
+/// Find-items arguments after adapter-owned transport normalization.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FindDiscoveryRequest {
+    pub watchlist_id: Option<i64>,
+    pub watchlist_item_id: Option<i64>,
+    pub provider: Option<String>,
+    pub provider_id: Option<String>,
+    pub media_type: Option<String>,
+    pub query: Option<String>,
+    pub page_size: Option<i64>,
+    pub cursor: Option<String>,
+    pub result_view: Option<String>,
+}
+
 /// One page of discovered items or titles, ready for an adapter.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ItemPage {
-    /// Present only for a `Get` read.
-    pub watchlist: Option<WatchlistSummary>,
-    pub results: ItemResults,
-    pub next_cursor: Option<String>,
-    /// Present only for a `Get` read of items.
-    pub order_token: Option<String>,
+pub enum ItemPage {
+    /// Whole-watchlist read with summary and optional reorder token.
+    Get {
+        watchlist: Box<WatchlistSummary>,
+        results: ItemResults,
+        next_cursor: Option<String>,
+        order_token: Option<String>,
+    },
+    /// Selector read without a watchlist summary envelope.
+    Find {
+        results: ItemResults,
+        next_cursor: Option<String>,
+    },
 }
 
 impl ItemPage {
-    fn empty(view: ResultView) -> Self {
-        let results = match view {
-            ResultView::Items => ItemResults::Items(Vec::new()),
-            ResultView::Titles => ItemResults::Titles(Vec::new()),
-        };
-        Self {
-            watchlist: None,
-            results,
+    fn empty_find(view: ResultView) -> Self {
+        Self::Find {
+            results: match view {
+                ResultView::Items => ItemResults::Items(Vec::new()),
+                ResultView::Titles => ItemResults::Titles(Vec::new()),
+            },
             next_cursor: None,
-            order_token: None,
+        }
+    }
+
+    pub fn results(&self) -> &ItemResults {
+        match self {
+            Self::Get { results, .. } | Self::Find { results, .. } => results,
+        }
+    }
+
+    pub fn next_cursor(&self) -> Option<&String> {
+        match self {
+            Self::Get { next_cursor, .. } | Self::Find { next_cursor, .. } => next_cursor.as_ref(),
+        }
+    }
+
+    pub fn watchlist(&self) -> Option<&WatchlistSummary> {
+        match self {
+            Self::Get { watchlist, .. } => Some(watchlist.as_ref()),
+            Self::Find { .. } => None,
+        }
+    }
+
+    pub fn order_token(&self) -> Option<&String> {
+        match self {
+            Self::Get { order_token, .. } => order_token.as_ref(),
+            Self::Find { .. } => None,
         }
     }
 }
@@ -144,60 +193,36 @@ impl ResultView {
 }
 
 impl ItemQuery {
-    pub fn validate(
-        operation: DiscoveryOperation,
-        request: DiscoveryRequest,
-    ) -> Result<Self, DiscoveryError> {
-        match operation {
-            DiscoveryOperation::Get => Ok(Self::Get(GetQuery::validate(request)?)),
-            DiscoveryOperation::Find => Ok(Self::Find(FindQuery::validate(request)?)),
-            DiscoveryOperation::List | DiscoveryOperation::Search => {
-                Err(invalid("Invalid discovery operation."))
-            }
-        }
+    pub fn validate_get(request: GetDiscoveryRequest) -> Result<Self, DiscoveryError> {
+        Ok(Self::Get(GetQuery::validate(request)?))
+    }
+
+    pub fn validate_find(request: FindDiscoveryRequest) -> Result<Self, DiscoveryError> {
+        Ok(Self::Find(FindQuery::validate(request)?))
     }
 }
 
 impl GetQuery {
-    fn validate(request: DiscoveryRequest) -> Result<Self, DiscoveryError> {
-        let DiscoveryRequest {
-            page_size,
-            cursor,
-            watchlist_id,
-            result_view,
-            ..
-        } = request;
+    fn validate(request: GetDiscoveryRequest) -> Result<Self, DiscoveryError> {
         Ok(Self {
-            view: ResultView::parse(result_view.as_deref())?,
-            watchlist_id: required_watchlist_id(watchlist_id)?,
-            page: Page::new(page_size, cursor)?,
+            view: ResultView::parse(request.result_view.as_deref())?,
+            watchlist_id: required_watchlist_id(request.watchlist_id)?,
+            page: Page::new(request.page_size, request.cursor)?,
         })
     }
 }
 
 impl FindQuery {
-    fn validate(request: DiscoveryRequest) -> Result<Self, DiscoveryError> {
-        let DiscoveryRequest {
-            query,
-            page_size,
-            cursor,
-            watchlist_id,
-            watchlist_item_id,
-            provider,
-            provider_id,
-            media_type,
-            result_view,
-            ..
-        } = request;
-        let view = ResultView::parse(result_view.as_deref())?;
-        let media_type = validated_media_type(media_type)?;
-        let query = trimmed_text(query, "query")?;
-        let provider = trimmed_text(provider, "provider")?;
-        let provider_id = trimmed_text(provider_id, "providerId")?;
-        let item_id = positive_id(watchlist_item_id, "watchlistItemId")?;
-        let watchlist_id = required_watchlist_id(watchlist_id)?;
+    fn validate(request: FindDiscoveryRequest) -> Result<Self, DiscoveryError> {
+        let view = ResultView::parse(request.result_view.as_deref())?;
+        let media_type = validated_media_type(request.media_type)?;
+        let query = trimmed_text(request.query, "query")?;
+        let provider = trimmed_text(request.provider, "provider")?;
+        let provider_id = trimmed_text(request.provider_id, "providerId")?;
+        let item_id = positive_id(request.watchlist_item_id, "watchlistItemId")?;
+        let watchlist_id = required_watchlist_id(request.watchlist_id)?;
         let provider_identity = ProviderIdentity::parse(provider, provider_id, media_type)?;
-        let page_requested = page_size.is_some() || cursor.is_some();
+        let page_requested = request.page_size.is_some() || request.cursor.is_some();
         match (item_id, provider_identity, query, page_requested) {
             (Some(item_id), None, None, false) => Ok(Self::Exact {
                 watchlist_id,
@@ -213,7 +238,7 @@ impl FindQuery {
                 watchlist_id,
                 query,
                 view,
-                page: Page::new(page_size, cursor)?,
+                page: Page::new(request.page_size, request.cursor)?,
             }),
             _ => Err(invalid("Provide one valid watchlist item selector.")),
         }
@@ -234,20 +259,32 @@ fn required_watchlist_id(watchlist_id: Option<i64>) -> Result<i64, DiscoveryErro
 }
 
 impl Watchlists {
-    /// Typed item discovery for callers that own their protocol projection.
+    /// Typed get-watchlist discovery for callers that own their protocol projection.
     ///
     /// # Errors
     ///
     /// Returns [`DiscoveryError`] for invalid input, a missing watchlist or a
     /// failed database read.
-    pub async fn items(
-        &self,
-        operation: DiscoveryOperation,
-        request: DiscoveryRequest,
-    ) -> Result<ItemPage, DiscoveryError> {
-        match ItemQuery::validate(operation, request)? {
+    pub async fn get_page(&self, request: GetDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
+        match ItemQuery::validate_get(request)? {
             ItemQuery::Get(query) => self.get_items(query).await,
+            ItemQuery::Find(_) => Err(invalid("Invalid discovery operation.")),
+        }
+    }
+
+    /// Typed find-items discovery for callers that own their protocol projection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DiscoveryError`] for invalid input, a missing watchlist or a
+    /// failed database read.
+    pub async fn find_page(
+        &self,
+        request: FindDiscoveryRequest,
+    ) -> Result<ItemPage, DiscoveryError> {
+        match ItemQuery::validate_find(request)? {
             ItemQuery::Find(query) => self.find_items(query).await,
+            ItemQuery::Get(_) => Err(invalid("Invalid discovery operation.")),
         }
     }
 
@@ -281,8 +318,8 @@ impl Watchlists {
                 (ItemResults::Titles(titles), cursor)
             }
         };
-        Ok(ItemPage {
-            watchlist: Some(watchlist),
+        Ok(ItemPage::Get {
+            watchlist: Box::new(watchlist),
             results,
             next_cursor,
             order_token: (query.view == ResultView::Items).then_some(order_token),
@@ -301,18 +338,16 @@ impl Watchlists {
                     .await
                     .map_err(DiscoveryError::Database)?
                 else {
-                    return Ok(ItemPage::empty(view));
+                    return Ok(ItemPage::empty_find(view));
                 };
                 let selected = select_exact(items, selector);
                 let results = match view {
                     ResultView::Items => ItemResults::Items(selected),
                     ResultView::Titles => ItemResults::Titles(grouped_titles(&selected)),
                 };
-                Ok(ItemPage {
-                    watchlist: None,
+                Ok(ItemPage::Find {
                     results,
                     next_cursor: None,
-                    order_token: None,
                 })
             }
             FindQuery::Text {
@@ -346,11 +381,9 @@ impl Watchlists {
                         (ItemResults::Titles(titles), cursor)
                     }
                 };
-                Ok(ItemPage {
-                    watchlist: None,
+                Ok(ItemPage::Find {
                     results,
                     next_cursor,
-                    order_token: None,
                 })
             }
         }

@@ -4,8 +4,9 @@ use super::{McpCallError, object_schema, output_schema};
 use crate::features::watchlists::{
     MediaType, WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
     discovery::{
-        DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
-        SummaryPage, media_type_strings,
+        DiscoveryError, DiscoveryOperation, FindDiscoveryRequest, GetDiscoveryRequest,
+        GroupedTitle, ItemPage, ItemResults, SummaryDiscoveryRequest, SummaryPage,
+        media_type_strings,
     },
 };
 use rmcp::model::{Tool, ToolAnnotations};
@@ -63,14 +64,23 @@ pub(super) async fn call(
 ) -> Result<Value, McpCallError> {
     let operation = contract.operation;
     let arguments = normalize(contract, arguments);
-    let request = request_from_arguments(&arguments).map_err(McpCallError::Failure)?;
-    let discovered = if operation.is_summary() {
-        lists
-            .summaries(operation, request)
-            .await
-            .map(summary_envelope)
-    } else {
-        lists.items(operation, request).await.map(item_envelope)
+    let discovered = match operation {
+        DiscoveryOperation::List | DiscoveryOperation::Search => {
+            let request =
+                summary_request_from_arguments(&arguments).map_err(McpCallError::Failure)?;
+            lists
+                .summaries(operation, request)
+                .await
+                .map(summary_envelope)
+        }
+        DiscoveryOperation::Get => {
+            let request = get_request_from_arguments(&arguments).map_err(McpCallError::Failure)?;
+            lists.get_page(request).await.map(item_envelope)
+        }
+        DiscoveryOperation::Find => {
+            let request = find_request_from_arguments(&arguments).map_err(McpCallError::Failure)?;
+            lists.find_page(request).await.map(item_envelope)
+        }
     };
     discovered.map_err(|error| McpCallError::Failure(message_for(operation, error)))
 }
@@ -266,36 +276,61 @@ fn positive_json_integer(value: &Value) -> Option<i64> {
     }
 }
 
-fn request_from_arguments(arguments: &Map<String, Value>) -> Result<DiscoveryRequest, String> {
-    let text = |key: &str| -> Result<Option<String>, String> {
-        arguments
-            .get(key)
-            .map(|value| {
-                value
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| format!("Invalid {key}."))
-            })
-            .transpose()
-    };
-    let number = |key: &str| -> Result<Option<i64>, String> {
-        arguments
-            .get(key)
-            .map(|value| positive_json_integer(value).ok_or_else(|| format!("Invalid {key}.")))
-            .transpose()
-    };
-    Ok(DiscoveryRequest {
-        query: text("query")?,
-        order_by: text("orderBy")?,
-        order: text("order")?,
-        page_size: number("pageSize")?,
-        cursor: text("cursor")?,
-        watchlist_id: number("watchlistId")?,
-        watchlist_item_id: number("watchlistItemId")?,
-        provider: text("provider")?,
-        provider_id: text("providerId")?,
-        media_type: text("mediaType")?,
-        result_view: text("resultView")?,
+fn argument_text(arguments: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+    arguments
+        .get(key)
+        .map(|value| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("Invalid {key}."))
+        })
+        .transpose()
+}
+
+fn argument_number(arguments: &Map<String, Value>, key: &str) -> Result<Option<i64>, String> {
+    arguments
+        .get(key)
+        .map(|value| positive_json_integer(value).ok_or_else(|| format!("Invalid {key}.")))
+        .transpose()
+}
+
+fn summary_request_from_arguments(
+    arguments: &Map<String, Value>,
+) -> Result<SummaryDiscoveryRequest, String> {
+    Ok(SummaryDiscoveryRequest {
+        query: argument_text(arguments, "query")?,
+        order_by: argument_text(arguments, "orderBy")?,
+        order: argument_text(arguments, "order")?,
+        page_size: argument_number(arguments, "pageSize")?,
+        cursor: argument_text(arguments, "cursor")?,
+    })
+}
+
+fn get_request_from_arguments(
+    arguments: &Map<String, Value>,
+) -> Result<GetDiscoveryRequest, String> {
+    Ok(GetDiscoveryRequest {
+        watchlist_id: argument_number(arguments, "watchlistId")?,
+        page_size: argument_number(arguments, "pageSize")?,
+        cursor: argument_text(arguments, "cursor")?,
+        result_view: argument_text(arguments, "resultView")?,
+    })
+}
+
+fn find_request_from_arguments(
+    arguments: &Map<String, Value>,
+) -> Result<FindDiscoveryRequest, String> {
+    Ok(FindDiscoveryRequest {
+        watchlist_id: argument_number(arguments, "watchlistId")?,
+        watchlist_item_id: argument_number(arguments, "watchlistItemId")?,
+        provider: argument_text(arguments, "provider")?,
+        provider_id: argument_text(arguments, "providerId")?,
+        media_type: argument_text(arguments, "mediaType")?,
+        query: argument_text(arguments, "query")?,
+        page_size: argument_number(arguments, "pageSize")?,
+        cursor: argument_text(arguments, "cursor")?,
+        result_view: argument_text(arguments, "resultView")?,
     })
 }
 
@@ -310,7 +345,7 @@ pub fn summary_envelope(page: SummaryPage) -> Value {
 }
 
 pub fn item_envelope(page: ItemPage) -> Value {
-    let mut value = match &page.results {
+    let mut value = match page.results() {
         ItemResults::Items(items) => json!({
             "items": items.iter().map(item_projection).collect::<Vec<_>>(),
         }),
@@ -318,13 +353,13 @@ pub fn item_envelope(page: ItemPage) -> Value {
             "titles": titles.iter().map(title_json).collect::<Vec<_>>(),
         }),
     };
-    if let Some(cursor) = page.next_cursor {
+    if let Some(cursor) = page.next_cursor() {
         value["nextCursor"] = json!(cursor);
     }
-    if let Some(watchlist) = page.watchlist {
-        value["watchlist"] = summary_json(&watchlist);
+    if let Some(watchlist) = page.watchlist() {
+        value["watchlist"] = summary_json(watchlist);
     }
-    if let Some(token) = page.order_token {
+    if let Some(token) = page.order_token() {
         value["orderToken"] = json!(token);
     }
     value

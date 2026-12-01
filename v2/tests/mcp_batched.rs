@@ -1,8 +1,10 @@
 mod common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
-use janus_v2::mcp::batched::{BatchEntry, contract, contracts, internal_error, render};
-use serde_json::{Value, json};
+use janus_v2::mcp::batched::{
+    BatchEntry, CreatedWatchlist, contract, contracts, internal_error, render,
+};
+use serde_json::Value;
 
 fn assert_batch_output(name: &str, value: &Value) {
     let contract = contract(name).unwrap_or_else(|| panic!("{name} is not a batch contract"));
@@ -10,10 +12,12 @@ fn assert_batch_output(name: &str, value: &Value) {
 }
 
 fn created() -> BatchEntry {
-    BatchEntry::done("created", "Watchlist created.").with(
-        "watchlist",
-        json!({"id": 1, "name": "Shows", "description": null, "itemOrderMode": "release"}),
-    )
+    BatchEntry::done("created", "Watchlist created.").with_watchlist(CreatedWatchlist {
+        id: 1,
+        name: "Shows".into(),
+        description: None,
+        item_order_mode: "release",
+    })
 }
 
 #[test]
@@ -27,8 +31,8 @@ fn every_batch_contract_accepts_exactly_its_declared_fields() {
 fn write_results_satisfy_the_shared_batch_schema() {
     let rendered = render(vec![
         created(),
-        BatchEntry::done("updated", "Watchlist updated.").with("watchlistId", json!(1)),
-        BatchEntry::failed("not_found", "Watchlist not found.").with("watchlistId", json!(9)),
+        BatchEntry::done("updated", "Watchlist updated.").with_watchlist_id(1),
+        BatchEntry::failed("not_found", "Watchlist not found.").with_watchlist_id(9),
         BatchEntry::failed("validation_error", "Name is required"),
         internal_error(),
     ]);
@@ -40,9 +44,9 @@ fn write_results_satisfy_the_shared_batch_schema() {
 fn reorder_results_satisfy_the_reorder_schema() {
     let rendered = render(vec![
         BatchEntry::done("reordered", "Watchlist items reordered.")
-            .with("watchlistId", json!(1))
-            .with("movedItemId", json!(2))
-            .with("referenceItemId", json!(3)),
+            .with_watchlist_id(1)
+            .with_moved_item_id(2)
+            .with_reference_item_id(3),
         BatchEntry::failed("not_found", "Watchlist not found."),
     ]);
     assert_batch_output("reorder_watchlist_items", &rendered);
@@ -52,14 +56,14 @@ fn reorder_results_satisfy_the_reorder_schema() {
 fn edit_item_results_satisfy_the_edit_items_schema() {
     let rendered = render(vec![
         BatchEntry::done("edited", "Watchlist item edited.")
-            .with("watchlistId", json!(1))
-            .with("watchlistItemId", json!(2)),
+            .with_watchlist_id(1)
+            .with_watchlist_item_id(2),
         BatchEntry::failed("not_found", "Watchlist item not found.")
-            .with("watchlistId", json!(1))
-            .with("watchlistItemId", json!(999)),
+            .with_watchlist_id(1)
+            .with_watchlist_item_id(999),
         BatchEntry::failed("validation_error", "No fields to update.")
-            .with("watchlistId", json!(1))
-            .with("watchlistItemId", json!(2)),
+            .with_watchlist_id(1)
+            .with_watchlist_item_id(2),
         internal_error(),
     ]);
     assert_batch_output("edit_watchlist_items", &rendered);
@@ -69,13 +73,13 @@ fn edit_item_results_satisfy_the_edit_items_schema() {
 fn watched_results_satisfy_the_watched_schema() {
     let rendered = render(vec![
         BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
-            .with("watchlistItemId", json!(101)),
-        BatchEntry::failed("not_found", "Item not found.").with("watchlistItemId", json!(999)),
+            .with_watchlist_item_id(101),
+        BatchEntry::failed("not_found", "Item not found.").with_watchlist_item_id(999),
         BatchEntry::failed(
             "validation_error",
             "watchlistItemId and isWatched are required.",
         )
-        .with("watchlistItemId", json!(101)),
+        .with_watchlist_item_id(101),
         internal_error(),
     ]);
     assert_batch_output("set_watchlist_items_watched", &rendered);
