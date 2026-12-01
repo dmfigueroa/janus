@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const oxlintPath = join(process.cwd(), "node_modules", ".bin", "oxlint");
-let fixtureDirectory: string;
+let fixtureDirectoryUnderRepositoryRoot: string;
 let fixtureNumber = 0;
 
 function lint(code: string, rule: string) {
   fixtureNumber += 1;
-  const fixturePath = join(fixtureDirectory, `Fixture${fixtureNumber}.tsx`);
+  const fixturePath = join(fixtureDirectoryUnderRepositoryRoot, `Fixture${fixtureNumber}.tsx`);
   writeFileSync(fixturePath, code);
 
   const result = spawnSync(
@@ -25,12 +25,13 @@ function lint(code: string, rule: string) {
 }
 
 beforeAll(() => {
-  // Root ignorePatterns abort oxlint when the file sits outside the repository.
-  fixtureDirectory = mkdtempSync(join(process.cwd(), "tools/oxlint/component-rendering-"));
+  fixtureDirectoryUnderRepositoryRoot = mkdtempSync(
+    join(process.cwd(), "tools/oxlint/component-rendering-"),
+  );
 });
 
 afterAll(() => {
-  rmSync(fixtureDirectory, { recursive: true, force: true });
+  rmSync(fixtureDirectoryUnderRepositoryRoot, { recursive: true, force: true });
 });
 
 describe("no-call-expression-children", () => {
