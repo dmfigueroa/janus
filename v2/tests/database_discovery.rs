@@ -773,10 +773,10 @@ async fn summary_discovery_stays_coherent_during_concurrent_writes() {
     let statements_callback = Arc::clone(&statements);
     database.set_metric_callback(move |_| {
         let count = statements_callback.fetch_add(1, Ordering::SeqCst) + 1;
-        if count == COMMIT_AFTER_STATEMENTS {
-            if let Some(write) = held_callback.lock().unwrap().take() {
-                write.commit();
-            }
+        if count == COMMIT_AFTER_STATEMENTS
+            && let Some(write) = held_callback.lock().unwrap().take()
+        {
+            write.commit();
         }
     });
     let lists = Watchlists(database);
