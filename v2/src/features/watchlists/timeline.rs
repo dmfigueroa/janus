@@ -5,7 +5,7 @@
 //! database dependency, so behavior is exercised directly from snapshots.
 
 use super::dialog::WatchlistForm;
-use super::{ItemOrderMode, WatchlistDetail, WatchlistItem};
+use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
@@ -254,7 +254,7 @@ fn parse_ym(date: &str) -> Option<(&str, u8)> {
 }
 
 fn authors_label(item: &WatchlistItem) -> String {
-    if item.media_type != super::MediaType::Book {
+    if item.media_type != MediaType::Book {
         return String::new();
     }
     item.authors
@@ -266,10 +266,10 @@ fn authors_label(item: &WatchlistItem) -> String {
 
 fn sequence_label(item: &WatchlistItem) -> String {
     let episode = item.episode.as_deref().unwrap_or("");
-    if episode.is_empty() || item.media_type == super::MediaType::Movie {
+    if episode.is_empty() || item.media_type == MediaType::Movie {
         return String::new();
     }
-    if item.media_type == super::MediaType::Comic {
+    if item.media_type == MediaType::Comic {
         return format!("Issue #{episode}");
     }
     if item.source == "custom" {
@@ -294,13 +294,13 @@ fn format_runtime(minutes: Option<i64>) -> String {
     }
 }
 
-fn media_label(media_type: super::MediaType) -> &'static str {
+fn media_label(media_type: MediaType) -> &'static str {
     match media_type {
-        super::MediaType::Movie => "Movie",
-        super::MediaType::Game => "Game",
-        super::MediaType::Book => "Book",
-        super::MediaType::Comic => "Comic",
-        super::MediaType::Episode | super::MediaType::Anime | super::MediaType::Manga => "",
+        MediaType::Movie => "Movie",
+        MediaType::Game => "Game",
+        MediaType::Book => "Book",
+        MediaType::Comic => "Comic",
+        MediaType::Episode | MediaType::Anime | MediaType::Manga => "",
     }
 }
 

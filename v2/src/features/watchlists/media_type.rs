@@ -7,7 +7,7 @@
 use sea_orm::DbErr;
 
 /// Stored `media_type` for a watchlist item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MediaType {
     Movie,
     Episode,
@@ -30,17 +30,9 @@ impl MediaType {
         Self::Manga,
     ];
 
-    /// Wire / SQLite string values for [`Self::ALL`].
+    /// Wire and SQLite spellings for [`Self::ALL`], in the same order.
     pub fn all_as_str() -> [&'static str; 7] {
-        [
-            Self::Movie.as_str(),
-            Self::Episode.as_str(),
-            Self::Game.as_str(),
-            Self::Book.as_str(),
-            Self::Comic.as_str(),
-            Self::Anime.as_str(),
-            Self::Manga.as_str(),
-        ]
+        Self::ALL.map(Self::as_str)
     }
 
     /// Decodes a stored `media_type` value.
