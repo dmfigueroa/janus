@@ -1,7 +1,3 @@
-//! Private SQLite mechanics for watchlist storage: shared statement helpers,
-//! row decoding, focused queries, and write locks. Feature operations own
-//! transactions and compose the resulting typed rows.
-
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
 use std::collections::HashMap;
 
@@ -129,17 +125,13 @@ pub(super) async fn counts_for<C: ConnectionTrait>(
         .collect()
 }
 
-/// Locks one watchlist row and returns its order mode.
-///
-/// `None` means the watchlist does not exist. The `UPDATE` takes SQLite's
-/// writer lock before the caller reads items.
-pub(super) async fn lock_watchlist_mode<C: ConnectionTrait>(
+pub(super) async fn item_order_mode<C: ConnectionTrait>(
     database: &C,
     id: i64,
 ) -> Result<Option<ItemOrderMode>, DbErr> {
     let Some(row) = database
         .query_one_raw(statement(
-            "UPDATE watchlists SET id=id WHERE id=? RETURNING item_order_mode",
+            "SELECT item_order_mode FROM watchlists WHERE id=?",
             vec![id.into()],
         ))
         .await?
@@ -151,8 +143,6 @@ pub(super) async fn lock_watchlist_mode<C: ConnectionTrait>(
     )?))
 }
 
-/// Selects the cover and next unwatched item for several watchlists of one
-/// order mode without loading their complete item lists.
 pub(super) async fn summary_selections<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],

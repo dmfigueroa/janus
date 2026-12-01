@@ -1,5 +1,7 @@
 use super::{ItemOrderMode, Watchlists};
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use sea_orm::{
+    ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
+};
 use serde::Deserialize;
 
 /// A move within one watchlist, evaluated against its complete stored order.
@@ -62,9 +64,14 @@ impl Watchlists {
         if input.moved_item_id == input.reference_item_id {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::InvalidReorder));
         }
-        let transaction = self.0.begin().await?;
-        // Acquire the SQLite writer lock before reading; never retry an ambiguous commit.
-        let Some(mode) = super::storage::lock_watchlist_mode(&transaction, id).await? else {
+        let transaction = self
+            .0
+            .begin_with_options(TransactionOptions {
+                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                ..TransactionOptions::default()
+            })
+            .await?;
+        let Some(mode) = super::storage::item_order_mode(&transaction, id).await? else {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::NotFound));
         };
         if mode != ItemOrderMode::Custom {
@@ -117,32 +124,29 @@ impl Watchlists {
     }
 }
 
-/// Each pair binds twice in `CASE` and once in `IN`, plus the watchlist id.
-/// 300 pairs stay under SQLite's default limit of 999 variables.
-const RANKS_PER_UPDATE: usize = 300;
-
 async fn assign_custom_ranks<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
     ranks: &[(i64, i64)],
 ) -> Result<(), DbErr> {
-    for chunk in ranks.chunks(RANKS_PER_UPDATE) {
-        let case_arms = vec!["WHEN ? THEN ?"; chunk.len()].join(" ");
-        let placeholders = vec!["?"; chunk.len()].join(",");
-        let sql = format!(
-            "UPDATE watchlist_items SET custom_rank=CASE id {case_arms} END \
-             WHERE watchlist_id=? AND id IN ({placeholders})"
-        );
-        let mut values = Vec::with_capacity(chunk.len() * 3 + 1);
-        for (item_id, rank) in chunk {
-            values.push((*item_id).into());
-            values.push((*rank).into());
-        }
-        values.push(watchlist_id.into());
-        values.extend(chunk.iter().map(|(item_id, _)| (*item_id).into()));
-        database
-            .execute_raw(super::storage::statement(&sql, values))
-            .await?;
+    if ranks.is_empty() {
+        return Ok(());
     }
+    let case_arms = vec!["WHEN ? THEN ?"; ranks.len()].join(" ");
+    let placeholders = vec!["?"; ranks.len()].join(",");
+    let sql = format!(
+        "UPDATE watchlist_items SET custom_rank=CASE id {case_arms} END \
+         WHERE watchlist_id=? AND id IN ({placeholders})"
+    );
+    let mut values = Vec::with_capacity(ranks.len() * 3 + 1);
+    for (item_id, rank) in ranks {
+        values.push((*item_id).into());
+        values.push((*rank).into());
+    }
+    values.push(watchlist_id.into());
+    values.extend(ranks.iter().map(|(item_id, _)| (*item_id).into()));
+    database
+        .execute_raw(super::storage::statement(&sql, values))
+        .await?;
     Ok(())
 }

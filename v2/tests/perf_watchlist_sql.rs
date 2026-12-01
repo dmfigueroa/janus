@@ -1,6 +1,3 @@
-//! Microbench for #381 summary window work and custom reorder writes.
-//! Run via `bash tools/bench-v2-watchlist-sql.sh` (release, ignored).
-
 mod common;
 
 use axum::{
@@ -57,6 +54,10 @@ fn json_reorder_body(moved: i64, reference: i64, position: &str) -> Body {
     Body::from(
         json!({"movedItemId":moved,"referenceItemId":reference,"position":position}).to_string(),
     )
+}
+
+fn last_before_first_ids(items: &[janus_v2::WatchlistItem]) -> (i64, i64) {
+    (items[items.len() - 1].id, items[0].id)
 }
 
 async fn timed_summaries(lists: &janus_v2::Watchlists) -> (Duration, usize) {
@@ -135,8 +136,6 @@ async fn bench_summary_and_reorder() {
     let reorder_lists = janus_v2::Watchlists(reorder_database.clone());
     let reorder_app = janus_v2::database_router(reorder_database);
 
-    // Each run moves the current last item before the current first so every
-    // custom_rank must be rewritten.
     for _ in 0..WARMUP {
         let items = reorder_lists
             .detail(custom_id)
@@ -144,11 +143,12 @@ async fn bench_summary_and_reorder() {
             .unwrap()
             .unwrap()
             .items;
+        let (moved_item_id, reference_item_id) = last_before_first_ids(&items);
         let (elapsed, status, success) = timed_reorder(
             reorder_app.clone(),
             custom_id,
-            items[items.len() - 1].id,
-            items[0].id,
+            moved_item_id,
+            reference_item_id,
         )
         .await;
         assert_eq!(status, StatusCode::OK, "warmup reorder status");
@@ -165,11 +165,12 @@ async fn bench_summary_and_reorder() {
             .unwrap()
             .unwrap()
             .items;
+        let (moved_item_id, reference_item_id) = last_before_first_ids(&items);
         let (elapsed, status, success) = timed_reorder(
             reorder_app.clone(),
             custom_id,
-            items[items.len() - 1].id,
-            items[0].id,
+            moved_item_id,
+            reference_item_id,
         )
         .await;
         assert_eq!(status, StatusCode::OK);

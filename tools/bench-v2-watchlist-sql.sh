@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Microbench for issue #381: summary window work and custom reorder writes.
-# Usage: bash tools/bench-v2-watchlist-sql.sh [label]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LABEL="${1:-baseline}"
@@ -15,7 +13,6 @@ echo "head=$(git -C "$ROOT" rev-parse --short HEAD)" | tee -a "$OUT_FILE"
 
 export PERF_LABEL="$LABEL"
 export JANUS_TEST_NODE="${JANUS_TEST_NODE:-$ROOT/tools/pinned-node.sh node -p process.execPath}"
-# Resolve JANUS_TEST_NODE to an actual node binary path when using the wrapper form.
 if [[ "$JANUS_TEST_NODE" == *"pinned-node.sh"* ]]; then
   JANUS_TEST_NODE="$(bash "$ROOT/tools/pinned-node.sh" node -p 'process.execPath')"
   export JANUS_TEST_NODE

@@ -350,9 +350,14 @@ impl Watchlists {
         &self,
         changes: WatchlistChanges,
     ) -> Result<UpdateOutcome, DbErr> {
-        let transaction = self.0.begin().await?;
-        // Take the writer lock before the existence check; never retry an ambiguous commit.
-        if super::storage::lock_watchlist_mode(&transaction, changes.watchlist_id)
+        let transaction = self
+            .0
+            .begin_with_options(TransactionOptions {
+                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                ..TransactionOptions::default()
+            })
+            .await?;
+        if super::storage::item_order_mode(&transaction, changes.watchlist_id)
             .await?
             .is_none()
         {
