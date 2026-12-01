@@ -28,7 +28,14 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "incompatible");
     let before = std::fs::read(&fixture.0).unwrap();
-    assert!(janus_v2::open_database(&fixture.0).await.is_err());
+    let error = janus_v2::open_database(&fixture.0)
+        .await
+        .expect_err("unexpected column must fail schema validation");
+    let message = error.to_string();
+    assert!(
+        message.contains("Incompatible v1 schema") && message.contains("watchlists"),
+        "schema mismatch must name the table: {message}"
+    );
     assert_eq!(before, std::fs::read(&fixture.0).unwrap());
     let wal = Fixture::v1().await;
     change_v1(&wal, "wal");
@@ -48,6 +55,19 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
     );
     // SQLite header byte 18 is the persisted write version: 2 means WAL.
     assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
+}
+
+#[tokio::test]
+async fn missing_database_path_reports_required_file_signal() {
+    let fixture = Fixture::empty();
+    let error = janus_v2::open_database(&fixture.0)
+        .await
+        .expect_err("missing path must fail open");
+    let message = error.to_string();
+    assert!(
+        message.contains("Existing DATABASE_URL file is required"),
+        "missing path must keep the require-file signal: {message}"
+    );
 }
 
 #[tokio::test]
