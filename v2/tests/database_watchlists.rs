@@ -9,15 +9,11 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibility() {
+async fn web_create_missing_name_is_validation_error() {
     let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let schema = schema_snapshot(&database).await;
-    let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database);
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let invalid = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -33,9 +29,14 @@ async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibilit
         serde_json::from_str::<Value>(&body(invalid).await).unwrap(),
         json!({"success":false,"code":"validation_error","message":"Name is required"})
     );
+}
+
+#[tokio::test]
+async fn web_create_null_description_is_validation_error() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let null_description = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -53,9 +54,17 @@ async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibilit
         serde_json::from_str::<Value>(&body(null_description).await).unwrap(),
         json!({"success":false,"code":"validation_error","message":"Invalid description."})
     );
+}
+
+#[tokio::test]
+async fn web_create_json_stores_release_defaults_and_timestamps() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let schema = schema_snapshot(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
 
     let created = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -88,9 +97,15 @@ async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibilit
     let rotation = record.last_watched_at.as_deref().unwrap();
     assert_eq!(rotation.len(), 23, "{rotation}");
     assert_eq!(record.item_order_mode, janus_v2::ItemOrderMode::Release);
+    assert_eq!(schema, schema_snapshot(&lists.0).await);
+}
+
+#[tokio::test]
+async fn web_create_htmx_is_no_content() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let htmx = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -112,9 +127,14 @@ async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibilit
             .contains("watchlist-saved")
     );
     assert_eq!(body(htmx).await, "");
+}
+
+#[tokio::test]
+async fn web_create_htmx_validation_keeps_description() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let invalid_html = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -131,20 +151,56 @@ async fn web_create_preserves_validation_defaults_timestamps_and_v1_compatibilit
     assert!(html.contains("Name is required"), "{html}");
     assert!(html.contains("Kept</textarea"), "{html}");
     assert!(!html.contains("<dialog"), "{html}");
+}
 
-    assert_eq!(schema, schema_snapshot(&lists.0).await);
+#[tokio::test]
+async fn web_create_v1_reads_created_lists() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"name":"From v2","description":""}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+
+    let htmx = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists")
+                .header("hx-request", "true")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "name=HTMX+created&description=&itemOrderMode=custom",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(htmx.status(), StatusCode::NO_CONTENT);
+
     change_v1(&fixture, "check-web-created");
 }
 
 #[tokio::test]
-async fn web_update_changes_only_submitted_fields_and_reports_stale_targets() {
+async fn web_update_partial_changes_only_submitted_fields() {
     let fixture = Fixture::v1().await;
     let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let before = lists.detail(41).await.unwrap().unwrap().watchlist.watchlist;
     let app = janus_v2::database_router(lists.0.clone());
 
     let updated = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -173,9 +229,14 @@ async fn web_update_changes_only_submitted_fields_and_reports_stale_targets() {
     assert_eq!(updated_at.len(), 19, "{updated_at}");
     assert_eq!(after.last_watched_at, before.last_watched_at);
     assert_eq!(after.paused_at, before.paused_at);
+}
+
+#[tokio::test]
+async fn web_update_missing_watchlist_is_not_found() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let missing = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -191,9 +252,31 @@ async fn web_update_changes_only_submitted_fields_and_reports_stale_targets() {
         serde_json::from_str::<Value>(&body(missing).await).unwrap(),
         json!({"success":false,"code":"not_found","message":"Watchlist not found.","watchlistId":99999})
     );
+}
+
+#[tokio::test]
+async fn web_update_htmx_empty_body_is_no_content() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+
+    // Match prior renamed state so the form submit is a no-op save.
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"name":"Renamed v2","description":"","itemOrderMode":"custom"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
 
     let empty = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -214,6 +297,12 @@ async fn web_update_changes_only_submitted_fields_and_reports_stale_targets() {
             .unwrap()
             .contains("Changes saved successfully")
     );
+}
+
+#[tokio::test]
+async fn web_update_htmx_validation_page() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let validation = app
         .oneshot(
@@ -240,8 +329,22 @@ async fn web_update_changes_only_submitted_fields_and_reports_stale_targets() {
     );
 }
 
+async fn switch_item_order_mode(app: &axum::Router, mode: &str) -> axum::http::Response<Body> {
+    app.clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"itemOrderMode": mode}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
+async fn switching_to_custom_order_initializes_release_ranks() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release-no-ranks");
     let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
@@ -249,18 +352,7 @@ async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
     let before = lists.detail(41).await.unwrap().unwrap();
     let release_ids = before.items.iter().map(|item| item.id).collect::<Vec<_>>();
 
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v2/watchlists/41")
-                .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"custom"}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = switch_item_order_mode(&app, "custom").await;
     assert_eq!(response.status(), StatusCode::OK);
 
     let custom = lists.detail(41).await.unwrap().unwrap();
@@ -279,9 +371,29 @@ async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
             .enumerate()
             .all(|(index, item)| item.custom_rank == Some((index + 1) as i64))
     );
+}
+
+#[tokio::test]
+async fn switching_to_custom_order_allows_manual_reorder() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-no-ranks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let release_ids = lists
+        .detail(41)
+        .await
+        .unwrap()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| item.id)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
 
     let reordered = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -301,33 +413,56 @@ async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
         .unwrap();
     assert_eq!(reordered.status(), StatusCode::OK);
     let manually_ordered = lists.detail(41).await.unwrap().unwrap();
-    let manual_ids = manually_ordered
+    assert_eq!(
+        manually_ordered
+            .items
+            .iter()
+            .map(|item| item.id)
+            .collect::<Vec<_>>(),
+        vec![release_ids[2], release_ids[0], release_ids[1]]
+    );
+}
+
+#[tokio::test]
+async fn switching_back_to_release_restores_release_ids() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-no-ranks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let release_ids = lists
+        .detail(41)
+        .await
+        .unwrap()
+        .unwrap()
         .items
         .iter()
         .map(|item| item.id)
         .collect::<Vec<_>>();
     assert_eq!(
-        manual_ids,
-        vec![release_ids[2], release_ids[0], release_ids[1]]
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
     );
-    let manual_ranks = manually_ordered
-        .items
-        .iter()
-        .map(|item| item.custom_rank)
-        .collect::<Vec<_>>();
-
-    let response = app
+    let _ = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/v2/watchlists/41/reorder")
                 .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"release"}).to_string()))
+                .body(Body::from(
+                    json!({
+                        "movedItemId": release_ids[2],
+                        "referenceItemId": release_ids[0],
+                        "position": "before"
+                    })
+                    .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
+
+    let response = switch_item_order_mode(&app, "release").await;
     assert_eq!(response.status(), StatusCode::OK);
     let release = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
@@ -338,18 +473,63 @@ async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
         release.items.iter().map(|item| item.id).collect::<Vec<_>>(),
         release_ids
     );
+}
 
-    let response = app
+#[tokio::test]
+async fn switching_to_custom_again_restores_manual_ranks() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-no-ranks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let release_ids = lists
+        .detail(41)
+        .await
+        .unwrap()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| item.id)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
+    let _ = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/v2/watchlists/41/reorder")
                 .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"custom"}).to_string()))
+                .body(Body::from(
+                    json!({
+                        "movedItemId": release_ids[2],
+                        "referenceItemId": release_ids[0],
+                        "position": "before"
+                    })
+                    .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
+    let manually_ordered = lists.detail(41).await.unwrap().unwrap();
+    let manual_ids = manually_ordered
+        .items
+        .iter()
+        .map(|item| item.id)
+        .collect::<Vec<_>>();
+    let manual_ranks = manually_ordered
+        .items
+        .iter()
+        .map(|item| item.custom_rank)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        switch_item_order_mode(&app, "release").await.status(),
+        StatusCode::OK
+    );
+
+    let response = switch_item_order_mode(&app, "custom").await;
     assert_eq!(response.status(), StatusCode::OK);
     let round_trip = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
@@ -371,11 +551,10 @@ async fn switching_to_custom_order_initializes_release_ranks_and_round_trips() {
 }
 
 #[tokio::test]
-async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
+async fn mcp_create_and_update_tool_annotations() {
     let fixture = Fixture::v1().await;
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
-    let app = janus_v2::database_router(lists.0.clone());
-    let session = mcp_session(&app, "write-test").await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "write-annotations").await;
     let tools = result(
         rpc(
             &app,
@@ -407,6 +586,14 @@ async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
         .unwrap();
     assert_eq!(update["annotations"]["readOnlyHint"], false);
     assert_eq!(update["annotations"]["destructiveHint"], false);
+}
+
+#[tokio::test]
+async fn mcp_create_watchlists_ordered_batch_outcomes() {
+    let fixture = Fixture::v1().await;
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app, "create-batch").await;
 
     let created = result(
         rpc(
@@ -439,6 +626,38 @@ async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
     assert_eq!(results[1]["message"], "Name is required");
     assert_eq!(results[2]["message"], "Name is required");
     let created_id = results[0]["watchlist"]["id"].as_i64().unwrap();
+    let detail = lists.detail(created_id).await.unwrap().unwrap();
+    assert_eq!(
+        detail.watchlist.watchlist.description.as_deref(),
+        Some("Created through MCP")
+    );
+    assert_eq!(
+        detail.watchlist.watchlist.item_order_mode,
+        janus_v2::ItemOrderMode::Custom
+    );
+}
+
+#[tokio::test]
+async fn mcp_update_watchlists_ordered_batch_outcomes() {
+    let fixture = Fixture::v1().await;
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app, "update-batch").await;
+
+    let created = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_watchlists","arguments":{"watchlists":[
+                {"name":"MCP created","description":"Created through MCP","itemOrderMode":"custom"}
+            ]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let created_id = created["structuredContent"]["results"][0]["watchlist"]["id"]
+        .as_i64()
+        .unwrap();
 
     let updated = result(
         rpc(
@@ -481,7 +700,7 @@ async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
 }
 
 #[tokio::test]
-async fn mcp_update_watchlists_preserves_custom_ranks_across_order_modes() {
+async fn mcp_update_watchlists_switch_to_custom_preserves_release_ranks() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release");
     let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
@@ -499,7 +718,7 @@ async fn mcp_update_watchlists_preserves_custom_ranks_across_order_modes() {
         vec![(101, Some(2)), (102, Some(1)), (103, None)]
     );
     let app = janus_v2::database_router(lists.0.clone());
-    let session = mcp_session(&app, "order-mode-test").await;
+    let session = mcp_session(&app, "order-mode-to-custom").await;
 
     let response = result(
         rpc(
@@ -521,27 +740,28 @@ async fn mcp_update_watchlists_preserves_custom_ranks_across_order_modes() {
             .collect::<Vec<_>>(),
         vec![(102, Some(1)), (101, Some(2)), (103, None)]
     );
+}
 
-    let response = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[{"watchlistId":41,"itemOrderMode":"release"}]}}}),
-            Some(&session),
+#[tokio::test]
+async fn mcp_update_watchlists_custom_ranks_survive_release_round_trip() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app, "order-mode-round-trip").await;
+
+    for (id, mode) in [(2, "custom"), (3, "release"), (4, "custom")] {
+        let response = result(
+            rpc(
+                &app,
+                json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[{"watchlistId":41,"itemOrderMode":mode}]}}}),
+                Some(&session),
+            )
+            .await,
         )
-        .await,
-    )
-    .await;
-    assert_eq!(response["structuredContent"]["results"][0]["success"], true);
-    let response = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[{"watchlistId":41,"itemOrderMode":"custom"}]}}}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
-    assert_eq!(response["structuredContent"]["results"][0]["success"], true);
+        .await;
+        assert_eq!(response["structuredContent"]["results"][0]["success"], true);
+    }
     let round_trip = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
         round_trip
@@ -554,13 +774,11 @@ async fn mcp_update_watchlists_preserves_custom_ranks_across_order_modes() {
 }
 
 #[tokio::test]
-async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_reads() {
+async fn order_mode_switch_to_custom_assigns_release_ranks() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release-tie-breaks");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let schema_before = schema_snapshot(&database).await;
-    let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database.clone());
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
 
     let initial = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
@@ -572,20 +790,10 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
         vec![101, 104, 102, 106, 103, 105]
     );
 
-    let to_custom = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v2/watchlists/41")
-                .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"custom"}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(to_custom.status(), StatusCode::OK);
-
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
     let custom = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
         custom
@@ -602,9 +810,20 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
             (105, Some(6)),
         ]
     );
+}
+
+#[tokio::test]
+async fn order_mode_reorder_in_custom() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
 
     let reorder = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -619,20 +838,79 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
         .await
         .unwrap();
     assert_eq!(reorder.status(), StatusCode::OK);
+    let after = lists.detail(41).await.unwrap().unwrap();
+    assert_eq!(after.items[0].id, 105);
+    assert_eq!(after.items[1].id, 101);
+}
 
-    let to_release = app
+#[tokio::test]
+async fn order_mode_switch_to_release() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
+    let _ = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/v2/watchlists/41/reorder")
                 .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"release"}).to_string()))
+                .body(Body::from(
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
+                        .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
+
+    let to_release = switch_item_order_mode(&app, "release").await;
     assert_eq!(to_release.status(), StatusCode::OK);
+    let release = lists.detail(41).await.unwrap().unwrap();
+    assert_eq!(
+        release.watchlist.watchlist.item_order_mode,
+        janus_v2::ItemOrderMode::Release
+    );
+    assert_eq!(
+        release.items.iter().map(|item| item.id).collect::<Vec<_>>(),
+        vec![101, 104, 102, 106, 103, 105]
+    );
+}
+
+#[tokio::test]
+async fn order_mode_v1_insert_sorts_into_release_order() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(lists.0.clone());
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/reorder")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        switch_item_order_mode(&app, "release").await.status(),
+        StatusCode::OK
+    );
 
     change_v1(&fixture, "add-unranked-in-release");
     let release_with_new = lists.detail(41).await.unwrap().unwrap();
@@ -644,20 +922,43 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
             .collect::<Vec<_>>(),
         vec![107, 101, 104, 102, 106, 103, 105]
     );
+}
 
-    let back_to_custom = app
+#[tokio::test]
+async fn order_mode_switch_back_to_custom_applies_tie_break() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let schema_before = schema_snapshot(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database.clone());
+    assert_eq!(
+        switch_item_order_mode(&app, "custom").await.status(),
+        StatusCode::OK
+    );
+    let _ = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/v2/watchlists/41/reorder")
                 .header("content-type", "application/json")
-                .body(Body::from(json!({"itemOrderMode":"custom"}).to_string()))
+                .body(Body::from(
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
+                        .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(back_to_custom.status(), StatusCode::OK);
+    assert_eq!(
+        switch_item_order_mode(&app, "release").await.status(),
+        StatusCode::OK
+    );
+    change_v1(&fixture, "add-unranked-in-release");
 
+    let back_to_custom = switch_item_order_mode(&app, "custom").await;
+    assert_eq!(back_to_custom.status(), StatusCode::OK);
     let mixed_custom = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
         mixed_custom
@@ -677,7 +978,10 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
     );
     assert_eq!(schema_before, schema_snapshot(&database).await);
     change_v1(&fixture, "check-order-mode-v1-read");
+}
 
+#[tokio::test]
+async fn order_mode_rejected_rank_write_rolls_back() {
     let rollback_fixture = Fixture::v1().await;
     change_v1(&rollback_fixture, "release-no-ranks");
     change_v1(&rollback_fixture, "reject-rank");
@@ -709,14 +1013,12 @@ async fn order_mode_transitions_preserve_tie_breaks_mixed_ranks_rollback_and_v1_
 }
 
 #[tokio::test]
-async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validation() {
+async fn web_order_mode_invalid_json_is_validation_error() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release-tie-breaks");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database);
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let invalid_json = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -739,9 +1041,15 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
             "watchlistId": 41
         })
     );
+}
+
+#[tokio::test]
+async fn web_order_mode_invalid_htmx_rerenders_form() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let invalid_htmx = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -763,17 +1071,23 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
         !invalid_html.contains("aria-invalid=\"true\""),
         "{invalid_html}"
     );
+}
+
+#[tokio::test]
+async fn web_order_mode_release_page_groups_by_year_without_reorder() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let release_page = body(
-        app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
     )
     .await;
     assert!(release_page.contains("hx-select-oob=\"#watchlist-form\""));
@@ -789,9 +1103,15 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
     assert!(release_page.contains("<div class=\"timeline\""));
     assert!(!release_page.contains("<watchlist-reorder"));
     assert!(!release_page.contains("reorder-handle"));
+}
+
+#[tokio::test]
+async fn web_order_mode_reorder_in_release_is_rejected() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let blocked_reorder = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -809,6 +1129,13 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
         serde_json::from_str::<Value>(&body(blocked_reorder).await).unwrap()["code"],
         "not_custom_mode"
     );
+}
+
+#[tokio::test]
+async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
 
     let to_custom = app
         .clone()
@@ -826,15 +1153,14 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
     assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
 
     let custom_page = body(
-        app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
     )
     .await;
     assert!(custom_page.contains("value=\"A Show\""));
@@ -854,6 +1180,27 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
         custom_page.find("data-item-id=\"101\"").unwrap()
             < custom_page.find("data-item-id=\"104\"").unwrap()
     );
+}
+
+#[tokio::test]
+async fn web_order_mode_custom_reorder_drops_watched_run_group() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let to_custom = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41")
+                .header("hx-request", "true")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("name=Caf%C3%A9&itemOrderMode=custom"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
 
     let reorder = app
         .clone()
@@ -876,15 +1223,14 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
     );
 
     let reordered_page = body(
-        app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/v2/watchlists/41?query=A%20Show&unwatched=false")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41?query=A%20Show&unwatched=false")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
     )
     .await;
     assert!(
@@ -892,6 +1238,42 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
             < reordered_page.find("data-item-id=\"101\"").unwrap()
     );
     assert!(!reordered_page.contains("<details class=\"watched-run\">"));
+}
+
+#[tokio::test]
+async fn web_order_mode_switch_back_to_release_restores_year_groups() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let to_custom = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41")
+                .header("hx-request", "true")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("name=Caf%C3%A9&itemOrderMode=custom"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/reorder")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
 
     let back_to_release = app
         .clone()
@@ -928,12 +1310,11 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
 }
 
 #[tokio::test]
-async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_reads() {
+async fn mcp_order_mode_invalid_mode_is_json_rpc_error() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release-tie-breaks");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database);
-    let session = mcp_session(&app, "order-mode-contract").await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-invalid").await;
 
     for invalid_mode in [json!("sideways"), Value::Null] {
         let malformed = result(
@@ -947,6 +1328,14 @@ async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_read
         .await;
         assert_eq!(malformed["isError"], true, "{malformed}");
     }
+}
+
+#[tokio::test]
+async fn mcp_order_mode_batch_updated_not_found_validation() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-batch").await;
 
     let before_get = result(
         rpc(
@@ -1006,6 +1395,23 @@ async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_read
             .unwrap(),
         release_token
     );
+}
+
+#[tokio::test]
+async fn mcp_order_mode_reorder_in_custom_updates_next_unwatched() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-reorder").await;
+    let _ = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[{"watchlistId":41,"itemOrderMode":"custom"}]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
 
     let reorder_in_custom = result(
         rpc(
@@ -1034,6 +1440,46 @@ async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_read
         custom_after_reorder["structuredContent"]["watchlist"]["stats"]["nextUnwatched"]["id"],
         105
     );
+}
+
+#[tokio::test]
+async fn mcp_order_mode_switch_back_to_release_restores_token() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-release").await;
+
+    let before_get = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let release_token = before_get["structuredContent"]["orderToken"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[{"watchlistId":41,"itemOrderMode":"custom"}]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let _ = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"reorder_watchlist_items","arguments":{"reorders":[{"watchlistId":41,"movedItemId":105,"referenceItemId":101,"position":"before"}]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
 
     let switch_release = result(
         rpc(
@@ -1068,6 +1514,14 @@ async fn mcp_order_mode_contracts_validate_inputs_preserve_batches_and_sync_read
             .unwrap(),
         release_token
     );
+}
+
+#[tokio::test]
+async fn mcp_order_mode_reorder_in_release_is_not_custom_mode() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-release-reorder").await;
 
     let reorder_in_release = result(
         rpc(

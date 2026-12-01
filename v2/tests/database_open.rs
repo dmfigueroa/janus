@@ -24,7 +24,7 @@ async fn incompatible_database_is_rejected_without_modification() {
 }
 
 #[tokio::test]
-async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_readable() {
+async fn incompatible_schema_is_rejected_without_modification() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "incompatible");
     let before = std::fs::read(&fixture.0).unwrap();
@@ -40,6 +40,10 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
         "schema mismatch must name the table and report expected vs actual: {message}"
     );
     assert_eq!(before, std::fs::read(&fixture.0).unwrap());
+}
+
+#[tokio::test]
+async fn existing_wal_database_remains_readable() {
     let wal = Fixture::v1().await;
     change_v1(&wal, "wal");
     let database = janus_v2::open_database(&wal.0).await.unwrap();
@@ -56,7 +60,6 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
         .status(),
         StatusCode::OK
     );
-    // SQLite header byte 18 is the persisted write version: 2 means WAL.
     assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
 }
 
