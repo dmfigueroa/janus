@@ -18,10 +18,10 @@ const WRITE_FIELDS: &[&str] = &["watchlists"];
 const EDIT_ITEM_FIELDS: &[&str] = &["edits"];
 const WATCHED_FIELDS: &[&str] = &["updates"];
 
-pub(super) struct Contract {
-    pub(super) name: &'static str,
-    pub(super) tool: Tool,
-    pub(super) accepted: &'static [&'static str],
+pub struct Contract {
+    pub name: &'static str,
+    pub tool: Tool,
+    pub accepted: &'static [&'static str],
     kind: BatchTool,
 }
 
@@ -39,8 +39,12 @@ pub(super) fn tool(name: &str) -> Option<Tool> {
     contract(name).map(|contract| contract.tool.clone())
 }
 
-pub(super) fn contract(name: &str) -> Option<&'static Contract> {
+pub fn contract(name: &str) -> Option<&'static Contract> {
     CONTRACTS.iter().find(|contract| contract.name == name)
+}
+
+pub fn contracts() -> &'static [Contract] {
+    &CONTRACTS
 }
 
 pub(super) async fn call(
@@ -76,7 +80,7 @@ fn entries<'a>(
         .ok_or_else(|| McpCallError::InvalidRequest(message.into()))
 }
 
-struct BatchEntry {
+pub struct BatchEntry {
     success: bool,
     code: &'static str,
     message: String,
@@ -84,7 +88,7 @@ struct BatchEntry {
 }
 
 impl BatchEntry {
-    fn done(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn done(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             success: true,
             code,
@@ -93,7 +97,7 @@ impl BatchEntry {
         }
     }
 
-    fn failed(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn failed(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             success: false,
             code,
@@ -102,7 +106,7 @@ impl BatchEntry {
         }
     }
 
-    fn with(mut self, key: &'static str, value: Value) -> Self {
+    pub fn with(mut self, key: &'static str, value: Value) -> Self {
         self.fields.push((key, value));
         self
     }
@@ -165,7 +169,7 @@ async fn run_batch(lists: &Watchlists, tool: BatchTool, entries: &[Value]) -> Va
     render(results)
 }
 
-fn render(entries: Vec<BatchEntry>) -> Value {
+pub fn render(entries: Vec<BatchEntry>) -> Value {
     let results = entries
         .into_iter()
         .enumerate()
@@ -185,7 +189,7 @@ fn render(entries: Vec<BatchEntry>) -> Value {
     json!({"results": results})
 }
 
-fn internal_error() -> BatchEntry {
+pub fn internal_error() -> BatchEntry {
     BatchEntry::failed(
         "internal_error",
         "The operation failed unexpectedly. Verify its state before retrying.",
@@ -809,106 +813,4 @@ fn edit_item_input(entry: &Value) -> Result<WatchlistItemChanges, String> {
 
     WatchlistItemChanges::new(watchlist_id, item_id, title, release_date, poster_path)
         .map_err(|error| error.message().to_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::features::watchlists::mcp::contract_check::{
-        assert_accepted_matches_declared, assert_output_matches,
-    };
-
-    fn batch_contract(name: &str) -> &'static Contract {
-        contract(name).unwrap_or_else(|| panic!("{name} is not a batch contract"))
-    }
-
-    fn assert_batch_output(name: &str, value: &Value) {
-        let contract = batch_contract(name);
-        assert_output_matches(contract.name, &contract.tool, value);
-    }
-
-    fn created() -> BatchEntry {
-        BatchEntry::done("created", "Watchlist created.").with(
-            "watchlist",
-            json!({"id": 1, "name": "Shows", "description": null, "itemOrderMode": "release"}),
-        )
-    }
-
-    #[test]
-    fn every_batch_contract_accepts_exactly_its_declared_fields() {
-        for contract in CONTRACTS.iter() {
-            assert_accepted_matches_declared(contract.name, &contract.tool, contract.accepted);
-        }
-    }
-
-    #[test]
-    fn write_results_satisfy_the_shared_batch_schema() {
-        let rendered = render(vec![
-            created(),
-            BatchEntry::done("updated", "Watchlist updated.").with("watchlistId", json!(1)),
-            BatchEntry::failed("not_found", "Watchlist not found.").with("watchlistId", json!(9)),
-            BatchEntry::failed("validation_error", "Name is required"),
-            internal_error(),
-        ]);
-        assert_batch_output("create_watchlists", &rendered);
-        assert_batch_output("update_watchlists", &rendered);
-    }
-
-    #[test]
-    fn reorder_results_satisfy_the_reorder_schema() {
-        let rendered = render(vec![
-            BatchEntry::done("reordered", "Watchlist items reordered.")
-                .with("watchlistId", json!(1))
-                .with("movedItemId", json!(2))
-                .with("referenceItemId", json!(3)),
-            BatchEntry::failed("not_found", "Watchlist not found."),
-        ]);
-        assert_batch_output("reorder_watchlist_items", &rendered);
-    }
-
-    #[test]
-    fn edit_item_results_satisfy_the_edit_items_schema() {
-        let rendered = render(vec![
-            BatchEntry::done("edited", "Watchlist item edited.")
-                .with("watchlistId", json!(1))
-                .with("watchlistItemId", json!(2)),
-            BatchEntry::failed("not_found", "Watchlist item not found.")
-                .with("watchlistId", json!(1))
-                .with("watchlistItemId", json!(999)),
-            BatchEntry::failed("validation_error", "No fields to update.")
-                .with("watchlistId", json!(1))
-                .with("watchlistItemId", json!(2)),
-            internal_error(),
-        ]);
-        assert_batch_output("edit_watchlist_items", &rendered);
-    }
-
-    #[test]
-    fn watched_results_satisfy_the_watched_schema() {
-        let rendered = render(vec![
-            BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
-                .with("watchlistItemId", json!(101)),
-            BatchEntry::failed("not_found", "Item not found.").with("watchlistItemId", json!(999)),
-            BatchEntry::failed(
-                "validation_error",
-                "watchlistItemId and isWatched are required.",
-            )
-            .with("watchlistItemId", json!(101)),
-            internal_error(),
-        ]);
-        assert_batch_output("set_watchlist_items_watched", &rendered);
-    }
-
-    #[test]
-    fn render_keeps_entry_order_and_positions() {
-        let rendered = render(vec![
-            BatchEntry::failed("validation_error", "First"),
-            BatchEntry::done("created", "Second"),
-        ]);
-        let results = rendered["results"].as_array().unwrap();
-        assert_eq!(results[0]["index"], 0);
-        assert_eq!(results[0]["message"], "First");
-        assert_eq!(results[1]["index"], 1);
-        assert_eq!(results[1]["code"], "created");
-    }
 }

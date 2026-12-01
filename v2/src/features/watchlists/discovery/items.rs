@@ -63,46 +63,46 @@ pub(crate) const MEDIA_TYPES: &[&str] = &[
 ];
 
 /// A validated item request, after transport-level normalization.
-enum ItemQuery {
+pub enum ItemQuery {
     Get(GetQuery),
     Find(FindQuery),
 }
 
 /// A whole-watchlist read. Every item participates and the page window applies.
-struct GetQuery {
-    watchlist_id: i64,
+pub struct GetQuery {
+    pub watchlist_id: i64,
     view: ResultView,
     page: Page,
 }
 
 /// A selector read. Exact selectors return every match without a page window;
 /// text selectors filter and paginate.
-enum FindQuery {
+pub enum FindQuery {
     Exact {
-        watchlist_id: i64,
         selector: ExactSelector,
+        watchlist_id: i64,
         view: ResultView,
     },
     Text {
-        watchlist_id: i64,
         query: String,
+        watchlist_id: i64,
         view: ResultView,
         page: Page,
     },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum ExactSelector {
+pub enum ExactSelector {
     Id(i64),
     Provider(ProviderIdentity),
 }
 
 /// The three fields that together identify an item's provider entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct ProviderIdentity {
-    provider: String,
-    provider_id: String,
-    media_type: String,
+pub struct ProviderIdentity {
+    pub provider: String,
+    pub provider_id: String,
+    pub media_type: String,
 }
 
 impl ProviderIdentity {
@@ -126,7 +126,7 @@ impl ProviderIdentity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ResultView {
+pub enum ResultView {
     Items,
     Titles,
 }
@@ -142,7 +142,7 @@ impl ResultView {
 }
 
 impl ItemQuery {
-    fn validate(
+    pub fn validate(
         operation: DiscoveryOperation,
         request: DiscoveryRequest,
     ) -> Result<Self, DiscoveryError> {
@@ -406,163 +406,4 @@ fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
             },
         )
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn find_request() -> DiscoveryRequest {
-        DiscoveryRequest {
-            watchlist_id: Some(41),
-            ..Default::default()
-        }
-    }
-
-    fn validate_find(request: DiscoveryRequest) -> Result<ItemQuery, DiscoveryError> {
-        ItemQuery::validate(DiscoveryOperation::Find, request)
-    }
-
-    #[test]
-    fn selector_accepts_exactly_one_selector_shape() {
-        let by_id = validate_find(DiscoveryRequest {
-            watchlist_item_id: Some(101),
-            ..find_request()
-        })
-        .unwrap();
-        assert!(matches!(
-            by_id,
-            ItemQuery::Find(FindQuery::Exact {
-                selector: ExactSelector::Id(101),
-                ..
-            })
-        ));
-
-        let by_provider = validate_find(DiscoveryRequest {
-            provider: Some("tmdb".into()),
-            provider_id: Some("ep-1".into()),
-            media_type: Some("episode".into()),
-            ..find_request()
-        })
-        .unwrap();
-        assert!(matches!(
-            by_provider,
-            ItemQuery::Find(FindQuery::Exact {
-                selector: ExactSelector::Provider(ProviderIdentity { provider, .. }),
-                ..
-            }) if provider == "tmdb"
-        ));
-
-        let by_text = validate_find(DiscoveryRequest {
-            query: Some("show".into()),
-            ..find_request()
-        })
-        .unwrap();
-        assert!(matches!(
-            by_text,
-            ItemQuery::Find(FindQuery::Text { query, .. }) if query == "show"
-        ));
-
-        for request in [
-            DiscoveryRequest {
-                watchlist_item_id: Some(101),
-                query: Some("show".into()),
-                ..find_request()
-            },
-            DiscoveryRequest {
-                watchlist_item_id: Some(101),
-                provider: Some("tmdb".into()),
-                provider_id: Some("ep-1".into()),
-                media_type: Some("episode".into()),
-                ..find_request()
-            },
-            DiscoveryRequest {
-                provider: Some("tmdb".into()),
-                provider_id: Some("ep-1".into()),
-                media_type: Some("episode".into()),
-                query: Some("show".into()),
-                ..find_request()
-            },
-            find_request(),
-        ] {
-            assert!(
-                matches!(validate_find(request), Err(DiscoveryError::InvalidInput(_))),
-                "expected a selector conflict"
-            );
-        }
-    }
-
-    #[test]
-    fn provider_selector_requires_every_identity_field() {
-        for request in [
-            DiscoveryRequest {
-                provider: Some("tmdb".into()),
-                ..find_request()
-            },
-            DiscoveryRequest {
-                provider: Some("tmdb".into()),
-                provider_id: Some("ep-1".into()),
-                ..find_request()
-            },
-            DiscoveryRequest {
-                provider_id: Some("ep-1".into()),
-                media_type: Some("episode".into()),
-                ..find_request()
-            },
-        ] {
-            assert!(matches!(
-                validate_find(request),
-                Err(DiscoveryError::InvalidInput(_))
-            ));
-        }
-    }
-
-    #[test]
-    fn exact_selector_rejects_page_requests() {
-        assert!(matches!(
-            validate_find(DiscoveryRequest {
-                watchlist_item_id: Some(101),
-                page_size: Some(1),
-                ..find_request()
-            }),
-            Err(DiscoveryError::InvalidInput(_))
-        ));
-        assert!(matches!(
-            validate_find(DiscoveryRequest {
-                provider: Some("tmdb".into()),
-                provider_id: Some("ep-1".into()),
-                media_type: Some("episode".into()),
-                cursor: Some("cursor".into()),
-                ..find_request()
-            }),
-            Err(DiscoveryError::InvalidInput(_))
-        ));
-        assert!(
-            validate_find(DiscoveryRequest {
-                query: Some("show".into()),
-                page_size: Some(1),
-                ..find_request()
-            })
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn get_accepts_any_positive_watchlist_id() {
-        let query = ItemQuery::validate(
-            DiscoveryOperation::Get,
-            DiscoveryRequest {
-                watchlist_id: Some(41),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(matches!(
-            query,
-            ItemQuery::Get(GetQuery {
-                watchlist_id: 41,
-                ..
-            })
-        ));
-    }
 }

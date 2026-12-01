@@ -227,14 +227,17 @@ pub use features::watchlists::addition;
 pub use features::watchlists::browse;
 pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
+pub use features::watchlists::mcp;
 pub use features::watchlists::{
     FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, PosterPath, ReleaseDate, SetWatched,
-    SetWatchedOutcome, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem,
-    WatchlistItemChanges, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
+    SetWatchedOutcome, SummarySelection, TimelineFilters, TimelineView, WatchlistDetail,
+    WatchlistItem, WatchlistItemChanges, WatchlistRecord, WatchlistStats, WatchlistSummary,
+    Watchlists, build_stats,
     discovery::{
-        DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
-        SummaryPage,
+        DiscoveryError, DiscoveryOperation, DiscoveryRequest, ExactSelector, FindQuery, GetQuery,
+        GroupedTitle, ItemPage, ItemQuery, ItemResults, ProviderIdentity, SummaryPage,
     },
+    progress, stats_from_items,
 };
 
 #[cfg(test)]
