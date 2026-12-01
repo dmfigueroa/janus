@@ -68,7 +68,6 @@ impl WatchlistSummary {
         }
     }
 
-    /// Whether Watch Now may offer this watchlist.
     pub fn eligible(&self) -> bool {
         self.lifecycle() == WatchlistLifecycle::Rotation
     }
