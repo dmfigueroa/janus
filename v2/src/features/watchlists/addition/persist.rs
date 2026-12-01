@@ -5,7 +5,7 @@
 
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
 
-use super::super::{ItemOrderMode, Watchlists};
+use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
 use super::order::{CustomOrderPlan, PendingInsert, StoredOrderItem, plan_custom_order};
 use super::request::InsertionIntent;
@@ -13,7 +13,7 @@ use super::request::InsertionIntent;
 pub(super) struct NewItem {
     pub(super) tmdb_id: String,
     pub(super) source: &'static str,
-    pub(super) media_type: &'static str,
+    pub(super) media_type: MediaType,
     pub(super) title: String,
     pub(super) parent_id: Option<String>,
     pub(super) parent_title: Option<String>,
@@ -201,7 +201,7 @@ async fn insert_custom(
         .iter()
         .map(|item| PendingInsert {
             tmdb_id: item.tmdb_id.clone(),
-            media_type: item.media_type.to_owned(),
+            media_type: item.media_type,
             release_date: item.release_date.clone(),
         })
         .collect();
@@ -258,7 +258,7 @@ async fn load_custom_items(
             Ok(StoredOrderItem {
                 id: row.try_get("", "id")?,
                 tmdb_id: row.try_get("", "tmdb_id")?,
-                media_type: row.try_get("", "media_type")?,
+                media_type: MediaType::from_stored(&row.try_get::<String>("", "media_type")?)?,
                 release_date: row.try_get("", "release_date")?,
                 custom_rank: row.try_get("", "custom_rank")?,
             })
@@ -286,7 +286,7 @@ fn item_values(watchlist_id: i64, item: &NewItem) -> Vec<sea_orm::Value> {
         watchlist_id.into(),
         item.tmdb_id.clone().into(),
         item.source.to_owned().into(),
-        item.media_type.to_owned().into(),
+        item.media_type.as_str().to_owned().into(),
         item.title.clone().into(),
         item.parent_id.clone().into(),
         item.parent_title.clone().into(),

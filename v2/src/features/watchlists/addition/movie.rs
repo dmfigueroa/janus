@@ -3,6 +3,7 @@
 
 use crate::integrations::tmdb::{TmdbCatalog, TmdbMovie};
 
+use super::super::MediaType;
 use super::persist::{self, NewItem, PersistResult};
 use super::request::InsertionIntent;
 use super::{
@@ -60,7 +61,7 @@ fn movie_item(tmdb_id: String, details: TmdbMovie) -> NewItem {
     NewItem {
         tmdb_id,
         source: "tmdb",
-        media_type: "movie",
+        media_type: MediaType::Movie,
         title: details.title,
         parent_id: None,
         parent_title: None,

@@ -3,13 +3,14 @@
 //! Pending items are release-sorted, then spliced one at a time. A repeated
 //! anchor trails the previous sibling. Ranks are rewritten as 1-based positions.
 
+use super::super::MediaType;
 use super::destination::InsertionPosition;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredOrderItem {
     pub id: i64,
     pub tmdb_id: String,
-    pub media_type: String,
+    pub media_type: MediaType,
     pub release_date: Option<String>,
     pub custom_rank: Option<i64>,
 }
@@ -17,7 +18,7 @@ pub struct StoredOrderItem {
 #[derive(Clone, Debug)]
 pub struct PendingInsert {
     pub tmdb_id: String,
-    pub media_type: String,
+    pub media_type: MediaType,
     pub release_date: Option<String>,
 }
 
@@ -86,20 +87,20 @@ pub fn plan_custom_order(
 fn deduped_indexes(existing: &[StoredOrderItem], pending: &[PendingInsert]) -> Vec<usize> {
     let mut seen = existing
         .iter()
-        .map(|item| item_key(&item.tmdb_id, &item.media_type))
+        .map(|item| item_key(&item.tmdb_id, item.media_type))
         .collect::<std::collections::HashSet<_>>();
     pending
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            let key = item_key(&item.tmdb_id, &item.media_type);
+            let key = item_key(&item.tmdb_id, item.media_type);
             seen.insert(key).then_some(index)
         })
         .collect()
 }
 
-fn item_key(tmdb_id: &str, media_type: &str) -> String {
-    format!("{tmdb_id}::{media_type}")
+fn item_key(tmdb_id: &str, media_type: MediaType) -> String {
+    format!("{tmdb_id}::{}", media_type.as_str())
 }
 
 fn release_order(pending: &[PendingInsert], indexes: &[usize]) -> Vec<usize> {
