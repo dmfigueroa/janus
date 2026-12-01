@@ -30,5 +30,6 @@ mod item_dialog;
 pub mod reorder;
 
 mod timeline;
+pub use timeline::{TimelineFilters, TimelineView};
 
 mod write;

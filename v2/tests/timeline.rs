@@ -1,0 +1,333 @@
+use janus_v2::{
+    ItemOrderMode, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem, WatchlistRecord,
+    WatchlistStats, WatchlistSummary,
+};
+
+fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> WatchlistItem {
+    WatchlistItem {
+        id,
+        watchlist_id: 1,
+        tmdb_id: format!("tmdb-{id}"),
+        source: "tmdb".into(),
+        media_type: "movie".into(),
+        title: title.into(),
+        parent_id: None,
+        parent_title: None,
+        season: None,
+        episode: None,
+        poster_path: None,
+        release_date: release_date.map(str::to_owned),
+        vote_average: None,
+        runtime: None,
+        custom_rank: None,
+        is_watched: watched,
+        authors: None,
+        added_at: "2020-01-01 00:00:00".into(),
+    }
+}
+
+fn detail(mode: ItemOrderMode, items: Vec<WatchlistItem>) -> WatchlistDetail {
+    let watched_items = items.iter().filter(|row| row.is_watched).count();
+    WatchlistDetail {
+        watchlist: WatchlistSummary {
+            watchlist: WatchlistRecord {
+                id: 1,
+                name: "Watchlist".into(),
+                description: Some("Description".into()),
+                item_order_mode: mode,
+                created_at: "2020-01-01 00:00:00".into(),
+                updated_at: None,
+                last_watched_at: None,
+                last_item_added_at: None,
+                paused_at: None,
+            },
+            stats: WatchlistStats {
+                total_items: items.len(),
+                watched_items,
+                progress: 0,
+                next_unwatched: None,
+                cover_image: None,
+                cover_media_type: None,
+            },
+        },
+        items,
+        order_token: "sha256:test".into(),
+    }
+}
+
+fn fragment(view: &TimelineView) -> String {
+    view.render_fragment("Order saved.").unwrap()
+}
+
+fn view(mode: ItemOrderMode, items: Vec<WatchlistItem>, filters: &TimelineFilters) -> TimelineView {
+    TimelineView::new(&detail(mode, items), filters)
+}
+
+#[test]
+fn release_order_page_shows_each_year_heading_once_including_tba() {
+    let html = view(
+        ItemOrderMode::Release,
+        vec![
+            item(1, "First", Some("2020-01-02"), false),
+            item(2, "Second", Some("2020-02-02"), true),
+            item(3, "Undated", None, false),
+            item(4, "Older", Some("2019-05-01"), false),
+        ],
+        &TimelineFilters::default(),
+    )
+    .render_page()
+    .unwrap();
+    assert_eq!(html.matches("<h2>2020</h2>").count(), 1, "{html}");
+    assert!(html.contains("<h2>TBA</h2>"), "{html}");
+    assert!(html.contains("<h2>2019</h2>"), "{html}");
+}
+
+#[test]
+fn release_order_formats_dated_item_as_month_day() {
+    let html = view(
+        ItemOrderMode::Release,
+        vec![item(1, "First", Some("2020-01-02"), false)],
+        &TimelineFilters::default(),
+    )
+    .render_page()
+    .unwrap();
+    assert!(html.contains("<span>January 2</span>"), "{html}");
+}
+
+#[test]
+fn custom_order_collapses_consecutive_watched_items_across_years() {
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            item(2, "Second", Some("2021-02-02"), true),
+            item(3, "Third", None, true),
+            item(4, "Fourth", Some("2018-03-03"), false),
+        ],
+        &TimelineFilters::default(),
+    ));
+    assert_eq!(html.matches("<details class=\"watched-run\">").count(), 1);
+    assert!(html.contains("3 watched items hidden"), "{html}");
+}
+
+#[test]
+fn custom_order_omits_year_headings() {
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            item(2, "Second", Some("2021-02-02"), false),
+        ],
+        &TimelineFilters::default(),
+    ));
+    assert!(!html.contains("<h2>"), "{html}");
+}
+
+#[test]
+fn custom_order_preserves_item_id_sequence_in_markup() {
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            item(2, "Second", Some("2021-02-02"), true),
+            item(3, "Third", None, true),
+            item(4, "Fourth", Some("2018-03-03"), false),
+        ],
+        &TimelineFilters::default(),
+    ));
+    let first = html.find("data-item-id=\"1\"").expect("{html} missing 1");
+    let second = html.find("data-item-id=\"2\"").expect("{html} missing 2");
+    let third = html.find("data-item-id=\"3\"").expect("{html} missing 3");
+    let fourth = html.find("data-item-id=\"4\"").expect("{html} missing 4");
+    assert!(first < second && second < third && third < fourth, "{html}");
+}
+
+#[test]
+fn release_order_splits_watched_runs_into_per_year_details() {
+    let html = fragment(&view(
+        ItemOrderMode::Release,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            item(2, "Second", Some("2021-02-02"), true),
+        ],
+        &TimelineFilters::default(),
+    ));
+    assert_eq!(html.matches("<details class=\"watched-run\">").count(), 2);
+    assert!(html.contains("<h2>2020</h2>"), "{html}");
+    assert!(html.contains("<h2>2021</h2>"), "{html}");
+}
+
+#[test]
+fn filter_matches_title_parent_or_episode_fields() {
+    let mut episode = item(2, "Episode", None, false);
+    episode.parent_title = Some("A Show".into());
+    episode.episode = Some("Pilot".into());
+    let snapshot = detail(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            episode,
+            item(3, "Last", None, false),
+        ],
+    );
+    for query in ["episode", " SHOW ", "pilot"] {
+        let html = fragment(&TimelineView::new(
+            &snapshot,
+            &TimelineFilters::new(query, false),
+        ));
+        assert!(html.contains("data-item-id=\"2\""), "{query} {html}");
+        assert!(!html.contains("data-item-id=\"1\""), "{query} {html}");
+        assert!(!html.contains("data-item-id=\"3\""), "{query} {html}");
+    }
+}
+
+#[test]
+fn showing_watched_items_does_not_collapse_watched_runs() {
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First", Some("2020-01-02"), true),
+            item(2, "Second", None, false),
+        ],
+        &TimelineFilters::new("", false),
+    ));
+    assert!(!html.contains("<details class=\"watched-run\">"), "{html}");
+    assert!(html.contains("data-item-id=\"1\""), "{html}");
+}
+
+#[test]
+fn empty_filter_status_appears_on_page_and_fragment() {
+    let timeline = view(
+        ItemOrderMode::Custom,
+        vec![item(1, "First", Some("2020-01-02"), false)],
+        &TimelineFilters::new("missing", true),
+    );
+    for html in [fragment(&timeline), timeline.render_page().unwrap()] {
+        assert!(html.contains("No items match these filters."), "{html}");
+        assert!(!html.contains("data-item-id="), "{html}");
+    }
+}
+
+#[test]
+fn provider_poster_path_renders_tmdb_cdn_url() {
+    let mut first = item(1, "First", Some("2020-01-02"), false);
+    first.poster_path = Some("/poster.jpg".into());
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![first],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("src=\"https://image.tmdb.org/t/p/w200/poster.jpg\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn https_poster_path_renders_unchanged() {
+    let mut second = item(2, "Second", None, false);
+    second.poster_path = Some("https://images.example/poster.jpg".into());
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![second],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("src=\"https://images.example/poster.jpg\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn missing_poster_renders_placeholder() {
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![item(3, "Third", None, false)],
+        &TimelineFilters::default(),
+    ));
+    assert!(html.contains("<div class=\"poster placeholder\""), "{html}");
+}
+
+#[test]
+fn movie_and_book_media_labels_render_on_posters() {
+    let mut movie = item(2, "Second", None, false);
+    movie.runtime = Some(126);
+    let mut book = item(3, "Third", None, false);
+    book.media_type = "book".into();
+    book.runtime = Some(45);
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![movie, book],
+        &TimelineFilters::default(),
+    ));
+    assert!(html.contains(">Movie</span>"), "{html}");
+    assert!(html.contains(">Book</span>"), "{html}");
+}
+
+#[test]
+fn runtimes_render_in_item_meta() {
+    let mut movie = item(2, "Second", None, false);
+    movie.runtime = Some(126);
+    let mut book = item(3, "Third", None, false);
+    book.media_type = "book".into();
+    book.runtime = Some(45);
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![movie, book],
+        &TimelineFilters::default(),
+    ));
+    assert!(html.contains("<span>• 2h 6m</span>"), "{html}");
+    assert!(html.contains("<span>• 45m</span>"), "{html}");
+}
+
+#[test]
+fn episode_row_renders_parent_sequence_and_release_date() {
+    let mut first = item(1, "First", Some("2020-01-02"), false);
+    first.parent_title = Some("Parent".into());
+    first.media_type = "episode".into();
+    first.season = Some(1);
+    first.episode = Some("2".into());
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![first],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("<p class=\"item-parent\">Parent</p>"),
+        "{html}"
+    );
+    assert!(html.contains("<span>S1 E2</span>"), "{html}");
+    assert!(html.contains("<span>January 2, 2020</span>"), "{html}");
+}
+
+#[test]
+fn detail_page_includes_progress_filter_and_reorder_endpoint() {
+    let page = view(
+        ItemOrderMode::Custom,
+        vec![item(1, "First", Some("2020-01-02"), false)],
+        &TimelineFilters::new("First", true),
+    )
+    .render_page()
+    .unwrap();
+    assert!(page.contains("<!doctype html>"), "{page}");
+    assert!(page.contains("<title>Watchlist · Janus</title>"), "{page}");
+    assert!(page.contains("0/1 Watched"), "{page}");
+    assert!(page.contains("0% Complete"), "{page}");
+    assert!(page.contains("value=\"First\""), "{page}");
+    assert!(
+        page.contains("hx-post=\"/v2/watchlists/1/reorder?query=First&amp;unwatched=true\""),
+        "{page}"
+    );
+}
+
+#[test]
+fn detail_page_embeds_the_timeline_fragment() {
+    let timeline = view(
+        ItemOrderMode::Custom,
+        vec![item(1, "First", Some("2020-01-02"), false)],
+        &TimelineFilters::new("First", true),
+    );
+    let page = timeline.render_page().unwrap();
+    let markup = timeline.render_fragment("").unwrap();
+    assert!(page.contains(&markup), "{page}");
+}
