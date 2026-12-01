@@ -586,7 +586,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
     assert_eq!(watch_now.status(), axum::http::StatusCode::OK);
     let watch_now_html = text(watch_now).await;
     assert!(
-        watch_now_html.contains("No eligible watchlists"),
+        watch_now_html.contains("No lineups have eligible watchlists"),
         "{watch_now_html}"
     );
 

@@ -1,5 +1,3 @@
-//! MCP read contracts for automatic and custom lineups.
-
 use super::paged::{summary_json, summary_schema};
 use super::{McpCallError, object_schema, output_schema};
 use crate::features::lineups::{

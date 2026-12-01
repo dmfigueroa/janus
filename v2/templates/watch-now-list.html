@@ -1,10 +1,56 @@
 <div id="watch-now" class="watch-now" aria-busy="false">
   {% if view.empty %}
-  <p role="status">No eligible watchlists. Add items to a list or resume a paused one.</p>
-  <a href="/v2/watchlists">View My Lists</a>
+  <div class="lineup-empty-state">
+    <p class="lineup-empty" role="status">
+      No lineups have eligible watchlists. Add items to a list or resume a paused one.
+    </p>
+    <a class="lineup-empty-action" href="/v2/watchlists">View My Lists</a>
+  </div>
   {% else %}
-  <div class="watchlist-grid">
-    {% for card in view.cards %} {% include "watchlist-card.html" %} {% endfor %}
+  <div class="watch-now-lineups">
+    {% for lineup in view.lineups %}
+    <section class="lineup-section">
+      {% if let Some(href) = lineup.custom_href %}
+      <h2 class="lineup-heading">
+        <a class="lineup-heading-link" href="{{href}}">
+          <span>{{lineup.name}}</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </a>
+      </h2>
+      {% else %}
+      <h2 class="lineup-heading">{{lineup.name}}</h2>
+      {% endif %}
+      <div class="lineup-grid">
+        {% for card in lineup.featured %} {% include "watchlist-card.html" %} {% endfor %}
+      </div>
+      {% if !lineup.upcoming.is_empty() %}
+      <div class="lineup-upcoming">
+        <p class="lineup-upcoming-label">Coming up after these</p>
+        <div class="lineup-chips">
+          {% for chip in lineup.upcoming %}
+          <a class="lineup-chip" href="/v2/watchlists/{{chip.watchlist_id}}">
+            <span class="lineup-chip-label">{{chip.label}}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %} {% if lineup.show_view_all %}{% if let Some(href) = lineup.custom_href %}
+      <a class="lineup-view-all" href="{{href}}">View all</a>
+      {% endif %}{% endif %}
+    </section>
+    {% endfor %}
   </div>
   {% endif %}
 </div>

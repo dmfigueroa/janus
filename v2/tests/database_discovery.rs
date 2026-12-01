@@ -23,7 +23,7 @@ async fn mcp_read_session(label: &str) -> (Fixture, axum::Router, String) {
 }
 
 #[tokio::test]
-async fn mcp_tools_list_returns_twelve_tools() {
+async fn mcp_tools_list_returns_fourteen_tools() {
     let (_fixture, app, session) = mcp_read_session("tools-list").await;
     let tools = result(
         rpc(
@@ -34,7 +34,7 @@ async fn mcp_tools_list_returns_twelve_tools() {
         .await,
     )
     .await;
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 14);
 }
 
 #[tokio::test]

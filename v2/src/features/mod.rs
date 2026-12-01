@@ -36,4 +36,12 @@ impl PrimaryNav {
             search: "page",
         }
     }
+
+    pub fn none() -> Self {
+        Self {
+            watch: "false",
+            lists: "false",
+            search: "false",
+        }
+    }
 }

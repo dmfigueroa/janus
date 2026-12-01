@@ -85,8 +85,12 @@ pub fn database_router_with(
         catalog,
     };
     Router::new()
-        .route("/v2", get(features::watchlists::lifecycle_http::page))
-        .route("/v2/", get(features::watchlists::lifecycle_http::page))
+        .route("/v2", get(features::lineups::web::watch_now_page))
+        .route("/v2/", get(features::lineups::web::watch_now_page))
+        .route(
+            "/v2/rotations/custom/{id}",
+            get(features::lineups::web::custom_lineup_page),
+        )
         .route(
             "/v2/watchlists",
             get(features::watchlists::web::list).post(features::watchlists::web::create),

@@ -1,6 +1,6 @@
-//! Lineup domain model and SQLite reads shared by Watch Now and MCP.
-
 mod storage;
+pub mod view;
+pub(crate) mod web;
 
 use crate::features::watchlists::{
     MediaType, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
@@ -8,7 +8,6 @@ use crate::features::watchlists::{
 use sea_orm::{DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
-/// Closed set of automatic lineup keys matching v1 `lineupSystemKeys`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SystemLineupKey {
     Movie,
@@ -77,7 +76,6 @@ impl SystemLineupKey {
     }
 }
 
-/// Stable reference identifying either an automatic or custom lineup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {
     System(SystemLineupKey),
@@ -139,12 +137,7 @@ impl Lineup {
     }
 }
 
-/// Reads all configured lineups in display order (`rank ASC`) with summaries
-/// ordered by the shared global rotation.
-///
-/// # Errors
-///
-/// Returns [`DbErr`] when seeding, database reads, or stored-value decoding fails.
+/// Returns lineups ordered by `rank ASC` with watchlist members in global recency order.
 pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
@@ -159,11 +152,6 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
         .collect())
 }
 
-/// Reads one automatic or custom lineup by reference.
-///
-/// # Errors
-///
-/// Returns [`DbErr`] when seeding, database reads, or stored-value decoding fails.
 pub async fn read_lineup(
     lists: &Watchlists,
     reference: LineupReference,

@@ -1,0 +1,9 @@
+<div id="lineup-detail" class="watch-now" aria-busy="false">
+  {% if view.empty %}
+  <p class="lineup-empty" role="status">No eligible watchlists in this lineup.</p>
+  {% else %}
+  <div class="lineup-grid">
+    {% for card in view.cards %} {% include "watchlist-card.html" %} {% endfor %}
+  </div>
+  {% endif %}
+</div>
