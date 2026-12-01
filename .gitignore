@@ -18,3 +18,4 @@ todos.json
 
 /v2/target/
 /v2/tests/artifacts/
+.audit/
