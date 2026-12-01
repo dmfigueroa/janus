@@ -23,9 +23,9 @@ pub mod discovery;
 
 mod browse;
 
-mod dialog;
+pub mod dialog;
 
-mod item_dialog;
+pub mod item_dialog;
 
 pub mod reorder;
 
