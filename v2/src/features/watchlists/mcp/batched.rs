@@ -3,7 +3,7 @@
 use super::{McpCallError, object_schema, output_schema};
 use crate::features::watchlists::{
     ItemOrderMode, Watchlists,
-    reorder::{Reorder, ReorderOutcome},
+    reorder::{Reorder, ReorderOutcome, ReorderPosition},
     write::{
         FieldPatch, ItemTitle, NewWatchlist, PosterPath, ReleaseDate, SetWatched,
         SetWatchedOutcome, UpdateOutcome, WatchlistChanges, WatchlistItemChanges,
@@ -57,15 +57,8 @@ pub(super) async fn call(
     arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
     let (key, empty_message) = contract.kind.entries();
     let entries = entries(&arguments, key, empty_message)?;
-    if !entries
-        .iter()
-        .all(|entry| contract.kind.shape_is_valid(entry))
-    {
-        return Err(McpCallError::InvalidRequest(
-            contract.kind.invalid_message().into(),
-        ));
-    }
-    Ok(run_batch(lists, contract.kind, entries).await)
+    let attempts = parse_entries(contract.kind, entries)?;
+    Ok(run_batch(lists, attempts).await)
 }
 
 fn entries<'a>(
@@ -218,33 +211,46 @@ impl BatchTool {
         }
     }
 
-    fn shape_is_valid(self, entry: &Value) -> bool {
+    fn parse(self, entry: &Value) -> Result<Attempt, ShapeError> {
         match self {
-            Self::Create => create_shape_is_valid(entry),
-            Self::Update => update_shape_is_valid(entry),
-            Self::Reorder => reorder_shape_is_valid(entry),
-            Self::EditItems => edit_item_shape_is_valid(entry),
-            Self::SetWatched => watched_shape_is_valid(entry),
-        }
-    }
-
-    async fn run_entry(self, lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-        match self {
-            Self::Create => create_entry(lists, entry, index).await,
-            Self::Update => update_entry(lists, entry, index).await,
-            Self::Reorder => reorder_entry(lists, entry, index).await,
-            Self::EditItems => edit_item_entry(lists, entry, index).await,
-            Self::SetWatched => watched_entry(lists, entry, index).await,
+            Self::Create => parse_create(entry).map(Attempt::Create),
+            Self::Update => parse_update(entry).map(Attempt::Update),
+            Self::Reorder => parse_reorder(entry).map(Attempt::Reorder),
+            Self::EditItems => parse_edit(entry).map(Attempt::Edit),
+            Self::SetWatched => parse_watched(entry).map(Attempt::Watched),
         }
     }
 }
 
-async fn run_batch(lists: &Watchlists, tool: BatchTool, entries: &[Value]) -> Value {
-    let mut results = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().cloned().enumerate() {
-        results.push(tool.run_entry(lists, entry, index).await);
+fn parse_entries(kind: BatchTool, entries: &[Value]) -> Result<Vec<Attempt>, McpCallError> {
+    let mut attempts = Vec::with_capacity(entries.len());
+    for entry in entries {
+        match kind.parse(entry) {
+            Ok(attempt) => attempts.push(attempt),
+            Err(ShapeError) => {
+                return Err(McpCallError::InvalidRequest(kind.invalid_message().into()));
+            }
+        }
+    }
+    Ok(attempts)
+}
+
+async fn run_batch(lists: &Watchlists, attempts: Vec<Attempt>) -> Value {
+    let mut results = Vec::with_capacity(attempts.len());
+    for (index, attempt) in attempts.into_iter().enumerate() {
+        results.push(run_attempt(lists, attempt, index).await);
     }
     render(results)
+}
+
+async fn run_attempt(lists: &Watchlists, attempt: Attempt, index: usize) -> BatchEntry {
+    match attempt {
+        Attempt::Create(attempt) => create_entry(lists, attempt, index).await,
+        Attempt::Update(attempt) => update_entry(lists, attempt, index).await,
+        Attempt::Reorder(attempt) => reorder_entry(lists, attempt, index).await,
+        Attempt::Edit(attempt) => edit_entry(lists, attempt, index).await,
+        Attempt::Watched(attempt) => watched_entry(lists, attempt, index).await,
+    }
 }
 
 pub fn render(entries: Vec<BatchEntry>) -> Value {
@@ -266,10 +272,76 @@ pub fn internal_error() -> BatchEntry {
     )
 }
 
-async fn create_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-    let input = match create_input(&entry) {
-        Ok(input) => input,
-        Err(message) => return BatchEntry::failed("validation_error", message),
+struct ShapeError;
+
+enum Attempt {
+    Create(CreateAttempt),
+    Update(UpdateAttempt),
+    Reorder(ReorderAttempt),
+    Edit(EditAttempt),
+    Watched(WatchedAttempt),
+}
+
+enum CreateAttempt {
+    Ready(NewWatchlist),
+    Invalid(&'static str),
+}
+
+enum UpdateAttempt {
+    Ready(WatchlistChanges),
+    Invalid {
+        watchlist_id: Option<i64>,
+        message: &'static str,
+    },
+}
+
+struct ReorderAttempt {
+    watchlist_id: Option<i64>,
+    moved_item_id: Option<i64>,
+    reference_item_id: Option<i64>,
+    reorder: Option<Reorder>,
+}
+
+enum EditAttempt {
+    Ready(WatchlistItemChanges),
+    Invalid {
+        watchlist_id: Option<i64>,
+        item_id: Option<i64>,
+        message: &'static str,
+    },
+}
+
+enum WatchedAttempt {
+    Ready(SetWatched),
+    NotFound,
+    Invalid { item_id: Option<i64> },
+}
+
+#[derive(Clone, Copy)]
+enum PresentInteger {
+    Absent,
+    Value(i64),
+    NotInteger,
+}
+
+enum PresentText<'a> {
+    Absent,
+    Clear,
+    Value(&'a str),
+}
+
+enum OptionalField<T> {
+    Absent,
+    Ready(T),
+    Invalid(&'static str),
+}
+
+async fn create_entry(lists: &Watchlists, attempt: CreateAttempt, index: usize) -> BatchEntry {
+    let input = match attempt {
+        CreateAttempt::Ready(input) => input,
+        CreateAttempt::Invalid(message) => {
+            return BatchEntry::failed("validation_error", message);
+        }
     };
     match lists.create_watchlist(input).await {
         Ok(watchlist) => {
@@ -287,16 +359,17 @@ async fn create_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEn
     }
 }
 
-async fn update_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-    let changes = match update_input(&entry) {
-        Ok(changes) => changes,
-        Err(message) => {
-            return match entry.get("watchlistId").and_then(Value::as_i64) {
-                Some(watchlist_id) => {
-                    BatchEntry::failed("validation_error", message).with_watchlist_id(watchlist_id)
-                }
-                None => BatchEntry::failed("validation_error", message),
-            };
+async fn update_entry(lists: &Watchlists, attempt: UpdateAttempt, index: usize) -> BatchEntry {
+    let changes = match attempt {
+        UpdateAttempt::Ready(changes) => changes,
+        UpdateAttempt::Invalid {
+            watchlist_id,
+            message,
+        } => {
+            return with_optional_watchlist_id(
+                BatchEntry::failed("validation_error", message),
+                watchlist_id,
+            );
         }
     };
     let watchlist_id = changes.watchlist_id;
@@ -316,12 +389,15 @@ async fn update_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEn
     }
 }
 
-async fn reorder_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-    let outcome = match (
-        entry.get("watchlistId").and_then(Value::as_i64),
-        serde_json::from_value::<Reorder>(entry.clone()),
-    ) {
-        (Some(watchlist_id), Ok(reorder)) => match lists.reorder(watchlist_id, reorder).await {
+async fn reorder_entry(lists: &Watchlists, attempt: ReorderAttempt, index: usize) -> BatchEntry {
+    let ReorderAttempt {
+        watchlist_id,
+        moved_item_id,
+        reference_item_id,
+        reorder,
+    } = attempt;
+    let outcome = match (watchlist_id, reorder) {
+        (Some(watchlist_id), Some(reorder)) => match lists.reorder(watchlist_id, reorder).await {
             Ok(ReorderOutcome::Reordered) => {
                 BatchEntry::done("reordered", "Watchlist items reordered.")
             }
@@ -340,15 +416,32 @@ async fn reorder_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchE
             "watchlistId, movedItemId, referenceItemId, and position are required.",
         ),
     };
-    attach_reorder_ids(outcome, &entry)
+    let mut outcome = outcome;
+    if let Some(watchlist_id) = watchlist_id {
+        outcome = outcome.with_watchlist_id(watchlist_id);
+    }
+    if let Some(moved_item_id) = moved_item_id {
+        outcome = outcome.with_moved_item_id(moved_item_id);
+    }
+    if let Some(reference_item_id) = reference_item_id {
+        outcome = outcome.with_reference_item_id(reference_item_id);
+    }
+    outcome
 }
 
-async fn edit_item_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-    let changes = match edit_item_input(&entry) {
-        Ok(changes) => changes,
-        Err(message) => {
-            let outcome = BatchEntry::failed("validation_error", message);
-            return attach_edit_item_ids(outcome, &entry);
+async fn edit_entry(lists: &Watchlists, attempt: EditAttempt, index: usize) -> BatchEntry {
+    let changes = match attempt {
+        EditAttempt::Ready(changes) => changes,
+        EditAttempt::Invalid {
+            watchlist_id,
+            item_id,
+            message,
+        } => {
+            return with_edit_ids(
+                BatchEntry::failed("validation_error", message),
+                watchlist_id,
+                item_id,
+            );
         }
     };
     let watchlist_id = changes.watchlist_id();
@@ -369,51 +462,28 @@ async fn edit_item_entry(lists: &Watchlists, entry: Value, index: usize) -> Batc
     }
 }
 
-async fn watched_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
-    let Some(object) = entry.as_object() else {
-        return BatchEntry::failed(
-            "validation_error",
-            "watchlistItemId and isWatched are required.",
-        );
-    };
-    let item_id = object.get("watchlistItemId").and_then(Value::as_i64);
-    let with_item = |outcome: BatchEntry| match item_id {
-        Some(id) => outcome.with_watchlist_item_id(id),
-        None => outcome,
-    };
-    let Some(is_watched) = object.get("isWatched").and_then(Value::as_bool) else {
-        return with_item(BatchEntry::failed(
-            "validation_error",
-            "watchlistItemId and isWatched are required.",
-        ));
-    };
-    let Some(item_id) = item_id else {
-        if object.get("watchlistItemId").is_some_and(Value::is_number) {
-            return with_item(BatchEntry::failed("not_found", "Item not found."));
+async fn watched_entry(lists: &Watchlists, attempt: WatchedAttempt, index: usize) -> BatchEntry {
+    let update = match attempt {
+        WatchedAttempt::Ready(update) => update,
+        WatchedAttempt::Invalid { item_id } => {
+            return with_optional_item_id(
+                BatchEntry::failed(
+                    "validation_error",
+                    "watchlistItemId and isWatched are required.",
+                ),
+                item_id,
+            );
         }
-        return with_item(BatchEntry::failed(
-            "validation_error",
-            "watchlistItemId and isWatched are required.",
-        ));
+        WatchedAttempt::NotFound => return BatchEntry::failed("not_found", "Item not found."),
     };
-    let update_watchlist_recency = object
-        .get("updateWatchlistRecency")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    match lists
-        .set_watched(SetWatched {
-            item_id,
-            is_watched,
-            update_watchlist_recency,
-            expect_watchlist_id: None,
-        })
-        .await
-    {
-        Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => with_item(
-            BatchEntry::done("watched_updated", "Watchlist item watched state updated."),
-        ),
+    let item_id = update.item_id;
+    match lists.set_watched(update).await {
+        Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => {
+            BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
+                .with_watchlist_item_id(item_id)
+        }
         Ok(SetWatchedOutcome::NotFound) => {
-            with_item(BatchEntry::failed("not_found", "Item not found."))
+            BatchEntry::failed("not_found", "Item not found.").with_watchlist_item_id(item_id)
         }
         Err(error) => {
             eprintln!("MCP set watched failed for item {item_id}, batch entry {index}: {error}");
@@ -422,47 +492,26 @@ async fn watched_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchE
     }
 }
 
-fn watched_shape_is_valid(entry: &Value) -> bool {
-    let Some(object) = entry.as_object() else {
-        return false;
-    };
-    if object
-        .get("watchlistItemId")
-        .is_some_and(|value| !value.is_number())
-    {
-        return false;
+fn with_optional_watchlist_id(outcome: BatchEntry, watchlist_id: Option<i64>) -> BatchEntry {
+    match watchlist_id {
+        Some(watchlist_id) => outcome.with_watchlist_id(watchlist_id),
+        None => outcome,
     }
-    for key in ["isWatched", "updateWatchlistRecency"] {
-        if object.get(key).is_some_and(|value| !value.is_boolean()) {
-            return false;
-        }
-    }
-    true
 }
 
-fn attach_reorder_ids(outcome: BatchEntry, entry: &Value) -> BatchEntry {
-    let mut outcome = outcome;
-    if let Some(watchlist_id) = entry.get("watchlistId").and_then(Value::as_i64) {
-        outcome = outcome.with_watchlist_id(watchlist_id);
+fn with_optional_item_id(outcome: BatchEntry, item_id: Option<i64>) -> BatchEntry {
+    match item_id {
+        Some(item_id) => outcome.with_watchlist_item_id(item_id),
+        None => outcome,
     }
-    if let Some(moved_item_id) = entry.get("movedItemId").and_then(Value::as_i64) {
-        outcome = outcome.with_moved_item_id(moved_item_id);
-    }
-    if let Some(reference_item_id) = entry.get("referenceItemId").and_then(Value::as_i64) {
-        outcome = outcome.with_reference_item_id(reference_item_id);
-    }
-    outcome
 }
 
-fn attach_edit_item_ids(outcome: BatchEntry, entry: &Value) -> BatchEntry {
-    let mut outcome = outcome;
-    if let Some(watchlist_id) = entry.get("watchlistId").and_then(Value::as_i64) {
-        outcome = outcome.with_watchlist_id(watchlist_id);
-    }
-    if let Some(watchlist_item_id) = entry.get("watchlistItemId").and_then(Value::as_i64) {
-        outcome = outcome.with_watchlist_item_id(watchlist_item_id);
-    }
-    outcome
+fn with_edit_ids(
+    outcome: BatchEntry,
+    watchlist_id: Option<i64>,
+    item_id: Option<i64>,
+) -> BatchEntry {
+    with_optional_item_id(with_optional_watchlist_id(outcome, watchlist_id), item_id)
 }
 
 fn write_output_schema() -> Arc<Map<String, Value>> {
@@ -672,224 +721,261 @@ fn build_contracts() -> Vec<Contract> {
     ]
 }
 
-/// Missing fields are per-entry validation failures, not whole-request ones.
-fn reorder_shape_is_valid(entry: &Value) -> bool {
-    entry.is_object()
-        && !["watchlistId", "movedItemId", "referenceItemId"]
-            .iter()
-            .any(|key| {
-                entry
-                    .get(*key)
-                    .is_some_and(|value| value.as_i64().is_none())
-            })
-        && entry
-            .get("position")
-            .is_none_or(|value| matches!(value.as_str(), Some("before" | "after")))
-}
-
-fn create_shape_is_valid(entry: &Value) -> bool {
-    let Some(object) = entry.as_object() else {
-        return false;
+fn parse_create(entry: &Value) -> Result<CreateAttempt, ShapeError> {
+    let object = object(entry)?;
+    let name = present_string(object, "name")?;
+    let description = present_string(object, "description")?.map(str::to_owned);
+    let item_order_mode = item_order_mode(object)?;
+    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+        return Ok(CreateAttempt::Invalid("Name is required"));
     };
-    for key in ["name", "description"] {
-        if object.get(key).is_some_and(|value| !value.is_string()) {
-            return false;
-        }
-    }
-    object
-        .get("itemOrderMode")
-        .is_none_or(|value| matches!(value.as_str(), Some("release" | "custom")))
-}
-
-fn update_shape_is_valid(entry: &Value) -> bool {
-    let Some(object) = entry.as_object() else {
-        return false;
-    };
-    if object
-        .get("watchlistId")
-        .is_some_and(|value| !value.is_number())
-    {
-        return false;
-    }
-    if object.get("name").is_some_and(|value| !value.is_string()) {
-        return false;
-    }
-    if object
-        .get("description")
-        .is_some_and(|value| !value.is_string() && !value.is_null())
-    {
-        return false;
-    }
-    object
-        .get("itemOrderMode")
-        .is_none_or(|value| matches!(value.as_str(), Some("release" | "custom")))
-}
-
-fn edit_item_shape_is_valid(entry: &Value) -> bool {
-    let Some(object) = entry.as_object() else {
-        return false;
-    };
-    for key in ["watchlistId", "watchlistItemId"] {
-        if object.get(key).is_some_and(|value| !value.is_number()) {
-            return false;
-        }
-    }
-    if object.get("title").is_some_and(|value| !value.is_string()) {
-        return false;
-    }
-    for key in ["releaseDate", "posterImage"] {
-        if object
-            .get(key)
-            .is_some_and(|value| !value.is_string() && !value.is_null())
-        {
-            return false;
-        }
-    }
-    true
-}
-
-fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
-
-fn expected_string(value: &Value) -> String {
-    format!("Expected string, received {}", type_name(value))
-}
-
-fn order_mode(value: &Value) -> Result<ItemOrderMode, String> {
-    let Some(text) = value.as_str() else {
-        return Err(expected_string(value));
-    };
-    ItemOrderMode::parse(text).ok_or_else(|| {
-        format!("Invalid enum value. Expected 'release' | 'custom', received '{text}'")
-    })
-}
-
-fn create_input(entry: &Value) -> Result<NewWatchlist, String> {
-    let object = entry
-        .as_object()
-        .ok_or_else(|| format!("Expected object, received {}", type_name(entry)))?;
-    let name = match object.get("name") {
-        None | Some(Value::Null) => return Err("Name is required".into()),
-        Some(Value::String(name)) => {
-            let trimmed = name.trim();
-            if trimmed.is_empty() {
-                return Err("Name is required".into());
-            }
-            trimmed.to_owned()
-        }
-        Some(value) => return Err(expected_string(value)),
-    };
-    let description = match object.get("description") {
-        None => None,
-        Some(Value::String(description)) => Some(description.clone()),
-        Some(value) => return Err(expected_string(value)),
-    };
-    let item_order_mode = match object.get("itemOrderMode") {
-        None => None,
-        Some(value) => Some(order_mode(value)?),
-    };
-    Ok(NewWatchlist {
-        name,
+    Ok(CreateAttempt::Ready(NewWatchlist {
+        name: name.to_owned(),
         description,
         item_order_mode,
-    })
+    }))
 }
 
-fn update_input(entry: &Value) -> Result<WatchlistChanges, String> {
-    let object = entry
-        .as_object()
-        .ok_or_else(|| format!("Expected object, received {}", type_name(entry)))?;
-    let watchlist_id = match object.get("watchlistId") {
-        None => return Err("Required".into()),
-        Some(Value::Number(number)) => number
-            .as_i64()
-            .ok_or_else(|| "Expected integer, received number".to_owned())?,
-        Some(value) => return Err(format!("Expected number, received {}", type_name(value))),
+fn parse_update(entry: &Value) -> Result<UpdateAttempt, ShapeError> {
+    let object = object(entry)?;
+    let watchlist_field = present_integer(object, "watchlistId")?;
+    let name = present_string(object, "name")?;
+    let description = present_text(object, "description")?;
+    let item_order_mode = item_order_mode(object)?;
+    let echoed_watchlist_id = echoed_id(watchlist_field);
+    let invalid = |message: &'static str| UpdateAttempt::Invalid {
+        watchlist_id: echoed_watchlist_id,
+        message,
     };
-    if object.get("name").is_none()
-        && object.get("description").is_none()
-        && object.get("itemOrderMode").is_none()
-    {
-        return Err("No fields to update.".into());
+    let watchlist_id = match watchlist_field {
+        PresentInteger::Value(watchlist_id) => watchlist_id,
+        PresentInteger::Absent => return Ok(invalid("Required")),
+        PresentInteger::NotInteger => return Ok(invalid("Expected integer, received number")),
+    };
+    if name.is_none() && matches!(description, PresentText::Absent) && item_order_mode.is_none() {
+        return Ok(invalid("No fields to update."));
     }
-    let name = match object.get("name") {
+    let name = match name {
         None => None,
-        Some(Value::String(name)) => {
+        Some(name) => {
             let trimmed = name.trim();
             if trimmed.is_empty() {
-                return Err("Name is required".into());
+                return Ok(invalid("Name is required"));
             }
             Some(trimmed.to_owned())
         }
-        Some(value) => return Err(expected_string(value)),
     };
-    let description = match object.get("description") {
-        None => None,
-        Some(Value::Null) => Some(None),
-        Some(Value::String(description)) => Some(Some(description.clone())),
-        Some(value) => return Err(expected_string(value)),
+    let description = match description {
+        PresentText::Absent => None,
+        PresentText::Clear => Some(None),
+        PresentText::Value(description) => Some(Some(description.to_owned())),
     };
-    let item_order_mode = match object.get("itemOrderMode") {
-        None => None,
-        Some(value) => Some(order_mode(value)?),
-    };
-    Ok(WatchlistChanges {
+    Ok(UpdateAttempt::Ready(WatchlistChanges {
         watchlist_id,
         name,
         description,
         item_order_mode,
+    }))
+}
+
+fn parse_reorder(entry: &Value) -> Result<ReorderAttempt, ShapeError> {
+    let object = object(entry)?;
+    let watchlist_id = reorder_id(object, "watchlistId")?;
+    let moved_item_id = reorder_id(object, "movedItemId")?;
+    let reference_item_id = reorder_id(object, "referenceItemId")?;
+    let position = match object.get("position") {
+        None => None,
+        Some(Value::String(value)) => match value.as_str() {
+            "before" => Some(ReorderPosition::Before),
+            "after" => Some(ReorderPosition::After),
+            _ => return Err(ShapeError),
+        },
+        Some(_) => return Err(ShapeError),
+    };
+    let reorder = match (moved_item_id, reference_item_id, position) {
+        (Some(moved_item_id), Some(reference_item_id), Some(position)) => Some(Reorder {
+            moved_item_id,
+            reference_item_id,
+            position,
+        }),
+        _ => None,
+    };
+    Ok(ReorderAttempt {
+        watchlist_id,
+        moved_item_id,
+        reference_item_id,
+        reorder,
     })
 }
 
-fn required_integer(object: &Map<String, Value>, key: &str) -> Result<i64, String> {
-    match object.get(key) {
-        None => Err("Required".into()),
-        Some(Value::Number(number)) => number
-            .as_i64()
-            .ok_or_else(|| "Expected integer, received number".to_owned()),
-        Some(value) => Err(format!("Expected number, received {}", type_name(value))),
+fn parse_edit(entry: &Value) -> Result<EditAttempt, ShapeError> {
+    let object = object(entry)?;
+    let watchlist_field = present_integer(object, "watchlistId")?;
+    let item_field = present_integer(object, "watchlistItemId")?;
+    let title = optional_title(object)?;
+    let release_date = release_date_field(object)?;
+    let poster_path = poster_field(object)?;
+    let echoed_watchlist_id = echoed_id(watchlist_field);
+    let echoed_item_id = echoed_id(item_field);
+    let invalid = |message: &'static str| EditAttempt::Invalid {
+        watchlist_id: echoed_watchlist_id,
+        item_id: echoed_item_id,
+        message,
+    };
+    let watchlist_id = match watchlist_field {
+        PresentInteger::Value(watchlist_id) => watchlist_id,
+        PresentInteger::Absent => return Ok(invalid("Required")),
+        PresentInteger::NotInteger => return Ok(invalid("Expected integer, received number")),
+    };
+    let item_id = match item_field {
+        PresentInteger::Value(item_id) => item_id,
+        PresentInteger::Absent => return Ok(invalid("Required")),
+        PresentInteger::NotInteger => return Ok(invalid("Expected integer, received number")),
+    };
+    let title = match title {
+        OptionalField::Absent => None,
+        OptionalField::Ready(title) => Some(title),
+        OptionalField::Invalid(message) => return Ok(invalid(message)),
+    };
+    let release_date = match release_date {
+        OptionalField::Ready(release_date) => release_date,
+        OptionalField::Invalid(message) => return Ok(invalid(message)),
+        OptionalField::Absent => FieldPatch::Keep,
+    };
+    let poster_path = match poster_path {
+        OptionalField::Ready(poster_path) => poster_path,
+        OptionalField::Invalid(message) => return Ok(invalid(message)),
+        OptionalField::Absent => FieldPatch::Keep,
+    };
+    match WatchlistItemChanges::new(watchlist_id, item_id, title, release_date, poster_path) {
+        Ok(changes) => Ok(EditAttempt::Ready(changes)),
+        Err(error) => Ok(invalid(error.message())),
     }
 }
 
-fn edit_item_input(entry: &Value) -> Result<WatchlistItemChanges, String> {
-    let object = entry
-        .as_object()
-        .ok_or_else(|| format!("Expected object, received {}", type_name(entry)))?;
-    let watchlist_id = required_integer(object, "watchlistId")?;
-    let item_id = required_integer(object, "watchlistItemId")?;
-
-    let title = match object.get("title") {
-        None => None,
-        Some(Value::String(raw)) => {
-            Some(ItemTitle::parse(raw).map_err(|error| error.message().to_owned())?)
+fn parse_watched(entry: &Value) -> Result<WatchedAttempt, ShapeError> {
+    let object = object(entry)?;
+    let item_field = present_integer(object, "watchlistItemId")?;
+    let is_watched = present_bool(object, "isWatched")?;
+    let update_watchlist_recency = present_bool(object, "updateWatchlistRecency")?;
+    let item_id = echoed_id(item_field);
+    let Some(is_watched) = is_watched else {
+        return Ok(WatchedAttempt::Invalid { item_id });
+    };
+    let Some(item_id) = item_id else {
+        if matches!(item_field, PresentInteger::NotInteger) {
+            return Ok(WatchedAttempt::NotFound);
         }
-        Some(value) => return Err(expected_string(value)),
+        return Ok(WatchedAttempt::Invalid { item_id: None });
     };
-    let release_date = match object.get("releaseDate") {
-        None => FieldPatch::Keep,
-        Some(Value::Null) => FieldPatch::Clear,
-        Some(Value::String(raw)) => FieldPatch::Replace(
-            ReleaseDate::parse(raw).map_err(|error| error.message().to_owned())?,
-        ),
-        Some(value) => return Err(expected_string(value)),
-    };
-    let poster_path = match object.get("posterImage") {
-        None => FieldPatch::Keep,
-        Some(Value::Null) => FieldPatch::Clear,
-        Some(Value::String(raw)) => {
-            FieldPatch::Replace(PosterPath::parse(raw).map_err(|error| error.message().to_owned())?)
-        }
-        Some(value) => return Err(expected_string(value)),
-    };
+    Ok(WatchedAttempt::Ready(SetWatched {
+        item_id,
+        is_watched,
+        update_watchlist_recency: update_watchlist_recency.unwrap_or(true),
+        expect_watchlist_id: None,
+    }))
+}
 
-    WatchlistItemChanges::new(watchlist_id, item_id, title, release_date, poster_path)
-        .map_err(|error| error.message().to_owned())
+fn object(entry: &Value) -> Result<&Map<String, Value>, ShapeError> {
+    entry.as_object().ok_or(ShapeError)
+}
+
+fn echoed_id(field: PresentInteger) -> Option<i64> {
+    match field {
+        PresentInteger::Value(id) => Some(id),
+        PresentInteger::Absent | PresentInteger::NotInteger => None,
+    }
+}
+
+fn present_integer(object: &Map<String, Value>, key: &str) -> Result<PresentInteger, ShapeError> {
+    match object.get(key) {
+        None => Ok(PresentInteger::Absent),
+        Some(Value::Number(number)) => Ok(match number.as_i64() {
+            Some(value) => PresentInteger::Value(value),
+            None => PresentInteger::NotInteger,
+        }),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+fn reorder_id(object: &Map<String, Value>, key: &str) -> Result<Option<i64>, ShapeError> {
+    match object.get(key) {
+        None => Ok(None),
+        Some(value) => value.as_i64().map(Some).ok_or(ShapeError),
+    }
+}
+
+fn present_string<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+) -> Result<Option<&'a str>, ShapeError> {
+    match object.get(key) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+fn present_text<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+) -> Result<PresentText<'a>, ShapeError> {
+    match object.get(key) {
+        None => Ok(PresentText::Absent),
+        Some(Value::Null) => Ok(PresentText::Clear),
+        Some(Value::String(value)) => Ok(PresentText::Value(value)),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+fn present_bool(object: &Map<String, Value>, key: &str) -> Result<Option<bool>, ShapeError> {
+    match object.get(key) {
+        None => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+fn item_order_mode(object: &Map<String, Value>) -> Result<Option<ItemOrderMode>, ShapeError> {
+    match object.get("itemOrderMode") {
+        None => Ok(None),
+        Some(Value::String(value)) => ItemOrderMode::parse(value).map(Some).ok_or(ShapeError),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+fn optional_title(object: &Map<String, Value>) -> Result<OptionalField<ItemTitle>, ShapeError> {
+    match present_string(object, "title")? {
+        None => Ok(OptionalField::Absent),
+        Some(value) => match ItemTitle::parse(value) {
+            Ok(title) => Ok(OptionalField::Ready(title)),
+            Err(error) => Ok(OptionalField::Invalid(error.message())),
+        },
+    }
+}
+
+fn release_date_field(
+    object: &Map<String, Value>,
+) -> Result<OptionalField<FieldPatch<ReleaseDate>>, ShapeError> {
+    match present_text(object, "releaseDate")? {
+        PresentText::Absent => Ok(OptionalField::Ready(FieldPatch::Keep)),
+        PresentText::Clear => Ok(OptionalField::Ready(FieldPatch::Clear)),
+        PresentText::Value(value) => match ReleaseDate::parse(value) {
+            Ok(date) => Ok(OptionalField::Ready(FieldPatch::Replace(date))),
+            Err(error) => Ok(OptionalField::Invalid(error.message())),
+        },
+    }
+}
+
+fn poster_field(
+    object: &Map<String, Value>,
+) -> Result<OptionalField<FieldPatch<PosterPath>>, ShapeError> {
+    match present_text(object, "posterImage")? {
+        PresentText::Absent => Ok(OptionalField::Ready(FieldPatch::Keep)),
+        PresentText::Clear => Ok(OptionalField::Ready(FieldPatch::Clear)),
+        PresentText::Value(value) => match PosterPath::parse(value) {
+            Ok(path) => Ok(OptionalField::Ready(FieldPatch::Replace(path))),
+            Err(error) => Ok(OptionalField::Invalid(error.message())),
+        },
+    }
 }
