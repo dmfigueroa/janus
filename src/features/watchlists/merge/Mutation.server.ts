@@ -5,6 +5,7 @@ import type { DatabaseTransaction } from "@/db/Db.server";
 import { watchlistItems, watchlists } from "@/db/Schema";
 import { mergeWatchlistsSchema, type MergeTarget, type MergeWatchlistsInput } from "./Mutation";
 import { markLastItemAddedInTransaction } from "@/features/watchlists/Repository.server";
+import { insertWatchlistItemChunks } from "@/features/watchlists/ApplyCustomOrder.server";
 import { eq, inArray, sql } from "drizzle-orm";
 import { buildCustomMergedItems, uniqueMergeParticipantIds } from "./MergeCustomOrder.server";
 
@@ -119,8 +120,7 @@ function mergeCustomItems(
     transaction,
   });
   clearTargetItems(transaction, targetId);
-  if (mergedItemValues.length > 0)
-    transaction.insert(watchlistItems).values(mergedItemValues).run();
+  if (mergedItemValues.length > 0) insertWatchlistItemChunks(transaction, mergedItemValues);
   updateTargetOrderMode(transaction, targetId, "custom");
   return mergedItemValues.length > 0;
 }

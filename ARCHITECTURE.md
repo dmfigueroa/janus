@@ -1,6 +1,6 @@
-# Janus v1 Architecture & Code Style
+# Janus v1 Architecture
 
-This document is the source of truth for Janus **v1** (`src/`, React + TanStack Start + Chakra UI) file structure, placement, module boundaries, and frontend code style. Janus **v2** is a separate Rust crate under `v2/` with its own conventions — see [`v2/README.md`](v2/README.md).
+This document is the source of truth for Janus **v1** (`src/`, React + TanStack Start + Chakra UI) file structure, placement, and module boundaries. Frontend coding style lives in [`CONTRIBUTING.md`](CONTRIBUTING.md). Janus **v2** is a separate Rust crate under `v2/` with its own conventions — see [`v2/README.md`](v2/README.md).
 
 Apply this structure to all new v1 code and move touched code toward it incrementally. Do not do broad drive-by reshuffles unless the task explicitly calls for them.
 
@@ -112,18 +112,6 @@ Routes own URL behavior and route-level page assembly: param parsing, search val
 - Keep small route-specific loader logic in the route file. Do not extract route loaders into wrapper functions unless extraction adds real value through reuse, deeper domain logic, or a stable shared boundary.
 - Routes may compose feature components directly when mostly arranging focused pieces; do not create a screen module solely to keep a route file visually small.
 - Move code out of the route when it introduces a separate reason to change (reusable sections, complex JSX subtrees, domain display logic, local workflow state, or business rules).
-
-## JSX Rendering & Code Style
-
-- **Component-owned JSX (enforced on staged `.tsx` files by `tools/oxlint/ComponentRendering.js`):**
-  - JSX must be created in the direct return tree of a named PascalCase component. Do not store JSX in variables or return it from rendering helpers and callbacks.
-  - JSX children must be values, elements, or conditional expressions rather than function calls. Compute scalar display values before the return and extract rendered subtrees into named components.
-  - When reducing cyclomatic complexity in a component, extract a meaningful named component instead of moving render decisions into a value-returning helper.
-  - Touching a legacy TSX file requires resolving its component-rendering violations without forcing a repository-wide migration.
-- Keep JSX declarative and rendering-only. Move complex parsing, transformation, and branching into component logic or a child component. Components over 50 lines must be placed in their own adjacent file.
-- Prefer declarative and functional code over imperative code:
-  - Prefer array methods (`map`, `filter`, `reduce`, `find`), computed values, pure functions, declarative pipelines, and module-level constants/functions over class-based state.
-  - Avoid manual `for`/`while` loops where array methods are clearer, mutating state in place, and procedural accumulation.
 
 ## Anti-Patterns To Avoid
 

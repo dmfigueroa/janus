@@ -6,9 +6,12 @@ export type MoveItemFailureCode =
   | "not_custom_mode"
   | "invalid_reference";
 
-export class MoveItemError {
+export class MoveItemError extends Error {
   constructor(
-    public message: string,
+    message: string,
     public code: MoveItemFailureCode,
-  ) {}
+  ) {
+    super(message);
+    this.name = "MoveItemError";
+  }
 }

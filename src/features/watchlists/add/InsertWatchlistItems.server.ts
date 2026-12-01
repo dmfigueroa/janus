@@ -1,18 +1,23 @@
 import type { WatchlistWriteFailureCode } from "./AdditionOutcome";
 import { getDb, type DatabaseTransaction } from "@/db/Db.server";
 import { watchlistItems } from "@/db/Schema";
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import {
   getWatchlistById,
   markLastItemAddedInTransaction,
 } from "@/features/watchlists/Repository.server";
 import { customRankOrder } from "@/features/watchlists/Order.server";
 import type { InsertionPosition } from "@/features/watchlists/Order";
+import {
+  applyCustomOrderWrites,
+  chunkValues,
+  DB_INSERT_CHUNK_SIZE,
+} from "@/features/watchlists/ApplyCustomOrder.server";
 import type { AddToWatchlistInsertionPosition } from "./Mutation";
 import { validateAdditionDestination } from "./AdditionDestination";
 import {
   computeCustomOrderInsertion,
-  type CustomOrderWrites,
+  type OrderedPendingWatchlistItem,
   type PendingWatchlistItem,
 } from "./InsertionOrder";
 
@@ -129,14 +134,17 @@ function insertWithReleaseDateOrder({
   transaction: DatabaseTransaction;
   items: PendingWatchlistItem[];
 }): PersistAddedItemsResult {
-  const inserted = transaction
-    .insert(watchlistItems)
-    .values(items)
-    .onConflictDoNothing()
-    .returning({ id: watchlistItems.id })
-    .all();
+  const insertedCount = chunkValues(items, DB_INSERT_CHUNK_SIZE).reduce((count, chunk) => {
+    const inserted = transaction
+      .insert(watchlistItems)
+      .values(chunk)
+      .onConflictDoNothing()
+      .returning({ id: watchlistItems.id })
+      .all();
+    return count + inserted.length;
+  }, 0);
 
-  return { success: true, insertedCount: inserted.length } as const;
+  return { success: true, insertedCount } as const;
 }
 
 function insertWithCustomOrder({
@@ -180,32 +188,23 @@ function insertWithCustomOrder({
     return writes.failure;
   }
 
-  executeCustomOrderWrites({ transaction, watchlistId, writes });
+  const pendingByIndex = indexPendingItems(writes.pendingItems);
+  const insertedCount = applyCustomOrderWrites(transaction, watchlistId, writes, (pendingIndex) => {
+    const item = pendingByIndex.get(pendingIndex);
+    if (!item) {
+      throw new Error(`Missing pending item for index ${pendingIndex}`);
+    }
+    return item;
+  });
 
-  return { success: true, insertedCount: writes.inserts.length } as const;
+  return { success: true, insertedCount } as const;
 }
 
-function executeCustomOrderWrites({
-  transaction,
-  watchlistId,
-  writes,
-}: {
-  transaction: DatabaseTransaction;
-  watchlistId: number;
-  writes: CustomOrderWrites;
-}): void {
-  for (const { item, rank } of writes.inserts) {
-    transaction
-      .insert(watchlistItems)
-      .values({ ...item, customRank: rank })
-      .run();
-  }
-
-  for (const { id, rank } of writes.updates) {
-    transaction
-      .update(watchlistItems)
-      .set({ customRank: rank })
-      .where(and(eq(watchlistItems.id, id), eq(watchlistItems.watchlistId, watchlistId)))
-      .run();
-  }
+function indexPendingItems(pendingItems: OrderedPendingWatchlistItem[]) {
+  return new Map(
+    pendingItems.map((item) => {
+      const { pendingIndex, ...fields } = item;
+      return [pendingIndex, fields] as const;
+    }),
+  );
 }

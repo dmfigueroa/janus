@@ -1,14 +1,11 @@
 import { readWatchlistLifecycle } from "@/features/watchlists/lifecycle/WatchlistLifecycle";
-import { eq } from "drizzle-orm";
-import { getDb } from "@/db/Db.server";
-import { lineupWatchlists, type WatchlistItem } from "@/db/Schema";
+import type { WatchlistItem } from "@/db/Schema";
 import {
   listWatchlistSummaries,
   type WatchlistSummary,
 } from "@/features/watchlists/list/Query.server";
 import {
-  findLineup,
-  listLineups,
+  readLineupConfiguration,
   type CustomLineupRecord,
   type LineupWithReference,
   type SystemLineupRecord,
@@ -40,11 +37,8 @@ const mediaKeys: Record<WatchlistItem["mediaType"], SystemLineupKey> = {
 };
 
 export async function readLineups(): Promise<Lineup[]> {
-  const [configuration, summaries] = await Promise.all([
-    listLineups(),
-    listWatchlistSummaries({ orderBy: "recency" }),
-  ]);
-  const memberships = getDb().select().from(lineupWatchlists).all();
+  const summaries = await listWatchlistSummaries({ orderBy: "recency" });
+  const { configuration, memberships } = readLineupConfiguration();
   return configuration.map((lineup) =>
     buildLineup(
       lineup,
@@ -57,18 +51,24 @@ export async function readLineups(): Promise<Lineup[]> {
 }
 
 export async function readLineup(reference: LineupReference): Promise<Lineup | undefined> {
-  const [lineup, summaries] = await Promise.all([
-    findLineup(reference),
-    listWatchlistSummaries({ orderBy: "recency" }),
-  ]);
+  const summaries = await listWatchlistSummaries({ orderBy: "recency" });
+  const { configuration, memberships } = readLineupConfiguration();
+  const lineup = configuration.find((entry) => matchesReference(entry, reference));
   if (!lineup) return undefined;
-  const memberIds = getDb()
-    .select()
-    .from(lineupWatchlists)
-    .where(eq(lineupWatchlists.lineupId, lineup.id))
-    .all()
-    .map((member) => member.watchlistId);
-  return buildLineup(lineup, summaries, memberIds);
+  return buildLineup(
+    lineup,
+    summaries,
+    memberships
+      .filter((member) => member.lineupId === lineup.id)
+      .map((member) => member.watchlistId),
+  );
+}
+
+function matchesReference(lineup: LineupWithReference, reference: LineupReference) {
+  if (lineup.kind !== reference.kind) return false;
+  return reference.kind === "custom"
+    ? lineup.id === reference.id
+    : lineup.systemKey === reference.key;
 }
 
 function buildLineup(

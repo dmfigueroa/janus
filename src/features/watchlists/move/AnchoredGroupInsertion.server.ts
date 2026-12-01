@@ -1,13 +1,11 @@
 import type { DatabaseTransaction } from "@/db/Db.server";
 import { watchlistItems } from "@/db/Schema";
-import type { InsertionPosition } from "@/features/watchlists/Order";
+import type { ExistingOrderItem, InsertionPosition } from "@/features/watchlists/Order";
+import { planCustomOrderInsertion } from "@/features/watchlists/Order";
 import { and, asc, eq } from "drizzle-orm";
 import { customRankOrder } from "@/features/watchlists/Order.server";
-import { InsertItemReferenceError } from "@/features/watchlists/InsertOrderedItem.server";
-
-const anchoredPositions = new Set<InsertionPosition | undefined>(["before", "after"]);
-
-type ExistingItemSlot = { id: number; customRank: number };
+import { requireSuccessfulPlan } from "@/features/watchlists/InsertOrderedItem.server";
+import { applyCustomOrderWrites } from "@/features/watchlists/ApplyCustomOrder.server";
 
 type WatchlistItemRow = typeof watchlistItems.$inferSelect;
 
@@ -30,72 +28,75 @@ export function applyAnchoredGroupInsertion(
   referenceItemId: number | undefined,
   buildItemInsertFields: (item: WatchlistItemRow) => GroupItemInsertFields,
 ): void {
-  const orderedExisting = fetchRankedExisting(transaction, destination.id);
-  // Empty groups historically normalize existing ranks without validating an anchor.
-  const insertionIndex =
-    items.length === 0 ? 0 : resolveInsertionIndex(orderedExisting, position, referenceItemId);
+  const existingItems = fetchExistingItems(transaction, destination.id);
+  if (items.length === 0) {
+    renumberExistingOnly(transaction, destination.id, existingItems);
+    return;
+  }
+  applyGroupedInsertion(
+    transaction,
+    items,
+    destination.id,
+    existingItems,
+    position,
+    referenceItemId,
+    buildItemInsertFields,
+  );
+}
 
-  orderedExisting.forEach((item, index) => {
-    const rank = index + 1 + (index >= insertionIndex ? items.length : 0);
-    if (item.customRank !== rank) {
-      transaction
-        .update(watchlistItems)
-        .set({ customRank: rank })
-        .where(and(eq(watchlistItems.id, item.id), eq(watchlistItems.watchlistId, destination.id)))
-        .run();
+function applyGroupedInsertion(
+  transaction: DatabaseTransaction,
+  items: WatchlistItemRow[],
+  destinationId: number,
+  existingItems: ExistingOrderItem[],
+  position: InsertionPosition | undefined,
+  referenceItemId: number | undefined,
+  buildItemInsertFields: (item: WatchlistItemRow) => GroupItemInsertFields,
+) {
+  const plan = requireSuccessfulPlan(
+    planCustomOrderInsertion({
+      existingItems,
+      pendingItems: items.map((item, pendingIndex) => ({
+        pendingIndex,
+        releaseDate: item.releaseDate,
+      })),
+      insertionPosition: position ?? "end",
+      referenceItemId,
+    }),
+  );
+  applyCustomOrderWrites(transaction, destinationId, plan, (pendingIndex) => ({
+    ...buildItemInsertFields(items[pendingIndex]!),
+    watchlistId: destinationId,
+  }));
+}
+
+function renumberExistingOnly(
+  transaction: DatabaseTransaction,
+  destinationId: number,
+  existingItems: Array<{ id: number; customRank: number | null }>,
+) {
+  existingItems.forEach((item, index) => {
+    const rank = index + 1;
+    if (item.customRank === rank) {
+      return;
     }
-  });
-  items.forEach((item, index) => {
     transaction
-      .insert(watchlistItems)
-      .values({
-        ...buildItemInsertFields(item),
-        watchlistId: destination.id,
-        customRank: insertionIndex + index + 1,
-      })
+      .update(watchlistItems)
+      .set({ customRank: rank })
+      .where(and(eq(watchlistItems.id, item.id), eq(watchlistItems.watchlistId, destinationId)))
       .run();
   });
 }
 
-function resolveInsertionIndex(
-  existingItems: ExistingItemSlot[],
-  position: InsertionPosition | undefined,
-  referenceItemId: number | undefined,
-): number {
-  if (position === "beginning") return 0;
-  if (anchoredPositions.has(position)) {
-    return findAnchorIndex(existingItems, referenceItemId) + Number(position === "after");
-  }
-  return existingItems.length;
-}
-
-function findAnchorIndex(
-  existingItems: ExistingItemSlot[],
-  referenceItemId: number | undefined,
-): number {
-  const index = existingItems.findIndex((item) => item.id === referenceItemId);
-  if (index === -1) throw new InsertItemReferenceError(referenceItemId ?? NaN);
-  return index;
-}
-
-function fetchRankedExisting(
-  transaction: DatabaseTransaction,
-  destinationId: number,
-): ExistingItemSlot[] {
-  const existingItems = transaction
+function fetchExistingItems(transaction: DatabaseTransaction, destinationId: number) {
+  return transaction
     .select({
       id: watchlistItems.id,
       customRank: watchlistItems.customRank,
+      releaseDate: watchlistItems.releaseDate,
     })
     .from(watchlistItems)
     .where(eq(watchlistItems.watchlistId, destinationId))
     .orderBy(...customRankOrder, asc(watchlistItems.id))
     .all();
-
-  return existingItems
-    .filter((item) => item.customRank !== null)
-    .map((item) => ({
-      id: item.id,
-      customRank: item.customRank!,
-    }));
 }

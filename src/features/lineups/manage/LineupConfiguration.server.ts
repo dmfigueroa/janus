@@ -1,8 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb, type DatabaseTransaction } from "@/db/Db.server";
-import { lineups } from "@/db/Schema";
-import type { LineupReference, SystemLineupKey } from "@/features/lineups/LineupReference";
+import { lineups, lineupWatchlists } from "@/db/Schema";
+import type { LineupReference } from "@/features/lineups/LineupReference";
 import type { LineupAction } from "@/features/lineups/manage/Lineups";
+import {
+  ensureSystemLineupsSeeded,
+  initializeLineups,
+} from "@/features/lineups/manage/LineupSeeding.server";
 import {
   asLineup,
   findCustomTarget,
@@ -23,29 +27,10 @@ import {
 
 export type { CustomLineupRecord, LineupWithReference, SystemLineupRecord };
 
+type Database = ReturnType<typeof getDb>;
 type LineupRecord = typeof lineups.$inferSelect;
-
-const defaults = [
-  ["movie", "Movies"],
-  ["television", "TV"],
-  ["game", "Games"],
-  ["book", "Books"],
-  ["comic", "Comics"],
-] as const satisfies ReadonlyArray<readonly [SystemLineupKey, string]>;
-
 type LineupChangeResult = { success: true } | LineupFailure;
 type SaveLineupResult = { success: true; id: number } | LineupFailure;
-
-// Configuration owns first-use defaults; every write seeds them inside its own transaction.
-function initializeLineups(transaction: DatabaseTransaction) {
-  defaults.forEach(([key, name], rank) => {
-    transaction
-      .insert(lineups)
-      .values({ kind: "system", systemKey: key, name, rank })
-      .onConflictDoNothing({ target: lineups.systemKey })
-      .run();
-  });
-}
 
 function matchesReference(lineup: LineupWithReference, reference: LineupReference) {
   if (lineup.kind !== reference.kind) return false;
@@ -54,8 +39,8 @@ function matchesReference(lineup: LineupWithReference, reference: LineupReferenc
     : lineup.systemKey === reference.key;
 }
 
-function configuredLineups(transaction: DatabaseTransaction) {
-  return transaction.select().from(lineups).orderBy(asc(lineups.rank)).all().map(asLineup);
+function configuredLineups(connection: Database | DatabaseTransaction) {
+  return connection.select().from(lineups).orderBy(asc(lineups.rank)).all().map(asLineup);
 }
 
 function configuredLineup(transaction: DatabaseTransaction, reference: LineupReference) {
@@ -63,10 +48,18 @@ function configuredLineup(transaction: DatabaseTransaction, reference: LineupRef
 }
 
 export async function listLineups() {
-  return getDb().transaction((transaction) => {
-    initializeLineups(transaction);
-    return configuredLineups(transaction);
-  });
+  const db = getDb();
+  ensureSystemLineupsSeeded(db);
+  return configuredLineups(db);
+}
+
+export function readLineupConfiguration() {
+  const db = getDb();
+  ensureSystemLineupsSeeded(db);
+  return db.transaction((transaction) => ({
+    configuration: configuredLineups(transaction),
+    memberships: transaction.select().from(lineupWatchlists).all(),
+  }));
 }
 
 export async function findLineup(reference: LineupReference) {

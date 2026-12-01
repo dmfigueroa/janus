@@ -1,8 +1,7 @@
 import type { WatchlistWriteResult } from "./AdditionOutcome";
 import { addToWatchlistMutation } from "./Mutation.server";
 import type { ProviderMediaAddition } from "./AddProviderMedia";
-import { getWatchlistById } from "@/features/watchlists/Repository.server";
-import { validateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import { addDirectChildToWatchlist } from "./AddDirectChild.server";
 
 export type ProviderMediaAdditionResult = WatchlistWriteResult;
@@ -10,11 +9,10 @@ export type ProviderMediaAdditionResult = WatchlistWriteResult;
 export async function addProviderMediaToWatchlist(
   addition: ProviderMediaAddition,
 ): Promise<ProviderMediaAdditionResult> {
-  const watchlist = getWatchlistById(addition.watchlistId);
-  const destinationFailure = validateAdditionDestination({
-    watchlist,
-    insertionPosition: addition.insertionPosition,
-  });
+  const destinationFailure = prevalidateAdditionDestination(
+    addition.watchlistId,
+    addition.insertionPosition,
+  );
   if (destinationFailure) {
     return destinationFailure;
   }

@@ -4,10 +4,14 @@ import { watchlistItems } from "@/db/Schema";
 import { and, asc, eq } from "drizzle-orm";
 import type { InsertionPosition } from "@/features/watchlists/Order";
 import { MoveItemError } from "@/features/watchlists/Errors.server";
-import { CUSTOM_ORDER_INSERTION_REQUIRED_MESSAGE } from "@/features/watchlists/add/Constants";
+import {
+  isAnchorPosition,
+  validateDestinationOrderMode,
+} from "@/features/watchlists/InsertionAnchor";
 import type { WatchlistItemOrderMode } from "@/features/watchlists/Order";
 import type { MoveDestination, MoveItemFailureResult } from "./MoveWatchlistItems.server";
 type WatchlistItemRow = typeof watchlistItems.$inferSelect;
+export { isAnchorPosition };
 export async function loadGroupDestination(
   db: ReturnType<typeof getDb>,
   destinationWatchlistId: number,
@@ -66,45 +70,11 @@ export function customInsertionFailure(
   position: InsertionPosition | undefined,
   _referenceItemId: number | undefined,
 ): MoveItemFailureResult | null {
-  if (isAnchorPosition(position)) {
-    return anchorModeFailure(itemOrderMode);
-  }
-  return legacyModeFailure(itemOrderMode, position);
-}
-
-function anchorModeFailure(itemOrderMode: WatchlistItemOrderMode): MoveItemFailureResult | null {
-  if (itemOrderMode !== "custom") {
-    return notCustomModeFailure();
-  }
-  return null;
-}
-
-function legacyModeFailure(
-  itemOrderMode: WatchlistItemOrderMode,
-  position: InsertionPosition | undefined,
-): MoveItemFailureResult | null {
-  if (itemOrderMode !== "custom" || position) {
+  const failure = validateDestinationOrderMode(itemOrderMode, position);
+  if (!failure) {
     return null;
   }
-  return {
-    success: false,
-    code: "insertion_choice_required",
-    message: CUSTOM_ORDER_INSERTION_REQUIRED_MESSAGE,
-  };
-}
-
-export function isAnchorPosition(
-  position: InsertionPosition | undefined,
-): position is "before" | "after" {
-  return position === "before" || position === "after";
-}
-
-function notCustomModeFailure(): MoveItemFailureResult {
-  return {
-    success: false,
-    code: "not_custom_mode",
-    message: "Anchored insertion is only available in custom mode.",
-  };
+  return { success: false, code: failure.code, message: failure.message };
 }
 
 export function moveItemFailure(error: MoveItemError): MoveItemFailureResult {
@@ -120,11 +90,14 @@ export function sameListAnchorFailure(): MoveItemFailureResult {
   };
 }
 
-export function invalidReferenceFailure(referenceItemId: number): MoveItemFailureResult {
+export function invalidReferenceFailure(referenceItemId: number | null): MoveItemFailureResult {
   return {
     success: false,
     code: "invalid_reference",
-    message: `Reference item ${referenceItemId} is not in this watchlist.`,
+    message:
+      referenceItemId === null
+        ? "Reference item is required for anchored insertion."
+        : `Reference item ${referenceItemId} is not in this watchlist.`,
   };
 }
 
@@ -170,22 +143,4 @@ async function fetchWatchlistOrThrow(
     throw new MoveItemError("Destination watchlist not found.", "not_found");
   }
   return watchlist;
-}
-
-export async function ensureNoDuplicate(
-  db: ReturnType<typeof getDb>,
-  item: typeof watchlistItems.$inferSelect,
-  destinationWatchlistId: number,
-) {
-  const duplicate = await db.query.watchlistItems.findFirst({
-    where: (table, { and, eq: drizzleEq }) =>
-      and(
-        drizzleEq(table.watchlistId, destinationWatchlistId),
-        drizzleEq(table.tmdbId, item.tmdbId),
-        drizzleEq(table.mediaType, item.mediaType),
-      ),
-  });
-  if (duplicate) {
-    throw new MoveItemError("Item already exists in the destination watchlist.", "duplicate");
-  }
 }

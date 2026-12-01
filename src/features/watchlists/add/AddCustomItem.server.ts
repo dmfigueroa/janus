@@ -1,17 +1,15 @@
 import type { WatchlistWriteResult } from "./AdditionOutcome";
 import { addToWatchlistMutation } from "./Mutation.server";
-import { getWatchlistById } from "@/features/watchlists/Repository.server";
-import { validateAdditionDestination } from "./AdditionDestination";
+import { prevalidateAdditionDestination } from "./AdditionDestination.server";
 import type { CustomItemAddition } from "./AddCustomItem";
 
 export async function addCustomItemToWatchlist(
   addition: CustomItemAddition,
 ): Promise<WatchlistWriteResult> {
-  const watchlist = getWatchlistById(addition.watchlistId);
-  const destinationFailure = validateAdditionDestination({
-    watchlist,
-    insertionPosition: addition.insertionPosition,
-  });
+  const destinationFailure = prevalidateAdditionDestination(
+    addition.watchlistId,
+    addition.insertionPosition,
+  );
   if (destinationFailure) {
     return destinationFailure;
   }
