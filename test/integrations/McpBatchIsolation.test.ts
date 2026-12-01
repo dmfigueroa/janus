@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { watchlists } from "@/db/Schema";
+import { watchlistItems, watchlists } from "@/db/Schema";
 import { installMcpHarness, type McpHarness } from "@test/support/McpHarness";
 
 describe("MCP batch entry isolation", () => {
@@ -72,6 +72,60 @@ describe("MCP batch entry isolation", () => {
       message: expect.stringContaining("referenceItemId"),
     });
   });
+
+  it("keeps a valid watched update beside a string watchlist item id", async () => {
+    const watchlist = await insertWatchlist(mcp, "Isolation watched");
+    const item = await insertItem(mcp, watchlist.id, "Isolation watched item");
+    const result = await mcp.client.callTool({
+      name: "set_watchlist_items_watched",
+      arguments: {
+        updates: [
+          { watchlistItemId: item.id, isWatched: true },
+          { watchlistItemId: "bad", isWatched: true },
+        ],
+      },
+    });
+    const results = readBatchResults(result);
+    expect(results[0]).toMatchObject({
+      index: 0,
+      success: true,
+      code: "watched_updated",
+      watchlistItemId: item.id,
+    });
+    expect(results[1]).toMatchObject({ index: 1, success: false, code: "validation_error" });
+    expect(results[1]).not.toHaveProperty("watchlistItemId");
+    expect((await itemRow(mcp, item.id))?.isWatched).toBe(true);
+  });
+
+  it("keeps a valid item removal beside a string watchlist item id", async () => {
+    const watchlist = await insertWatchlist(mcp, "Isolation remove");
+    const item = await insertItem(mcp, watchlist.id, "Isolation remove item");
+    const result = await mcp.client.callTool({
+      name: "remove_watchlist_items",
+      arguments: {
+        removals: [
+          { watchlistId: watchlist.id, watchlistItemId: item.id },
+          { watchlistId: watchlist.id, watchlistItemId: "bad" },
+        ],
+      },
+    });
+    const results = readBatchResults(result);
+    expect(results[0]).toMatchObject({
+      index: 0,
+      success: true,
+      code: "removed",
+      watchlistId: watchlist.id,
+      watchlistItemId: item.id,
+    });
+    expect(results[1]).toMatchObject({
+      index: 1,
+      success: false,
+      code: "validation_error",
+      watchlistId: watchlist.id,
+    });
+    expect(results[1]).not.toHaveProperty("watchlistItemId");
+    expect(await itemRow(mcp, item.id)).toBeUndefined();
+  });
 });
 
 function readResultText(content: unknown) {
@@ -112,5 +166,29 @@ function watchlistRow(mcp: McpHarness, watchlistId: number) {
     .select()
     .from(watchlists)
     .where(eq(watchlists.id, watchlistId))
+    .then((rows) => rows[0]);
+}
+
+async function insertItem(mcp: McpHarness, watchlistId: number, title: string) {
+  const [item] = await mcp.database
+    .getDb()
+    .insert(watchlistItems)
+    .values({
+      watchlistId,
+      tmdbId: title,
+      source: "tmdb",
+      mediaType: "movie",
+      title,
+    })
+    .returning();
+  return item;
+}
+
+function itemRow(mcp: McpHarness, itemId: number) {
+  return mcp.database
+    .getDb()
+    .select()
+    .from(watchlistItems)
+    .where(eq(watchlistItems.id, itemId))
     .then((rows) => rows[0]);
 }
