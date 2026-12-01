@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Fixture, mcp_session, result, rpc};
-use janus_v2::Watchlists;
+use janus_v2::{LifecycleOutcome, Watchlists};
 use serde_json::{Value, json};
 
 struct Client {
@@ -620,6 +620,141 @@ async fn set_watchlist_items_watched_does_not_mark_watched_when_a_later_entry_ha
             .unwrap()
             .unwrap()
             .is_watched
+    );
+}
+
+#[tokio::test]
+async fn skip_watchlists_requires_a_non_empty_array() {
+    let client = Client::open("skip-array").await;
+    let response = client
+        .call("skip_watchlists", json!({"watchlistIds": []}))
+        .await;
+    assert_tool_error(&response, "watchlistIds must be a non-empty array");
+}
+
+#[tokio::test]
+async fn skip_watchlists_rejects_a_bad_id_before_any_skip() {
+    let client = Client::open("skip-shape").await;
+    let before = client
+        .lists
+        .record(41)
+        .await
+        .unwrap()
+        .unwrap()
+        .last_watched_at;
+    let response = client
+        .call("skip_watchlists", json!({"watchlistIds": [41, "later"]}))
+        .await;
+    assert_tool_error(&response, "Invalid watchlist input");
+    assert_eq!(
+        client
+            .lists
+            .record(41)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_watched_at,
+        before
+    );
+}
+
+#[tokio::test]
+async fn skip_watchlists_returns_ordered_independent_results() {
+    let client = Client::open("skip-batch").await;
+    assert_eq!(
+        client.lists.pause_watchlist(41).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    let paused_position = client
+        .lists
+        .record(41)
+        .await
+        .unwrap()
+        .unwrap()
+        .last_watched_at;
+    let open_position = client
+        .lists
+        .record(42)
+        .await
+        .unwrap()
+        .unwrap()
+        .last_watched_at;
+    let response = client
+        .call(
+            "skip_watchlists",
+            json!({"watchlistIds": [42, 41, 999999, 0]}),
+        )
+        .await;
+    assert_tool_error(&response, "Invalid watchlist input");
+    assert_eq!(
+        client
+            .lists
+            .record(42)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_watched_at,
+        open_position
+    );
+
+    let response = client
+        .call("skip_watchlists", json!({"watchlistIds": [42, 41, 999999]}))
+        .await;
+    assert_results(
+        &response,
+        json!([
+            {
+                "index": 0,
+                "success": true,
+                "code": "skipped",
+                "message": "Watchlist skipped.",
+                "watchlistId": 42
+            },
+            {
+                "index": 1,
+                "success": false,
+                "code": "validation_error",
+                "message": "Paused watchlists cannot be skipped.",
+                "watchlistId": 41
+            },
+            {
+                "index": 2,
+                "success": false,
+                "code": "not_found",
+                "message": "Watchlist not found.",
+                "watchlistId": 999999
+            }
+        ]),
+    );
+    assert_eq!(
+        client
+            .lists
+            .record(41)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_watched_at,
+        paused_position
+    );
+    assert_ne!(
+        client
+            .lists
+            .record(42)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_watched_at,
+        open_position
+    );
+    assert!(
+        client
+            .lists
+            .record(41)
+            .await
+            .unwrap()
+            .unwrap()
+            .paused_at
+            .is_some()
     );
 }
 

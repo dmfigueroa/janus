@@ -1,0 +1,10 @@
+<div id="watch-now" class="watch-now" aria-busy="false">
+  {% if view.empty %}
+  <p role="status">No eligible watchlists. Add items to a list or resume a paused one.</p>
+  <a href="/v2/watchlists">View My Lists</a>
+  {% else %}
+  <div class="watchlist-grid">
+    {% for card in view.cards %} {% include "watchlist-card.html" %} {% endfor %}
+  </div>
+  {% endif %}
+</div>

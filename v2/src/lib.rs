@@ -31,9 +31,7 @@ pub fn router() -> Router {
 }
 
 fn base_router(database_ready: bool) -> Router {
-    Router::new()
-        .route("/v2", get(features::smoke::page))
-        .route("/v2/", get(features::smoke::page))
+    let router = Router::new()
         .route("/v2/health/live", get(|| async { "live" }))
         .route(
             "/v2/health/ready",
@@ -49,7 +47,14 @@ fn base_router(database_ready: bool) -> Router {
             }),
         )
         .route("/v2/static/{*path}", get(assets::serve))
-        .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") })
+        .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
+    if database_ready {
+        router
+    } else {
+        router
+            .route("/v2", get(features::smoke::page))
+            .route("/v2/", get(features::smoke::page))
+    }
 }
 
 /// Router state. Watchlist handlers keep using [`Watchlists`] through [`FromRef`].
@@ -80,6 +85,8 @@ pub fn database_router_with(
         catalog,
     };
     Router::new()
+        .route("/v2", get(features::watchlists::lifecycle_http::page))
+        .route("/v2/", get(features::watchlists::lifecycle_http::page))
         .route(
             "/v2/watchlists",
             get(features::watchlists::web::list).post(features::watchlists::web::create),
@@ -103,6 +110,26 @@ pub fn database_router_with(
         .route(
             "/v2/watchlists/{id}/items/{item_id}/watched",
             axum::routing::post(features::watchlists::web::set_item_watched),
+        )
+        .route(
+            "/v2/watchlists/{id}/pause",
+            axum::routing::post(features::watchlists::lifecycle_http::pause),
+        )
+        .route(
+            "/v2/watchlists/{id}/resume",
+            axum::routing::post(features::watchlists::lifecycle_http::resume),
+        )
+        .route(
+            "/v2/watchlists/{id}/skip",
+            axum::routing::post(features::watchlists::lifecycle_http::skip),
+        )
+        .route(
+            "/v2/watchlists/{id}/rotate",
+            axum::routing::post(features::watchlists::lifecycle_http::rotate),
+        )
+        .route(
+            "/v2/watchlists/{id}/undo",
+            axum::routing::post(features::watchlists::lifecycle_http::undo),
         )
         .route("/v2/search", get(features::search::web::search))
         .route("/v2/search/detail", get(features::search::web::detail))
@@ -145,10 +172,11 @@ pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
 pub use features::watchlists::mcp::legacy_json_response;
 pub use features::watchlists::{
-    FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, MediaType, PosterPath, ReleaseDate,
-    SetWatched, SetWatchedOutcome, SummarySelection, TimelineFilters, TimelineView,
-    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
+    CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle,
+    LifecycleOutcome, MediaType, PosterPath, ReleaseDate, RotateCard, RotateOutcome, SetWatched,
+    SetWatchedOutcome, SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoCard,
+    UndoOutcome, WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle,
+    WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,

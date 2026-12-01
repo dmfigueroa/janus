@@ -1,15 +1,11 @@
-import { executeWriteBatch } from "./ExecuteWriteBatch.server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { registerBatchTool } from "./RegisterBatchTool.server";
 import { editWatchlistItemSchema } from "@/features/watchlists/edit/Mutation";
 import { editWatchlistItemMutation } from "@/features/watchlists/edit/Mutation.server";
-import { asMcpContent } from "./McpToolResponse.server";
+import { baseBatchResultSchema } from "./McpSchemas.server";
 
-const editResultSchema = z.object({
-  index: z.number().int().nonnegative(),
-  success: z.boolean(),
-  code: z.string(),
-  message: z.string(),
+const editResultSchema = baseBatchResultSchema.extend({
   watchlistId: z.number().optional(),
   watchlistItemId: z.number().optional(),
 });
@@ -34,21 +30,17 @@ const editWatchlistItemInputSchema = z.object({
 });
 
 export function registerEditWatchlistItemsTool(server: McpServer) {
-  server.registerTool(
-    "edit_watchlist_items",
-    {
-      title: "Edit watchlist item metadata",
-      description:
-        "Edit the stored title, release date, and poster image of one or more watchlist items. Each edit targets a stable internal watchlist item ID and is processed independently, returning an ordered result. Omit a field to keep its existing value; use null only to clear release date or poster image. Title cannot be cleared. Each edit must include at least one field to update. Poster image must be an HTTPS URL or a provider path beginning with /. Release date must be YYYY or YYYY-MM-DD.",
-      inputSchema: { edits: z.array(editWatchlistItemInputSchema).min(1) },
-      outputSchema: { results: z.array(editResultSchema) },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-    },
-    async ({ edits }) =>
-      asMcpContent({
-        results: await executeWriteBatch(edits, editWatchlistItemResult, "edit_watchlist_items"),
-      }),
-  );
+  registerBatchTool(server, {
+    name: "edit_watchlist_items",
+    title: "Edit watchlist item metadata",
+    description:
+      "Edit the stored title, release date, and poster image of one or more watchlist items. Each edit targets a stable internal watchlist item ID and is processed independently, returning an ordered result. Omit a field to keep its existing value; use null only to clear release date or poster image. Title cannot be cleared. Each edit must include at least one field to update. Poster image must be an HTTPS URL or a provider path beginning with /. Release date must be YYYY or YYYY-MM-DD.",
+    entriesKey: "edits",
+    entrySchema: editWatchlistItemInputSchema,
+    resultSchema: editResultSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    operation: editWatchlistItemResult,
+  });
 }
 
 async function editWatchlistItemResult(

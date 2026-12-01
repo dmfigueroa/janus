@@ -73,8 +73,8 @@ async fn load_timeline(
 #[serde(rename_all = "camelCase")]
 pub struct ListFilters {
     #[serde(default)]
-    query: String,
-    cursor: Option<String>,
+    pub(crate) query: String,
+    pub(crate) cursor: Option<String>,
 }
 #[derive(Template)]
 #[template(path = "watchlists.html")]
@@ -87,6 +87,10 @@ struct ListPage<'a> {
 #[template(path = "watchlist-browse.html")]
 struct BrowseFragment<'a> {
     view: &'a BrowseView,
+}
+
+pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
+    BrowseFragment { view }.render()
 }
 pub async fn list(
     State(lists): State<Watchlists>,

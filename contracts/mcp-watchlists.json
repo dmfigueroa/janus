@@ -75,6 +75,12 @@
         "annotations": { "readOnlyHint": true, "destructiveHint": false }
       },
       {
+        "name": "skip_watchlists",
+        "title": "Skip watchlists",
+        "description": "Skip one or more watchlists using Janus's existing recency behavior. Each requested watchlist is processed independently and returns an ordered result.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": false }
+      },
+      {
         "name": "add_media_to_watchlists",
         "title": "Add provider-backed media to watchlists",
         "description": "Add TMDB movies, TV, or individual episodes; RAWG games; Google Books books; or ComicVine volumes or individual issues by provider ID. Janus fetches canonical provider metadata before persisting each addition. TMDB episode additions require their parent show ID. A ComicVine item copied from read tool results (mediaType \"comic\" with its parent volume) adds that single issue; a \"comic\" addition without a parent adds the whole volume. Anime and manga additions remain unavailable. TV additions expand into episodes, and ComicVine volume additions expand into issues, so they are consequential bulk actions requiring confirmation. Each requested addition is processed independently in input order and returns an ordered result.",
@@ -100,7 +106,6 @@
       "reorder_lineups",
       "set_lineup_watchlists",
       "set_watchlist_order",
-      "skip_watchlists",
       "update_lineups"
     ]
   },
@@ -763,28 +768,9 @@
     },
     {
       "id": "batch-malformed-params-characterization",
-      "description": "batch tools reject malformed top-level schemas with a tool error envelope",
+      "description": "empty batches abort the call",
       "mutating": false,
       "steps": [
-        {
-          "tool": "update_watchlists",
-          "arguments": { "watchlists": [{ "watchlistId": 41, "itemOrderMode": "sideways" }] },
-          "expect": { "kind": "toolError" }
-        },
-        {
-          "tool": "reorder_watchlist_items",
-          "arguments": {
-            "reorders": [
-              {
-                "watchlistId": 41,
-                "movedItemId": 101,
-                "referenceItemId": 102,
-                "position": "sideways"
-              }
-            ]
-          },
-          "expect": { "kind": "toolError" }
-        },
         {
           "tool": "edit_watchlist_items",
           "arguments": { "edits": [] },

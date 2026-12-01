@@ -11,8 +11,9 @@ pub use summary::{
     stats_from_items,
 };
 pub use write::{
-    FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, SetWatched,
-    SetWatchedOutcome, WatchlistItemChanges,
+    CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemTitle, LifecycleOutcome,
+    PosterPath, ReleaseDate, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome, SkipOutcome,
+    UndoCard, UndoOutcome, WatchlistItemChanges,
 };
 
 mod item_order;
@@ -23,6 +24,7 @@ mod summary;
 
 pub mod addition;
 
+pub mod lifecycle_http;
 pub mod web;
 
 pub mod mcp;

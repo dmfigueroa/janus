@@ -86,6 +86,18 @@ fn watched_results_satisfy_the_watched_schema() {
 }
 
 #[test]
+fn skip_results_satisfy_the_skip_schema() {
+    let rendered = render(vec![
+        BatchEntry::done("skipped", "Watchlist skipped.").with_watchlist_id(41),
+        BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
+            .with_watchlist_id(42),
+        BatchEntry::failed("not_found", "Watchlist not found.").with_watchlist_id(999_999),
+        internal_error(),
+    ]);
+    assert_batch_output("skip_watchlists", &rendered);
+}
+
+#[test]
 fn render_keeps_entry_order() {
     let rendered = render(vec![
         BatchEntry::failed("validation_error", "First"),

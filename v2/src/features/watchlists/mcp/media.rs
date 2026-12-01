@@ -276,7 +276,7 @@ fn add_contract() -> AddContract {
                         "affectedCount": {
                             "type": "integer",
                             "minimum": 0,
-                            "description": "Number of items added when known; omitted when an unexpected failure leaves the count unknown."
+                            "description": "Number of items added when known, including 0 when an unexpected failure prevents the addition."
                         }
                     },
                     "required": ["index", "success", "code", "message"]
