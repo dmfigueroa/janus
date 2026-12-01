@@ -5,7 +5,6 @@
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
 use super::{ItemOrderMode, WatchlistRecord, Watchlists};
-use sea_orm::sea_query::Value;
 use sea_orm::{
     ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
 };
