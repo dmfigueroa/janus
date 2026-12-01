@@ -12,12 +12,17 @@ const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
  * one-liners that `/no-comments` deleted. Architecture cannot ban comments;
  * clippy cannot tell narration from a real invariant. This ratchet fails when
  * a change adds more short restating docs. Lower the baseline when cleaning.
+ *
+ * Short comments that record a constraint (AGENTS.md) are exempt when they
+ * carry a policy signal word or an explicit `Constraint:` prefix.
  */
-export const NARRATION_BASELINE = 145;
+export const NARRATION_BASELINE = 109;
 
 const ITEM_PATTERN =
   /^(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?(?:struct|enum|type|fn|const|static)\b/;
 const SECTION_PATTERN = /#\s*(Errors|Panics|Safety|Examples|Arguments|Returns)\b/;
+const CONSTRAINT_SIGNAL =
+  /^(?:Constraint:)|(?:^|\b)(?:v1|quirk|invariant|coexist(?:ence)?|sqlite|protocol|must|never|wins|htmx|idempotent|derived|ordering|coerce|envelope|compatib)/i;
 
 function readDocBlock(lines, startIndex) {
   const block = [];
@@ -46,6 +51,7 @@ function isShortNarration(prose, nextLine) {
   return (
     ITEM_PATTERN.test(nextLine) &&
     !SECTION_PATTERN.test(text) &&
+    !CONSTRAINT_SIGNAL.test(text) &&
     prose.length > 0 &&
     prose.length <= 2
   );
@@ -86,7 +92,7 @@ export function checkNarrationRatchet(hits, baseline = NARRATION_BASELINE) {
       .map((hit) => `${hit.filePath}:${hit.line}: ${hit.text}`)
       .join("\n");
     return [
-      `v2/src rustdoc narration ratchet is ${hits.length} (baseline ${baseline}). Delete short /// comments that restate the next item; keep only constraints names and types cannot carry (v1 quirks, ordering invariants, coexistence). Examples:\n${samples}`,
+      `v2/src rustdoc narration ratchet is ${hits.length} (baseline ${baseline}). Delete short /// comments that restate the next item; keep only constraints names and types cannot carry (v1 quirks, ordering invariants, coexistence), marked with those signals or a Constraint: prefix. Examples:\n${samples}`,
     ];
   }
   return [];
