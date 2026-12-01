@@ -38,7 +38,7 @@ class WatchlistReorder extends HTMLElement {
       this.destroyGroups();
       return;
     }
-    if (this.shouldBlockSwap()) event.preventDefault();
+    if (this.blocked()) event.preventDefault();
   }
   handleAfterSwap(event) {
     if (this.swapAffectsTimeline(event)) this.initializeGroups();
@@ -47,13 +47,13 @@ class WatchlistReorder extends HTMLElement {
     const target = event.detail?.target;
     return Boolean(target && (target === this || this.contains(target) || target.contains(this)));
   }
-  shouldBlockSwap() {
-    return this.dragging || this.busy;
+  blocked() {
+    return this.dragging || this.busy || this.getAttribute("aria-busy") === "true";
   }
   setDragging(dragging) {
     this.dragging = dragging;
     this.querySelectorAll("[data-item-actions-trigger]").forEach((trigger) => {
-      trigger.disabled = dragging || this.busy;
+      trigger.disabled = this.blocked();
     });
     if (dragging) {
       this.querySelectorAll(".item-actions-menu").forEach((menu) => {
@@ -80,7 +80,7 @@ class WatchlistReorder extends HTMLElement {
     return this.rows().filter((row) => row.getClientRects().length);
   }
   async save(row, reference, position) {
-    if (this.busy || !reference) return;
+    if (this.blocked() || !reference) return;
     await this.performSave(row, reference, position);
   }
   async performSave(row, reference, position) {
@@ -176,7 +176,7 @@ class WatchlistReorder extends HTMLElement {
   }
   keyboardMove(event) {
     const row = event.target.closest("article");
-    if (!row || this.busy) return;
+    if (!row || this.blocked()) return;
     this.moveRow(event, row);
   }
   moveRow(event, row) {

@@ -1,97 +1,15 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { JSDOM } = require("jsdom");
-const fs = require("node:fs");
-const http = require("node:http");
-const path = require("node:path");
-const { patchCssEscape, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
 const { fragment, page, postUrl } = require("./watched-browser-page.cjs");
-
-const root = path.resolve(__dirname, "..");
-const pageUrl = "/v2/watchlists/41?unwatched=false";
-
-function whenHtmxLoaded(window) {
-  return new Promise((resolve) => {
-    window.document.addEventListener("htmx:load", () => resolve(), { once: true });
-  });
-}
-
-function waitFor(predicate) {
-  const deadline = Date.now() + 2000;
-  return new Promise((resolve, reject) => {
-    const timer = setInterval(() => {
-      if (predicate()) {
-        clearInterval(timer);
-        resolve();
-      } else if (Date.now() > deadline) {
-        clearInterval(timer);
-        reject(new Error("timed out waiting for the watched request to settle"));
-      }
-    }, 10);
-  });
-}
-
-async function openPage(respond) {
-  const requests = [];
-  const releases = [];
-  const server = http.createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += chunk;
-    });
-    request.on("end", async () => {
-      let release = () => {};
-      const held = new Promise((resolve) => {
-        release = resolve;
-      });
-      releases.push(release);
-      requests.push({ method: request.method, url: request.url, body, headers: request.headers });
-      await held;
-      respond(request, response, body);
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(page(false), {
-    url: `http://127.0.0.1:${server.address().port}${pageUrl}`,
-    runScripts: "outside-only",
-  });
-  const { window } = dom;
-  patchCssEscape(window);
-  patchXPathEvaluate(window);
-  const ready = whenHtmxLoaded(window);
-  window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/watched.js"), "utf8"));
-  await ready;
-  return {
-    window,
-    requests,
-    releases,
-    close: async () => {
-      dom.window.close();
-      await new Promise((resolve) => server.close(resolve));
-    },
-  };
-}
-
-function click(window, selector) {
-  window.document
-    .querySelector(selector)
-    .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-}
-
-function pressed(window) {
-  return window.document.querySelector(".item-status").getAttribute("aria-pressed");
-}
-
-function progressText(window) {
-  return window.document.getElementById("watchlist-progress").textContent;
-}
-
-function afterSettle(window) {
-  return new Promise((resolve) => {
-    window.document.addEventListener("htmx:afterSettle", resolve, { once: true });
-  });
-}
+const {
+  afterSettle,
+  click,
+  openPage,
+  pageUrl,
+  pressed,
+  progressText,
+  waitFor,
+} = require("./watched-browser-harness.cjs");
 
 test("status click sends the explicit flag, swaps the row, and replaces progress", async () => {
   const session = await openPage((_request, response, body) => {
@@ -146,6 +64,34 @@ test("quiet watch sends watched without recency", async () => {
     assert.equal(params.get("isWatched"), "true");
     assert.equal(params.get("updateWatchlistRecency"), "false");
     assert.match(progressText(session.window), /1\/1 Watched/);
+  } finally {
+    await session.close();
+  }
+});
+
+test("a second watch click is dropped while the first request is open", async () => {
+  const session = await openPage((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(fragment(true));
+  });
+  try {
+    click(session.window, ".item-status");
+    assert.equal(
+      session.window.document.querySelector(".timeline").getAttribute("aria-busy"),
+      "true",
+    );
+    assert.equal(session.window.document.querySelector(".item-quiet-watch").disabled, true);
+    await waitFor(() => session.requests.length === 1);
+    click(session.window, ".item-quiet-watch");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(session.requests.length, 1);
+    const settled = afterSettle(session.window);
+    session.releases[0]();
+    await settled;
+    assert.notEqual(
+      session.window.document.querySelector(".timeline").getAttribute("aria-busy"),
+      "true",
+    );
   } finally {
     await session.close();
   }

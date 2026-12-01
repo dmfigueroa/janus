@@ -6,7 +6,10 @@
 
 use super::{ItemOrderMode, WatchlistRecord, Watchlists};
 use sea_orm::sea_query::Value;
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
+use sea_orm::{
+    ConnectionTrait, DbBackend, DbErr, SqliteTransactionMode, Statement, TransactionOptions,
+    TransactionTrait,
+};
 
 /// A validated new watchlist. Omitted optional values keep v1's insert defaults.
 #[derive(Debug)]
@@ -485,17 +488,13 @@ impl Watchlists {
     ///
     /// Returns database failures, including lock contention and a rejected recency write.
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
-        let transaction = self.0.begin().await?;
-        let locked = transaction
-            .execute_raw(statement(
-                "UPDATE watchlist_items SET id=id WHERE id=?",
-                vec![command.item_id.into()],
-            ))
+        let transaction = self
+            .0
+            .begin_with_options(TransactionOptions {
+                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                ..TransactionOptions::default()
+            })
             .await?;
-        if locked.rows_affected() == 0 {
-            transaction.rollback().await?;
-            return Ok(SetWatchedOutcome::NotFound);
-        }
         let Some(row) = transaction
             .query_one_raw(statement(
                 "SELECT watchlist_id, is_watched FROM watchlist_items WHERE id=?",
@@ -529,7 +528,8 @@ impl Watchlists {
             transaction
                 .execute_raw(statement(
                     &format!(
-                        "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION} WHERE id=?"
+                        "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
+                         updated_at=CURRENT_TIMESTAMP WHERE id=?"
                     ),
                     vec![watchlist_id.into()],
                 ))

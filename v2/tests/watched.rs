@@ -47,6 +47,7 @@ impl Drop for Fixture {
 }
 
 const ORIGINAL_RECENCY: &str = "2024-01-10 00:00:00";
+const ORIGINAL_UPDATED: &str = "2024-01-09 00:00:00";
 
 async fn lists(fixture: &Fixture) -> Watchlists {
     Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
@@ -73,8 +74,8 @@ async fn seed_item(lists: &Watchlists, item_id: i64, watched: bool) {
     .await;
     execute(
         lists,
-        "UPDATE watchlists SET last_watched_at=? WHERE id=41",
-        vec![ORIGINAL_RECENCY.into()],
+        "UPDATE watchlists SET last_watched_at=?, updated_at=? WHERE id=41",
+        vec![ORIGINAL_RECENCY.into(), ORIGINAL_UPDATED.into()],
     )
     .await;
 }
@@ -99,6 +100,10 @@ async fn is_watched(lists: &Watchlists, item_id: i64) -> bool {
 
 async fn last_watched_at(lists: &Watchlists) -> Option<String> {
     lists.record(41).await.unwrap().unwrap().last_watched_at
+}
+
+async fn updated_at(lists: &Watchlists) -> Option<String> {
+    lists.record(41).await.unwrap().unwrap().updated_at
 }
 
 #[tokio::test]
@@ -162,16 +167,27 @@ async fn set_watched_changes_recency_only_on_a_rising_edge_when_requested() {
             "stored {stored} target {target} recency {recency}"
         );
         let persisted = last_watched_at(&lists).await;
+        let stamp = updated_at(&lists).await;
         if changes_recency {
             assert_ne!(
                 persisted.as_deref(),
                 Some(ORIGINAL_RECENCY),
                 "stored {stored} target {target} recency {recency}"
             );
+            assert_ne!(
+                stamp.as_deref(),
+                Some(ORIGINAL_UPDATED),
+                "stored {stored} target {target} recency {recency}"
+            );
         } else {
             assert_eq!(
                 persisted.as_deref(),
                 Some(ORIGINAL_RECENCY),
+                "stored {stored} target {target} recency {recency}"
+            );
+            assert_eq!(
+                stamp.as_deref(),
+                Some(ORIGINAL_UPDATED),
                 "stored {stored} target {target} recency {recency}"
             );
         }

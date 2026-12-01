@@ -30,6 +30,42 @@ function watchedControl(target) {
   return target instanceof Element ? target.closest(".item-status, .item-quiet-watch") : null;
 }
 
+function timelineRoot(from) {
+  return from instanceof Element ? from.closest(".timeline") : null;
+}
+
+function setWatchedBusy(timeline, busy, except) {
+  if (!timeline) return;
+  if (busy) {
+    timeline.setAttribute("aria-busy", "true");
+    timeline.dataset.watchedPending = "1";
+  } else {
+    timeline.removeAttribute("aria-busy");
+    delete timeline.dataset.watchedPending;
+  }
+  timeline.querySelectorAll(".item-status, .item-quiet-watch").forEach((control) => {
+    if (except && control === except) return;
+    control.disabled = busy;
+  });
+}
+
+document.addEventListener(
+  "click",
+  (event) => {
+    const button = watchedControl(event.target);
+    if (!button) return;
+    const timeline = timelineRoot(button);
+    if (!timeline) return;
+    if (timeline.getAttribute("aria-busy") === "true") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    setWatchedBusy(timeline, true, button);
+  },
+  true,
+);
+
 document.addEventListener("htmx:beforeRequest", (event) => {
   const button = watchedControl(event.detail?.elt);
   if (!button) return;
@@ -37,12 +73,17 @@ document.addEventListener("htmx:beforeRequest", (event) => {
   const row = button.closest("article[data-item-id]");
   if (watched === null || !row) return;
   applyWatched(row, watched);
+  setWatchedBusy(timelineRoot(button), true);
 });
 
 document.addEventListener("htmx:afterRequest", (event) => {
+  const timeline = document.querySelector(".timeline");
+  if (!timeline?.dataset.watchedPending) return;
   const button = watchedControl(event.detail?.elt);
-  if (!button || event.detail?.successful) return;
-  document
-    .getElementById("reorder-recovery")
-    ?.dispatchEvent(new CustomEvent("reconcile", { bubbles: true }));
+  if (button && !event.detail?.successful) {
+    document
+      .getElementById("reorder-recovery")
+      ?.dispatchEvent(new CustomEvent("reconcile", { bubbles: true }));
+  }
+  setWatchedBusy(timeline, false);
 });
