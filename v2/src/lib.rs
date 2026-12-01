@@ -6,12 +6,7 @@ pub use database::open_database;
 mod features;
 mod http;
 
-use axum::{
-    Router,
-    extract::FromRef,
-    http::{StatusCode, header},
-    routing::get,
-};
+use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
 use integrations::tmdb::{TmdbCatalog, TmdbClient};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -130,7 +125,9 @@ pub fn database_router_with(
                 StreamableHttpServerConfig::default().with_json_response(true),
             ),
         )
-        .layer(axum::middleware::from_fn(mcp_compatibility))
+        .layer(axum::middleware::from_fn(
+            features::watchlists::mcp::compatibility,
+        ))
         .layer(axum::middleware::from_fn(http::revalidate_html))
 }
 
@@ -138,88 +135,6 @@ fn sessions() -> Arc<LocalSessionManager> {
     let mut manager = LocalSessionManager::default();
     manager.session_config.keep_alive = Some(std::time::Duration::from_secs(15 * 60));
     Arc::new(manager)
-}
-
-// Preserve v1's externally visible legacy transport responses around the SDK.
-async fn mcp_compatibility(
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    let mcp = request.uri().path() == "/v2/mcp";
-    let deleting = request.method() == axum::http::Method::DELETE;
-    let posting = request.method() == axum::http::Method::POST;
-    let mut response = next.run(request).await;
-    if mcp && deleting && response.status() == StatusCode::ACCEPTED {
-        *response.status_mut() = StatusCode::OK;
-    }
-    if mcp && response.status() == StatusCode::NOT_FOUND {
-        use axum::response::IntoResponse;
-        return (StatusCode::NOT_FOUND, "MCP session not found").into_response();
-    }
-    if mcp
-        && posting
-        && response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .is_some_and(|value| value == "text/event-stream")
-    {
-        return legacy_json_response(response).await;
-    }
-    response
-}
-
-const MCP_SSE_BODY_LIMIT: usize = 8 * 1024 * 1024;
-
-async fn legacy_json_response(response: axum::response::Response) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    let (mut parts, body) = response.into_parts();
-    let bytes = match axum::body::to_bytes(body, MCP_SSE_BODY_LIMIT).await {
-        Ok(bytes) => bytes,
-        Err(error) if length_limit_exceeded(&error) => {
-            return (StatusCode::PAYLOAD_TOO_LARGE, "MCP response exceeds 8 MiB").into_response();
-        }
-        Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to read MCP response",
-            )
-                .into_response();
-        }
-    };
-    let terminal = String::from_utf8_lossy(&bytes)
-        .lines()
-        .filter_map(|line| line.strip_prefix("data: "))
-        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
-        .find(|message| {
-            message.get("id").is_some()
-                && (message.get("result").is_some() || message.get("error").is_some())
-        });
-    let Some(message) = terminal else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "Missing MCP response").into_response();
-    };
-    parts.headers.insert(
-        header::CONTENT_TYPE,
-        axum::http::HeaderValue::from_static("application/json"),
-    );
-    for key in [
-        header::CONTENT_LENGTH,
-        header::CACHE_CONTROL,
-        header::CONNECTION,
-    ] {
-        parts.headers.remove(key);
-    }
-    axum::response::Response::from_parts(parts, axum::body::Body::from(message.to_string()))
-}
-
-fn length_limit_exceeded(error: &dyn std::error::Error) -> bool {
-    let mut source = std::error::Error::source(error);
-    while let Some(current) = source {
-        if current.is::<http_body_util::LengthLimitError>() {
-            return true;
-        }
-        source = current.source();
-    }
-    false
 }
 
 pub use features::search;
@@ -239,41 +154,3 @@ pub use features::watchlists::{
     },
     progress, stats_from_items,
 };
-
-#[cfg(test)]
-mod legacy_mcp_response_tests {
-    use super::{StatusCode, header, legacy_json_response};
-
-    const EIGHT_MIB: usize = 8 * 1024 * 1024;
-
-    fn event_stream(bytes: Vec<u8>) -> axum::response::Response {
-        axum::response::Response::builder()
-            .header(header::CONTENT_TYPE, "text/event-stream")
-            .body(axum::body::Body::from(bytes))
-            .expect("event stream response")
-    }
-
-    async fn text(response: axum::response::Response) -> String {
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("read test response");
-        String::from_utf8(bytes.to_vec()).expect("utf-8 test response")
-    }
-
-    #[tokio::test]
-    async fn sse_body_over_8_mib_is_rejected() {
-        let response = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB + 1])).await;
-        let status = response.status();
-        let body = text(response).await;
-        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
-    }
-
-    #[tokio::test]
-    async fn sse_body_at_8_mib_is_read_and_not_rejected_for_size() {
-        let response = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB])).await;
-        let status = response.status();
-        let body = text(response).await;
-        assert_ne!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
-        assert_eq!(body, "Missing MCP response");
-    }
-}

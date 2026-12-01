@@ -103,9 +103,10 @@ fn render_manifest(assets: &[Asset]) -> String {
             .source
             .to_str()
             .expect("static asset paths must be UTF-8");
+        let etag = format!("\"{}\"", asset.version);
         writeln!(
             code,
-            "    EmbeddedAsset {{ path: {:?}, version: {:?}, url: {:?}, content_type: {:?}, bytes: include_bytes!({source:?}) }},",
+            "    EmbeddedAsset {{ path: {:?}, version: {:?}, etag: {etag:?}, url: {:?}, content_type: {:?}, bytes: include_bytes!({source:?}) }},",
             asset.path,
             asset.version,
             asset.url(),

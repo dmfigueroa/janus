@@ -4,7 +4,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use std::collections::HashMap;
+use serde::Deserialize;
 
 /// A static file embedded with the URL version derived from its bytes.
 pub struct EmbeddedAsset {
@@ -12,6 +12,8 @@ pub struct EmbeddedAsset {
     pub path: &'static str,
     /// Content version of [`Self::bytes`].
     pub version: &'static str,
+    /// Pre-quoted ETag for [`Self::version`], emitted at build time.
+    pub etag: &'static str,
     /// Versioned URL referenced by templates.
     pub url: &'static str,
     /// Browser content type declared when serving the asset.
@@ -39,17 +41,21 @@ pub fn asset_url(path: &str) -> Option<&'static str> {
 const VERSIONED_CACHE: &str = "public, max-age=31536000, immutable";
 const REVALIDATING_CACHE: &str = "no-cache";
 
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct AssetQuery {
+    v: Option<String>,
+}
+
 /// Serve an embedded asset with cache policy and validator derived from its bytes.
 pub async fn serve(
     Path(path): Path<String>,
     headers: HeaderMap,
-    Query(query): Query<HashMap<String, String>>,
+    Query(query): Query<AssetQuery>,
 ) -> Response {
     let Some(asset) = EMBEDDED_ASSETS.iter().find(|asset| asset.path == path) else {
         return (StatusCode::NOT_FOUND, "Asset not found").into_response();
     };
-    let versioned = query.get("v").is_some_and(|value| value == asset.version);
-    let etag = format!("\"{}\"", asset.version);
+    let versioned = query.v.as_deref() == Some(asset.version);
     let cache_control = if versioned {
         VERSIONED_CACHE
     } else {
@@ -64,13 +70,10 @@ pub async fn serve(
             header::CACHE_CONTROL,
             HeaderValue::from_static(cache_control),
         ),
-        (
-            header::ETAG,
-            HeaderValue::from_str(&etag).expect("a quoted hash is a valid header value"),
-        ),
+        (header::ETAG, HeaderValue::from_static(asset.etag)),
     ]);
 
-    if crate::http::if_none_match_matches(headers.get(header::IF_NONE_MATCH), &etag) {
+    if crate::http::if_none_match_matches(headers.get(header::IF_NONE_MATCH), asset.etag) {
         let mut response = Response::new(axum::body::Body::empty());
         *response.status_mut() = StatusCode::NOT_MODIFIED;
         *response.headers_mut() = validators;
