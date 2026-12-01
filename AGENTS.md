@@ -4,7 +4,8 @@
 
 Read the relevant on-demand document before exploring or modifying an area:
 
-- **v1 (`src/`) architecture, file placement, TanStack Start boundaries, and code style:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **v1 (`src/`) architecture, file placement, and TanStack Start boundaries:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **v1 coding style (JSX ownership, declarative/functional preferences):** [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **v2 (`v2/`) routes, module ownership, setup, checks, tests, and visual parity rules:** [`v2/README.md`](v2/README.md).
 - **v2 parity baseline, checklist, and UI mapping:** [`v2/PARITY.md`](v2/PARITY.md) and [`v2/V1-UI-MAP.md`](v2/V1-UI-MAP.md).
 - **Container deployment, v1/v2 coexistence, and demo seeding:** [`deploy/README.md`](deploy/README.md).

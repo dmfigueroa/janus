@@ -92,7 +92,7 @@ For pull-to-deploy, coexistence routing, preview seeding, and Coolify cutover st
 
 ## Project Structure
 
-- `src/`: v1 TanStack Start application (`app/`, `routes/`, `features/`, `components/`, `shared/`, `integrations/`, `db/`). See [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- `src/`: v1 TanStack Start application (`app/`, `routes/`, `features/`, `components/`, `shared/`, `integrations/`, `db/`). See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - `v2/`: v2 Rust application (`src/`, `templates/`, `static/`, `tests/`). See [`v2/README.md`](v2/README.md).
 - `drizzle/`: SQLite Drizzle migrations.
 - `deploy/`: Container deployment notes (`deploy/README.md`) and Docker Compose example.
