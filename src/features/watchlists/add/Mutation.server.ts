@@ -62,10 +62,12 @@ const SOURCE_MEDIA_ADDITIONS: readonly SourceMediaAddition[] = [
   },
 ];
 
-export async function addToWatchlistMutation(
-  input: AddToWatchlistInput,
-): Promise<WatchlistWriteResult> {
-  const { watchlistId, media, insertionPosition, referenceItemId } = input;
+export async function addToWatchlistMutation({
+  watchlistId,
+  media,
+  insertionPosition,
+  referenceItemId,
+}: AddToWatchlistInput): Promise<WatchlistWriteResult> {
   const deprecatedRejection = getDeprecatedWatchlistAddRejection(media.mediaType);
   if (deprecatedRejection) {
     return rejectAdd(deprecatedRejection.message, "unsupported");
@@ -84,7 +86,7 @@ export async function addToWatchlistMutation(
     (candidate) => candidate.source === media.source && candidate.mediaType === media.mediaType,
   );
   if (addition) {
-    return addition.add(input);
+    return addition.add({ watchlistId, media, insertionPosition, referenceItemId });
   }
 
   return addGenericItemToWatchlist(
