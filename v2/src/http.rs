@@ -39,7 +39,8 @@ where
     }
 }
 
-const API_VARY: &str = "HX-Request, Accept";
+/// Vary for API and mutation responses that switch on HTMX vs Accept.
+pub const API_VARY: &str = "HX-Request, Accept";
 const PAGE_VARY: &str = "HX-Request, HX-History-Restore-Request, Accept";
 
 const HTML_CACHE: &str = "no-cache";
@@ -48,7 +49,7 @@ pub async fn revalidate_html(request: Request, next: Next) -> Response {
     let revalidating = matches!(*request.method(), Method::GET | Method::HEAD);
     let if_none_match = request.headers().get(header::IF_NONE_MATCH).cloned();
     let response = next.run(request).await;
-    if !revalidating || !is_html(&response) {
+    if !revalidating || response.status() != StatusCode::OK || !is_html(&response) {
         return response;
     }
 
@@ -75,6 +76,39 @@ pub async fn revalidate_html(request: Request, next: Next) -> Response {
         return Response::from_parts(parts, axum::body::Body::empty());
     }
     Response::from_parts(parts, axum::body::Body::from(bytes))
+}
+
+/// Whether the request is an HTMX swap (`HX-Request: true`).
+pub fn is_htmx_request(headers: &HeaderMap) -> bool {
+    headers
+        .get("hx-request")
+        .is_some_and(|value| value == "true")
+}
+
+/// Attach the shared write/API Vary header.
+pub fn with_api_vary(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static(API_VARY));
+    response
+}
+
+/// `303 See Other` redirect that still advertises HTMX/Accept negotiation.
+pub fn see_other(location: &'static str) -> Response {
+    with_api_vary(
+        (
+            StatusCode::SEE_OTHER,
+            [(header::LOCATION, HeaderValue::from_static(location))],
+        )
+            .into_response(),
+    )
+}
+
+/// Owned-location variant of [`see_other`].
+pub fn see_other_owned(location: String) -> Response {
+    let location =
+        HeaderValue::from_str(&location).expect("watchlist redirect paths are valid header values");
+    with_api_vary((StatusCode::SEE_OTHER, [(header::LOCATION, location)]).into_response())
 }
 
 fn is_html(response: &Response) -> bool {
@@ -451,5 +485,29 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
         assert_eq!(response.headers()[header::VARY], "HX-Request, Accept");
+    }
+
+    #[tokio::test]
+    async fn see_other_advertises_api_vary() {
+        let response = see_other("/v2/watchlists");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers()[header::LOCATION], "/v2/watchlists");
+        assert_eq!(response.headers()[header::VARY], API_VARY);
+    }
+
+    #[tokio::test]
+    async fn revalidate_html_skips_etag_when_status_is_not_ok() {
+        async fn not_found() -> Response {
+            (StatusCode::NOT_FOUND, Html("<p>missing</p>".to_owned())).into_response()
+        }
+        let response = Router::new()
+            .route("/", get(not_found))
+            .layer(axum::middleware::from_fn(revalidate_html))
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(response.headers().get(header::ETAG).is_none());
+        assert!(response.headers().get(header::CACHE_CONTROL).is_none());
     }
 }
