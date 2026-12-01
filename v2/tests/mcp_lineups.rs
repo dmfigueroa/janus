@@ -1,0 +1,97 @@
+mod common;
+
+use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
+use janus_v2::mcp::lineups::{contract, contracts, get_envelope, list_envelope};
+use janus_v2::{
+    CustomLineup, ItemOrderMode, Lineup, LineupIdentity, MediaType, SystemLineup, SystemLineupKey,
+    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
+};
+use serde_json::Value;
+
+fn summary() -> WatchlistSummary {
+    let item = WatchlistItem {
+        id: 7,
+        watchlist_id: 3,
+        tmdb_id: "tmdb-7".into(),
+        source: "tmdb".into(),
+        media_type: MediaType::Movie,
+        title: "Film".into(),
+        parent_id: None,
+        parent_title: None,
+        season: None,
+        episode: None,
+        poster_path: Some("/film.jpg".into()),
+        release_date: Some("2020-01-01".into()),
+        vote_average: Some(7.5),
+        runtime: Some(120),
+        custom_rank: None,
+        is_watched: false,
+        authors: None,
+        added_at: "2020-01-02 00:00:00".into(),
+    };
+    WatchlistSummary {
+        watchlist: WatchlistRecord {
+            id: 3,
+            name: "Films".into(),
+            description: None,
+            item_order_mode: ItemOrderMode::Release,
+            created_at: "2020-01-01 00:00:00".into(),
+            updated_at: None,
+            last_watched_at: None,
+            last_item_added_at: None,
+            paused_at: None,
+        },
+        stats: WatchlistStats {
+            total_items: 1,
+            watched_items: 0,
+            progress: 0,
+            next_unwatched: Some(item),
+            cover_image: Some("/film.jpg".into()),
+            cover_media_type: Some(MediaType::Movie),
+        },
+    }
+}
+
+fn assert_lineup_output(name: &str, value: &Value) {
+    let contract = contract(name).unwrap_or_else(|| panic!("{name} is not a lineup contract"));
+    assert_output_matches(contract.name, &contract.tool, value);
+}
+
+#[test]
+fn every_lineup_contract_accepts_exactly_its_declared_fields() {
+    for contract in contracts() {
+        assert_accepted_matches_declared(contract.name, &contract.tool, contract.accepted);
+    }
+}
+
+#[test]
+fn lineup_envelopes_satisfy_their_output_schemas() {
+    let system = Lineup::System(SystemLineup {
+        identity: LineupIdentity {
+            id: 1,
+            name: "Movies".into(),
+            enabled: true,
+            rank: 0,
+        },
+        system_key: SystemLineupKey::Movie,
+        eligible_watchlists: vec![summary()],
+    });
+    let custom = Lineup::Custom(CustomLineup {
+        identity: LineupIdentity {
+            id: 6,
+            name: "Weekend".into(),
+            enabled: false,
+            rank: 5,
+        },
+        configured_watchlists: vec![summary()],
+        eligible_watchlists: vec![summary()],
+    });
+
+    assert_lineup_output(
+        "list_lineups",
+        &list_envelope(&[system.clone(), custom.clone()]),
+    );
+    assert_lineup_output("get_lineup", &get_envelope(Some(&system)));
+    assert_lineup_output("get_lineup", &get_envelope(Some(&custom)));
+    assert_lineup_output("get_lineup", &get_envelope(None));
+}

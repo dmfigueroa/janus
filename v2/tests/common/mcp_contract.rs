@@ -41,6 +41,7 @@ fn matches(schema: &Value, value: &Value) -> bool {
             && schema
                 .get("type")
                 .is_none_or(|types| type_matches(types, value))
+            && schema.get("const").is_none_or(|expected| expected == value)
             && schema
                 .get("enum")
                 .and_then(Value::as_array)
