@@ -786,7 +786,7 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
             .count(),
         2
     );
-    assert!(release_page.contains("<div class=\"timeline\">"));
+    assert!(release_page.contains("<div class=\"timeline\""));
     assert!(!release_page.contains("<watchlist-reorder"));
     assert!(!release_page.contains("reorder-handle"));
 
@@ -919,7 +919,7 @@ async fn web_order_mode_changes_reconcile_filters_grouping_reorder_and_validatio
     )
     .await;
     assert!(restored_release_page.contains("<h2>2020</h2>"));
-    assert!(restored_release_page.contains("<div class=\"timeline\">"));
+    assert!(restored_release_page.contains("<div class=\"timeline\""));
     assert!(!restored_release_page.contains("<watchlist-reorder"));
     assert!(
         restored_release_page.find("data-item-id=\"101\"").unwrap()

@@ -105,6 +105,10 @@ pub fn database_router_with(
             "/v2/watchlists/{id}/items/{item_id}",
             axum::routing::post(features::watchlists::web::edit_item),
         )
+        .route(
+            "/v2/watchlists/{id}/items/{item_id}/watched",
+            axum::routing::post(features::watchlists::web::set_item_watched),
+        )
         .route("/v2/search", get(features::search::web::search))
         .route("/v2/search/detail", get(features::search::web::detail))
         .route(

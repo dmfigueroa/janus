@@ -511,3 +511,202 @@ async fn mcp_rejects_a_wrong_watched_flag_type_before_any_entry_runs() {
         Some(ORIGINAL_RECENCY)
     );
 }
+
+async fn response_text(response: axum::response::Response) -> String {
+    String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap()
+}
+
+fn post(uri: &str, content_type: &str, htmx: bool, body: String) -> Request<Body> {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", content_type);
+    if htmx {
+        request = request.header("hx-request", "true");
+    }
+    request.body(Body::from(body)).unwrap()
+}
+
+#[tokio::test]
+async fn detail_page_renders_watch_controls_and_a_shared_timeline_queue() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41?unwatched=false")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let html = response_text(response).await;
+    assert!(html.contains("id=\"watchlist-progress\""), "{html}");
+    assert!(html.contains("hx-sync=\"this:queue\""), "{html}");
+    assert!(html.contains("hx-sync=\".timeline:queue\""), "{html}");
+    assert!(
+        html.contains("hx-sync=\"closest .timeline:queue\""),
+        "{html}"
+    );
+    assert!(html.contains("type=\"module\""), "{html}");
+    assert!(html.contains("watched.js"), "{html}");
+    assert!(
+        html.contains("aria-label=\"Mark Opening &#60;script&#62; watched\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("aria-label=\"Mark Second unwatched\""),
+        "{html}"
+    );
+    assert!(html.contains("aria-pressed=\"true\""), "{html}");
+    assert_eq!(
+        html.matches("Mark watched without updating list").count(),
+        2
+    );
+    assert!(html.contains("id=\"reorder-recovery\""), "{html}");
+}
+
+#[tokio::test]
+async fn htmx_watch_returns_the_timeline_and_out_of_band_progress() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(post(
+            "/v2/watchlists/41/items/101/watched?unwatched=false",
+            "application/x-www-form-urlencoded",
+            true,
+            "isWatched=true&updateWatchlistRecency=true".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert!(
+        response.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html")
+    );
+    assert_eq!(response.headers()["vary"], "HX-Request, Accept");
+    let html = response_text(response).await;
+    assert!(!html.contains("<!doctype"), "{html}");
+    assert!(html.contains("aria-pressed=\"true\""), "{html}");
+    assert!(html.contains("class=\"is-watched\""), "{html}");
+    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
+    assert!(html.contains("id=\"watchlist-progress\""), "{html}");
+    assert!(html.contains("2/3 Watched"), "{html}");
+    assert!(html.contains("67% Complete"), "{html}");
+    assert!(is_watched(&lists, 101).await);
+}
+
+#[tokio::test]
+async fn json_watch_reports_watched_updated_for_a_change_and_a_repeat() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let first = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/items/101/watched",
+            "application/json",
+            false,
+            json!({"isWatched": true}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), axum::http::StatusCode::OK);
+    let first_body: Json = serde_json::from_str(&response_text(first).await).unwrap();
+    assert_eq!(
+        first_body,
+        json!({
+            "success": true,
+            "code": "watched_updated",
+            "message": "Watchlist item watched state updated.",
+            "watchlistId": 41,
+            "watchlistItemId": 101
+        })
+    );
+    let recency = last_watched_at(&lists).await;
+    assert_ne!(recency.as_deref(), Some(ORIGINAL_RECENCY));
+
+    let second = app
+        .oneshot(post(
+            "/v2/watchlists/41/items/101/watched",
+            "application/json",
+            false,
+            json!({"isWatched": true}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), axum::http::StatusCode::OK);
+    let second_body: Json = serde_json::from_str(&response_text(second).await).unwrap();
+    assert_eq!(second_body["code"], "watched_updated");
+    assert_eq!(second_body["success"], true);
+    assert_eq!(last_watched_at(&lists).await, recency);
+    assert!(is_watched(&lists, 101).await);
+}
+
+#[tokio::test]
+async fn htmx_quiet_watch_keeps_recency_and_a_foreign_item_stays_not_found() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 103, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let quiet = app
+        .clone()
+        .oneshot(post(
+            "/v2/watchlists/41/items/103/watched?unwatched=false",
+            "application/x-www-form-urlencoded",
+            true,
+            "isWatched=true&updateWatchlistRecency=false".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(quiet.status(), axum::http::StatusCode::OK);
+    assert!(is_watched(&lists, 103).await);
+    assert_eq!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+
+    let foreign = app
+        .oneshot(post(
+            "/v2/watchlists/42/items/101/watched",
+            "application/json",
+            false,
+            json!({"isWatched": true}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(foreign.status(), axum::http::StatusCode::NOT_FOUND);
+    let body: Json = serde_json::from_str(&response_text(foreign).await).unwrap();
+    assert_eq!(body["code"], "not_found");
+    assert_eq!(body["message"], "Item not found.");
+    assert!(!is_watched(&lists, 101).await);
+
+    let missing = janus_v2::database_router(lists.0.clone())
+        .oneshot(post(
+            "/v2/watchlists/41/items/999999/watched",
+            "application/json",
+            false,
+            json!({"isWatched": false}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), axum::http::StatusCode::NOT_FOUND);
+    let missing_body: Json = serde_json::from_str(&response_text(missing).await).unwrap();
+    assert_eq!(missing_body["code"], "not_found");
+    assert_eq!(missing_body["watchlistItemId"], 999999);
+}
