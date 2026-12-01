@@ -762,7 +762,7 @@ describe("MCP add media tools", () => {
       expect(logs).toContainEqual(
         expect.objectContaining({
           requestId: "mcp-test-request",
-          event: "mcp.operation.failed",
+          event: "mcp.batch.operation_failed",
           tool: "add_media_to_watchlists",
           operation: "add_media",
           index: 1,

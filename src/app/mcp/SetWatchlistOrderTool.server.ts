@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { settleWrite } from "./ExecuteWriteBatch.server";
 import {
   setWatchlistOrder,
   type SetWatchlistOrderFailureCode,
@@ -27,7 +28,11 @@ export function registerSetWatchlistOrderTool(server: McpServer) {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     async (input) => {
-      const result = await setWatchlistOrder(input);
+      const settled = await settleWrite("set_watchlist_order", () => setWatchlistOrder(input), {
+        result: { watchlistId: input.watchlistId },
+      });
+      if (!settled.ok) return asMcpContent(settled.failure);
+      const result = settled.value;
       if (!result.success) return asMcpContent(toFailureResponse(input.watchlistId, result));
 
       return asMcpContent({
