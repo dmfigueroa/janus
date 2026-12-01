@@ -53,9 +53,7 @@ pub enum CustomItemKind {
     Book,
     Game,
     Comic,
-    /// Kept in the domain enum so destination validation runs before rejecting
-    /// custom TV as `unsupported`, matching v1 precedence.
-    Television,
+    UnsupportedTelevision,
     Episode {
         parent_title: String,
         episode: String,
@@ -69,7 +67,7 @@ impl CustomItemKind {
             Self::Book => CustomMediaType::Book,
             Self::Game => CustomMediaType::Game,
             Self::Comic => CustomMediaType::Comic,
-            Self::Television => CustomMediaType::Tv,
+            Self::UnsupportedTelevision => CustomMediaType::Tv,
             Self::Episode { .. } => CustomMediaType::Episode,
         }
     }
@@ -81,9 +79,7 @@ pub struct CustomItemAddition {
     pub title: ItemTitle,
     pub kind: CustomItemKind,
     pub release_date: Option<ReleaseDate>,
-    /// Caller-supplied `tmdb_id` from the web detail sheet so retries deduplicate.
-    /// `None` generates a fresh `custom-<uuid>` per call.
-    pub stable_id: Option<String>,
+    pub draft_id: Option<String>,
     pub insertion: InsertionIntent,
 }
 
@@ -136,7 +132,7 @@ fn build_item(addition: &CustomItemAddition) -> Option<NewItem> {
         CustomItemKind::Book => (MediaType::Book, None, None, None),
         CustomItemKind::Game => (MediaType::Game, None, None, None),
         CustomItemKind::Comic => (MediaType::Comic, None, None, None),
-        CustomItemKind::Television => return None,
+        CustomItemKind::UnsupportedTelevision => return None,
         CustomItemKind::Episode {
             parent_title,
             episode,
@@ -148,7 +144,7 @@ fn build_item(addition: &CustomItemAddition) -> Option<NewItem> {
         ),
     };
     let tmdb_id = addition
-        .stable_id
+        .draft_id
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())

@@ -740,7 +740,7 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
         CustomMediaType::Book => CustomItemKind::Book,
         CustomMediaType::Game => CustomItemKind::Game,
         CustomMediaType::Comic => CustomItemKind::Comic,
-        CustomMediaType::Tv => CustomItemKind::Television,
+        CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
         CustomMediaType::Episode => CustomItemKind::Episode {
             parent_title: parent_title.ok_or("Series title is required.")?,
             episode: episode.ok_or("Episode label is required.")?,
@@ -751,7 +751,7 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
         title,
         kind,
         release_date: release_date.or(year),
-        stable_id: None,
+        draft_id: None,
         insertion,
     })
 }

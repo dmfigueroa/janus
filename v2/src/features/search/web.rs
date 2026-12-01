@@ -296,9 +296,7 @@ pub(crate) async fn detail(
     }
 }
 
-/// Does not write to SQLite; mints a one-time `custom-<uuid>` carried through
-/// `#search-dialog` so retries deduplicate cleanly.
-pub(crate) async fn create_custom(
+pub(crate) async fn prepare_custom_item(
     State(state): State<AppState>,
     format: ResponseFormat,
     FormOrJson(input): FormOrJson<CustomItemFormInput>,
@@ -710,7 +708,7 @@ fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddition, Watchl
         CustomMediaType::Book => CustomItemKind::Book,
         CustomMediaType::Game => CustomItemKind::Game,
         CustomMediaType::Comic => CustomItemKind::Comic,
-        CustomMediaType::Tv => CustomItemKind::Television,
+        CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
         CustomMediaType::Episode => CustomItemKind::Episode {
             parent_title: parent_title.ok_or_else(|| validation("Series title is required."))?,
             episode: episode.ok_or_else(|| validation("Episode label is required."))?,
@@ -721,7 +719,7 @@ fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddition, Watchl
         title,
         kind,
         release_date: release_date.or(year),
-        stable_id: non_empty_trimmed(&form.provider_id),
+        draft_id: non_empty_trimmed(&form.provider_id),
         insertion: InsertionIntent {
             position,
             reference_item_id,

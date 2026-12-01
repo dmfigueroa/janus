@@ -315,9 +315,9 @@ async fn custom_tv_checks_destination_before_unsupported() {
         &CustomItemAddition {
             watchlist_id: 999_999,
             title: ItemTitle::parse("Missing TV").unwrap(),
-            kind: CustomItemKind::Television,
+            kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
-            stable_id: None,
+            draft_id: None,
             insertion: InsertionIntent {
                 position: None,
                 reference_item_id: None,
@@ -332,9 +332,9 @@ async fn custom_tv_checks_destination_before_unsupported() {
         &CustomItemAddition {
             watchlist_id: 41,
             title: ItemTitle::parse("Custom Order TV").unwrap(),
-            kind: CustomItemKind::Television,
+            kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
-            stable_id: None,
+            draft_id: None,
             insertion: InsertionIntent {
                 position: None,
                 reference_item_id: None,
@@ -349,9 +349,9 @@ async fn custom_tv_checks_destination_before_unsupported() {
         &CustomItemAddition {
             watchlist_id: 42,
             title: ItemTitle::parse("Release TV").unwrap(),
-            kind: CustomItemKind::Television,
+            kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
-            stable_id: None,
+            draft_id: None,
             insertion: InsertionIntent {
                 position: None,
                 reference_item_id: None,
@@ -375,7 +375,7 @@ async fn stable_custom_id_deduplicates_without_advancing_timestamp() {
         title: ItemTitle::parse("Stable Custom").unwrap(),
         kind: CustomItemKind::Movie,
         release_date: Some(ReleaseDate::parse("2026-05-14").unwrap()),
-        stable_id: Some("custom-11111111-1111-4111-8111-111111111111".into()),
+        draft_id: Some("custom-11111111-1111-4111-8111-111111111111".into()),
         insertion: InsertionIntent {
             position: None,
             reference_item_id: None,
@@ -452,7 +452,7 @@ async fn custom_order_rollback_leaves_existing_ranks_and_timestamps_intact() {
             title: ItemTitle::parse("Rolled Back").unwrap(),
             kind: CustomItemKind::Movie,
             release_date: Some(ReleaseDate::parse("2026").unwrap()),
-            stable_id: None,
+            draft_id: None,
             insertion: InsertionIntent {
                 position: Some(InsertionPosition::Beginning),
                 reference_item_id: None,
