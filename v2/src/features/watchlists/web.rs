@@ -10,7 +10,10 @@ use super::item_dialog::{
 };
 use super::timeline::{TimelineFilters, TimelineView};
 use super::write::{SetWatched, SetWatchedOutcome, UpdateOutcome};
-use crate::http::{FormOrJson, Representation, ResponseFormat};
+use crate::http::{
+    FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other, see_other_owned,
+    with_api_vary,
+};
 use askama::Template;
 use axum::{
     Json,
@@ -122,8 +125,6 @@ pub async fn list(
         .await
 }
 
-const WRITE_VARY: &str = "HX-Request, Accept";
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WatchlistFields {
@@ -158,19 +159,10 @@ struct FormFragment<'a> {
     form: &'a WatchlistForm,
 }
 
-fn htmx_request(headers: &HeaderMap) -> bool {
-    headers
-        .get("hx-request")
-        .is_some_and(|value| value == "true")
-}
-
 fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
     let mut response = Json(body).into_response();
     *response.status_mut() = status;
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static(WRITE_VARY));
-    response
+    with_api_vary(response)
 }
 
 fn saved_response(title: &'static str, mode: &'static str) -> Response {
@@ -183,21 +175,12 @@ fn saved_response(title: &'static str, mode: &'static str) -> Response {
         HeaderName::from_static("hx-trigger"),
         HeaderValue::from_str(&trigger).unwrap(),
     );
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static(WRITE_VARY));
-    response
+    with_api_vary(response)
 }
 
 fn form_failure(form: WatchlistForm, status: StatusCode) -> Response {
     match (FormFragment { form: &form }).render() {
-        Ok(html) => {
-            let mut response = (status, Html(html)).into_response();
-            response
-                .headers_mut()
-                .insert(header::VARY, HeaderValue::from_static(WRITE_VARY));
-            response
-        }
+        Ok(html) => with_api_vary((status, Html(html)).into_response()),
         Err(error) => failure(error).into_response(),
     }
 }
@@ -229,7 +212,7 @@ pub async fn create(
     headers: HeaderMap,
     FormOrJson(fields): FormOrJson<WatchlistFields>,
 ) -> Response {
-    let htmx = htmx_request(&headers);
+    let htmx = is_htmx_request(&headers);
     let input = WatchlistDialogInput::from(fields);
     let new_watchlist = match dialog::submit(DialogTarget::Create, &input) {
         Ok(WatchlistMutation::Create(new_watchlist)) => new_watchlist,
@@ -248,11 +231,7 @@ pub async fn create(
             if htmx {
                 saved_response("Watchlist created successfully", "create")
             } else if format.representation() == Representation::Html {
-                (
-                    StatusCode::SEE_OTHER,
-                    [(header::LOCATION, "/v2/watchlists")],
-                )
-                    .into_response()
+                see_other("/v2/watchlists")
             } else {
                 json_response(
                     StatusCode::OK,
@@ -288,7 +267,7 @@ pub async fn update(
     headers: HeaderMap,
     FormOrJson(fields): FormOrJson<WatchlistFields>,
 ) -> Result<Response, Failure> {
-    let htmx = htmx_request(&headers);
+    let htmx = is_htmx_request(&headers);
     let input = WatchlistDialogInput::from(fields);
     let Some(record) = lists.record(id).await.map_err(failure)? else {
         return Ok(rejection_response(
@@ -315,11 +294,7 @@ pub async fn update(
             if htmx {
                 Ok(saved_response("Changes saved successfully", "edit"))
             } else if format.representation() == Representation::Html {
-                Ok((
-                    StatusCode::SEE_OTHER,
-                    [(header::LOCATION, format!("/v2/watchlists/{id}"))],
-                )
-                    .into_response())
+                Ok(see_other_owned(format!("/v2/watchlists/{id}")))
             } else {
                 Ok(json_response(
                     StatusCode::OK,
@@ -460,13 +435,6 @@ fn is_json_content_type(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value.starts_with("application/json"))
 }
 
-fn with_write_vary(mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static(WRITE_VARY));
-    response
-}
-
 fn item_saved_response(watchlist_id: i64, item_id: i64) -> Response {
     let trigger = serde_json::json!({
         "watchlist-item-saved": {
@@ -482,13 +450,13 @@ fn item_saved_response(watchlist_id: i64, item_id: i64) -> Response {
             .headers_mut()
             .insert(HeaderName::from_static("hx-trigger"), header_value);
     }
-    with_write_vary(response)
+    with_api_vary(response)
 }
 
 fn item_form_response(form: ItemEditForm, status: StatusCode) -> Response {
     match (ItemEditFormFragment { form: &form }).render() {
-        Ok(html) => with_write_vary((status, Html(html)).into_response()),
-        Err(error) => with_write_vary(failure(error).into_response()),
+        Ok(html) => with_api_vary((status, Html(html)).into_response()),
+        Err(error) => with_api_vary(failure(error).into_response()),
     }
 }
 
@@ -527,7 +495,7 @@ pub async fn edit_item_form(
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, Failure> {
-    let htmx = htmx_request(&headers);
+    let htmx = is_htmx_request(&headers);
     let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
         return Ok(
             if !htmx && format.representation() == Representation::Json {
@@ -572,7 +540,7 @@ pub async fn edit_item(
     headers: HeaderMap,
     FormOrJson(fields): FormOrJson<ItemEditFields>,
 ) -> Result<Response, Failure> {
-    let htmx = htmx_request(&headers);
+    let htmx = is_htmx_request(&headers);
     let input = ItemEditInput {
         title: fields.title,
         release_date: fields.release_date,
@@ -599,13 +567,7 @@ pub async fn edit_item(
             if htmx {
                 Ok(item_saved_response(watchlist_id, item_id))
             } else if format.representation() == Representation::Html {
-                Ok(with_write_vary(
-                    (
-                        StatusCode::SEE_OTHER,
-                        [(header::LOCATION, format!("/v2/watchlists/{watchlist_id}"))],
-                    )
-                        .into_response(),
-                ))
+                Ok(see_other_owned(format!("/v2/watchlists/{watchlist_id}")))
             } else {
                 Ok(json_response(
                     StatusCode::OK,
