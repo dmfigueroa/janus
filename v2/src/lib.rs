@@ -105,6 +105,10 @@ pub fn database_router_with(
             "/v2/watchlists/{id}/items/{item_id}",
             axum::routing::post(features::watchlists::web::edit_item),
         )
+        .route(
+            "/v2/watchlists/{id}/items/{item_id}/watched",
+            axum::routing::post(features::watchlists::web::set_item_watched),
+        )
         .route("/v2/search", get(features::search::web::search))
         .route("/v2/search/detail", get(features::search::web::detail))
         .route(
@@ -221,8 +225,8 @@ fn length_limit_exceeded(error: &dyn std::error::Error) -> bool {
 pub use features::search;
 pub use features::watchlists::addition;
 pub use features::watchlists::{
-    ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistStats,
-    WatchlistSummary, Watchlists,
+    ItemOrderMode, SetWatched, SetWatchedOutcome, WatchlistDetail, WatchlistItem, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists,
     discovery::{
         DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
         SummaryPage,

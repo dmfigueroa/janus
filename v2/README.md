@@ -179,11 +179,12 @@ See [PARITY.md](PARITY.md) for evidence and outstanding acceptance.
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
 `v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
-`v2/tests/browse-browser.cjs`, and `v2/tests/watchlist-form-browser.cjs`. The suites exercise
-real HTMX requests and swaps, optimistic keyboard reorder, drop anchors, blocked swaps during
-drags and saves, failed-save reconciliation, filter/scroll/focus restoration, browse card
-sizing, and watchlist-dialog open, cancel, focus restoration, validation, and pending or error
-states. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
+`v2/tests/browse-browser.cjs`, `v2/tests/watchlist-form-browser.cjs`, and
+`v2/tests/watched-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
+reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
+cancel, focus restoration, validation, and pending or error states, and watched-state clicks
+that send an explicit flag, swap progress out of band, and reload the timeline after a failure. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
 on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
 request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
 check.

@@ -61,21 +61,8 @@
     {% if !view.description.is_empty() %}
     <p class="watchlist-description">{{view.description}}</p>
     {% endif %}
-    <div class="watchlist-progress">
-      <div class="watchlist-progress-labels">
-        <span class="watchlist-progress-count">{{view.watched}}/{{view.total}} Watched</span>
-        <span class="watchlist-progress-percent">{{view.progress}}% Complete</span>
-      </div>
-      <div
-        class="progress-track"
-        role="progressbar"
-        aria-label="Watchlist progress"
-        aria-valuenow="{{view.progress}}"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      >
-        <div class="progress-fill" style="width: {{view.progress}}%"></div>
-      </div>
+    <div id="watchlist-progress" class="watchlist-progress">
+      {% include "watchlist-progress.html" %}
     </div>
   </header>
   <form
@@ -88,7 +75,7 @@
     hx-select=".timeline"
     hx-swap="outerHTML"
     hx-push-url="true"
-    hx-sync="this:replace"
+    hx-sync=".timeline:queue"
   >
     <div class="item-search">
       <svg
@@ -135,7 +122,7 @@
         hx-select=".timeline"
         hx-swap="outerHTML"
         hx-push-url="true"
-        hx-sync=".watchlist-toolbar:replace"
+        hx-sync=".timeline:queue"
       >
         All
       </button>
@@ -151,7 +138,7 @@
         hx-select=".timeline"
         hx-swap="outerHTML"
         hx-push-url="true"
-        hx-sync=".watchlist-toolbar:replace"
+        hx-sync=".timeline:queue"
       >
         Unwatched
       </button>
@@ -165,6 +152,7 @@
     hx-target=".timeline"
     hx-select=".timeline > *"
     hx-swap="innerHTML"
+    hx-sync=".timeline:queue"
   ></span>
   {% include "timeline.html" %}
 </main>
@@ -179,3 +167,6 @@
   hx-swap="outerHTML"
 ></span>
 {% include "watchlist-dialog.html" %} {% include "item-edit-dialog.html" %} {% endblock %}
+{% block scripts %}
+<script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
+{% endblock %}

@@ -1180,10 +1180,13 @@ div.timeline:has(.timeline-year)::before {
     width: var(--status-control-size);
     height: var(--status-control-size);
     margin-inline: 0.625rem;
+    padding: 0;
     border: var(--border-size-1) solid var(--border);
     border-radius: var(--radius-control);
     color: transparent;
     background: transparent;
+    font: inherit;
+    cursor: pointer;
   }
 
   .item-status.is-watched {

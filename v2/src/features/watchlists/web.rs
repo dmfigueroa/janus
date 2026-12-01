@@ -9,7 +9,7 @@ use super::item_dialog::{
     RawField,
 };
 use super::timeline::{TimelineFilters, TimelineView};
-use super::write::UpdateOutcome;
+use super::write::{SetWatched, SetWatchedOutcome, UpdateOutcome};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use askama::Template;
 use axum::{
@@ -632,6 +632,90 @@ pub async fn edit_item(
                 htmx,
                 format,
                 item_dialog::rejected(&item, &input, ItemEditFailure::Internal),
+            ))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchedFields {
+    is_watched: bool,
+    #[serde(default = "recency_enabled")]
+    update_watchlist_recency: bool,
+}
+
+fn recency_enabled() -> bool {
+    true
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WatchedBody {
+    success: bool,
+    code: &'static str,
+    message: &'static str,
+    watchlist_id: i64,
+    watchlist_item_id: i64,
+}
+
+pub async fn set_item_watched(
+    State(lists): State<Watchlists>,
+    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Query(filters): Query<Filters>,
+    format: ResponseFormat,
+    FormOrJson(fields): FormOrJson<WatchedFields>,
+) -> Result<Response, Failure> {
+    let outcome = lists
+        .set_watched(SetWatched {
+            item_id,
+            is_watched: fields.is_watched,
+            update_watchlist_recency: fields.update_watchlist_recency,
+            expect_watchlist_id: Some(watchlist_id),
+        })
+        .await;
+    match outcome {
+        Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => {
+            let body = WatchedBody {
+                success: true,
+                code: "watched_updated",
+                message: "Watchlist item watched state updated.",
+                watchlist_id,
+                watchlist_item_id: item_id,
+            };
+            format
+                .respond(&body, async {
+                    load_timeline(&lists, watchlist_id, filters.timeline())
+                        .await?
+                        .render_watched_fragment("")
+                        .map(Html)
+                        .map_err(failure)
+                })
+                .await
+        }
+        Ok(SetWatchedOutcome::NotFound) => Ok(json_response(
+            StatusCode::NOT_FOUND,
+            serde_json::json!({
+                "success": false,
+                "code": "not_found",
+                "message": "Item not found.",
+                "watchlistId": watchlist_id,
+                "watchlistItemId": item_id,
+            }),
+        )),
+        Err(error) => {
+            eprintln!(
+                "Watched state update failed for watchlist {watchlist_id}, item {item_id}: {error}"
+            );
+            Ok(json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                serde_json::json!({
+                    "success": false,
+                    "code": "internal_error",
+                    "message": "Unable to update watched state.",
+                    "watchlistId": watchlist_id,
+                    "watchlistItemId": item_id,
+                }),
             ))
         }
     }

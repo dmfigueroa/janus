@@ -17,13 +17,13 @@ export class WatchlistReorderGroups {
         delay: 180,
         delayOnTouchOnly: true,
         touchStartThreshold: 5,
-        onMove: () => !watchlist.busy,
+        onMove: () => !watchlist.blocked(),
         onStart: () => {
           watchlist.setDragging(true);
         },
         onEnd: (event) => {
           watchlist.setDragging(false);
-          if (watchlist.busy || watchlist.unchanged(event)) return;
+          if (watchlist.blocked() || watchlist.unchanged(event)) return;
           watchlist.saveDrop(event.item);
         },
       });

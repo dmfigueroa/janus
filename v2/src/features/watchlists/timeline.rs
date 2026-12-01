@@ -100,6 +100,7 @@ impl TimelineView {
             form: &self.form,
             message: "",
             nav: crate::features::PrimaryNav::lists(),
+            progress_oob: false,
         }
         .render()
     }
@@ -110,9 +111,23 @@ impl TimelineView {
     ///
     /// Returns [`askama::Error`] when the template cannot be rendered.
     pub fn render_fragment(&self, message: &str) -> Result<String, askama::Error> {
+        self.render_timeline(message, false)
+    }
+
+    /// Renders the timeline fragment and an out-of-band progress replacement.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`askama::Error`] when the template cannot be rendered.
+    pub fn render_watched_fragment(&self, message: &str) -> Result<String, askama::Error> {
+        self.render_timeline(message, true)
+    }
+
+    fn render_timeline(&self, message: &str, progress_oob: bool) -> Result<String, askama::Error> {
         Fragment {
             view: self,
             message,
+            progress_oob,
         }
         .render()
     }
@@ -325,6 +340,7 @@ struct Page<'a> {
     form: &'a WatchlistForm,
     message: &'a str,
     nav: crate::features::PrimaryNav,
+    progress_oob: bool,
 }
 
 #[derive(Template)]
@@ -332,6 +348,7 @@ struct Page<'a> {
 struct Fragment<'a> {
     view: &'a TimelineView,
     message: &'a str,
+    progress_oob: bool,
 }
 
 #[cfg(test)]
