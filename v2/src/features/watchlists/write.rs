@@ -33,7 +33,6 @@ pub enum UpdateOutcome {
     NotFound,
 }
 
-/// Explicit watched-state write. `update_watchlist_recency` false is quiet-watch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetWatched {
     pub item_id: i64,
@@ -43,7 +42,6 @@ pub struct SetWatched {
     pub expect_watchlist_id: Option<i64>,
 }
 
-/// Result of [`Watchlists::set_watched`]. Database failures stay in [`DbErr`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetWatchedOutcome {
     Updated { watchlist_id: i64 },
@@ -482,14 +480,12 @@ impl Watchlists {
     ///
     /// A rising unwatched-to-watched edge advances `last_watched_at` when
     /// `update_watchlist_recency` is set. An equal target writes nothing.
-    /// The caller must not retry an ambiguous commit.
     ///
     /// # Errors
     ///
     /// Returns database failures, including lock contention and a rejected recency write.
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
         let transaction = self.0.begin().await?;
-        // Take the writer lock before the read; roll it back unless the item changes.
         let locked = transaction
             .execute_raw(statement(
                 "UPDATE watchlist_items SET id=id WHERE id=?",
