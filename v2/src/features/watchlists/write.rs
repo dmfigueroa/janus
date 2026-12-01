@@ -7,8 +7,8 @@
 use super::{ItemOrderMode, WatchlistRecord, Watchlists};
 use sea_orm::sea_query::Value;
 use sea_orm::{
-    ConnectionTrait, DbBackend, DbErr, QueryResult, SqliteTransactionMode, Statement,
-    TransactionOptions, TransactionTrait,
+    ConnectionTrait, DbErr, QueryResult, SqliteTransactionMode, TransactionOptions,
+    TransactionTrait,
 };
 
 /// A validated new watchlist. Omitted optional values keep v1's insert defaults.
@@ -365,10 +365,6 @@ const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', MAX(\
   COALESCE((SELECT MAX(julianday(last_watched_at)) FROM watchlists), 0) + 1.0 / 86400000\
 ))";
 
-fn statement(sql: &str, values: Vec<Value>) -> Statement {
-    Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
-}
-
 impl Watchlists {
     /// Inserts one watchlist with v1 creation defaults and returns its stored row.
     ///
@@ -397,7 +393,7 @@ impl Watchlists {
             ),
         };
         let row = transaction
-            .query_one_raw(statement(&sql, values))
+            .query_one_raw(super::storage::statement(&sql, values))
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
         let record = super::storage::record(&row)?;
@@ -413,30 +409,17 @@ impl Watchlists {
         &self,
         changes: WatchlistChanges,
     ) -> Result<UpdateOutcome, DbErr> {
-        let transaction = self.0.begin().await?;
-        // Take the writer lock before the existence check; never retry an ambiguous commit.
-        let locked = transaction
-            .execute_raw(statement(
-                "UPDATE watchlists SET id=id WHERE id=?",
-                vec![changes.watchlist_id.into()],
-            ))
-            .await?;
-        if locked.rows_affected() == 0 {
+        let transaction = self.0.begin_with_options(immediate()).await?;
+        if super::storage::item_order_mode(&transaction, changes.watchlist_id)
+            .await?
+            .is_none()
+        {
             return Ok(UpdateOutcome::NotFound);
         }
 
         if changes.item_order_mode == Some(ItemOrderMode::Custom) {
-            let row = transaction
-                .query_one_raw(statement(
-                    "SELECT item_order_mode FROM watchlists WHERE id=?",
-                    vec![changes.watchlist_id.into()],
-                ))
-                .await?
-                .ok_or_else(|| DbErr::Custom("Locked watchlist disappeared".to_owned()))?;
-            let _current_mode =
-                ItemOrderMode::from_stored(&row.try_get::<String>("", "item_order_mode")?)?;
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     &format!(
                         "WITH release_order AS (\
                            SELECT id, ROW_NUMBER() OVER (ORDER BY {}) AS rank \
@@ -477,7 +460,7 @@ impl Watchlists {
         }
         values.push(changes.watchlist_id.into());
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 &format!(
                     "UPDATE watchlists SET {} WHERE id=?",
                     assignments.join(", ")
@@ -528,7 +511,10 @@ impl Watchlists {
             "UPDATE watchlist_items SET {} WHERE id=? AND watchlist_id=? RETURNING id",
             assignments.join(", ")
         );
-        let updated = self.0.query_one_raw(statement(&sql, values)).await?;
+        let updated = self
+            .0
+            .query_one_raw(super::storage::statement(&sql, values))
+            .await?;
         Ok(if updated.is_some() {
             UpdateOutcome::Updated
         } else {
@@ -545,15 +531,9 @@ impl Watchlists {
     ///
     /// Returns database failures, including lock contention and a rejected recency write.
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
-        let transaction = self
-            .0
-            .begin_with_options(TransactionOptions {
-                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-                ..TransactionOptions::default()
-            })
-            .await?;
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(row) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT watchlist_id, is_watched FROM watchlist_items WHERE id=?",
                 vec![command.item_id.into()],
             ))
@@ -576,14 +556,14 @@ impl Watchlists {
             return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
         }
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 "UPDATE watchlist_items SET is_watched=? WHERE id=?",
                 vec![i64::from(command.is_watched).into(), command.item_id.into()],
             ))
             .await?;
         if command.is_watched && command.update_watchlist_recency {
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     &format!(
                         "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
                          updated_at=CURRENT_TIMESTAMP WHERE id=?"
@@ -604,7 +584,7 @@ impl Watchlists {
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         let updated = self
             .0
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "UPDATE watchlists \
                  SET paused_at=COALESCE(paused_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP \
                  WHERE id=? RETURNING id",
@@ -622,7 +602,7 @@ impl Watchlists {
     pub async fn resume_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         let updated = self
             .0
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "UPDATE watchlists SET paused_at=NULL, updated_at=CURRENT_TIMESTAMP \
                  WHERE id=? RETURNING id",
                 vec![watchlist_id.into()],
@@ -639,7 +619,7 @@ impl Watchlists {
     pub async fn skip_watchlist(&self, watchlist_id: i64) -> Result<SkipOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(row) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT paused_at FROM watchlists WHERE id=?",
                 vec![watchlist_id.into()],
             ))
@@ -653,7 +633,7 @@ impl Watchlists {
             return Ok(SkipOutcome::Paused);
         }
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 &format!(
                     "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
                      updated_at=CURRENT_TIMESTAMP WHERE id=? AND paused_at IS NULL"
@@ -676,7 +656,7 @@ impl Watchlists {
     pub async fn rotate_card(&self, command: RotateCard) -> Result<RotateOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(watchlist) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT paused_at, last_watched_at, item_order_mode FROM watchlists WHERE id=?",
                 vec![command.watchlist_id.into()],
             ))
@@ -692,7 +672,7 @@ impl Watchlists {
         let mode =
             ItemOrderMode::from_stored(&watchlist.try_get::<String>("", "item_order_mode")?)?;
         let next_item = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 &format!(
                     "SELECT id FROM watchlist_items \
                      WHERE watchlist_id=? AND is_watched=0 \
@@ -712,14 +692,14 @@ impl Watchlists {
         }
         if command.action == CardAction::Watched {
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     "UPDATE watchlist_items SET is_watched=1 WHERE id=? AND watchlist_id=?",
                     vec![command.item_id.into(), command.watchlist_id.into()],
                 ))
                 .await?;
         }
         let updated = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 &format!(
                     "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
                      updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING last_watched_at"
@@ -750,7 +730,7 @@ impl Watchlists {
     pub async fn undo_card(&self, receipt: UndoCard) -> Result<UndoOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(watchlist) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT last_watched_at FROM watchlists WHERE id=?",
                 vec![receipt.watchlist_id.into()],
             ))
@@ -760,7 +740,7 @@ impl Watchlists {
             return Ok(UndoOutcome::Unavailable);
         };
         let Some(item) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT is_watched FROM watchlist_items WHERE id=? AND watchlist_id=?",
                 vec![receipt.item_id.into(), receipt.watchlist_id.into()],
             ))
@@ -779,14 +759,14 @@ impl Watchlists {
         }
         if receipt.action == CardAction::Watched {
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     "UPDATE watchlist_items SET is_watched=0 WHERE id=? AND watchlist_id=?",
                     vec![receipt.item_id.into(), receipt.watchlist_id.into()],
                 ))
                 .await?;
         }
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 "UPDATE watchlists SET last_watched_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 vec![
                     optional_text(receipt.previous_position),
