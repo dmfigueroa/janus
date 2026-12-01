@@ -80,7 +80,7 @@ fn summary_pages_satisfy_the_list_and_search_schema() {
 #[test]
 fn item_pages_satisfy_the_get_schema() {
     let page = item_envelope(ItemPage::Get {
-        watchlist: summary(),
+        watchlist: Box::new(summary()),
         results: ItemResults::Items(vec![item()]),
         next_cursor: None,
         order_token: Some("token".into()),

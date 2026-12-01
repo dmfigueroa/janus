@@ -41,7 +41,7 @@ pub struct FindDiscoveryRequest {
 pub enum ItemPage {
     /// Whole-watchlist read with summary and optional reorder token.
     Get {
-        watchlist: WatchlistSummary,
+        watchlist: Box<WatchlistSummary>,
         results: ItemResults,
         next_cursor: Option<String>,
         order_token: Option<String>,
@@ -78,7 +78,7 @@ impl ItemPage {
 
     pub fn watchlist(&self) -> Option<&WatchlistSummary> {
         match self {
-            Self::Get { watchlist, .. } => Some(watchlist),
+            Self::Get { watchlist, .. } => Some(watchlist.as_ref()),
             Self::Find { .. } => None,
         }
     }
@@ -319,7 +319,7 @@ impl Watchlists {
             }
         };
         Ok(ItemPage::Get {
-            watchlist,
+            watchlist: Box::new(watchlist),
             results,
             next_cursor,
             order_token: (query.view == ResultView::Items).then_some(order_token),
