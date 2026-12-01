@@ -473,15 +473,12 @@ button.card-rotation-button.is-watch {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button.card-menu-trigger,
-  .card-rotation {
+  button.card-menu-trigger {
     opacity: 0;
   }
 
   .watchlist-card:hover button.card-menu-trigger,
-  .watchlist-card:hover .card-rotation,
-  button.card-menu-trigger:focus-visible,
-  .card-rotation:focus-within {
+  button.card-menu-trigger:focus-visible {
     opacity: 1;
   }
 }
