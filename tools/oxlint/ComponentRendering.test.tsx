@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -15,7 +14,7 @@ function lint(code: string, rule: string) {
 
   const result = spawnSync(
     oxlintPath,
-    ["--config", "tools/oxlint/StagedTsx.oxlintrc.json", "-A", "all", "-D", rule, fixturePath],
+    ["--config", ".oxlintrc.json", "-A", "all", "-D", rule, fixturePath],
     { cwd: process.cwd(), encoding: "utf8" },
   );
 
@@ -26,7 +25,8 @@ function lint(code: string, rule: string) {
 }
 
 beforeAll(() => {
-  fixtureDirectory = mkdtempSync(join(tmpdir(), "janus-oxlint-"));
+  // Root ignorePatterns abort oxlint when the file sits outside the repository.
+  fixtureDirectory = mkdtempSync(join(process.cwd(), "tools/oxlint/component-rendering-"));
 });
 
 afterAll(() => {

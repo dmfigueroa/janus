@@ -2,9 +2,12 @@
   "ignorePatterns": ["v2/static/vendor/**", "v2/target/**", "src/routeTree.gen.ts"],
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "unicorn", "typescript", "oxc"],
+  "jsPlugins": ["./tools/oxlint/ComponentRendering.js"],
   "categories": {},
   "rules": {
     "complexity": ["error", 8],
+    "component-rendering/component-owned-jsx": "error",
+    "component-rendering/no-call-expression-children": "error",
     "constructor-super": "warn",
     "for-direction": "warn",
     "no-async-promise-executor": "warn",
@@ -187,7 +190,9 @@
       "rules": {
         "complexity": "off",
         "max-lines": "off",
-        "max-lines-per-function": "off"
+        "max-lines-per-function": "off",
+        "component-rendering/component-owned-jsx": "off",
+        "component-rendering/no-call-expression-children": "off"
       }
     }
   ],

@@ -104,7 +104,7 @@
       "sh -c 'cargo check --locked --manifest-path v2/Cargo.toml'"
     ],
     "*.tsx": [
-      "oxlint --fix --config tools/oxlint/StagedTsx.oxlintrc.json",
+      "oxlint --fix",
       "oxfmt --write"
     ],
     "*.{js,ts,jsx,mjs,cjs}": [
