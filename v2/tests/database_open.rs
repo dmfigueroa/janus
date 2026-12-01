@@ -77,7 +77,7 @@ async fn missing_database_path_reports_required_file_signal() {
 }
 
 #[tokio::test]
-async fn reads_refresh_after_v1_writes_without_restarting_or_changing_schema() {
+async fn reads_refresh_progress_after_v1_mutate_without_restart() {
     let fixture = Fixture::v1().await;
     let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     let read = || {
@@ -93,12 +93,28 @@ async fn reads_refresh_after_v1_writes_without_restarting_or_changing_schema() {
     );
     change_v1(&fixture, "mutate");
     assert!(
-        body(app.clone().oneshot(read()).await.unwrap())
+        body(app.oneshot(read()).await.unwrap())
             .await
             .contains("2/3 Watched")
     );
+}
+
+#[tokio::test]
+async fn reads_refresh_release_order_and_year_headings_after_v1_write() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     change_v1(&fixture, "release");
-    let released = body(app.oneshot(read()).await.unwrap()).await;
+    let released = body(
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
     assert!(
         released.find("data-item-id=\"101\"").unwrap()
             < released.find("data-item-id=\"102\"").unwrap()

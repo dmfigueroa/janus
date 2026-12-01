@@ -9,23 +9,12 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodified_columns() {
+async fn web_edit_item_htmx_form() {
     let fixture = Fixture::v1().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let schema_before = schema_snapshot(&database).await;
-    let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database.clone());
-
-    let before_detail = lists.detail(41).await.unwrap().unwrap();
-    let before_item_101 = before_detail
-        .items
-        .iter()
-        .find(|item| item.id == 101)
-        .unwrap()
-        .clone();
+    let app = janus_v2::database_router(database);
 
     let edit_form = app
-        .clone()
         .oneshot(
             Request::builder()
                 .uri("/v2/watchlists/41/items/102/edit")
@@ -50,9 +39,15 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         form_html.contains("referrerpolicy=\"no-referrer\""),
         "{form_html}"
     );
+}
+
+#[tokio::test]
+async fn web_edit_item_json_form() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
 
     let edit_form_json = app
-        .clone()
         .oneshot(
             Request::builder()
                 .uri("/v2/watchlists/41/items/102/edit")
@@ -74,9 +69,15 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
             "posterPath": "/poster.jpg"
         })
     );
+}
+
+#[tokio::test]
+async fn web_edit_item_missing_form_is_not_found() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
 
     let missing_form = app
-        .clone()
         .oneshot(
             Request::builder()
                 .uri("/v2/watchlists/42/items/101/edit")
@@ -91,9 +92,15 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         serde_json::from_str::<Value>(&body(missing_form).await).unwrap()["code"],
         "not_found"
     );
+}
+
+#[tokio::test]
+async fn web_edit_item_invalid_htmx_keeps_draft() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
 
     let invalid_htmx = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -130,9 +137,15 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         !invalid_html.contains("src=\"http://invalid.example/p.jpg\""),
         "{invalid_html}"
     );
+}
+
+#[tokio::test]
+async fn web_edit_item_json_empty_string_is_validation_error() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
 
     let invalid_json_empty_string = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -152,9 +165,25 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         serde_json::from_str::<Value>(&body(invalid_json_empty_string).await).unwrap()["code"],
         "validation_error"
     );
+}
+
+#[tokio::test]
+async fn web_edit_item_htmx_save_triggers_saved() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let schema_before = schema_snapshot(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database.clone());
+
+    let before_detail = lists.detail(41).await.unwrap().unwrap();
+    let before_item_101 = before_detail
+        .items
+        .iter()
+        .find(|item| item.id == 101)
+        .unwrap()
+        .clone();
 
     let htmx_saved = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -174,48 +203,6 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         serde_json::from_str(htmx_saved.headers()["hx-trigger"].to_str().unwrap()).unwrap();
     assert_eq!(trigger["watchlist-item-saved"]["watchlistId"], 41);
     assert_eq!(trigger["watchlist-item-saved"]["watchlistItemId"], 101);
-
-    let prg_clear = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v2/watchlists/41/items/102")
-                .header("accept", "text/html")
-                .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from("title=Second&releaseDate=&posterPath="))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(prg_clear.status(), StatusCode::SEE_OTHER);
-    assert_eq!(prg_clear.headers()["location"], "/v2/watchlists/41");
-    assert_eq!(prg_clear.headers()["vary"], "HX-Request, Accept");
-
-    let json_partial = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v2/watchlists/41/items/103")
-                .header("content-type", "application/json")
-                .body(Body::from(json!({"title": "  Renamed Book  "}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(json_partial.status(), StatusCode::OK);
-    assert_eq!(json_partial.headers()["vary"], "HX-Request, Accept");
-    assert_eq!(
-        serde_json::from_str::<Value>(&body(json_partial).await).unwrap(),
-        json!({
-            "success": true,
-            "code": "edited",
-            "message": "Watchlist item edited.",
-            "watchlistId": 41,
-            "watchlistItemId": 103
-        })
-    );
 
     let after_detail = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
@@ -257,16 +244,6 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
         after_detail.watchlist.stats.cover_image.as_deref(),
         Some("https://images.example.com/v2-edited.jpg")
     );
-    let after_item_103 = after_detail
-        .items
-        .iter()
-        .find(|item| item.id == 103)
-        .unwrap();
-    assert_eq!(after_item_103.title, "Renamed Book");
-    assert_eq!(
-        after_item_103.poster_path.as_deref(),
-        Some("https://images.example/poster.jpg")
-    );
 
     let summaries = lists.all_summaries().await.unwrap();
     let summary_41 = summaries
@@ -283,7 +260,125 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
     );
 
     assert_eq!(schema_before, schema_snapshot(&database).await);
+}
+
+#[tokio::test]
+async fn web_edit_item_non_htmx_save_redirects() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let prg_clear = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/items/102")
+                .header("accept", "text/html")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("title=Second&releaseDate=&posterPath="))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(prg_clear.status(), StatusCode::SEE_OTHER);
+    assert_eq!(prg_clear.headers()["location"], "/v2/watchlists/41");
+    assert_eq!(prg_clear.headers()["vary"], "HX-Request, Accept");
+
+    let after_item_102 = lists.item(41, 102).await.unwrap().unwrap();
+    assert_eq!(after_item_102.title, "Second");
+    assert_eq!(after_item_102.release_date, None);
+    assert_eq!(after_item_102.poster_path, None);
+}
+
+#[tokio::test]
+async fn web_edit_item_json_partial_preserves_unmodified_columns() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let before_item_103 = lists.item(41, 103).await.unwrap().unwrap();
+
+    let json_partial = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/items/103")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"title": "  Renamed Book  "}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(json_partial.status(), StatusCode::OK);
+    assert_eq!(json_partial.headers()["vary"], "HX-Request, Accept");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body(json_partial).await).unwrap(),
+        json!({
+            "success": true,
+            "code": "edited",
+            "message": "Watchlist item edited.",
+            "watchlistId": 41,
+            "watchlistItemId": 103
+        })
+    );
+
+    let after_item_103 = lists.item(41, 103).await.unwrap().unwrap();
+    assert_eq!(after_item_103.title, "Renamed Book");
+    assert_eq!(after_item_103.poster_path, before_item_103.poster_path);
+    assert_eq!(after_item_103.release_date, before_item_103.release_date);
+    assert_eq!(
+        after_item_103.poster_path.as_deref(),
+        Some("https://images.example/poster.jpg")
+    );
+}
+
+#[tokio::test]
+async fn web_edit_item_v1_reads_edited_items() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
+
+    let htmx_saved = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/items/101")
+                .header("hx-request", "true")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "title=++Trimmed+From+V2++&releaseDate=2025&posterPath=https%3A%2F%2Fimages.example.com%2Fv2-edited.jpg",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(htmx_saved.status(), StatusCode::NO_CONTENT);
+
+    let prg_clear = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/items/102")
+                .header("accept", "text/html")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from("title=Second&releaseDate=&posterPath="))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(prg_clear.status(), StatusCode::SEE_OTHER);
+
     change_v1(&fixture, "check-v2-edited-items");
+}
+
+#[tokio::test]
+async fn web_edit_item_database_failure_rerenders_draft() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
 
     change_v1(&fixture, "reject-item-title");
     let db_error = app
@@ -312,7 +407,7 @@ async fn web_edit_item_negotiates_htmx_html_json_validates_and_preserves_unmodif
 }
 
 #[tokio::test]
-async fn release_order_edit_updates_order_token_next_unwatched_cover_and_v1_round_trip() {
+async fn release_order_edit_updates_order_token_next_unwatched_cover() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "release");
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
@@ -331,7 +426,6 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover_and_v1_roun
     let token_before = before.order_token.clone();
 
     let response = app
-        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -364,6 +458,34 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover_and_v1_roun
         after.watchlist.stats.cover_image.as_deref(),
         Some("/earliest-cover.jpg")
     );
+}
+
+#[tokio::test]
+async fn release_order_edit_v1_round_trip() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release");
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/items/103")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "releaseDate": "2018-05-01",
+                        "posterPath": "/earliest-cover.jpg"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
 
     change_v1(&fixture, "v1-edit-item");
     let after_v1 = lists.detail(41).await.unwrap().unwrap();
@@ -380,13 +502,12 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover_and_v1_roun
 }
 
 #[tokio::test]
-async fn mcp_edit_watchlist_items_preserves_schema_annotations_rejection_and_batch_isolation() {
+async fn mcp_edit_watchlist_items_tool_schema_annotations() {
     let fixture = Fixture::v1().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
-    let session = mcp_session(&app, "edit-item-mcp").await;
+    let session = mcp_session(&app, "edit-item-mcp-schema").await;
 
     let listed = result(
         rpc(
@@ -420,6 +541,15 @@ async fn mcp_edit_watchlist_items_preserves_schema_annotations_rejection_and_bat
         edit_tool["outputSchema"]["properties"]["results"]["items"]["required"],
         json!(["index", "success", "code", "message"])
     );
+}
+
+#[tokio::test]
+async fn mcp_edit_watchlist_items_rejects_malformed_batches() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
+
+    let session = mcp_session(&app, "edit-item-mcp-reject").await;
 
     for malformed in [
         json!({"edits": []}),
@@ -438,6 +568,16 @@ async fn mcp_edit_watchlist_items_preserves_schema_annotations_rejection_and_bat
         .await;
         assert_eq!(rejected["isError"], true, "{rejected}");
     }
+}
+
+#[tokio::test]
+async fn mcp_edit_watchlist_items_ordered_batch_outcomes() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let session = mcp_session(&app, "edit-item-mcp-batch").await;
 
     let batch = result(
         rpc(
@@ -551,6 +691,16 @@ async fn mcp_edit_watchlist_items_preserves_schema_annotations_rejection_and_bat
     assert_eq!(persisted_102.title, "Second");
     assert_eq!(persisted_102.release_date, None);
     assert_eq!(persisted_102.poster_path, None);
+}
+
+#[tokio::test]
+async fn mcp_edit_watchlist_items_batch_isolates_internal_error() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let session = mcp_session(&app, "edit-item-mcp-isolate").await;
 
     change_v1(&fixture, "reject-item-title");
     let isolated_error = result(

@@ -1337,24 +1337,6 @@ async fn mcp_order_mode_batch_updated_not_found_validation() {
     let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     let session = mcp_session(&app, "order-mode-batch").await;
 
-    let before_get = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41}}}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
-    let release_token = before_get["structuredContent"]["orderToken"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert_eq!(
-        before_get["structuredContent"]["watchlist"]["itemOrderMode"],
-        "release"
-    );
-
     let batch = result(
         rpc(
             &app,
@@ -1375,6 +1357,44 @@ async fn mcp_order_mode_batch_updated_not_found_validation() {
     assert_eq!(results[1]["watchlistId"], 999999);
     assert_eq!(results[2]["code"], "validation_error");
     assert_eq!(results[2]["message"], "No fields to update.");
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_after_custom_batch_shows_new_order_token() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "release-tie-breaks");
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "order-mode-token").await;
+
+    let before_get = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let release_token = before_get["structuredContent"]["orderToken"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        before_get["structuredContent"]["watchlist"]["itemOrderMode"],
+        "release"
+    );
+
+    let _ = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_watchlists","arguments":{"watchlists":[
+                {"watchlistId":41,"itemOrderMode":"custom"}
+            ]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
 
     let after_custom_get = result(
         rpc(

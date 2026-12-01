@@ -372,56 +372,64 @@ async fn release_mode_rejects_reorder() {
     assert_eq!(result["code"], "not_custom_mode");
 }
 
-#[tokio::test]
-async fn web_reorder_preserves_validation_and_domain_failure_contracts() {
+async fn assert_web_reorder_failure(
+    moved: i64,
+    reference: i64,
+    position: &str,
+    code: &str,
+    message: &str,
+) {
     let fixture = Fixture::v1().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let lists = janus_v2::Watchlists(database.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
     let app = janus_v2::database_router(database);
-    for (moved, reference, position, code, message) in [
-        (102, 103, "sideways", "validation_error", "Invalid position"),
-        (
-            102,
-            102,
-            "sideways",
-            "invalid_reorder",
-            "Moved item and reference item must differ",
-        ),
-        (
-            102,
-            102,
-            "after",
-            "invalid_reorder",
-            "Moved item and reference item must differ",
-        ),
-        (
-            999,
-            103,
-            "before",
-            "invalid_item",
-            "Moved item does not belong to this watchlist",
-        ),
-    ] {
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/v2/watchlists/41/reorder")
-                    .header("content-type", "application/json")
-                    .body(json_reorder_body(moved, reference, position))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            serde_json::from_str::<Value>(&body(response).await).unwrap(),
-            json!({"success":false,"code":code,"message":message})
-        );
-    }
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/watchlists/41/reorder")
+                .header("content-type", "application/json")
+                .body(json_reorder_body(moved, reference, position))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body(response).await).unwrap(),
+        json!({"success":false,"code":code,"message":message})
+    );
     assert_eq!(lists.detail(41).await.unwrap().unwrap(), before);
+}
+
+#[tokio::test]
+async fn web_reorder_invalid_position_is_validation_error() {
+    assert_web_reorder_failure(102, 103, "sideways", "validation_error", "Invalid position").await;
+}
+
+#[tokio::test]
+async fn web_reorder_same_item_is_invalid_reorder() {
+    assert_web_reorder_failure(
+        102,
+        102,
+        "after",
+        "invalid_reorder",
+        "Moved item and reference item must differ",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn web_reorder_foreign_item_is_invalid_item() {
+    assert_web_reorder_failure(
+        999,
+        103,
+        "before",
+        "invalid_item",
+        "Moved item does not belong to this watchlist",
+    )
+    .await;
 }
 
 #[tokio::test]
