@@ -33,8 +33,11 @@ async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_reada
         .expect_err("unexpected column must fail schema validation");
     let message = error.to_string();
     assert!(
-        message.contains("Incompatible v1 schema") && message.contains("watchlists"),
-        "schema mismatch must name the table: {message}"
+        message.contains("Incompatible v1 schema")
+            && message.contains("watchlists")
+            && message.contains("expected")
+            && message.contains("got"),
+        "schema mismatch must name the table and report expected vs actual: {message}"
     );
     assert_eq!(before, std::fs::read(&fixture.0).unwrap());
     let wal = Fixture::v1().await;
