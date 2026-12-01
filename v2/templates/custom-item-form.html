@@ -1,0 +1,93 @@
+<form
+  id="custom-item-form"
+  class="dialog-form"
+  method="post"
+  action="/v2/search/custom"
+  hx-post="/v2/search/custom"
+  hx-target="#custom-item-form"
+  hx-swap="outerHTML"
+  hx-disabled-elt="#custom-item-dialog button"
+  hx-indicator="#custom-item-pending"
+  novalidate
+>
+  <fieldset class="dialog-fields">
+    <legend class="visually-hidden">Add custom item</legend>
+    <div class="form-field">
+      <label for="custom-item-title">Title</label>
+      <input
+        id="custom-item-title"
+        name="title"
+        type="text"
+        value="{{ custom_form.title }}"
+        placeholder="e.g. My Favorite obscure movie"
+        autocomplete="off"
+        required
+        {% if custom_form.year_error == "" %}autofocus{% endif %}
+        {% if custom_form.title_error != "" %}aria-invalid="true" aria-describedby="custom-item-title-error"{% endif %}
+      />
+      <p id="custom-item-title-error" class="form-error" role="alert">
+        {{- custom_form.title_error -}}
+      </p>
+    </div>
+    <div class="custom-item-row">
+      <div class="form-field">
+        <label for="custom-item-type">Type</label>
+        <select id="custom-item-type" name="mediaType">
+          <option value="movie" {% if custom_form.media_type == "movie" %}selected{% endif %}>
+            Movie
+          </option>
+          <option value="tv" {% if custom_form.media_type == "tv" %}selected{% endif %}>
+            TV Show
+          </option>
+          <option value="book" {% if custom_form.media_type == "book" %}selected{% endif %}>
+            Book
+          </option>
+          <option value="game" {% if custom_form.media_type == "game" %}selected{% endif %}>
+            Game
+          </option>
+          <option value="comic" {% if custom_form.media_type == "comic" %}selected{% endif %}>
+            Comic
+          </option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label for="custom-item-year">Year (Optional)</label>
+        <input
+          id="custom-item-year"
+          name="year"
+          type="text"
+          value="{{ custom_form.year }}"
+          placeholder="YYYY"
+          autocomplete="off"
+          {% if custom_form.year_error != "" %}autofocus aria-invalid="true" aria-describedby="custom-item-year-error"{% endif %}
+        />
+        <p id="custom-item-year-error" class="form-error" role="alert">
+          {{- custom_form.year_error -}}
+        </p>
+      </div>
+    </div>
+    <div class="form-field">
+      <label for="custom-item-overview">Description (Optional)</label>
+      <textarea
+        id="custom-item-overview"
+        name="overview"
+        placeholder="Brief description..."
+        rows="3"
+      >{{- custom_form.overview -}}</textarea>
+    </div>
+  </fieldset>
+  <p id="custom-item-form-error" class="form-error" role="alert">{{- custom_form.form_error -}}</p>
+  <footer class="dialog-footer">
+    <span id="custom-item-pending" class="htmx-indicator" role="status">Creating…</span>
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="custom-item-dialog"
+      command="request-close"
+      data-custom-item-dialog-close
+    >
+      Cancel
+    </button>
+    <button type="submit" class="button-primary">Create item</button>
+  </footer>
+</form>

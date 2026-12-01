@@ -63,14 +63,57 @@
       hx-trigger="revealed"
       hx-target="this"
       hx-swap="outerHTML"
-      hx-select=".search-hit, #search-more"
+      hx-select=".search-hit, #search-more, #search-end"
       hx-sync="#search-results:abort"
       role="status"
       aria-label="Loading more results"
     >
       <span class="htmx-indicator">Loading more...</span>
     </div>
+    {% else %}
+    <div id="search-end" class="search-end">
+      <p class="search-status">Can't find what you're looking for?</p>
+      <button
+        type="button"
+        class="search-custom-button search-custom-button-compact"
+        data-custom-item-open
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        >
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Create Custom Item
+      </button>
+    </div>
     {% endif %}
+  </div>
+  {% else %}
+  <div id="search-end" class="search-empty-actions">
+    <button type="button" class="search-custom-button" data-custom-item-open>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      Create Custom Item
+    </button>
   </div>
   {% endif %}
 </section>

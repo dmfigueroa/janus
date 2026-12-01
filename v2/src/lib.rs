@@ -138,6 +138,10 @@ pub fn database_router_with(
         .route("/v2/search", get(features::search::web::search))
         .route("/v2/search/detail", get(features::search::web::detail))
         .route(
+            "/v2/search/custom",
+            axum::routing::post(features::search::web::create_custom),
+        )
+        .route(
             "/v2/search/add",
             axum::routing::post(features::search::web::add),
         )

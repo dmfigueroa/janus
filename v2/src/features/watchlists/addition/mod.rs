@@ -1,6 +1,7 @@
 //! Watchlist addition. Destination checks and provider HTTP finish before the
 //! SQLite write transaction opens.
 
+mod custom;
 mod destination;
 mod movie;
 pub mod order;
@@ -14,6 +15,10 @@ use sea_orm::DbErr;
 
 use super::Watchlists;
 
+pub use custom::{
+    CustomItemAddition, CustomItemKind, CustomMediaType, UNSUPPORTED_TV_SOURCE_MESSAGE,
+    add_custom_item, custom_parent_id, new_custom_id,
+};
 pub use destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
 pub use request::{InsertionIntent, MediaAddition, ProviderConfig};
 

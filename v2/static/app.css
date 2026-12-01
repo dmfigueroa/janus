@@ -1679,6 +1679,7 @@ watchlist-reorder[aria-busy="true"] {
   }
 
   .form-field input[type="text"],
+  .form-field select,
   .form-field textarea {
     width: 100%;
     min-height: var(--control-size);
@@ -1686,8 +1687,21 @@ watchlist-reorder[aria-busy="true"] {
     border: var(--border-size-1) solid var(--border);
     border-radius: var(--size-2);
     background: var(--bg-canvas);
+    color: inherit;
     font-size: var(--font-size-sm);
     line-height: var(--size-4);
+  }
+
+  .custom-item-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--size-3);
+  }
+
+  @media (min-width: 30rem) {
+    .custom-item-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .form-field textarea {
@@ -1833,6 +1847,7 @@ watchlist-reorder[aria-busy="true"] {
     button,
     .dialog-close,
     .form-field input[type="text"],
+    .form-field select,
     .order-field label {
       min-height: var(--control-size-lg);
     }
@@ -2217,6 +2232,56 @@ watchlist-reorder[aria-busy="true"] {
 .search-status {
   margin: 0;
   text-align: center;
+}
+
+.search-empty-actions {
+  display: grid;
+  justify-items: center;
+  margin-top: var(--size-5);
+}
+
+.search-end {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: var(--size-3);
+  margin-top: var(--size-4);
+  padding-block: var(--size-6);
+  border-top: var(--border-size-1) solid var(--border);
+}
+
+.search-custom-button {
+  display: inline-flex;
+  gap: var(--size-2);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-size-lg);
+  padding: 0 var(--size-4);
+  border: var(--border-size-1) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.search-custom-button-compact {
+  min-height: var(--control-size);
+  padding: 0 var(--size-3);
+}
+
+.search-custom-button:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-custom-button:not(:disabled):hover {
+    background: var(--bg-subtle);
+  }
 }
 
 .search-add-alert {
@@ -2666,7 +2731,8 @@ watchlist-reorder[aria-busy="true"] {
   .search-form button:active:not(:disabled),
   .search-tabs a:active,
   .search-hit button:active,
-  .notification-action:active {
+  .notification-action:active,
+  .search-custom-button:active:not(:disabled) {
     transform: none;
   }
 

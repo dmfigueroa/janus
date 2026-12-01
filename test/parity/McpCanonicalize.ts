@@ -3,6 +3,9 @@ import type { SqliteStateSnapshot } from "./SqliteCheckRep";
 
 const SECOND_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 const MILLIS_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/;
+const CUSTOM_UUID_ID =
+  /^custom-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CUSTOM_ID_KEYS = new Set(["tmdbId", "tmdb_id", "providerId"]);
 const TIMESTAMP_KEYS = new Set([
   "createdAt",
   "updatedAt",
@@ -50,6 +53,9 @@ function canonicalizeStringField(
   key: string | undefined,
 ): unknown {
   if (key === "nextCursor") return decodeCanonicalCursor(value);
+  if (key !== undefined && CUSTOM_ID_KEYS.has(key) && CUSTOM_UUID_ID.test(value)) {
+    return "<custom-uuid>";
+  }
   return isTimestampKey(key) ? canonicalizeTimestamp(value, fixtureTimestamps, key) : value;
 }
 

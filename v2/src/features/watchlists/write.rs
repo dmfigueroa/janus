@@ -167,6 +167,10 @@ impl ItemTitle {
         Ok(Self(trimmed.to_owned()))
     }
 
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     pub fn into_inner(self) -> String {
         self.0
     }
@@ -197,6 +201,10 @@ impl ReleaseDate {
             return Err(ItemMetadataError::ReleaseDateInvalid);
         }
         Err(ItemMetadataError::ReleaseDateFormat)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 
     pub fn into_inner(self) -> String {

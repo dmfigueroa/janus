@@ -2,7 +2,7 @@ mod common;
 
 use common::mcp_contract::assert_output_matches;
 use janus_v2::addition::MediaAddition;
-use janus_v2::mcp::media::{parse_addition, tool};
+use janus_v2::mcp::media::{parse_addition, parse_custom_addition, tool};
 use serde_json::json;
 
 #[test]
@@ -111,4 +111,68 @@ fn episode_parent_accepts_a_prefixed_tmdb_show_id() {
             ..
         }
     ));
+}
+
+#[test]
+fn custom_addition_projection_matches_its_output_schema() {
+    let tool = tool("add_custom_items_to_watchlists").expect("custom add tool");
+    let added = json!({
+        "results": [{
+            "index": 0,
+            "success": true,
+            "code": "added",
+            "message": "Added to watchlist",
+            "watchlistId": 42,
+            "mediaType": "movie",
+            "affectedCount": 1
+        }]
+    });
+    let internal = json!({
+        "results": [{
+            "index": 1,
+            "success": false,
+            "code": "internal_error",
+            "message": "The operation failed unexpectedly. Verify its state before retrying."
+        }]
+    });
+    assert_output_matches("add_custom_items_to_watchlists", &tool, &added);
+    assert_output_matches("add_custom_items_to_watchlists", &tool, &internal);
+}
+
+#[test]
+fn custom_addition_parser_keeps_v1_validation_messages() {
+    let cases = [
+        (
+            json!({"watchlistId": 42, "title": "   ", "mediaType": "movie"}),
+            "Title is required.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Bad", "mediaType": "movie", "year": "20x5"}),
+            "Release date must be YYYY or YYYY-MM-DD.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Bad", "mediaType": "movie", "releaseDate": "2025-02-29"}),
+            "Release date must be a valid calendar date.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Pilot", "mediaType": "episode"}),
+            "Series title is required.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Pilot", "mediaType": "episode", "parentTitle": "Show"}),
+            "Episode label is required.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Anchored", "mediaType": "movie", "insertionPosition": "before"}),
+            "referenceItemId is required when insertionPosition is before or after.",
+        ),
+        (
+            json!({"watchlistId": 42, "title": "Extra Ref", "mediaType": "movie", "referenceItemId": 101}),
+            "referenceItemId may only be set when insertionPosition is before or after.",
+        ),
+    ];
+    for (entry, message) in cases {
+        let error = parse_custom_addition(entry.as_object().unwrap()).unwrap_err();
+        assert_eq!(error, message);
+    }
 }

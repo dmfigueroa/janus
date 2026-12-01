@@ -101,14 +101,15 @@ The existing directory must be mounted, including WAL/SHM sidecars.
 - `/v2/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
 - `POST /v2/watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
 - `POST /v2/watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
-- `/v2/search`: movie and television search. Game, book, and comic searches report the provider
-  unavailable, and anime or manga shows the deprecation notice. Tabs, paged results, and the
-  detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared addition operation.
+- `/v2/search`: movie and television search plus custom-item creation. Game, book, and comic searches report the provider
+  unavailable, and anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /v2/search/custom`), and the
+  detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared provider and custom addition operations.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.
 - `/v2/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
   `list_lineups`, `get_lineup`, `create_watchlists`, `update_watchlists`,
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
-  `search_media`, `skip_watchlists`, `add_media_to_watchlists`.
+  `search_media`, `skip_watchlists`, `add_media_to_watchlists`,
+  `add_custom_items_to_watchlists`.
 - `/v2/health/live`: HTTP liveness.
 - `/v2/health/ready`: compatibility-validated application readiness.
 
@@ -185,8 +186,8 @@ See [PARITY.md](PARITY.md) for evidence and outstanding acceptance.
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
 `v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
-`v2/tests/browse-browser.cjs`, `v2/tests/watchlist-form-browser.cjs`, and
-`v2/tests/watched-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+`v2/tests/browse-browser.cjs`, `v2/tests/watchlist-form-browser.cjs`,
+`v2/tests/watched-browser.cjs`, and `v2/tests/custom-item-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks
