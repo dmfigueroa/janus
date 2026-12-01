@@ -9,17 +9,22 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_pagination() {
+async fn mcp_read_session(label: &str) -> (Fixture, axum::Router, String) {
     let fixture = Fixture::v1().await;
     let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
-    let session = mcp_session(&app, "read-test").await;
+    let session = mcp_session(&app, label).await;
     let _ = rpc(
         &app,
         json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
         Some(&session),
     )
     .await;
+    (fixture, app, session)
+}
+
+#[tokio::test]
+async fn mcp_tools_list_returns_eleven_tools() {
+    let (_fixture, app, session) = mcp_read_session("tools-list").await;
     let tools = result(
         rpc(
             &app,
@@ -30,7 +35,20 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
     )
     .await;
     assert_eq!(tools["tools"].as_array().unwrap().len(), 11);
-    let read=result(rpc(&app,json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_first_page_matches_stored_envelope() {
+    let (_fixture, app, session) = mcp_read_session("get-first-page").await;
+    let read = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert!(read.get("resultType").is_none());
     assert!(read.get("isError").is_none());
     let data = &read["structuredContent"];
@@ -57,12 +75,60 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
         *data
     );
     assert!(data["orderToken"].as_str().unwrap().starts_with("sha256:"));
-    let second=result(rpc(&app,json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1,"cursor":data["nextCursor"]}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_cursor_returns_next_item() {
+    let (_fixture, app, session) = mcp_read_session("get-cursor-page").await;
+    let first = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let second = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1,"cursor":first["structuredContent"]["nextCursor"]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(second["structuredContent"]["items"][0]["id"], 101);
     assert_eq!(second["structuredContent"]["items"][0]["isWatched"], false);
-    let search=result(rpc(&app,json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_watchlists","arguments":{"query":"CAFÉ"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_search_watchlists_accent_folds_cafe() {
+    let (_fixture, app, session) = mcp_read_session("search-cafe").await;
+    let search = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_watchlists","arguments":{"query":"CAFÉ"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(search["structuredContent"]["watchlists"][0]["id"], 41);
-    let titles=result(rpc(&app,json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"resultView":"titles"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_titles_view_groups_show() {
+    let (_fixture, app, session) = mcp_read_session("get-titles").await;
+    let titles = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"resultView":"titles"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(
         titles["structuredContent"]["titles"][0]["matchingItemCount"],
         2
@@ -71,18 +137,79 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
         titles["structuredContent"]["titles"][0]["providerId"],
         "show-1"
     );
-    let bad_cursor=result(rpc(&app,json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":2,"cursor":data["nextCursor"]}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_rejects_cursor_when_page_size_changes() {
+    let (_fixture, app, session) = mcp_read_session("bad-cursor-size").await;
+    let first = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let bad_cursor = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":2,"cursor":first["structuredContent"]["nextCursor"]}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(bad_cursor["isError"], true);
-    let find=result(rpc(&app,json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"query":"SHOW","resultView":"titles"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_find_watchlist_items_query_in_titles_view() {
+    let (_fixture, app, session) = mcp_read_session("find-titles").await;
+    let find = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"query":"SHOW","resultView":"titles"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(
         find["structuredContent"]["titles"][0]["matchingItemCount"],
         2
     );
-    let provider=result(rpc(&app,json!({"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"ep-1","mediaType":"episode"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_find_by_provider_item_id_omits_watchlist_and_cursor() {
+    let (_fixture, app, session) = mcp_read_session("find-provider").await;
+    let provider = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"ep-1","mediaType":"episode"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(provider["structuredContent"]["items"][0]["id"], 101);
     assert!(provider["structuredContent"].get("watchlist").is_none());
     assert!(provider["structuredContent"].get("nextCursor").is_none());
-    let parent_items=result(rpc(&app,json!({"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"show-1","mediaType":"episode"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_find_by_parent_id_returns_both_episodes() {
+    let (_fixture, app, session) = mcp_read_session("find-parent-items").await;
+    let parent_items = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"show-1","mediaType":"episode"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(
         parent_items["structuredContent"]["items"]
             .as_array()
@@ -92,7 +219,20 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
             .collect::<Vec<_>>(),
         vec![102, 101]
     );
-    let parent_titles=result(rpc(&app,json!({"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"show-1","mediaType":"episode","resultView":"titles"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_find_parent_titles_view() {
+    let (_fixture, app, session) = mcp_read_session("find-parent-titles").await;
+    let parent_titles = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"provider":"tmdb","providerId":"show-1","mediaType":"episode","resultView":"titles"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(
         parent_titles["structuredContent"]["titles"],
         json!([{
@@ -103,12 +243,42 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
             "matchingItemCount": 2
         }])
     );
-    let missing=result(rpc(&app,json!({"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":999,"watchlistItemId":101}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_find_missing_watchlist_is_empty_success() {
+    let (_fixture, app, session) = mcp_read_session("find-missing").await;
+    let missing = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":999,"watchlistItemId":101}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(missing["structuredContent"]["items"], json!([]));
     assert!(missing.get("isError").is_none());
-    let invalid_selector=result(rpc(&app,json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"watchlistItemId":101,"pageSize":1}}}),Some(&session)).await).await;
-    assert_eq!(invalid_selector["isError"], true);
+}
 
+#[tokio::test]
+async fn mcp_find_item_id_with_page_size_is_tool_error() {
+    let (_fixture, app, session) = mcp_read_session("find-invalid-selector").await;
+    let invalid_selector = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"find_watchlist_items","arguments":{"watchlistId":41,"watchlistItemId":101,"pageSize":1}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(invalid_selector["isError"], true);
+}
+
+#[tokio::test]
+async fn mcp_discovery_rejects_invalid_argument_types() {
+    let (_fixture, app, session) = mcp_read_session("invalid-arg-types").await;
     for (name, arguments) in [
         ("list_watchlists", json!({"order":123})),
         ("get_watchlist", json!({"watchlistId":41,"resultView":123})),
@@ -117,17 +287,64 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
             json!({"watchlistId":999999,"watchlistItemId":-1}),
         ),
     ] {
-        let response=result(rpc(&app,json!({"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":name,"arguments":arguments}}),Some(&session)).await).await;
+        let response = result(
+            rpc(
+                &app,
+                json!({"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":name,"arguments":arguments}}),
+                Some(&session),
+            )
+            .await,
+        )
+        .await;
         assert_eq!(response["isError"], true, "{response}");
     }
-    let coerced=result(rpc(&app,json!({"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":"41.0","pageSize":1.0}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_coerces_numeric_ids() {
+    let (_fixture, app, session) = mcp_read_session("coerce-ids").await;
+    let coerced = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":"41.0","pageSize":1.0}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(coerced["structuredContent"]["items"][0]["id"], 102);
     for selector in [json!("0x29"), json!(["41"]), json!(41.0)] {
-        let response = result(rpc(&app, json!({"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":selector,"pageSize":1,"query":false,"ignored":123}}}), Some(&session)).await).await;
+        let response = result(
+            rpc(
+                &app,
+                json!({"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":selector,"pageSize":1,"query":false,"ignored":123}}}),
+                Some(&session),
+            )
+            .await,
+        )
+        .await;
         assert_eq!(response["structuredContent"]["items"][0]["id"], 102);
     }
-    let greek=result(rpc(&app,json!({"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"search_watchlists","arguments":{"query":"ος"}}}),Some(&session)).await).await;
+}
+
+#[tokio::test]
+async fn mcp_search_watchlists_greek_query_returns_list_42() {
+    let (_fixture, app, session) = mcp_read_session("search-greek").await;
+    let greek = result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"search_watchlists","arguments":{"query":"ος"}}}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(greek["structuredContent"]["watchlists"][0]["id"], 42);
+}
+
+#[tokio::test]
+async fn mcp_get_watchlist_rejects_crossed_view_cursors() {
+    let (_fixture, app, session) = mcp_read_session("crossed-cursors").await;
     for (name, arguments) in [
         (
             "get_watchlist",
@@ -138,12 +355,33 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
             json!({"watchlistId":41,"query":"show","pageSize":1}),
         ),
     ] {
-        let response=result(rpc(&app,json!({"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":name,"arguments":arguments}}),Some(&session)).await).await;
+        let response = result(
+            rpc(
+                &app,
+                json!({"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":name,"arguments":arguments}}),
+                Some(&session),
+            )
+            .await,
+        )
+        .await;
         let cursor = &response["structuredContent"]["nextCursor"];
         assert!(cursor.is_string(), "{response}");
-        let crossed=result(rpc(&app,json!({"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1,"cursor":cursor}}}),Some(&session)).await).await;
+        let crossed = result(
+            rpc(
+                &app,
+                json!({"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"get_watchlist","arguments":{"watchlistId":41,"pageSize":1,"cursor":cursor}}}),
+                Some(&session),
+            )
+            .await,
+        )
+        .await;
         assert_eq!(crossed["isError"], true, "{crossed}");
     }
+}
+
+#[tokio::test]
+async fn mcp_missing_session_is_not_found() {
+    let (_fixture, app, _session) = mcp_read_session("missing-session-setup").await;
     let unknown = rpc(
         &app,
         json!({"jsonrpc":"2.0","id":10,"method":"tools/list"}),
@@ -151,6 +389,11 @@ async fn mcp_discovers_and_reads_existing_watchlist_with_baseline_envelopes_and_
     )
     .await;
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn mcp_deleting_session_makes_later_list_not_found() {
+    let (_fixture, app, session) = mcp_read_session("delete-session").await;
     let terminated = app
         .clone()
         .oneshot(
@@ -225,11 +468,8 @@ async fn mcp_discovery_reports_database_failures_without_internal_details() {
 }
 
 #[tokio::test]
-async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
-    use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults,
-        Watchlists,
-    };
+async fn feature_discovery_list_page_size_one_returns_watchlist_42() {
+    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let page = lists
@@ -243,7 +483,13 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
         .await
         .unwrap();
     assert_eq!(page.watchlists[0].watchlist.id, 42);
-    let cursor = page.next_cursor.unwrap();
+}
+
+#[tokio::test]
+async fn feature_discovery_search_matches_decomposed_cafe() {
+    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let searched = lists
         .summaries(
             Operation::Search,
@@ -255,6 +501,26 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
         .await
         .unwrap();
     assert_eq!(searched.watchlists[0].watchlist.id, 41);
+}
+
+#[tokio::test]
+async fn feature_discovery_list_cursor_is_invalid_on_search() {
+    use janus_v2::{
+        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let page = lists
+        .summaries(
+            Operation::List,
+            Request {
+                page_size: Some(1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let cursor = page.next_cursor.unwrap();
     assert!(matches!(
         lists
             .summaries(
@@ -268,6 +534,41 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
             .await,
         Err(DiscoveryError::InvalidInput(_))
     ));
+}
+
+#[tokio::test]
+async fn feature_discovery_titles_view_groups_show_one() {
+    use janus_v2::{
+        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let titles = lists
+        .items(
+            Operation::Get,
+            Request {
+                watchlist_id: Some(41),
+                result_view: Some("titles".into()),
+                page_size: Some(1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let ItemResults::Titles(grouped) = &titles.results else {
+        panic!("expected grouped titles");
+    };
+    assert_eq!(grouped[0].matching_item_count, 2);
+    assert_eq!(grouped[0].provider_id, "show-1");
+}
+
+#[tokio::test]
+async fn feature_discovery_title_cursor_is_invalid_on_default_item_view() {
+    use janus_v2::{
+        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let titles = lists
         .items(
             Operation::Get,
@@ -281,11 +582,6 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
         .await
         .unwrap();
     let title_cursor = titles.next_cursor.clone().unwrap();
-    let ItemResults::Titles(grouped) = &titles.results else {
-        panic!("expected grouped titles");
-    };
-    assert_eq!(grouped[0].matching_item_count, 2);
-    assert_eq!(grouped[0].provider_id, "show-1");
     assert!(matches!(
         lists
             .items(
@@ -300,6 +596,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
             .await,
         Err(DiscoveryError::InvalidInput(_))
     ));
+}
+
+#[tokio::test]
+async fn feature_discovery_find_by_id_omits_watchlist_and_cursor() {
+    use janus_v2::{
+        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let exact = lists
         .items(
             Operation::Find,
@@ -317,6 +622,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
     assert_eq!(items[0].id, 101);
     assert!(exact.watchlist.is_none());
     assert!(exact.next_cursor.is_none());
+}
+
+#[tokio::test]
+async fn feature_discovery_find_by_provider_returns_101() {
+    use janus_v2::{
+        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let provider = lists
         .items(
             Operation::Find,
@@ -337,6 +651,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
         items.iter().map(|item| item.id).collect::<Vec<_>>(),
         vec![101]
     );
+}
+
+#[tokio::test]
+async fn feature_discovery_find_on_missing_watchlist_is_empty_success() {
+    use janus_v2::{
+        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let missing = lists
         .items(
             Operation::Find,
@@ -350,6 +673,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
         .unwrap();
     assert!(missing.watchlist.is_none());
     assert!(matches!(&missing.results, ItemResults::Items(items) if items.is_empty()));
+}
+
+#[tokio::test]
+async fn feature_discovery_find_with_query_is_invalid() {
+    use janus_v2::{
+        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     assert!(matches!(
         lists
             .items(
@@ -363,6 +695,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
             .await,
         Err(DiscoveryError::InvalidInput(_))
     ));
+}
+
+#[tokio::test]
+async fn feature_discovery_find_with_page_size_is_invalid() {
+    use janus_v2::{
+        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     assert!(matches!(
         lists
             .items(
@@ -377,6 +718,15 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
             .await,
         Err(DiscoveryError::InvalidInput(_))
     ));
+}
+
+#[tokio::test]
+async fn feature_discovery_unknown_list_order_is_invalid() {
+    use janus_v2::{
+        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     assert!(matches!(
         lists
             .summaries(
@@ -392,10 +742,8 @@ async fn feature_discovery_shares_order_search_selection_and_cursor_rules() {
 }
 
 #[tokio::test]
-async fn discovery_cursors_keep_v1_binding_bytes_and_continue_old_pages() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
-    };
+async fn discovery_summary_cursor_keeps_v1_binding_bytes() {
+    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let page = lists
@@ -412,6 +760,15 @@ async fn discovery_cursors_keep_v1_binding_bytes_and_continue_old_pages() {
         page.next_cursor.as_deref(),
         Some("eyJvZmZzZXQiOjEsIm9yZGVyIjoiZGVzYyIsIm9yZGVyQnkiOiJjcmVhdGVkQXQifQ")
     );
+}
+
+#[tokio::test]
+async fn discovery_item_cursor_keeps_v1_binding_bytes_and_continues() {
+    use janus_v2::{
+        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+    };
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let items = lists
         .items(
             Operation::Get,
@@ -530,7 +887,7 @@ async fn empty_watchlist_stats_report_zero_progress_and_no_selection() {
 }
 
 #[tokio::test]
-async fn all_summaries_matches_individual_reads_for_empty_partial_and_completed_lists() {
+async fn all_summaries_partial_stats_match_individual_reads() {
     use janus_v2::Watchlists;
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
@@ -545,13 +902,27 @@ async fn all_summaries_matches_individual_reads_for_empty_partial_and_completed_
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
     assert_eq!(partial.stats.cover_media_type.as_deref(), Some("episode"));
+}
+
+#[tokio::test]
+async fn all_summaries_empty_stats_match_individual_reads() {
+    use janus_v2::Watchlists;
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let summaries = lists.all_summaries().await.unwrap();
     let empty = summaries
         .iter()
         .find(|summary| summary.watchlist.id == 42)
         .unwrap();
     assert_eq!(empty.stats.total_items, 0);
     assert!(empty.stats.next_unwatched.is_none());
+}
 
+#[tokio::test]
+async fn all_summaries_completed_list_after_watch_all() {
+    use janus_v2::Watchlists;
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     change_v1(&fixture, "watch-all");
     let completed = lists
         .all_summaries()
@@ -598,7 +969,7 @@ async fn counted_home_summaries(fixture: &Fixture) -> (usize, Vec<janus_v2::Watc
 }
 
 #[tokio::test]
-async fn home_summary_reads_use_a_fixed_statement_budget() {
+async fn home_summary_reads_partial_and_empty_within_budget() {
     let fixture = Fixture::v1().await;
     let (two_watchlists, summaries) = counted_home_summaries(&fixture).await;
     let partial = summaries
@@ -618,7 +989,12 @@ async fn home_summary_reads_use_a_fixed_statement_budget() {
         "home summary read used {two_watchlists} statements for {} watchlists, budget is {HOME_SUMMARY_STATEMENT_BUDGET}",
         summaries.len()
     );
+}
 
+#[tokio::test]
+async fn home_summary_completing_a_list_keeps_statement_count() {
+    let fixture = Fixture::v1().await;
+    let (two_watchlists, _) = counted_home_summaries(&fixture).await;
     change_v1(&fixture, "watch-all");
     let (completed_watchlists, completed) = counted_home_summaries(&fixture).await;
     let completed_list = completed
@@ -631,7 +1007,12 @@ async fn home_summary_reads_use_a_fixed_statement_budget() {
         completed_watchlists, two_watchlists,
         "completing a watchlist must not change the statement count"
     );
+}
 
+#[tokio::test]
+async fn home_summary_bulk_lists_keep_fixed_statement_budget() {
+    let baseline = Fixture::v1().await;
+    let (two_watchlists, _) = counted_home_summaries(&baseline).await;
     let bulk = Fixture::v1().await;
     change_v1(&bulk, "bulk");
     let (bulk_watchlists, bulk_summaries) = counted_home_summaries(&bulk).await;
@@ -659,36 +1040,40 @@ async fn home_summary_reads_use_a_fixed_statement_budget() {
 }
 
 #[tokio::test]
-async fn summary_discovery_uses_efficient_counts_and_cover_fallback() {
+async fn summary_discovery_partial_stats() {
     use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
-    let summary = |page: janus_v2::SummaryPage| {
-        page.watchlists
-            .into_iter()
-            .find(|watchlist| watchlist.watchlist.id == 41)
-            .unwrap()
-    };
-    let partial = summary(
-        lists
-            .summaries(Operation::List, Request::default())
-            .await
-            .unwrap(),
-    );
+    let partial = lists
+        .summaries(Operation::List, Request::default())
+        .await
+        .unwrap()
+        .watchlists
+        .into_iter()
+        .find(|watchlist| watchlist.watchlist.id == 41)
+        .unwrap();
     assert_eq!(partial.stats.total_items, 3);
     assert_eq!(partial.stats.watched_items, 1);
     assert_eq!(partial.stats.progress, 33);
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
     assert_eq!(partial.stats.cover_media_type.as_deref(), Some("episode"));
+}
 
+#[tokio::test]
+async fn summary_discovery_completed_cover_fallback() {
+    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     change_v1(&fixture, "watch-all");
-    let completed = summary(
-        lists
-            .summaries(Operation::List, Request::default())
-            .await
-            .unwrap(),
-    );
+    let completed = lists
+        .summaries(Operation::List, Request::default())
+        .await
+        .unwrap()
+        .watchlists
+        .into_iter()
+        .find(|watchlist| watchlist.watchlist.id == 41)
+        .unwrap();
     assert_eq!(completed.stats.progress, 100);
     assert!(completed.stats.next_unwatched.is_none());
     assert_eq!(completed.stats.cover_image.as_deref(), Some("/poster.jpg"));
@@ -756,7 +1141,7 @@ async fn summary_discovery_page_matches_all_summaries() {
 }
 
 #[tokio::test]
-async fn summary_discovery_stays_coherent_during_concurrent_writes() {
+async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
     use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
     use std::sync::{Arc, Mutex};
 
@@ -803,6 +1188,34 @@ async fn summary_discovery_stays_coherent_during_concurrent_writes() {
     assert_eq!(during_stats.progress, 33);
     assert_eq!(during_stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(during_stats.cover_image.is_none());
+}
+
+#[tokio::test]
+async fn summary_discovery_post_commit_stats_after_concurrent_write() {
+    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use std::sync::{Arc, Mutex};
+
+    const COMMIT_AFTER_STATEMENTS: usize = 2;
+
+    let fixture = Fixture::v1().await;
+    let mut database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let held = Arc::new(Mutex::new(Some(HeldWrite::watch_all(&fixture.0))));
+    let statements = Arc::new(AtomicUsize::new(0));
+    let held_callback = Arc::clone(&held);
+    let statements_callback = Arc::clone(&statements);
+    database.set_metric_callback(move |_| {
+        let count = statements_callback.fetch_add(1, Ordering::SeqCst) + 1;
+        if count == COMMIT_AFTER_STATEMENTS
+            && let Some(write) = held_callback.lock().unwrap().take()
+        {
+            write.commit();
+        }
+    });
+    let lists = Watchlists(database);
+    let _during = lists
+        .summaries(Operation::List, Request::default())
+        .await
+        .unwrap();
     let after = lists
         .summaries(Operation::List, Request::default())
         .await
@@ -874,12 +1287,10 @@ async fn item_discovery_returns_typed_order_and_full_next_unwatched() {
 }
 
 #[tokio::test]
-async fn web_discovery_distinguishes_invalid_cursor_from_database_failure() {
+async fn web_discovery_invalid_cursor_is_bad_request() {
     let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database.clone());
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     let response = app
-        .clone()
         .oneshot(
             Request::builder()
                 .uri("/v2/watchlists?cursor=invalid")
@@ -889,6 +1300,13 @@ async fn web_discovery_distinguishes_invalid_cursor_from_database_failure() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn web_discovery_closed_pool_is_internal_error_without_pool_details() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database.clone());
     database.close().await.unwrap();
     let response = app
         .oneshot(
