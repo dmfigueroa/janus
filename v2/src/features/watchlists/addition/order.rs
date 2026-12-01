@@ -6,32 +6,32 @@
 use super::destination::InsertionPosition;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct StoredOrderItem {
-    pub(super) id: i64,
-    pub(super) tmdb_id: String,
-    pub(super) media_type: String,
-    pub(super) release_date: Option<String>,
-    pub(super) custom_rank: Option<i64>,
+pub struct StoredOrderItem {
+    pub id: i64,
+    pub tmdb_id: String,
+    pub media_type: String,
+    pub release_date: Option<String>,
+    pub custom_rank: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct PendingInsert {
-    pub(super) tmdb_id: String,
-    pub(super) media_type: String,
-    pub(super) release_date: Option<String>,
+pub struct PendingInsert {
+    pub tmdb_id: String,
+    pub media_type: String,
+    pub release_date: Option<String>,
 }
 
-pub(super) struct RankedInsert {
-    pub(super) pending_index: usize,
-    pub(super) rank: i64,
+pub struct RankedInsert {
+    pub pending_index: usize,
+    pub rank: i64,
 }
 
-pub(super) struct RankUpdate {
-    pub(super) id: i64,
-    pub(super) rank: i64,
+pub struct RankUpdate {
+    pub id: i64,
+    pub rank: i64,
 }
 
-pub(super) enum CustomOrderPlan {
+pub enum CustomOrderPlan {
     Unchanged,
     InvalidReference {
         reference_item_id: Option<i64>,
@@ -42,7 +42,7 @@ pub(super) enum CustomOrderPlan {
     },
 }
 
-pub(super) fn plan_custom_order(
+pub fn plan_custom_order(
     existing: &[StoredOrderItem],
     pending: &[PendingInsert],
     position: InsertionPosition,
@@ -203,112 +203,4 @@ fn assign_ranks(slots: &[Slot]) -> CustomOrderPlan {
         }
     }
     CustomOrderPlan::Writes { inserts, updates }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stored(id: i64, rank: Option<i64>) -> StoredOrderItem {
-        StoredOrderItem {
-            id,
-            tmdb_id: format!("existing-{id}"),
-            media_type: "movie".into(),
-            release_date: None,
-            custom_rank: rank,
-        }
-    }
-
-    fn pending(id: &str, release_date: Option<&str>) -> PendingInsert {
-        PendingInsert {
-            tmdb_id: id.into(),
-            media_type: "movie".into(),
-            release_date: release_date.map(str::to_owned),
-        }
-    }
-
-    fn inserted_ids(plan: &CustomOrderPlan, pending: &[PendingInsert]) -> Vec<String> {
-        match plan {
-            CustomOrderPlan::Writes { inserts, .. } => {
-                let mut pairs: Vec<_> = inserts
-                    .iter()
-                    .map(|insert| (insert.rank, pending[insert.pending_index].tmdb_id.clone()))
-                    .collect();
-                pairs.sort_by_key(|(rank, _)| *rank);
-                pairs.into_iter().map(|(_, id)| id).collect()
-            }
-            _ => panic!("expected writes"),
-        }
-    }
-
-    #[test]
-    fn beginning_places_the_new_item_first_and_renumbers() {
-        let existing = vec![stored(10, Some(1)), stored(11, Some(2))];
-        let pending = vec![pending("new", Some("2024-01-01"))];
-        let plan = plan_custom_order(&existing, &pending, InsertionPosition::Beginning, None);
-        let CustomOrderPlan::Writes { inserts, updates } = plan else {
-            panic!("expected writes");
-        };
-        assert_eq!(inserts[0].rank, 1);
-        assert_eq!(updates[0].rank, 2);
-        assert_eq!(updates[1].rank, 3);
-    }
-
-    #[test]
-    fn before_and_after_anchor_on_a_ranked_item() {
-        let existing = vec![stored(10, Some(1)), stored(11, Some(2))];
-        let pending = vec![pending("new", None)];
-        let before = plan_custom_order(&existing, &pending, InsertionPosition::Before, Some(11));
-        assert_eq!(inserted_ids(&before, &pending), ["new"]);
-        let CustomOrderPlan::Writes { inserts, .. } = before else {
-            panic!("expected writes");
-        };
-        assert_eq!(inserts[0].rank, 2);
-
-        let after = plan_custom_order(&existing, &pending, InsertionPosition::After, Some(11));
-        let CustomOrderPlan::Writes { inserts, .. } = after else {
-            panic!("expected writes");
-        };
-        assert_eq!(inserts[0].rank, 3);
-    }
-
-    #[test]
-    fn missing_or_unranked_reference_is_invalid() {
-        let existing = vec![stored(10, Some(1)), stored(12, None)];
-        let pending = vec![pending("new", None)];
-        assert!(matches!(
-            plan_custom_order(&existing, &pending, InsertionPosition::Before, Some(99)),
-            CustomOrderPlan::InvalidReference {
-                reference_item_id: Some(99)
-            }
-        ));
-        assert!(matches!(
-            plan_custom_order(&existing, &pending, InsertionPosition::After, Some(12)),
-            CustomOrderPlan::InvalidReference {
-                reference_item_id: Some(12)
-            }
-        ));
-    }
-
-    #[test]
-    fn siblings_keep_release_order_at_the_end_and_skip_duplicates() {
-        let existing = vec![stored(10, Some(1))];
-        let pending = vec![
-            pending("later", Some("2024-05-01")),
-            pending("earlier", Some("2020-01-01")),
-            pending("existing-10", None),
-        ];
-        let plan = plan_custom_order(&existing, &pending, InsertionPosition::End, None);
-        assert_eq!(inserted_ids(&plan, &pending), ["earlier", "later"]);
-    }
-
-    #[test]
-    fn repeated_beginning_splices_put_the_later_release_first() {
-        let pending = vec![
-            pending("earlier", Some("2020-01-01")),
-            pending("later", Some("2024-05-01")),
-        ];
-        let plan = plan_custom_order(&[], &pending, InsertionPosition::Beginning, None);
-        assert_eq!(inserted_ids(&plan, &pending), ["later", "earlier"]);
-    }
 }

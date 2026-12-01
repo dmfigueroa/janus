@@ -228,8 +228,9 @@ pub use features::watchlists::browse;
 pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
 pub use features::watchlists::{
-    ItemOrderMode, SetWatched, SetWatchedOutcome, TimelineFilters, TimelineView, WatchlistDetail,
-    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
+    FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, PosterPath, ReleaseDate, SetWatched,
+    SetWatchedOutcome, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem,
+    WatchlistItemChanges, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
     discovery::{
         DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
         SummaryPage,
