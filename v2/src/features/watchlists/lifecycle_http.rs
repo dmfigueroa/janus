@@ -25,6 +25,8 @@ use serde::Deserialize;
 #[serde(default)]
 pub(crate) struct LifecycleBody {
     surface: String,
+    query: String,
+    cursor: String,
     #[serde(rename = "itemId")]
     item_id: Option<i64>,
     action: String,
@@ -38,6 +40,39 @@ pub(crate) struct LifecycleBody {
 #[template(path = "watch-now-list.html")]
 struct WatchNowFragment<'a> {
     view: &'a WatchNowView,
+}
+
+#[derive(Template)]
+#[template(path = "watch-now.html")]
+struct WatchNowPage<'a> {
+    view: &'a WatchNowView,
+    nav: crate::features::PrimaryNav,
+}
+
+pub(crate) async fn page(
+    State(lists): State<Watchlists>,
+) -> Result<Html<String>, (StatusCode, &'static str)> {
+    let summaries = lists.all_summaries().await.map_err(|error| {
+        eprintln!("Watch Now failed: {error}");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Unable to load Watch Now.",
+        )
+    })?;
+    let view = WatchNowView::from_summaries(&summaries);
+    WatchNowPage {
+        view: &view,
+        nav: crate::features::PrimaryNav::watch(),
+    }
+    .render()
+    .map(Html)
+    .map_err(|error| {
+        eprintln!("Watch Now render failed: {error}");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Unable to load Watch Now.",
+        )
+    })
 }
 
 #[derive(Template)]
@@ -373,7 +408,7 @@ async fn respond(
     saved: Saved,
 ) -> Response {
     if is_htmx_request(&headers) {
-        return match render_surface(&lists, &filters, &body.surface, &saved).await {
+        return match render_surface(&lists, &filters, &body, &saved).await {
             Ok(html) => with_api_vary(Html(html).into_response()),
             Err(rejection) => reject(rejection, &body, &headers, format),
         };
@@ -392,9 +427,10 @@ async fn respond(
 async fn render_surface(
     lists: &Watchlists,
     filters: &ListFilters,
-    surface: &str,
+    body: &LifecycleBody,
     saved: &Saved,
 ) -> Result<String, Rejection> {
+    let surface = body.surface.as_str();
     let summaries = lists.all_summaries().await.map_err(|error| {
         eprintln!("Lifecycle refresh failed: {error}");
         Rejection::Internal
@@ -405,16 +441,14 @@ async fn render_surface(
             .render()
             .map_err(|_| Rejection::Internal)?
     } else {
-        let view = BrowseView::build(
-            &summaries,
-            &BrowseFilters {
-                query: filters.query.clone(),
-                cursor: filters.cursor.clone(),
-            },
-        )
-        .map_err(|error| match error {
-            BrowseError::InvalidCursor => Rejection::BadRequest("Invalid watchlist cursor."),
-        })?;
+        let view =
+            BrowseView::build(&summaries, &refresh_filters(filters, body)).map_err(|error| {
+                match error {
+                    BrowseError::InvalidCursor => {
+                        Rejection::BadRequest("Invalid watchlist cursor.")
+                    }
+                }
+            })?;
         web::render_browse(&view).map_err(|_| Rejection::Internal)?
     };
     if saved.notice.is_empty() {
@@ -442,6 +476,21 @@ async fn render_surface(
         .render()
         .map_err(|_| Rejection::Internal)?;
     Ok(format!("{markup}{extra}"))
+}
+
+fn refresh_filters(filters: &ListFilters, body: &LifecycleBody) -> BrowseFilters {
+    BrowseFilters {
+        query: if body.query.is_empty() {
+            filters.query.clone()
+        } else {
+            body.query.clone()
+        },
+        cursor: if body.cursor.is_empty() {
+            filters.cursor.clone()
+        } else {
+            Some(body.cursor.clone())
+        },
+    }
 }
 
 fn undo_href(saved: &Saved) -> String {

@@ -31,9 +31,7 @@ pub fn router() -> Router {
 }
 
 fn base_router(database_ready: bool) -> Router {
-    Router::new()
-        .route("/v2", get(features::smoke::page))
-        .route("/v2/", get(features::smoke::page))
+    let router = Router::new()
         .route("/v2/health/live", get(|| async { "live" }))
         .route(
             "/v2/health/ready",
@@ -49,7 +47,14 @@ fn base_router(database_ready: bool) -> Router {
             }),
         )
         .route("/v2/static/{*path}", get(assets::serve))
-        .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") })
+        .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
+    if database_ready {
+        router
+    } else {
+        router
+            .route("/v2", get(features::smoke::page))
+            .route("/v2/", get(features::smoke::page))
+    }
 }
 
 /// Router state. Watchlist handlers keep using [`Watchlists`] through [`FromRef`].
@@ -80,6 +85,8 @@ pub fn database_router_with(
         catalog,
     };
     Router::new()
+        .route("/v2", get(features::watchlists::lifecycle_http::page))
+        .route("/v2/", get(features::watchlists::lifecycle_http::page))
         .route(
             "/v2/watchlists",
             get(features::watchlists::web::list).post(features::watchlists::web::create),

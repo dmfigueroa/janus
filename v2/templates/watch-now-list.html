@@ -1,19 +1,10 @@
 <div id="watch-now" class="watch-now" aria-busy="false">
   {% if view.empty %}
-  <p role="status">
-    No eligible watchlists. Add items to a list or resume a paused one.
-  </p>
+  <p role="status">No eligible watchlists. Add items to a list or resume a paused one.</p>
   <a href="/v2/watchlists">View My Lists</a>
   {% else %}
-  <ul class="watch-now-list">
-    {% for card in view.cards %}
-    <li>
-      <a href="/v2/watchlists/{{card.id}}">{{card.name}}</a>
-      {% if let Some(label) = card.next_label %}
-      <p>Next: {{label}}</p>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  <div class="watchlist-grid">
+    {% for card in view.cards %} {% include "watchlist-card.html" %} {% endfor %}
+  </div>
   {% endif %}
 </div>

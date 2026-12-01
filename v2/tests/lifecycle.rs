@@ -672,3 +672,49 @@ async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
     assert!(html.contains(">Undo<"), "{html}");
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
 }
+
+#[tokio::test]
+async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let watch_now = app
+        .clone()
+        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(watch_now.status(), axum::http::StatusCode::OK);
+    let watch_now = text(watch_now).await;
+    assert!(
+        watch_now.contains("<h1 class=\"home-title\">Watch Now</h1>"),
+        "{watch_now}"
+    );
+    assert!(
+        watch_now.contains("Move to back of rotation"),
+        "{watch_now}"
+    );
+    assert!(watch_now.contains("Mark "), "{watch_now}");
+    assert!(watch_now.contains("aria-current=\"page\""), "{watch_now}");
+    assert!(!watch_now.contains("Application is running"), "{watch_now}");
+    assert!(
+        !watch_now.contains(">ΟΣ<") && !watch_now.contains("ΟΣ"),
+        "{watch_now}"
+    );
+
+    let browse = app
+        .oneshot(
+            Request::builder()
+                .uri("/v2/watchlists")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let browse = text(browse).await;
+    assert!(browse.contains("Pause watchlist"), "{browse}");
+    assert!(browse.contains("Watchlist actions for"), "{browse}");
+    assert!(
+        browse.contains("hx-post=\"/v2/watchlists/41/rotate\""),
+        "{browse}"
+    );
+}
