@@ -105,13 +105,15 @@ function indexSummaryCounts(
 function indexSummarySelections(
   rows: Array<WatchlistItem & { watchlistId: number; coverRank: number; unwatchedRank: number }>,
 ) {
-  return rows.reduce<Record<number, SummarySelection>>((selectionsByWatchlist, row) => {
-    const { coverRank, unwatchedRank, ...item } = row;
-    const entry = (selectionsByWatchlist[item.watchlistId] ??= { ...emptySummarySelection });
-    assignCoverItem(entry, item, coverRank);
-    assignNextUnwatched(entry, item, unwatchedRank);
-    return selectionsByWatchlist;
-  }, {});
+  return rows.reduce<Record<number, SummarySelection>>(
+    (selectionsByWatchlist, { coverRank, unwatchedRank, ...item }) => {
+      const entry = (selectionsByWatchlist[item.watchlistId] ??= { ...emptySummarySelection });
+      assignCoverItem(entry, item, coverRank);
+      assignNextUnwatched(entry, item, unwatchedRank);
+      return selectionsByWatchlist;
+    },
+    {},
+  );
 }
 
 function assignCoverItem(entry: SummarySelection, item: WatchlistItem, coverRank: number) {

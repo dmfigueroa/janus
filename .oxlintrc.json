@@ -2,12 +2,16 @@
   "ignorePatterns": ["v2/static/vendor/**", "v2/target/**", "src/routeTree.gen.ts"],
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "unicorn", "typescript", "oxc"],
-  "jsPlugins": ["./tools/oxlint/ComponentRendering.js"],
+  "jsPlugins": [
+    "./tools/oxlint/ComponentRendering.js",
+    "./tools/oxlint/PreferParameterDestructuring.js"
+  ],
   "categories": {},
   "rules": {
     "complexity": ["error", 8],
     "component-rendering/component-owned-jsx": "error",
     "component-rendering/no-call-expression-children": "error",
+    "prefer-parameter-destructuring/prefer-parameter-destructuring": "error",
     "constructor-super": "warn",
     "for-direction": "warn",
     "no-async-promise-executor": "warn",

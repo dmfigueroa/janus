@@ -21,8 +21,14 @@ type WatchlistTimelineVirtualListProps = {
   onToggleRun: (runKey: string) => void;
 };
 
-export function WatchlistTimelineVirtualList(props: WatchlistTimelineVirtualListProps) {
-  const { blocks, itemOrderMode } = props;
+export function WatchlistTimelineVirtualList({
+  blocks,
+  itemOrderMode,
+  showHandleSlot,
+  showHandle,
+  interactionDisabled,
+  onToggleRun,
+}: WatchlistTimelineVirtualListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -75,10 +81,10 @@ export function WatchlistTimelineVirtualList(props: WatchlistTimelineVirtualList
     block: blocks[virtualItem.index]!,
     measureElement: virtualizer.measureElement,
     itemOrderMode,
-    showHandleSlot: props.showHandleSlot,
-    showHandle: props.showHandle,
-    interactionDisabled: props.interactionDisabled,
-    onToggleRun: props.onToggleRun,
+    showHandleSlot,
+    showHandle,
+    interactionDisabled,
+    onToggleRun,
   }));
 
   return (

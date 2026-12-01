@@ -14,38 +14,32 @@ type BlockContentProps = {
   onToggleRun: (runKey: string) => void;
 };
 
-export const WatchlistTimelineBlockContent = memo(function WatchlistTimelineBlockContent(
-  props: BlockContentProps,
-) {
-  const { block } = props;
+export const WatchlistTimelineBlockContent = memo(function WatchlistTimelineBlockContent({
+  block,
+  itemOrderMode,
+  showHandleSlot,
+  showHandle,
+  interactionDisabled,
+  onToggleRun,
+}: BlockContentProps) {
   if (block.kind === "year") {
     return <TimelineYearHeading year={block.year} />;
   }
 
   if (block.kind === "disclosure") {
-    return <WatchedRunDisclosureBlock block={block} onToggleRun={props.onToggleRun} />;
+    return <WatchedRunDisclosureBlock block={block} onToggleRun={onToggleRun} />;
   }
 
-  return <ItemBlock props={props} item={block.item} />;
-});
-
-function ItemBlock({
-  props,
-  item,
-}: {
-  props: BlockContentProps;
-  item: Extract<WatchlistTimelineBlock, { kind: "item" }>["item"];
-}) {
   return (
     <ReorderableTimelineRow
-      item={item}
-      showHandleSlot={props.showHandleSlot}
-      showHandle={props.showHandle}
-      interactionDisabled={props.interactionDisabled}
-      itemOrderMode={props.itemOrderMode}
+      item={block.item}
+      showHandleSlot={showHandleSlot}
+      showHandle={showHandle}
+      interactionDisabled={interactionDisabled}
+      itemOrderMode={itemOrderMode}
     />
   );
-}
+});
 
 function WatchedRunDisclosureBlock({
   block,
