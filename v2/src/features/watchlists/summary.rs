@@ -130,8 +130,6 @@ pub fn progress(total_items: usize, watched_items: usize) -> u64 {
     }
 }
 
-/// Global rotation recency order matching v1 (`last_watched_at IS NULL` first,
-/// then oldest `last_watched_at`, oldest `created_at`, lowest `id`).
 pub fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {
     left.watchlist
         .last_watched_at

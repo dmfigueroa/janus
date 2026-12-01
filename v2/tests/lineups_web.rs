@@ -232,7 +232,6 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
     assert!(!html.contains("Paused Feature"));
     assert!(!html.contains("aria-current=\"page\""), "{html}");
 
-    // Disabled custom lineup remains directly viewable by route like v1.
     let disabled = app
         .clone()
         .oneshot(

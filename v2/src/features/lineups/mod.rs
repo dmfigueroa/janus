@@ -136,7 +136,6 @@ impl Lineup {
     }
 }
 
-/// Returns lineups ordered by `rank ASC` with watchlist members in global recency order.
 pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
