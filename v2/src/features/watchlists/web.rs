@@ -2,7 +2,6 @@ use super::Watchlists;
 use super::browse::BrowseView;
 use super::dialog::{
     self, DialogFailure, DialogRejection, DialogTarget, WatchlistDialogInput, WatchlistForm,
-    WatchlistMutation,
 };
 use super::item_dialog::{
     self, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
@@ -198,7 +197,7 @@ fn rejection_response(htmx: bool, format: ResponseFormat, rejection: DialogRejec
     let mut body = serde_json::json!({
         "success": false,
         "code": failure.code(),
-        "message": form.error,
+        "message": form.error_message(),
     });
     if let Some(watchlist_id) = form.watchlist_id {
         body["watchlistId"] = serde_json::json!(watchlist_id);
@@ -214,16 +213,8 @@ pub async fn create(
 ) -> Response {
     let htmx = is_htmx_request(&headers);
     let input = WatchlistDialogInput::from(fields);
-    let new_watchlist = match dialog::submit(DialogTarget::Create, &input) {
-        Ok(WatchlistMutation::Create(new_watchlist)) => new_watchlist,
-        Ok(WatchlistMutation::Update(_)) => {
-            eprintln!("Create dialog produced an update mutation");
-            return rejection_response(
-                htmx,
-                format,
-                dialog::rejected(DialogTarget::Create, &input, DialogFailure::Internal),
-            );
-        }
+    let new_watchlist = match dialog::submit_create(&input) {
+        Ok(new_watchlist) => new_watchlist,
         Err(rejection) => return rejection_response(htmx, format, rejection),
     };
     match lists.create_watchlist(new_watchlist).await {
@@ -277,16 +268,8 @@ pub async fn update(
         ));
     };
     let target = DialogTarget::Edit(&record);
-    let changes = match dialog::submit(target, &input) {
-        Ok(WatchlistMutation::Update(changes)) => changes,
-        Ok(WatchlistMutation::Create(_)) => {
-            eprintln!("Update dialog produced a create mutation for watchlist {id}");
-            return Ok(rejection_response(
-                htmx,
-                format,
-                dialog::rejected(target, &input, DialogFailure::Internal),
-            ));
-        }
+    let changes = match dialog::submit_edit(&record, &input) {
+        Ok(changes) => changes,
         Err(rejection) => return Ok(rejection_response(htmx, format, rejection)),
     };
     match lists.update_watchlist(changes).await {
