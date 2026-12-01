@@ -5,8 +5,8 @@ use crate::features::watchlists::{
     ItemOrderMode, Watchlists,
     reorder::{Reorder, ReorderOutcome},
     write::{
-        FieldPatch, ItemTitle, NewWatchlist, PosterPath, ReleaseDate, UpdateOutcome,
-        WatchlistChanges, WatchlistItemChanges,
+        FieldPatch, ItemTitle, NewWatchlist, PosterPath, ReleaseDate, SetWatched,
+        SetWatchedOutcome, UpdateOutcome, WatchlistChanges, WatchlistItemChanges,
     },
 };
 use rmcp::model::{Tool, ToolAnnotations};
@@ -16,6 +16,7 @@ use std::sync::{Arc, LazyLock};
 const REORDER_FIELDS: &[&str] = &["reorders"];
 const WRITE_FIELDS: &[&str] = &["watchlists"];
 const EDIT_ITEM_FIELDS: &[&str] = &["edits"];
+const WATCHED_FIELDS: &[&str] = &["updates"];
 
 pub(super) struct Contract {
     pub(super) name: &'static str,
@@ -113,6 +114,7 @@ enum BatchTool {
     Update,
     Reorder,
     EditItems,
+    SetWatched,
 }
 
 impl BatchTool {
@@ -121,6 +123,7 @@ impl BatchTool {
             Self::Create | Self::Update => ("watchlists", "watchlists must be a non-empty array"),
             Self::Reorder => ("reorders", "reorders must be a non-empty array"),
             Self::EditItems => ("edits", "edits must be a non-empty array"),
+            Self::SetWatched => ("updates", "updates must be a non-empty array"),
         }
     }
 
@@ -129,6 +132,7 @@ impl BatchTool {
             Self::Create | Self::Update => "Invalid watchlist input",
             Self::Reorder => "Invalid reorder input",
             Self::EditItems => "Invalid watchlist item edit input",
+            Self::SetWatched => "Invalid watchlist item watched input",
         }
     }
 
@@ -138,6 +142,7 @@ impl BatchTool {
             Self::Update => update_shape_is_valid(entry),
             Self::Reorder => reorder_shape_is_valid(entry),
             Self::EditItems => edit_item_shape_is_valid(entry),
+            Self::SetWatched => watched_shape_is_valid(entry),
         }
     }
 
@@ -147,6 +152,7 @@ impl BatchTool {
             Self::Update => update_entry(lists, entry, index).await,
             Self::Reorder => reorder_entry(lists, entry, index).await,
             Self::EditItems => edit_item_entry(lists, entry, index).await,
+            Self::SetWatched => watched_entry(lists, entry, index).await,
         }
     }
 }
@@ -290,6 +296,80 @@ async fn edit_item_entry(lists: &Watchlists, entry: Value, index: usize) -> Batc
     }
 }
 
+async fn watched_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
+    let Some(object) = entry.as_object() else {
+        return BatchEntry::failed(
+            "validation_error",
+            "watchlistItemId and isWatched are required.",
+        );
+    };
+    let item_value = object
+        .get("watchlistItemId")
+        .filter(|value| value.is_number())
+        .cloned();
+    let with_item = |outcome: BatchEntry| match item_value.clone() {
+        Some(value) => outcome.with("watchlistItemId", value),
+        None => outcome,
+    };
+    let Some(is_watched) = object.get("isWatched").and_then(Value::as_bool) else {
+        return with_item(BatchEntry::failed(
+            "validation_error",
+            "watchlistItemId and isWatched are required.",
+        ));
+    };
+    let Some(item_id) = object.get("watchlistItemId").and_then(Value::as_i64) else {
+        if object.get("watchlistItemId").is_some_and(Value::is_number) {
+            return with_item(BatchEntry::failed("not_found", "Item not found."));
+        }
+        return with_item(BatchEntry::failed(
+            "validation_error",
+            "watchlistItemId and isWatched are required.",
+        ));
+    };
+    let update_watchlist_recency = object
+        .get("updateWatchlistRecency")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    match lists
+        .set_watched(SetWatched {
+            item_id,
+            is_watched,
+            update_watchlist_recency,
+            expect_watchlist_id: None,
+        })
+        .await
+    {
+        Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => with_item(
+            BatchEntry::done("watched_updated", "Watchlist item watched state updated."),
+        ),
+        Ok(SetWatchedOutcome::NotFound) => {
+            with_item(BatchEntry::failed("not_found", "Item not found."))
+        }
+        Err(error) => {
+            eprintln!("MCP set watched failed for item {item_id}, batch entry {index}: {error}");
+            internal_error()
+        }
+    }
+}
+
+fn watched_shape_is_valid(entry: &Value) -> bool {
+    let Some(object) = entry.as_object() else {
+        return false;
+    };
+    if object
+        .get("watchlistItemId")
+        .is_some_and(|value| !value.is_number())
+    {
+        return false;
+    }
+    for key in ["isWatched", "updateWatchlistRecency"] {
+        if object.get(key).is_some_and(|value| !value.is_boolean()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn attach_edit_item_ids(outcome: BatchEntry, entry: &Value) -> BatchEntry {
     ["watchlistId", "watchlistItemId"]
         .into_iter()
@@ -426,6 +506,55 @@ fn build_contracts() -> Vec<Contract> {
             .idempotent(false),
     );
 
+    let mut set_watched = Tool::new(
+        "set_watchlist_items_watched",
+        "Set watchlist items watched state",
+        object_schema(
+            json!({
+                "updates": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "watchlistItemId": {"type": "number"},
+                            "isWatched": {"type": "boolean"},
+                            "updateWatchlistRecency": {"type": "boolean"}
+                        }
+                    }
+                }
+            }),
+            json!(["updates"]),
+        ),
+    );
+    set_watched.title = Some("Set watchlist items watched state".into());
+    set_watched.description = Some("Set watched state for one or more watchlist items by ID. Returns ordered, independent results. Recency updates only when an item changes to watched, unless disabled.".into());
+    set_watched.output_schema = Some(output_schema(
+        json!({
+            "results": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "index": {"type": "integer", "minimum": 0},
+                        "success": {"type": "boolean"},
+                        "code": {"type": "string"},
+                        "message": {"type": "string"},
+                        "watchlistItemId": {"type": "number"}
+                    },
+                    "required": ["index", "success", "code", "message"]
+                }
+            }
+        }),
+        Some(json!(["results"])),
+    ));
+    set_watched.annotations = Some(
+        ToolAnnotations::new()
+            .read_only(false)
+            .destructive(false)
+            .idempotent(false),
+    );
+
     vec![
         Contract {
             name: "reorder_watchlist_items",
@@ -450,6 +579,12 @@ fn build_contracts() -> Vec<Contract> {
             tool: edit_items,
             accepted: EDIT_ITEM_FIELDS,
             kind: BatchTool::EditItems,
+        },
+        Contract {
+            name: "set_watchlist_items_watched",
+            tool: set_watched,
+            accepted: WATCHED_FIELDS,
+            kind: BatchTool::SetWatched,
         },
     ]
 }
@@ -746,6 +881,22 @@ mod tests {
             internal_error(),
         ]);
         assert_batch_output("edit_watchlist_items", &rendered);
+    }
+
+    #[test]
+    fn watched_results_satisfy_the_watched_schema() {
+        let rendered = render(vec![
+            BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
+                .with("watchlistItemId", json!(101)),
+            BatchEntry::failed("not_found", "Item not found.").with("watchlistItemId", json!(999)),
+            BatchEntry::failed(
+                "validation_error",
+                "watchlistItemId and isWatched are required.",
+            )
+            .with("watchlistItemId", json!(101)),
+            internal_error(),
+        ]);
+        assert_batch_output("set_watchlist_items_watched", &rendered);
     }
 
     #[test]

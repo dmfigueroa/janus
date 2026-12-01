@@ -1,10 +1,14 @@
+use axum::{body::Body, http::Request};
+use http_body_util::BodyExt;
 use janus_v2::{SetWatched, SetWatchedOutcome, Watchlists};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
+use serde_json::{Value as Json, json};
 use std::{
     path::PathBuf,
     process::Command,
     sync::atomic::{AtomicUsize, Ordering},
 };
+use tower::ServiceExt;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -270,4 +274,240 @@ async fn set_watched_keeps_last_watched_at_strictly_increasing_across_rising_edg
     );
     assert!(is_watched(&lists, 101).await);
     assert!(is_watched(&lists, 103).await);
+}
+
+async fn rpc(app: &axum::Router, message: Json, session: Option<&str>) -> axum::response::Response {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri("/v2/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("host", "localhost:3001");
+    if let Some(session) = session {
+        request = request.header("mcp-session-id", session);
+    }
+    app.clone()
+        .oneshot(request.body(Body::from(message.to_string())).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn mcp_result(response: axum::response::Response) -> Json {
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice::<Json>(&bytes).unwrap()["result"].clone()
+}
+
+async fn mcp_session(app: &axum::Router) -> String {
+    let initialized = rpc(
+        app,
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"watched-test","version":"1"}}}),
+        None,
+    )
+    .await;
+    let session = initialized.headers()["mcp-session-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let _ = mcp_result(initialized).await;
+    session
+}
+
+async fn call_watched(app: &axum::Router, session: &str, id: i64, arguments: Json) -> Json {
+    mcp_result(
+        rpc(
+            app,
+            json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"set_watchlist_items_watched","arguments":arguments}}),
+            Some(session),
+        )
+        .await,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let tools = mcp_result(
+        rpc(
+            &app,
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    let tool = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "set_watchlist_items_watched")
+        .unwrap();
+    assert_eq!(tool["annotations"]["readOnlyHint"], false);
+    assert_eq!(tool["annotations"]["destructiveHint"], false);
+    assert_eq!(tool["annotations"]["idempotentHint"], false);
+    assert_eq!(
+        tool["inputSchema"]["properties"]["updates"]["type"],
+        "array"
+    );
+    assert_eq!(tool["inputSchema"]["properties"]["updates"]["minItems"], 1);
+
+    let called = call_watched(
+        &app,
+        &session,
+        3,
+        json!({"updates":[
+            {"watchlistItemId":101,"isWatched":true},
+            {"watchlistItemId":101,"isWatched":false}
+        ]}),
+    )
+    .await;
+    assert_ne!(called.get("isError"), Some(&json!(true)));
+    let results = called["structuredContent"]["results"].as_array().unwrap();
+    assert_eq!(results[0]["index"], 0);
+    assert_eq!(results[0]["success"], true);
+    assert_eq!(results[0]["code"], "watched_updated");
+    assert_eq!(
+        results[0]["message"],
+        "Watchlist item watched state updated."
+    );
+    assert_eq!(results[0]["watchlistItemId"], 101);
+    assert_eq!(results[1]["index"], 1);
+    assert_eq!(results[1]["code"], "watched_updated");
+    assert_eq!(results[1]["watchlistItemId"], 101);
+    assert!(!is_watched(&lists, 101).await);
+    assert_ne!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+}
+
+#[tokio::test]
+async fn mcp_rejects_a_watched_update_without_an_explicit_flag() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let called = call_watched(
+        &app,
+        &session,
+        2,
+        json!({"updates":[{"watchlistItemId":101}]}),
+    )
+    .await;
+    assert_ne!(called.get("isError"), Some(&json!(true)));
+    assert_eq!(
+        called["structuredContent"]["results"][0],
+        json!({
+            "index": 0,
+            "success": false,
+            "code": "validation_error",
+            "message": "watchlistItemId and isWatched are required.",
+            "watchlistItemId": 101
+        })
+    );
+    assert!(!is_watched(&lists, 101).await);
+    assert_eq!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+}
+
+#[tokio::test]
+async fn mcp_returns_ordered_not_found_results_for_missing_items() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let called = call_watched(
+        &app,
+        &session,
+        2,
+        json!({"updates":[
+            {"watchlistItemId":999999,"isWatched":true},
+            {"watchlistItemId":999998,"isWatched":false}
+        ]}),
+    )
+    .await;
+    assert_ne!(called.get("isError"), Some(&json!(true)));
+    assert_eq!(
+        called["structuredContent"]["results"],
+        json!([
+            {
+                "index": 0,
+                "success": false,
+                "code": "not_found",
+                "message": "Item not found.",
+                "watchlistItemId": 999999
+            },
+            {
+                "index": 1,
+                "success": false,
+                "code": "not_found",
+                "message": "Item not found.",
+                "watchlistItemId": 999998
+            }
+        ])
+    );
+}
+
+#[tokio::test]
+async fn mcp_quiet_watch_skips_recency_and_a_later_entry_still_commits() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    seed_item(&lists, 103, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let called = call_watched(
+        &app,
+        &session,
+        2,
+        json!({"updates":[
+            {"watchlistItemId":999999,"isWatched":true},
+            {"watchlistItemId":103,"isWatched":true,"updateWatchlistRecency":false}
+        ]}),
+    )
+    .await;
+    assert_ne!(called.get("isError"), Some(&json!(true)));
+    let results = &called["structuredContent"]["results"];
+    assert_eq!(results[0]["code"], "not_found");
+    assert_eq!(results[1]["code"], "watched_updated");
+    assert_eq!(results[1]["success"], true);
+    assert!(is_watched(&lists, 103).await);
+    assert!(!is_watched(&lists, 101).await);
+    assert_eq!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+}
+
+#[tokio::test]
+async fn mcp_rejects_a_wrong_watched_flag_type_before_any_entry_runs() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let called = call_watched(
+        &app,
+        &session,
+        2,
+        json!({"updates":[
+            {"watchlistItemId":101,"isWatched":true},
+            {"watchlistItemId":103,"isWatched":"yes"}
+        ]}),
+    )
+    .await;
+    assert_eq!(called["isError"], true);
+    assert!(!is_watched(&lists, 101).await);
+    assert_eq!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
 }

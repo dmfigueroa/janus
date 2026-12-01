@@ -386,7 +386,7 @@ async fn mcp_create_and_update_keep_ordered_independent_batch_outcomes() {
     )
     .await;
     let tools = tools["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
     let create = tools
         .iter()
         .find(|tool| tool["name"] == "create_watchlists")
