@@ -2,8 +2,42 @@ function hideRequestError() {
   document.getElementById("request-error")?.setAttribute("hidden", "");
 }
 
+function showRequestFailure(message) {
+  const banner = document.getElementById("request-error");
+  if (!banner) return;
+  banner.textContent = message;
+  banner.removeAttribute("hidden");
+}
+
+function showResponseError(event) {
+  const message = event.detail?.xhr?.getResponseHeader("x-janus-message");
+  showRequestFailure(message || "Request failed. Please try again.");
+}
+
+function showSendError() {
+  showRequestFailure("Request failed. Please try again.");
+}
+
 function clearRequestErrorOnSuccess(event) {
   if (event.detail?.successful) hideRequestError();
+}
+
+function cardFromRequest(event) {
+  const source = event.detail?.elt;
+  if (!(source instanceof Element)) return null;
+  return source.closest(".watchlist-card");
+}
+
+function markCardBusy(event) {
+  const card = cardFromRequest(event);
+  if (!(card instanceof HTMLElement)) return;
+  card.setAttribute("aria-busy", "true");
+}
+
+function clearCardBusy(event) {
+  const card = cardFromRequest(event);
+  if (!(card instanceof HTMLElement)) return;
+  card.removeAttribute("aria-busy");
 }
 
 function syncWatchlistFilterToggle(unwatched) {
@@ -25,10 +59,8 @@ document.addEventListener("click", (event) => {
   syncWatchlistFilterToggle(button.dataset.unwatched === "true");
 });
 
-document.addEventListener("htmx:responseError", () => {
-  document.getElementById("request-error")?.removeAttribute("hidden");
-});
-document.addEventListener("htmx:sendError", () => {
-  document.getElementById("request-error")?.removeAttribute("hidden");
-});
+document.addEventListener("htmx:responseError", showResponseError);
+document.addEventListener("htmx:sendError", showSendError);
+document.addEventListener("htmx:beforeRequest", markCardBusy);
+document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);

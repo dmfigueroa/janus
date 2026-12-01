@@ -104,29 +104,30 @@ fn summary_builds_cover_from_the_selected_item_without_extra_state() {
 
 #[test]
 fn lifecycle_classifies_empty_completed_paused_and_rotation() {
-    assert_eq!(summary(0, 0, None).lifecycle(), WatchlistLifecycle::Empty);
-    assert_eq!(
-        summary(2, 2, None).lifecycle(),
-        WatchlistLifecycle::Completed
-    );
-    assert_eq!(
-        summary(2, 1, Some("2020-01-02 00:00:00")).lifecycle(),
-        WatchlistLifecycle::Paused
-    );
-    assert_eq!(
-        summary(2, 1, None).lifecycle(),
-        WatchlistLifecycle::Rotation
-    );
+    let empty = summary(0, 0, None);
+    assert_eq!(empty.lifecycle(), WatchlistLifecycle::Empty);
+    assert!(!empty.eligible());
+    let completed = summary(200, 200, None);
+    assert_eq!(completed.lifecycle(), WatchlistLifecycle::Completed);
+    assert!(!completed.eligible());
+    let paused = summary(200, 199, Some("2024-01-01"));
+    assert_eq!(paused.lifecycle(), WatchlistLifecycle::Paused);
+    assert!(!paused.eligible());
+    let rotation = summary(200, 199, None);
+    assert_eq!(rotation.lifecycle(), WatchlistLifecycle::Rotation);
+    assert!(rotation.eligible());
+    assert_eq!(progress(200, 199), 99);
+    assert_eq!(progress(200, 200), 100);
 }
 
 #[test]
 fn lifecycle_empty_and_completed_win_over_paused() {
-    assert_eq!(
-        summary(0, 0, Some("2020-01-02 00:00:00")).lifecycle(),
-        WatchlistLifecycle::Empty
-    );
-    assert_eq!(
-        summary(3, 3, Some("2020-01-02 00:00:00")).lifecycle(),
-        WatchlistLifecycle::Completed
-    );
+    let empty = summary(0, 0, Some("2024-01-01"));
+    assert_eq!(empty.lifecycle(), WatchlistLifecycle::Empty);
+    assert!(!empty.eligible());
+    assert!(empty.is_paused());
+    let completed = summary(200, 200, Some("2024-01-01"));
+    assert_eq!(completed.lifecycle(), WatchlistLifecycle::Completed);
+    assert!(!completed.eligible());
+    assert!(completed.is_paused());
 }

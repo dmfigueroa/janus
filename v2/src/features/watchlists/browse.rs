@@ -56,6 +56,18 @@ pub struct BrowseCard {
     pub cover_is_episode: bool,
     pub next_label: Option<String>,
     pub paused_since: Option<String>,
+    pub surface: &'static str,
+    pub target: &'static str,
+    pub query: String,
+    pub cursor: String,
+    pub next_item_id: Option<i64>,
+    pub next_title: String,
+    pub can_skip: bool,
+    pub can_rotate: bool,
+    pub paused: bool,
+    pub up_next: bool,
+    pub featured_title: String,
+    pub featured_subtitle: Option<String>,
 }
 
 /// A complete home or search result, ready for the template.
@@ -103,7 +115,18 @@ impl BrowseView {
             .into_iter()
             .skip(offset)
             .take(page_size)
-            .map(|summary| (summary.lifecycle(), card(summary)))
+            .map(|summary| {
+                (
+                    summary.lifecycle(),
+                    card(
+                        summary,
+                        "browse",
+                        &query,
+                        filters.cursor.as_deref().unwrap_or(""),
+                        false,
+                    ),
+                )
+            })
             .collect::<Vec<_>>();
         let next_cursor = (offset.saturating_add(page_size) < total_matches)
             .then(|| encode(offset.saturating_add(page_size), &search))
@@ -200,9 +223,39 @@ fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<Brows
         .collect()
 }
 
-fn card(summary: &WatchlistSummary) -> BrowseCard {
+#[derive(Debug)]
+pub struct WatchNowView {
+    pub cards: Vec<BrowseCard>,
+    pub empty: bool,
+}
+
+impl WatchNowView {
+    pub fn from_summaries(summaries: &[WatchlistSummary]) -> Self {
+        let mut eligible = summaries
+            .iter()
+            .filter(|summary| summary.eligible())
+            .collect::<Vec<_>>();
+        eligible.sort_by(|left, right| compare_recency(left, right));
+        let cards = eligible
+            .into_iter()
+            .map(|summary| card(summary, "watch-now", "", "", true))
+            .collect::<Vec<_>>();
+        let empty = cards.is_empty();
+        Self { cards, empty }
+    }
+}
+
+fn card(
+    summary: &WatchlistSummary,
+    surface: &'static str,
+    query: &str,
+    cursor: &str,
+    up_next: bool,
+) -> BrowseCard {
     let stats = &summary.stats;
     let cover = stats.cover_image.as_deref().unwrap_or_default();
+    let next_item = stats.next_unwatched.as_ref();
+    let (featured_title, featured_subtitle) = featured(summary);
     BrowseCard {
         id: summary.watchlist.id,
         name: summary.watchlist.name.clone(),
@@ -213,9 +266,43 @@ fn card(summary: &WatchlistSummary) -> BrowseCard {
         show_progress: stats.watched_items > 0,
         cover: poster(cover),
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
-        next_label: stats.next_unwatched.as_ref().map(next_label),
+        next_label: next_item.map(next_label),
         paused_since: summary.watchlist.paused_at.as_deref().map(paused_date),
+        surface,
+        target: if surface == "watch-now" {
+            "#watch-now"
+        } else {
+            "#watchlist-browse"
+        },
+        query: query.to_owned(),
+        cursor: cursor.to_owned(),
+        next_item_id: next_item.map(|item| item.id),
+        next_title: next_item.map(|item| item.title.clone()).unwrap_or_default(),
+        can_skip: summary.eligible() && next_item.is_some(),
+        can_rotate: next_item.is_some() && !summary.is_paused(),
+        paused: summary.is_paused(),
+        up_next,
+        featured_title,
+        featured_subtitle,
     }
+}
+
+fn featured(summary: &WatchlistSummary) -> (String, Option<String>) {
+    let Some(item) = summary.stats.next_unwatched.as_ref() else {
+        return (summary.watchlist.name.clone(), None);
+    };
+    match item
+        .parent_title
+        .as_deref()
+        .filter(|title| !title.is_empty())
+    {
+        Some(parent) => (parent.to_owned(), Some(next_label(item))),
+        None => (item.title.clone(), None),
+    }
+}
+
+pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
+    next_label(item)
 }
 
 fn next_label(item: &WatchlistItem) -> String {

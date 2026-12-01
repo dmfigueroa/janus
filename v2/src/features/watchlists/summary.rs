@@ -67,6 +67,10 @@ impl WatchlistSummary {
             WatchlistLifecycle::Rotation
         }
     }
+
+    pub fn eligible(&self) -> bool {
+        self.lifecycle() == WatchlistLifecycle::Rotation
+    }
 }
 
 /// The items selected for a summary, before their values are derived.

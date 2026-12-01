@@ -372,6 +372,117 @@ textarea {
   transform: scale(0.98);
 }
 
+.card-art {
+  position: relative;
+}
+
+button.card-menu-trigger {
+  position: absolute;
+  top: var(--size-2);
+  right: var(--size-2);
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-size-lg);
+  height: var(--control-size-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: rgb(0 0 0 / 0.6);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.card-rotation {
+  position: absolute;
+  right: var(--size-1);
+  bottom: var(--size-1);
+  z-index: 2;
+  display: flex;
+  gap: var(--size-1);
+}
+
+.card-rotation form,
+.card-menu form {
+  margin: 0;
+}
+
+button.card-rotation-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-size-lg);
+  height: var(--control-size-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+button.card-rotation-button.is-watch {
+  color: var(--accent);
+}
+
+.action-disc {
+  display: grid;
+  place-items: center;
+  width: var(--size-6);
+  height: var(--size-6);
+  border: var(--border-size-1) solid rgb(255 255 255 / 0.3);
+  border-radius: var(--radius-round);
+  background: rgb(0 0 0 / 0.8);
+}
+
+.action-disc svg {
+  width: var(--size-4);
+  height: var(--size-4);
+}
+
+.card-menu {
+  min-width: var(--size-12);
+  max-width: min(var(--measure-menu-max), calc(100vw - var(--size-7)));
+  padding: var(--size-1);
+  border: var(--border-size-1) solid var(--border);
+  border-radius: var(--radius-popover);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  box-shadow: var(--shadow-lg);
+}
+
+.card-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-1);
+}
+
+@supports (position-area: block-end) {
+  .card-menu {
+    inset: auto;
+    margin: var(--size-1) 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}
+
+.watchlist-card.htmx-request {
+  opacity: 0.75;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.card-menu-trigger {
+    opacity: 0;
+  }
+
+  .watchlist-card:hover button.card-menu-trigger,
+  button.card-menu-trigger:focus-visible {
+    opacity: 1;
+  }
+}
+
 .cover-image,
 .cover-placeholder,
 .cover-episode {
