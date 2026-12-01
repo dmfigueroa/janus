@@ -129,6 +129,28 @@ pub(super) async fn counts_for<C: ConnectionTrait>(
         .collect()
 }
 
+/// Locks one watchlist row and returns its order mode.
+///
+/// `None` means the watchlist does not exist. The `UPDATE` takes SQLite's
+/// writer lock before the caller reads items.
+pub(super) async fn lock_watchlist_mode<C: ConnectionTrait>(
+    database: &C,
+    id: i64,
+) -> Result<Option<ItemOrderMode>, DbErr> {
+    let Some(row) = database
+        .query_one_raw(statement(
+            "UPDATE watchlists SET id=id WHERE id=? RETURNING item_order_mode",
+            vec![id.into()],
+        ))
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(ItemOrderMode::from_stored(
+        &row.try_get::<String>("", "item_order_mode")?,
+    )?))
+}
+
 /// Selects the cover and next unwatched item for several watchlists of one
 /// order mode without loading their complete item lists.
 pub(super) async fn summary_selections<C: ConnectionTrait>(

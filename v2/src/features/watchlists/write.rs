@@ -358,26 +358,14 @@ impl Watchlists {
     ) -> Result<UpdateOutcome, DbErr> {
         let transaction = self.0.begin().await?;
         // Take the writer lock before the existence check; never retry an ambiguous commit.
-        let locked = transaction
-            .execute_raw(statement(
-                "UPDATE watchlists SET id=id WHERE id=?",
-                vec![changes.watchlist_id.into()],
-            ))
-            .await?;
-        if locked.rows_affected() == 0 {
+        if super::storage::lock_watchlist_mode(&transaction, changes.watchlist_id)
+            .await?
+            .is_none()
+        {
             return Ok(UpdateOutcome::NotFound);
         }
 
         if changes.item_order_mode == Some(ItemOrderMode::Custom) {
-            let row = transaction
-                .query_one_raw(statement(
-                    "SELECT item_order_mode FROM watchlists WHERE id=?",
-                    vec![changes.watchlist_id.into()],
-                ))
-                .await?
-                .ok_or_else(|| DbErr::Custom("Locked watchlist disappeared".to_owned()))?;
-            let _current_mode =
-                ItemOrderMode::from_stored(&row.try_get::<String>("", "item_order_mode")?)?;
             transaction
                 .execute_raw(statement(
                     &format!(

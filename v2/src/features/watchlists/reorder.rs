@@ -13,6 +13,7 @@ pub struct Reorder {
 fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
 }
+
 /// Placement relative to the reference item.
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -66,22 +67,9 @@ impl Watchlists {
         }
         let transaction = self.0.begin().await?;
         // Acquire the SQLite writer lock before reading; never retry an ambiguous commit.
-        transaction
-            .execute_raw(statement(
-                "UPDATE watchlists SET id=id WHERE id=?",
-                vec![id.into()],
-            ))
-            .await?;
-        let Some(row) = transaction
-            .query_one_raw(statement(
-                "SELECT item_order_mode FROM watchlists WHERE id=?",
-                vec![id.into()],
-            ))
-            .await?
-        else {
+        let Some(mode) = super::storage::lock_watchlist_mode(&transaction, id).await? else {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::NotFound));
         };
-        let mode = ItemOrderMode::from_stored(&row.try_get::<String>("", "item_order_mode")?)?;
         if mode != ItemOrderMode::Custom {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::NotCustomMode));
         }
@@ -118,19 +106,44 @@ impl Watchlists {
         let destination_index =
             reference_index + usize::from(input.position == ReorderPosition::After);
         items.insert(destination_index, moved);
-        for (index, (item_id, current_rank)) in items.iter().enumerate() {
-            let next_rank = (index + 1) as i64;
-            if *current_rank == Some(next_rank) {
-                continue;
-            }
-            transaction
-                .execute_raw(statement(
-                    "UPDATE watchlist_items SET custom_rank=? WHERE watchlist_id=? AND id=?",
-                    vec![next_rank.into(), id.into(), (*item_id).into()],
-                ))
-                .await?;
-        }
+        let changed_ranks = items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (item_id, current_rank))| {
+                let next_rank = (index + 1) as i64;
+                (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
+            })
+            .collect::<Vec<_>>();
+        assign_custom_ranks(&transaction, id, &changed_ranks).await?;
         transaction.commit().await?;
         Ok(ReorderOutcome::Reordered)
     }
+}
+
+/// Each pair binds twice in `CASE` and once in `IN`, plus the watchlist id.
+/// 300 pairs stay under SQLite's default limit of 999 variables.
+const RANKS_PER_UPDATE: usize = 300;
+
+async fn assign_custom_ranks<C: ConnectionTrait>(
+    database: &C,
+    watchlist_id: i64,
+    ranks: &[(i64, i64)],
+) -> Result<(), DbErr> {
+    for chunk in ranks.chunks(RANKS_PER_UPDATE) {
+        let case_arms = vec!["WHEN ? THEN ?"; chunk.len()].join(" ");
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "UPDATE watchlist_items SET custom_rank=CASE id {case_arms} END \
+             WHERE watchlist_id=? AND id IN ({placeholders})"
+        );
+        let mut values = Vec::with_capacity(chunk.len() * 3 + 1);
+        for (item_id, rank) in chunk {
+            values.push((*item_id).into());
+            values.push((*rank).into());
+        }
+        values.push(watchlist_id.into());
+        values.extend(chunk.iter().map(|(item_id, _)| (*item_id).into()));
+        database.execute_raw(statement(&sql, values)).await?;
+    }
+    Ok(())
 }
