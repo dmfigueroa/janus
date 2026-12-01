@@ -10,6 +10,7 @@ use crate::features::watchlists::{
     },
 };
 use rmcp::model::{Tool, ToolAnnotations};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, LazyLock};
 
@@ -80,35 +81,112 @@ fn entries<'a>(
         .ok_or_else(|| McpCallError::InvalidRequest(message.into()))
 }
 
+/// Created watchlist payload returned by `create_watchlists`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedWatchlist {
+    pub id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub item_order_mode: &'static str,
+}
+
+/// One ordered batch-tool outcome. Serialized with camelCase optional identity fields.
+#[derive(Debug)]
 pub struct BatchEntry {
     success: bool,
     code: &'static str,
     message: String,
-    fields: Vec<(&'static str, Value)>,
+    watchlist_id: Option<i64>,
+    watchlist_item_id: Option<i64>,
+    moved_item_id: Option<i64>,
+    reference_item_id: Option<i64>,
+    watchlist: Option<CreatedWatchlist>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchResultRow {
+    index: usize,
+    success: bool,
+    code: &'static str,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    watchlist_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    watchlist_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    moved_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    watchlist: Option<CreatedWatchlist>,
+}
+
+#[derive(Serialize)]
+struct BatchResponse {
+    results: Vec<BatchResultRow>,
 }
 
 impl BatchEntry {
-    pub fn done(code: &'static str, message: impl Into<String>) -> Self {
+    fn blank(success: bool, code: &'static str, message: impl Into<String>) -> Self {
         Self {
-            success: true,
+            success,
             code,
             message: message.into(),
-            fields: Vec::new(),
+            watchlist_id: None,
+            watchlist_item_id: None,
+            moved_item_id: None,
+            reference_item_id: None,
+            watchlist: None,
         }
+    }
+
+    pub fn done(code: &'static str, message: impl Into<String>) -> Self {
+        Self::blank(true, code, message)
     }
 
     pub fn failed(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            success: false,
-            code,
-            message: message.into(),
-            fields: Vec::new(),
-        }
+        Self::blank(false, code, message)
     }
 
-    pub fn with(mut self, key: &'static str, value: Value) -> Self {
-        self.fields.push((key, value));
+    pub fn with_watchlist_id(mut self, watchlist_id: i64) -> Self {
+        self.watchlist_id = Some(watchlist_id);
         self
+    }
+
+    pub fn with_watchlist_item_id(mut self, watchlist_item_id: i64) -> Self {
+        self.watchlist_item_id = Some(watchlist_item_id);
+        self
+    }
+
+    pub fn with_moved_item_id(mut self, moved_item_id: i64) -> Self {
+        self.moved_item_id = Some(moved_item_id);
+        self
+    }
+
+    pub fn with_reference_item_id(mut self, reference_item_id: i64) -> Self {
+        self.reference_item_id = Some(reference_item_id);
+        self
+    }
+
+    pub fn with_watchlist(mut self, watchlist: CreatedWatchlist) -> Self {
+        self.watchlist = Some(watchlist);
+        self
+    }
+
+    fn into_row(self, index: usize) -> BatchResultRow {
+        BatchResultRow {
+            index,
+            success: self.success,
+            code: self.code,
+            message: self.message,
+            watchlist_id: self.watchlist_id,
+            watchlist_item_id: self.watchlist_item_id,
+            moved_item_id: self.moved_item_id,
+            reference_item_id: self.reference_item_id,
+            watchlist: self.watchlist,
+        }
     }
 }
 
@@ -170,23 +248,15 @@ async fn run_batch(lists: &Watchlists, tool: BatchTool, entries: &[Value]) -> Va
 }
 
 pub fn render(entries: Vec<BatchEntry>) -> Value {
-    let results = entries
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let mut result = json!({
-                "index": index,
-                "success": entry.success,
-                "code": entry.code,
-                "message": entry.message,
-            });
-            for (key, value) in entry.fields {
-                result[key] = value;
-            }
-            result
-        })
-        .collect::<Vec<_>>();
-    json!({"results": results})
+    let response = BatchResponse {
+        results: entries
+            .into_iter()
+            .enumerate()
+            .map(|(index, entry)| entry.into_row(index))
+            .collect(),
+    };
+    // BatchResultRow only holds JSON-safe scalars and CreatedWatchlist.
+    serde_json::to_value(response).expect("batch response serializes")
 }
 
 pub fn internal_error() -> BatchEntry {
@@ -202,15 +272,14 @@ async fn create_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEn
         Err(message) => return BatchEntry::failed("validation_error", message),
     };
     match lists.create_watchlist(input).await {
-        Ok(watchlist) => BatchEntry::done("created", "Watchlist created.").with(
-            "watchlist",
-            json!({
-                "id": watchlist.id,
-                "name": watchlist.name,
-                "description": watchlist.description,
-                "itemOrderMode": watchlist.item_order_mode.as_str(),
-            }),
-        ),
+        Ok(watchlist) => {
+            BatchEntry::done("created", "Watchlist created.").with_watchlist(CreatedWatchlist {
+                id: watchlist.id,
+                name: watchlist.name,
+                description: watchlist.description,
+                item_order_mode: watchlist.item_order_mode.as_str(),
+            })
+        }
         Err(error) => {
             eprintln!("MCP create failed for batch entry {index}: {error}");
             internal_error()
@@ -223,18 +292,21 @@ async fn update_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEn
         Ok(changes) => changes,
         Err(message) => {
             return match entry.get("watchlistId").and_then(Value::as_i64) {
-                Some(watchlist_id) => BatchEntry::failed("validation_error", message)
-                    .with("watchlistId", json!(watchlist_id)),
+                Some(watchlist_id) => {
+                    BatchEntry::failed("validation_error", message).with_watchlist_id(watchlist_id)
+                }
                 None => BatchEntry::failed("validation_error", message),
             };
         }
     };
     let watchlist_id = changes.watchlist_id;
     match lists.update_watchlist(changes).await {
-        Ok(UpdateOutcome::Updated) => BatchEntry::done("updated", "Watchlist updated.")
-            .with("watchlistId", json!(watchlist_id)),
-        Ok(UpdateOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found.")
-            .with("watchlistId", json!(watchlist_id)),
+        Ok(UpdateOutcome::Updated) => {
+            BatchEntry::done("updated", "Watchlist updated.").with_watchlist_id(watchlist_id)
+        }
+        Ok(UpdateOutcome::NotFound) => {
+            BatchEntry::failed("not_found", "Watchlist not found.").with_watchlist_id(watchlist_id)
+        }
         Err(error) => {
             eprintln!(
                 "MCP update failed for watchlist {watchlist_id}, batch entry {index}: {error}"
@@ -268,10 +340,7 @@ async fn reorder_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchE
             "watchlistId, movedItemId, referenceItemId, and position are required.",
         ),
     };
-    ["watchlistId", "movedItemId", "referenceItemId"]
-        .into_iter()
-        .filter_map(|key| entry.get(key).map(|value| (key, value.clone())))
-        .fold(outcome, |entry, (key, value)| entry.with(key, value))
+    attach_reorder_ids(outcome, &entry)
 }
 
 async fn edit_item_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchEntry {
@@ -286,11 +355,11 @@ async fn edit_item_entry(lists: &Watchlists, entry: Value, index: usize) -> Batc
     let item_id = changes.item_id();
     match lists.edit_watchlist_item(changes).await {
         Ok(UpdateOutcome::Updated) => BatchEntry::done("edited", "Watchlist item edited.")
-            .with("watchlistId", json!(watchlist_id))
-            .with("watchlistItemId", json!(item_id)),
+            .with_watchlist_id(watchlist_id)
+            .with_watchlist_item_id(item_id),
         Ok(UpdateOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist item not found.")
-            .with("watchlistId", json!(watchlist_id))
-            .with("watchlistItemId", json!(item_id)),
+            .with_watchlist_id(watchlist_id)
+            .with_watchlist_item_id(item_id),
         Err(error) => {
             eprintln!(
                 "MCP edit failed for watchlist {watchlist_id}, item {item_id}, batch entry {index}: {error}"
@@ -307,12 +376,9 @@ async fn watched_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchE
             "watchlistItemId and isWatched are required.",
         );
     };
-    let item_value = object
-        .get("watchlistItemId")
-        .filter(|value| value.is_number())
-        .cloned();
-    let with_item = |outcome: BatchEntry| match item_value.clone() {
-        Some(value) => outcome.with("watchlistItemId", value),
+    let item_id = object.get("watchlistItemId").and_then(Value::as_i64);
+    let with_item = |outcome: BatchEntry| match item_id {
+        Some(id) => outcome.with_watchlist_item_id(id),
         None => outcome,
     };
     let Some(is_watched) = object.get("isWatched").and_then(Value::as_bool) else {
@@ -321,7 +387,7 @@ async fn watched_entry(lists: &Watchlists, entry: Value, index: usize) -> BatchE
             "watchlistItemId and isWatched are required.",
         ));
     };
-    let Some(item_id) = object.get("watchlistItemId").and_then(Value::as_i64) else {
+    let Some(item_id) = item_id else {
         if object.get("watchlistItemId").is_some_and(Value::is_number) {
             return with_item(BatchEntry::failed("not_found", "Item not found."));
         }
@@ -374,16 +440,29 @@ fn watched_shape_is_valid(entry: &Value) -> bool {
     true
 }
 
+fn attach_reorder_ids(outcome: BatchEntry, entry: &Value) -> BatchEntry {
+    let mut outcome = outcome;
+    if let Some(watchlist_id) = entry.get("watchlistId").and_then(Value::as_i64) {
+        outcome = outcome.with_watchlist_id(watchlist_id);
+    }
+    if let Some(moved_item_id) = entry.get("movedItemId").and_then(Value::as_i64) {
+        outcome = outcome.with_moved_item_id(moved_item_id);
+    }
+    if let Some(reference_item_id) = entry.get("referenceItemId").and_then(Value::as_i64) {
+        outcome = outcome.with_reference_item_id(reference_item_id);
+    }
+    outcome
+}
+
 fn attach_edit_item_ids(outcome: BatchEntry, entry: &Value) -> BatchEntry {
-    ["watchlistId", "watchlistItemId"]
-        .into_iter()
-        .filter_map(|key| {
-            entry
-                .get(key)
-                .filter(|value| value.is_number())
-                .map(|value| (key, value.clone()))
-        })
-        .fold(outcome, |entry, (key, value)| entry.with(key, value))
+    let mut outcome = outcome;
+    if let Some(watchlist_id) = entry.get("watchlistId").and_then(Value::as_i64) {
+        outcome = outcome.with_watchlist_id(watchlist_id);
+    }
+    if let Some(watchlist_item_id) = entry.get("watchlistItemId").and_then(Value::as_i64) {
+        outcome = outcome.with_watchlist_item_id(watchlist_item_id);
+    }
+    outcome
 }
 
 fn write_output_schema() -> Arc<Map<String, Value>> {

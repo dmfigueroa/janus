@@ -469,7 +469,7 @@ async fn mcp_discovery_reports_database_failures_without_internal_details() {
 
 #[tokio::test]
 async fn feature_discovery_list_page_size_one_returns_watchlist_42() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let page = lists
@@ -487,7 +487,7 @@ async fn feature_discovery_list_page_size_one_returns_watchlist_42() {
 
 #[tokio::test]
 async fn feature_discovery_search_matches_decomposed_cafe() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let searched = lists
@@ -506,7 +506,7 @@ async fn feature_discovery_search_matches_decomposed_cafe() {
 #[tokio::test]
 async fn feature_discovery_list_cursor_is_invalid_on_search() {
     use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+        DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
@@ -539,14 +539,13 @@ async fn feature_discovery_list_cursor_is_invalid_on_search() {
 #[tokio::test]
 async fn feature_discovery_titles_view_groups_show_one() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        GetDiscoveryRequest as GetRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let titles = lists
-        .items(
-            Operation::Get,
-            Request {
+        .get_page(
+            GetRequest {
                 watchlist_id: Some(41),
                 result_view: Some("titles".into()),
                 page_size: Some(1),
@@ -555,7 +554,7 @@ async fn feature_discovery_titles_view_groups_show_one() {
         )
         .await
         .unwrap();
-    let ItemResults::Titles(grouped) = &titles.results else {
+    let ItemResults::Titles(grouped) = titles.results() else {
         panic!("expected grouped titles");
     };
     assert_eq!(grouped[0].matching_item_count, 2);
@@ -565,14 +564,13 @@ async fn feature_discovery_titles_view_groups_show_one() {
 #[tokio::test]
 async fn feature_discovery_title_cursor_is_invalid_on_default_item_view() {
     use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+        DiscoveryError, GetDiscoveryRequest as GetRequest, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let titles = lists
-        .items(
-            Operation::Get,
-            Request {
+        .get_page(
+            GetRequest {
                 watchlist_id: Some(41),
                 result_view: Some("titles".into()),
                 page_size: Some(1),
@@ -581,12 +579,11 @@ async fn feature_discovery_title_cursor_is_invalid_on_default_item_view() {
         )
         .await
         .unwrap();
-    let title_cursor = titles.next_cursor.clone().unwrap();
+    let title_cursor = titles.next_cursor().cloned().unwrap();
     assert!(matches!(
         lists
-            .items(
-                Operation::Get,
-                Request {
+            .get_page(
+            GetRequest {
                     watchlist_id: Some(41),
                     page_size: Some(1),
                     cursor: Some(title_cursor),
@@ -601,14 +598,13 @@ async fn feature_discovery_title_cursor_is_invalid_on_default_item_view() {
 #[tokio::test]
 async fn feature_discovery_find_by_id_omits_watchlist_and_cursor() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        FindDiscoveryRequest as FindRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let exact = lists
-        .items(
-            Operation::Find,
-            Request {
+        .find_page(
+            FindRequest {
                 watchlist_id: Some(41),
                 watchlist_item_id: Some(101),
                 ..Default::default()
@@ -616,25 +612,24 @@ async fn feature_discovery_find_by_id_omits_watchlist_and_cursor() {
         )
         .await
         .unwrap();
-    let ItemResults::Items(items) = &exact.results else {
+    let ItemResults::Items(items) = exact.results() else {
         panic!("expected selected items");
     };
     assert_eq!(items[0].id, 101);
-    assert!(exact.watchlist.is_none());
-    assert!(exact.next_cursor.is_none());
+    assert!(exact.watchlist().is_none());
+    assert!(exact.next_cursor().is_none());
 }
 
 #[tokio::test]
 async fn feature_discovery_find_by_provider_returns_101() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        FindDiscoveryRequest as FindRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let provider = lists
-        .items(
-            Operation::Find,
-            Request {
+        .find_page(
+            FindRequest {
                 watchlist_id: Some(41),
                 provider: Some("tmdb".into()),
                 provider_id: Some("ep-1".into()),
@@ -644,7 +639,7 @@ async fn feature_discovery_find_by_provider_returns_101() {
         )
         .await
         .unwrap();
-    let ItemResults::Items(items) = &provider.results else {
+    let ItemResults::Items(items) = provider.results() else {
         panic!("expected provider-selected items");
     };
     assert_eq!(
@@ -656,14 +651,13 @@ async fn feature_discovery_find_by_provider_returns_101() {
 #[tokio::test]
 async fn feature_discovery_find_on_missing_watchlist_is_empty_success() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        FindDiscoveryRequest as FindRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let missing = lists
-        .items(
-            Operation::Find,
-            Request {
+        .find_page(
+            FindRequest {
                 watchlist_id: Some(999),
                 watchlist_item_id: Some(101),
                 ..Default::default()
@@ -671,22 +665,21 @@ async fn feature_discovery_find_on_missing_watchlist_is_empty_success() {
         )
         .await
         .unwrap();
-    assert!(missing.watchlist.is_none());
-    assert!(matches!(&missing.results, ItemResults::Items(items) if items.is_empty()));
+    assert!(missing.watchlist().is_none());
+    assert!(matches!(missing.results(), ItemResults::Items(items) if items.is_empty()));
 }
 
 #[tokio::test]
 async fn feature_discovery_find_with_query_is_invalid() {
     use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+        DiscoveryError, FindDiscoveryRequest as FindRequest, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     assert!(matches!(
         lists
-            .items(
-                Operation::Find,
-                Request {
+            .find_page(
+            FindRequest {
                     watchlist_id: Some(999),
                     query: Some("show".into()),
                     ..Default::default()
@@ -700,15 +693,14 @@ async fn feature_discovery_find_with_query_is_invalid() {
 #[tokio::test]
 async fn feature_discovery_find_with_page_size_is_invalid() {
     use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+        DiscoveryError, FindDiscoveryRequest as FindRequest, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     assert!(matches!(
         lists
-            .items(
-                Operation::Find,
-                Request {
+            .find_page(
+            FindRequest {
                     watchlist_id: Some(999),
                     watchlist_item_id: Some(101),
                     page_size: Some(1),
@@ -723,7 +715,7 @@ async fn feature_discovery_find_with_page_size_is_invalid() {
 #[tokio::test]
 async fn feature_discovery_unknown_list_order_is_invalid() {
     use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists,
+        DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
@@ -743,7 +735,7 @@ async fn feature_discovery_unknown_list_order_is_invalid() {
 
 #[tokio::test]
 async fn discovery_summary_cursor_keeps_v1_binding_bytes() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let page = lists
@@ -765,14 +757,13 @@ async fn discovery_summary_cursor_keeps_v1_binding_bytes() {
 #[tokio::test]
 async fn discovery_item_cursor_keeps_v1_binding_bytes_and_continues() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        GetDiscoveryRequest as GetRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let items = lists
-        .items(
-            Operation::Get,
-            Request {
+        .get_page(
+            GetRequest {
                 watchlist_id: Some(41),
                 page_size: Some(1),
                 ..Default::default()
@@ -781,22 +772,21 @@ async fn discovery_item_cursor_keeps_v1_binding_bytes_and_continues() {
         .await
         .unwrap();
     assert_eq!(
-        items.next_cursor.as_deref(),
+        items.next_cursor().map(String::as_str),
         Some("eyJvZmZzZXQiOjEsInBhZ2VTaXplIjoxLCJ3YXRjaGxpc3RJZCI6NDF9")
     );
     let continued = lists
-        .items(
-            Operation::Get,
-            Request {
+        .get_page(
+            GetRequest {
                 watchlist_id: Some(41),
                 page_size: Some(1),
-                cursor: items.next_cursor,
+                cursor: items.next_cursor().cloned(),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    let ItemResults::Items(items) = &continued.results else {
+    let ItemResults::Items(items) = continued.results() else {
         panic!("expected continued items");
     };
     assert_eq!(
@@ -1044,7 +1034,7 @@ async fn home_summary_bulk_lists_keep_fixed_statement_budget() {
 
 #[tokio::test]
 async fn summary_discovery_partial_stats() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let partial = lists
@@ -1068,7 +1058,7 @@ async fn summary_discovery_partial_stats() {
 
 #[tokio::test]
 async fn summary_discovery_completed_cover_fallback() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     change_v1(&fixture, "watch-all");
@@ -1091,7 +1081,7 @@ async fn summary_discovery_completed_cover_fallback() {
 
 #[tokio::test]
 async fn summary_discovery_hydrates_only_the_selected_page() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let first = lists
@@ -1131,7 +1121,7 @@ async fn summary_discovery_hydrates_only_the_selected_page() {
 
 #[tokio::test]
 async fn summary_discovery_page_matches_all_summaries() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let expected = lists.all_summaries().await.unwrap();
@@ -1151,7 +1141,7 @@ async fn summary_discovery_page_matches_all_summaries() {
 
 #[tokio::test]
 async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     use std::sync::{Arc, Mutex};
 
     // summaries_for reads headers, then counts, then cover/next selections.
@@ -1201,7 +1191,7 @@ async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
 
 #[tokio::test]
 async fn summary_discovery_post_commit_stats_after_concurrent_write() {
-    use janus_v2::{DiscoveryOperation as Operation, DiscoveryRequest as Request, Watchlists};
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     use std::sync::{Arc, Mutex};
 
     const COMMIT_AFTER_STATEMENTS: usize = 2;
@@ -1245,21 +1235,20 @@ async fn summary_discovery_post_commit_stats_after_concurrent_write() {
 #[tokio::test]
 async fn item_discovery_returns_typed_order_and_full_next_unwatched() {
     use janus_v2::{
-        DiscoveryOperation as Operation, DiscoveryRequest as Request, ItemResults, Watchlists,
+        GetDiscoveryRequest as GetRequest, ItemResults, Watchlists,
     };
     let fixture = Fixture::v1().await;
     let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
     let read = lists
-        .items(
-            Operation::Get,
-            Request {
+        .get_page(
+            GetRequest {
                 watchlist_id: Some(41),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    let ItemResults::Items(items) = &read.results else {
+    let ItemResults::Items(items) = read.results() else {
         panic!("expected typed items");
     };
     assert_eq!(
@@ -1277,17 +1266,17 @@ async fn item_discovery_returns_typed_order_and_full_next_unwatched() {
         item.authors.as_deref(),
         Some(&["Écrivain".to_owned(), "著者".to_owned()][..])
     );
-    let next = &read.watchlist.as_ref().unwrap().stats.next_unwatched;
+    let next = &read.watchlist().unwrap().stats.next_unwatched;
     let next = next.as_ref().unwrap();
     assert_eq!(next.id, 101);
     assert_eq!(next.poster_path, None);
-    assert!(read.watchlist.as_ref().unwrap().stats.cover_image.is_none());
+    assert!(read.watchlist().unwrap().stats.cover_image.is_none());
     assert_eq!(
-        read.watchlist.as_ref().unwrap().stats.cover_media_type,
+        read.watchlist().unwrap().stats.cover_media_type,
         Some(janus_v2::MediaType::Episode)
     );
-    assert!(read.order_token.as_deref().unwrap().starts_with("sha256:"));
-    assert!(read.next_cursor.is_none());
+    assert!(read.order_token().map(String::as_str).unwrap().starts_with("sha256:"));
+    assert!(read.next_cursor().is_none());
 }
 
 #[tokio::test]

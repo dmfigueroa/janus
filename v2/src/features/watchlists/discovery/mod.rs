@@ -1,7 +1,7 @@
 //! Watchlist discovery: typed summary and item reads with private cursors.
 //!
-//! Web and MCP adapters build a transport-neutral [`DiscoveryRequest`], call
-//! the typed operation owned by the matching submodule, and project the typed
+//! Web and MCP adapters build an operation-specific discovery request, call the
+//! typed operation owned by the matching submodule, and project the typed
 //! result for their own protocol. Selection, ordering, search, page sizes and
 //! cursor binding live here; neither adapter re-implements them.
 
@@ -9,8 +9,8 @@ mod items;
 mod summary;
 
 pub use items::{
-    ExactSelector, FindQuery, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
-    ProviderIdentity,
+    ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, GroupedTitle,
+    ItemPage, ItemQuery, ItemResults, ProviderIdentity,
 };
 pub use summary::SummaryPage;
 
@@ -37,20 +37,14 @@ impl DiscoveryOperation {
     }
 }
 
-/// Discovery arguments after adapter-owned transport normalization.
+/// Summary-list / summary-search arguments after transport normalization.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct DiscoveryRequest {
+pub struct SummaryDiscoveryRequest {
     pub query: Option<String>,
     pub order_by: Option<String>,
     pub order: Option<String>,
     pub page_size: Option<i64>,
     pub cursor: Option<String>,
-    pub watchlist_id: Option<i64>,
-    pub watchlist_item_id: Option<i64>,
-    pub provider: Option<String>,
-    pub provider_id: Option<String>,
-    pub media_type: Option<String>,
-    pub result_view: Option<String>,
 }
 
 /// A user-facing discovery failure.

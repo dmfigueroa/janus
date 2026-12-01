@@ -79,8 +79,8 @@ fn summary_pages_satisfy_the_list_and_search_schema() {
 
 #[test]
 fn item_pages_satisfy_the_get_schema() {
-    let page = item_envelope(ItemPage {
-        watchlist: Some(summary()),
+    let page = item_envelope(ItemPage::Get {
+        watchlist: summary(),
         results: ItemResults::Items(vec![item()]),
         next_cursor: None,
         order_token: Some("token".into()),
@@ -90,8 +90,7 @@ fn item_pages_satisfy_the_get_schema() {
 
 #[test]
 fn title_pages_satisfy_the_find_schema() {
-    let page = item_envelope(ItemPage {
-        watchlist: None,
+    let page = item_envelope(ItemPage::Find {
         results: ItemResults::Titles(vec![GroupedTitle {
             source: "tmdb".into(),
             provider_id: "tmdb-1".into(),
@@ -100,7 +99,6 @@ fn title_pages_satisfy_the_find_schema() {
             matching_item_count: 1,
         }]),
         next_cursor: None,
-        order_token: None,
     });
     assert_page_output("find_watchlist_items", &page);
 }
