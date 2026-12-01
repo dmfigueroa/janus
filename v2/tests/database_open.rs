@@ -1,0 +1,177 @@
+mod common;
+
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use common::{Fixture, SqliteLock, body, change_v1};
+use tower::ServiceExt;
+
+#[tokio::test]
+async fn missing_database_is_rejected_without_creating_it() {
+    let fixture = Fixture::empty();
+    assert!(!fixture.0.exists());
+    assert!(janus_v2::open_database(&fixture.0).await.is_err());
+    assert!(!fixture.0.exists());
+}
+
+#[tokio::test]
+async fn incompatible_database_is_rejected_without_modification() {
+    let fixture = Fixture::empty();
+    std::fs::write(&fixture.0, b"not a SQLite database").unwrap();
+    assert!(janus_v2::open_database(&fixture.0).await.is_err());
+    assert_eq!(std::fs::read(&fixture.0).unwrap(), b"not a SQLite database");
+}
+
+#[tokio::test]
+async fn incompatible_schema_is_rejected_and_existing_wal_database_remains_readable() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "incompatible");
+    let before = std::fs::read(&fixture.0).unwrap();
+    assert!(janus_v2::open_database(&fixture.0).await.is_err());
+    assert_eq!(before, std::fs::read(&fixture.0).unwrap());
+    let wal = Fixture::v1().await;
+    change_v1(&wal, "wal");
+    let database = janus_v2::open_database(&wal.0).await.unwrap();
+    let app = janus_v2::database_router(database);
+    assert_eq!(
+        app.oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41")
+                .body(Body::empty())
+                .unwrap()
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::OK
+    );
+    // SQLite header byte 18 is the persisted write version: 2 means WAL.
+    assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
+}
+
+#[tokio::test]
+async fn reads_refresh_after_v1_writes_without_restarting_or_changing_schema() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let read = || {
+        Request::builder()
+            .uri("/v2/watchlists/41")
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert!(
+        body(app.clone().oneshot(read()).await.unwrap())
+            .await
+            .contains("1/3 Watched")
+    );
+    change_v1(&fixture, "mutate");
+    assert!(
+        body(app.clone().oneshot(read()).await.unwrap())
+            .await
+            .contains("2/3 Watched")
+    );
+    change_v1(&fixture, "release");
+    let released = body(app.oneshot(read()).await.unwrap()).await;
+    assert!(
+        released.find("data-item-id=\"101\"").unwrap()
+            < released.find("data-item-id=\"102\"").unwrap()
+    );
+    assert!(released.contains("<h2>2020</h2>"));
+    assert!(released.contains("<h2>TBA</h2>"));
+}
+
+#[tokio::test]
+async fn exclusive_v1_lock_fails_within_the_configured_startup_bound() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "rollback-journal");
+    let lock = SqliteLock::acquire(&fixture.0, "exclusive");
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        janus_v2::open_database(&fixture.0),
+    )
+    .await;
+    lock.release();
+    assert!(
+        result
+            .expect("startup lock handling must be bounded")
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn open_database_enforces_shared_sqlite_pragmas() {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+
+    let foreign_keys = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA foreign_keys".to_owned(),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap();
+    let busy_timeout = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA busy_timeout".to_owned(),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap();
+
+    assert_eq!(foreign_keys, 1);
+    assert_eq!(busy_timeout, 5000);
+}
+
+#[tokio::test]
+async fn open_database_rejects_orphaned_foreign_key_rows_in_all_tables() {
+    for action in [
+        "orphan-watchlist-item",
+        "orphan-lineup-watchlist",
+        "orphan-lineup-parent",
+    ] {
+        let fixture = Fixture::v1().await;
+        change_v1(&fixture, action);
+        let error = janus_v2::open_database(&fixture.0)
+            .await
+            .expect_err(&format!("{action} must fail startup validation"));
+        assert!(
+            error.to_string().contains("Incompatible v1 stored values"),
+            "{action} returned unexpected error: {error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn open_database_rejects_invalid_is_watched_values() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "invalid-is-watched");
+    let error = janus_v2::open_database(&fixture.0)
+        .await
+        .expect_err("invalid is_watched value must fail startup validation");
+    assert!(
+        error.to_string().contains("Incompatible v1 stored values"),
+        "unexpected error: {error}"
+    );
+}
+
+#[tokio::test]
+async fn open_database_accepts_database_after_v1_cascading_deletes() {
+    let fixture = Fixture::v1().await;
+    change_v1(&fixture, "v1-cascading-deletes");
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database);
+    let page = lists
+        .summaries(janus_v2::DiscoveryOperation::List, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(page.watchlists.len(), 1);
+    assert_eq!(page.watchlists[0].watchlist.id, 42);
+}
