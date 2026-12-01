@@ -14,8 +14,9 @@
     "test:v2:browser": "node --test v2/tests/dialog-layout-browser.cjs v2/tests/layout-browser.cjs v2/tests/watchlists-home-browser.cjs v2/tests/reorder-lifecycle-browser.cjs",
     "test:v2:home": "node --test v2/tests/watchlists-home-browser.cjs",
     "test:lint-plugin": "vitest run tools/oxlint/ComponentRendering.test.tsx",
-    "lint": "oxlint . && pnpm run lint:css && pnpm run check:agents && pnpm run check:v2-modules && pnpm run check:v2-frontend && pnpm run check:v2-css-tokens && pnpm run check:v2-ui-map",
+    "lint": "oxlint . && pnpm run lint:css && pnpm run check:agents && pnpm run check:v2-modules && pnpm run check:v2-frontend && pnpm run check:v2-css-tokens && pnpm run check:v2-ui-map && pnpm run check:v1-schema",
     "check:agents": "node tools/check-agent-skill-mappings.mjs ARCHITECTURE.md",
+    "check:v1-schema": "node tools/check-v1-schema.mjs",
     "check:v2-modules": "node tools/check-v2-module-boundaries.mjs",
     "check:v2-frontend": "node tools/check-v2-frontend.mjs",
     "check:v2-css-tokens": "node tools/check-v2-css-tokens.mjs",
@@ -104,7 +105,7 @@
       "sh -c 'cargo check --locked --manifest-path v2/Cargo.toml'"
     ],
     "*.tsx": [
-      "oxlint --fix --config tools/oxlint/StagedTsx.oxlintrc.json",
+      "oxlint --fix",
       "oxfmt --write"
     ],
     "*.{js,ts,jsx,mjs,cjs}": [

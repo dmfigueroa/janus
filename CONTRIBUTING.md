@@ -4,7 +4,7 @@ Coding style for Janus **v1** (`src/`, React + TanStack Start + Chakra UI). File
 
 ## JSX Rendering
 
-- **Component-owned JSX (enforced on staged `.tsx` files by `tools/oxlint/ComponentRendering.js`):**
+- **Component-owned JSX (enforced by `pnpm run lint` / CI via `tools/oxlint/ComponentRendering.js`):**
   - JSX must be created in the direct return tree of a named PascalCase component. Do not store JSX in variables or return it from rendering helpers and callbacks.
   - JSX children must be values, elements, or conditional expressions rather than function calls. Compute scalar display values before the return and extract rendered subtrees into named components.
   - When reducing cyclomatic complexity in a component, extract a meaningful named component instead of moving render decisions into a value-returning helper.

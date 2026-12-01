@@ -1,21 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const oxlintPath = join(process.cwd(), "node_modules", ".bin", "oxlint");
-let fixtureDirectory: string;
+let fixtureDirectoryUnderRepositoryRoot: string;
 let fixtureNumber = 0;
 
 function lint(code: string, rule: string) {
   fixtureNumber += 1;
-  const fixturePath = join(fixtureDirectory, `Fixture${fixtureNumber}.tsx`);
+  const fixturePath = join(fixtureDirectoryUnderRepositoryRoot, `Fixture${fixtureNumber}.tsx`);
   writeFileSync(fixturePath, code);
 
   const result = spawnSync(
     oxlintPath,
-    ["--config", "tools/oxlint/StagedTsx.oxlintrc.json", "-A", "all", "-D", rule, fixturePath],
+    ["--config", ".oxlintrc.json", "-A", "all", "-D", rule, fixturePath],
     { cwd: process.cwd(), encoding: "utf8" },
   );
 
@@ -26,11 +25,13 @@ function lint(code: string, rule: string) {
 }
 
 beforeAll(() => {
-  fixtureDirectory = mkdtempSync(join(tmpdir(), "janus-oxlint-"));
+  fixtureDirectoryUnderRepositoryRoot = mkdtempSync(
+    join(process.cwd(), "tools/oxlint/component-rendering-"),
+  );
 });
 
 afterAll(() => {
-  rmSync(fixtureDirectory, { recursive: true, force: true });
+  rmSync(fixtureDirectoryUnderRepositoryRoot, { recursive: true, force: true });
 });
 
 describe("no-call-expression-children", () => {
