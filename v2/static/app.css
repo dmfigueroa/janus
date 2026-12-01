@@ -2495,8 +2495,6 @@ watchlist-reorder[aria-busy="true"] {
   }
 }
 
-/* Watch Now and custom lineups */
-
 .watch-now-lineups {
   display: flex;
   flex-direction: column;

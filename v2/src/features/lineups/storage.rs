@@ -26,8 +26,6 @@ fn immediate() -> TransactionOptions {
     }
 }
 
-/// Inserts missing automatic lineups once in v1's default rank order, skipping
-/// any write transaction when all five system keys already exist.
 pub(super) async fn ensure_system_lineups_seeded(
     database: &DatabaseConnection,
 ) -> Result<(), DbErr> {
