@@ -26,7 +26,6 @@ impl SystemLineupKey {
         Self::Comic,
     ];
 
-    /// First-use automatic lineups in v1's seeded rank order (`0..=4`).
     pub const DEFAULTS: [(Self, &'static str); 5] = [
         (Self::Movie, "Movies"),
         (Self::Television, "TV"),
