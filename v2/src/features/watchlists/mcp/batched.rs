@@ -222,7 +222,6 @@ impl BatchTool {
     }
 }
 
-/// A wrong JSON type rejects the whole call. Missing and invalid values stay on the entry.
 fn parse_entries(kind: BatchTool, entries: &[Value]) -> Result<Vec<Attempt>, McpCallError> {
     let mut attempts = Vec::with_capacity(entries.len());
     for entry in entries {

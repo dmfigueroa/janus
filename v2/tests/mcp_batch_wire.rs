@@ -1,8 +1,3 @@
-//! Wire pin for MCP batch calls.
-//!
-//! A wrong JSON type rejects the whole tool call. A missing or invalid field
-//! stays on that entry.
-
 mod common;
 
 use common::{Fixture, mcp_session, result, rpc};
