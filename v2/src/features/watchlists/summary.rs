@@ -3,8 +3,20 @@
 //! Progress, next unwatched item and poster selection have one implementation
 //! here so callers never coordinate those rules themselves.
 
+use super::MediaType;
 use super::WatchlistItem;
 use super::snapshot::WatchlistRecord;
+
+/// Home grouping for a watchlist.
+///
+/// Empty wins, then completed, then paused. Everything else stays in rotation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatchlistLifecycle {
+    Rotation,
+    Completed,
+    Empty,
+    Paused,
+}
 
 /// Derived counts, progress, next unwatched item and cover metadata.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,7 +26,7 @@ pub struct WatchlistStats {
     pub progress: u64,
     pub next_unwatched: Option<WatchlistItem>,
     pub cover_image: Option<String>,
-    pub cover_media_type: Option<String>,
+    pub cover_media_type: Option<MediaType>,
 }
 
 /// A watchlist row plus its derived statistics.
@@ -24,11 +36,44 @@ pub struct WatchlistSummary {
     pub stats: WatchlistStats,
 }
 
+impl WatchlistSummary {
+    /// Whether this watchlist has no items.
+    pub fn is_empty(&self) -> bool {
+        self.stats.total_items == 0
+    }
+
+    /// Whether every item is watched and the list is non-empty.
+    pub fn is_completed(&self) -> bool {
+        self.stats.total_items > 0 && self.stats.watched_items == self.stats.total_items
+    }
+
+    /// Whether this watchlist is currently paused.
+    pub fn is_paused(&self) -> bool {
+        self.watchlist.is_paused()
+    }
+
+    /// Lifecycle section for home grouping.
+    ///
+    /// Empty wins over paused. Completed wins over paused. Otherwise paused or
+    /// rotation.
+    pub fn lifecycle(&self) -> WatchlistLifecycle {
+        if self.is_empty() {
+            WatchlistLifecycle::Empty
+        } else if self.is_completed() {
+            WatchlistLifecycle::Completed
+        } else if self.is_paused() {
+            WatchlistLifecycle::Paused
+        } else {
+            WatchlistLifecycle::Rotation
+        }
+    }
+}
+
 /// The items selected for a summary, before their values are derived.
 pub struct SummarySelection {
     next_unwatched: Option<WatchlistItem>,
     cover_image: Option<String>,
-    cover_media_type: Option<String>,
+    cover_media_type: Option<MediaType>,
 }
 
 impl SummarySelection {
@@ -36,7 +81,7 @@ impl SummarySelection {
         let cover = next_unwatched.as_ref().or(first_item);
         Self {
             cover_image: cover.and_then(|item| item.poster_path.clone()),
-            cover_media_type: cover.map(|item| item.media_type.clone()),
+            cover_media_type: cover.map(|item| item.media_type),
             next_unwatched,
         }
     }

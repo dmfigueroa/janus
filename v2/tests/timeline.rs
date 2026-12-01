@@ -1,6 +1,6 @@
 use janus_v2::{
-    ItemOrderMode, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem, WatchlistRecord,
-    WatchlistStats, WatchlistSummary,
+    ItemOrderMode, MediaType, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem,
+    WatchlistRecord, WatchlistStats, WatchlistSummary,
 };
 
 fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> WatchlistItem {
@@ -9,7 +9,7 @@ fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> Watc
         watchlist_id: 1,
         tmdb_id: format!("tmdb-{id}"),
         source: "tmdb".into(),
-        media_type: "movie".into(),
+        media_type: MediaType::Movie,
         title: title.into(),
         parent_id: None,
         parent_title: None,
@@ -253,7 +253,7 @@ fn movie_and_book_media_labels_render_on_posters() {
     let mut movie = item(2, "Second", None, false);
     movie.runtime = Some(126);
     let mut book = item(3, "Third", None, false);
-    book.media_type = "book".into();
+    book.media_type = MediaType::Book;
     book.runtime = Some(45);
     let html = fragment(&view(
         ItemOrderMode::Custom,
@@ -269,7 +269,7 @@ fn runtimes_render_in_item_meta() {
     let mut movie = item(2, "Second", None, false);
     movie.runtime = Some(126);
     let mut book = item(3, "Third", None, false);
-    book.media_type = "book".into();
+    book.media_type = MediaType::Book;
     book.runtime = Some(45);
     let html = fragment(&view(
         ItemOrderMode::Custom,
@@ -284,7 +284,7 @@ fn runtimes_render_in_item_meta() {
 fn episode_row_renders_parent_sequence_and_release_date() {
     let mut first = item(1, "First", Some("2020-01-02"), false);
     first.parent_title = Some("Parent".into());
-    first.media_type = "episode".into();
+    first.media_type = MediaType::Episode;
     first.season = Some(1);
     first.episode = Some("2".into());
     let html = fragment(&view(

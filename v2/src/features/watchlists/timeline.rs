@@ -163,8 +163,8 @@ impl Row {
             runtime: format_runtime(item.runtime),
             watched: item.is_watched,
             poster: poster(item.poster_path.as_deref().unwrap_or("")),
-            media_label: media_label(&item.media_type),
-            media: item.media_type.clone(),
+            media_label: media_label(item.media_type),
+            media: item.media_type.as_str().to_owned(),
         }
     }
 }
@@ -254,7 +254,7 @@ fn parse_ym(date: &str) -> Option<(&str, u8)> {
 }
 
 fn authors_label(item: &WatchlistItem) -> String {
-    if item.media_type != "book" {
+    if item.media_type != super::MediaType::Book {
         return String::new();
     }
     item.authors
@@ -266,10 +266,10 @@ fn authors_label(item: &WatchlistItem) -> String {
 
 fn sequence_label(item: &WatchlistItem) -> String {
     let episode = item.episode.as_deref().unwrap_or("");
-    if episode.is_empty() || item.media_type == "movie" {
+    if episode.is_empty() || item.media_type == super::MediaType::Movie {
         return String::new();
     }
-    if item.media_type == "comic" || item.media_type == "comic_issue" {
+    if item.media_type == super::MediaType::Comic {
         return format!("Issue #{episode}");
     }
     if item.source == "custom" {
@@ -294,13 +294,13 @@ fn format_runtime(minutes: Option<i64>) -> String {
     }
 }
 
-fn media_label(media_type: &str) -> &'static str {
+fn media_label(media_type: super::MediaType) -> &'static str {
     match media_type {
-        "movie" => "Movie",
-        "game" => "Game",
-        "book" => "Book",
-        "comic" => "Comic",
-        _ => "",
+        super::MediaType::Movie => "Movie",
+        super::MediaType::Game => "Game",
+        super::MediaType::Book => "Book",
+        super::MediaType::Comic => "Comic",
+        super::MediaType::Episode | super::MediaType::Anime | super::MediaType::Manga => "",
     }
 }
 

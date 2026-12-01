@@ -6,7 +6,7 @@
 //! search fragment; they do not re-implement these rules.
 
 use super::discovery::folded;
-use super::{WatchlistItem, WatchlistSummary};
+use super::{MediaType, WatchlistItem, WatchlistLifecycle, WatchlistSummary};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 const PAGE_SIZE: usize = 50;
@@ -103,13 +103,13 @@ impl BrowseView {
             .into_iter()
             .skip(offset)
             .take(page_size)
-            .map(card)
+            .map(|summary| (summary.lifecycle(), card(summary)))
             .collect::<Vec<_>>();
         let next_cursor = (offset.saturating_add(page_size) < total_matches)
             .then(|| encode(offset.saturating_add(page_size), &search))
             .transpose()?;
         let sections = if search.is_some() {
-            single_section(cards)
+            single_section(cards.into_iter().map(|(_, card)| card).collect())
         } else {
             lifecycle_sections(cards)
         };
@@ -169,18 +169,15 @@ fn single_section(cards: Vec<BrowseCard>) -> Vec<BrowseSection> {
         .collect()
 }
 
-fn lifecycle_sections(cards: Vec<BrowseCard>) -> Vec<BrowseSection> {
+fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<BrowseSection> {
     let (rotation, completed, empty, paused) = cards.into_iter().fold(
         (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
-        |(mut rotation, mut completed, mut empty, mut paused), card| {
-            if card.total == 0 {
-                empty.push(card);
-            } else if card.complete {
-                completed.push(card);
-            } else if card.paused_since.is_some() {
-                paused.push(card);
-            } else {
-                rotation.push(card);
+        |(mut rotation, mut completed, mut empty, mut paused), (lifecycle, card)| {
+            match lifecycle {
+                WatchlistLifecycle::Empty => empty.push(card),
+                WatchlistLifecycle::Completed => completed.push(card),
+                WatchlistLifecycle::Paused => paused.push(card),
+                WatchlistLifecycle::Rotation => rotation.push(card),
             }
             (rotation, completed, empty, paused)
         },
@@ -212,10 +209,10 @@ fn card(summary: &WatchlistSummary) -> BrowseCard {
         watched: stats.watched_items,
         total: stats.total_items,
         progress: stats.progress,
-        complete: stats.total_items > 0 && stats.watched_items == stats.total_items,
+        complete: summary.is_completed(),
         show_progress: stats.watched_items > 0,
         cover: poster(cover),
-        cover_is_episode: stats.cover_media_type.as_deref() == Some("episode"),
+        cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
         next_label: stats.next_unwatched.as_ref().map(next_label),
         paused_since: summary.watchlist.paused_at.as_deref().map(paused_date),
     }
@@ -229,7 +226,7 @@ fn next_label(item: &WatchlistItem) -> String {
     let Some(episode) = episode else {
         return item.title.clone();
     };
-    if !["episode", "anime"].contains(&item.media_type.as_str()) {
+    if !matches!(item.media_type, MediaType::Episode | MediaType::Anime) {
         return format!("{episode} • {}", item.title);
     }
     let marker = match (item.source.as_str(), item.season) {

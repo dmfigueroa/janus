@@ -4,9 +4,11 @@ use sea_orm::DatabaseConnection;
 pub struct Watchlists(pub DatabaseConnection);
 
 pub use item_order::ItemOrderMode;
+pub use media_type::MediaType;
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord};
 pub use summary::{
-    SummarySelection, WatchlistStats, WatchlistSummary, build_stats, progress, stats_from_items,
+    SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats, progress,
+    stats_from_items,
 };
 pub use write::{
     FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, SetWatched,
@@ -14,6 +16,7 @@ pub use write::{
 };
 
 mod item_order;
+mod media_type;
 mod snapshot;
 mod storage;
 mod summary;

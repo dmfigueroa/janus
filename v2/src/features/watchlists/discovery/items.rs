@@ -53,14 +53,14 @@ pub enum ItemResults {
 pub struct GroupedTitle {
     pub source: String,
     pub provider_id: String,
-    pub media_type: String,
+    pub media_type: crate::features::watchlists::MediaType,
     pub title: String,
     pub matching_item_count: usize,
 }
 
-pub(crate) const MEDIA_TYPES: &[&str] = &[
-    "movie", "episode", "game", "book", "comic", "anime", "manga",
-];
+pub(crate) fn media_type_strings() -> [&'static str; 7] {
+    crate::features::watchlists::MediaType::all_as_str()
+}
 
 /// A validated item request, after transport-level normalization.
 pub enum ItemQuery {
@@ -102,7 +102,7 @@ pub enum ExactSelector {
 pub struct ProviderIdentity {
     pub provider: String,
     pub provider_id: String,
-    pub media_type: String,
+    pub media_type: crate::features::watchlists::MediaType,
 }
 
 impl ProviderIdentity {
@@ -111,7 +111,7 @@ impl ProviderIdentity {
     fn parse(
         provider: Option<String>,
         provider_id: Option<String>,
-        media_type: Option<String>,
+        media_type: Option<crate::features::watchlists::MediaType>,
     ) -> Result<Option<Self>, DiscoveryError> {
         match (provider, provider_id, media_type) {
             (None, None, None) => Ok(None),
@@ -218,12 +218,14 @@ impl FindQuery {
     }
 }
 
-fn validated_media_type(media_type: Option<String>) -> Result<Option<String>, DiscoveryError> {
+fn validated_media_type(
+    media_type: Option<String>,
+) -> Result<Option<crate::features::watchlists::MediaType>, DiscoveryError> {
     match media_type {
-        Some(media_type) if !MEDIA_TYPES.contains(&media_type.as_str()) => {
-            Err(invalid("Invalid mediaType."))
-        }
-        media_type => Ok(media_type),
+        None => Ok(None),
+        Some(media_type) => crate::features::watchlists::MediaType::parse(&media_type)
+            .map(Some)
+            .ok_or_else(|| invalid("Invalid mediaType.")),
     }
 }
 
@@ -385,11 +387,11 @@ fn filter_text(items: Vec<WatchlistItem>, query: &str) -> Vec<WatchlistItem> {
 fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
     // Keys borrow from `items`, which outlives the grouping map.
     let grouped = items.iter().fold(
-        BTreeMap::<(&str, &str, &str, &str), usize>::new(),
+        BTreeMap::<(&str, &str, &str, crate::features::watchlists::MediaType), usize>::new(),
         |mut grouped, item| {
             let (id, title) = item.group_title();
             *grouped
-                .entry((title, id, &item.source, &item.media_type))
+                .entry((title, id, &item.source, item.media_type))
                 .or_default() += 1;
             grouped
         },
@@ -400,7 +402,7 @@ fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
             |((title, id, source, media_type), matching_item_count)| GroupedTitle {
                 source: source.into(),
                 provider_id: id.into(),
-                media_type: media_type.into(),
+                media_type,
                 title: title.into(),
                 matching_item_count,
             },

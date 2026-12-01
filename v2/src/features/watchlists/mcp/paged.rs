@@ -2,10 +2,10 @@
 
 use super::{McpCallError, object_schema, output_schema};
 use crate::features::watchlists::{
-    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
+    MediaType, WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
     discovery::{
         DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
-        MEDIA_TYPES, SummaryPage,
+        SummaryPage, media_type_strings,
     },
 };
 use rmcp::model::{Tool, ToolAnnotations};
@@ -90,7 +90,7 @@ fn message_for(operation: DiscoveryOperation, error: DiscoveryError) -> String {
 }
 
 fn build_contracts() -> Vec<Contract> {
-    let media = json!({"type":"string","enum": MEDIA_TYPES});
+    let media = json!({"type":"string","enum": media_type_strings()});
     let page = json!({"orderBy":{"type":"string","enum":["createdAt","lastWatched","lastAdded"]},"order":{"type":"string","enum":["asc","desc"]},"pageSize":{"type":"integer","minimum":1,"maximum":100},"cursor":{"type":"string"}});
     let list = page.clone();
     let mut search = page.clone();
@@ -335,7 +335,7 @@ fn stored_item_json(item: &WatchlistItem) -> Value {
         "id": item.id,
         "tmdbId": item.tmdb_id,
         "source": item.source,
-        "mediaType": item.media_type,
+        "mediaType": item.media_type.as_str(),
         "title": item.title,
         "parentId": item.parent_id,
         "parentTitle": item.parent_title,
@@ -359,7 +359,7 @@ fn item_projection(item: &WatchlistItem) -> Value {
         "watchlistId": item.watchlist_id,
         "provider": item.source,
         "providerId": item.tmdb_id,
-        "mediaType": item.media_type,
+        "mediaType": item.media_type.as_str(),
         "title": item.title,
         "parent": {"providerId": item.parent_id, "title": item.parent_title},
         "episode": item.episode,
@@ -388,7 +388,7 @@ fn stats_json(stats: &WatchlistStats) -> Value {
         "progress": stats.progress,
         "nextUnwatched": stats.next_unwatched.as_ref().map(stored_item_json),
         "coverImage": stats.cover_image,
-        "coverMediaType": stats.cover_media_type,
+        "coverMediaType": stats.cover_media_type.map(MediaType::as_str),
     })
 }
 
@@ -402,7 +402,7 @@ fn title_json(title: &GroupedTitle) -> Value {
     json!({
         "provider": title.source,
         "providerId": title.provider_id,
-        "mediaType": title.media_type,
+        "mediaType": title.media_type.as_str(),
         "title": title.title,
         "matchingItemCount": title.matching_item_count,
     })
