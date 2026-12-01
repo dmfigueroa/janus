@@ -176,6 +176,15 @@ impl Watchlists {
     }
 }
 
+/// Reads every watchlist summary using a caller-owned connection or transaction.
+pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
+    database: &C,
+) -> Result<Vec<WatchlistSummary>, DbErr> {
+    let headers = storage::headers(database).await?;
+    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
+    hydrate(database, headers, &ids).await
+}
+
 /// One cover selection per order mode; identifiers absent from `headers` are
 /// skipped.
 async fn hydrate<C: ConnectionTrait>(

@@ -40,6 +40,18 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
             "SELECT id,watchlist_id,tmdb_id,source,media_type,title,parent_id,parent_title,season,episode,poster_path,release_date,vote_average,runtime,custom_rank,is_watched,authors,added_at FROM watchlist_items LIMIT 0".to_owned(),
         ))
         .await?;
+    database
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DbBackend::Sqlite,
+            "SELECT id,kind,system_key,name,enabled,rank FROM lineups LIMIT 0".to_owned(),
+        ))
+        .await?;
+    database
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DbBackend::Sqlite,
+            "SELECT lineup_id,watchlist_id FROM lineup_watchlists LIMIT 0".to_owned(),
+        ))
+        .await?;
     validate_schema(&database).await?;
     validate_values(&database).await?;
     Ok(database)
@@ -278,6 +290,7 @@ async fn validate_values(database: &DatabaseConnection) -> Result<(), DbErr> {
     let checks = [
         "SELECT count(*) AS invalid FROM watchlists WHERE id <= 0 OR typeof(name) != 'text' OR item_order_mode NOT IN ('release','custom') OR typeof(created_at) != 'text' OR typeof(updated_at) NOT IN ('text','null') OR typeof(last_watched_at) NOT IN ('text','null') OR typeof(last_item_added_at) NOT IN ('text','null') OR typeof(paused_at) NOT IN ('text','null')",
         "SELECT count(*) AS invalid FROM watchlist_items WHERE id <= 0 OR typeof(tmdb_id) != 'text' OR typeof(source) != 'text' OR typeof(title) != 'text' OR media_type NOT IN ('movie','episode','game','book','comic','anime','manga') OR typeof(is_watched) != 'integer' OR is_watched NOT IN (0,1) OR typeof(added_at) != 'text' OR (authors IS NOT NULL AND CASE WHEN json_valid(authors) THEN json_type(authors) != 'array' OR EXISTS (SELECT 1 FROM json_each(authors) WHERE type != 'text') ELSE 1 END)",
+        "SELECT count(*) AS invalid FROM lineups WHERE id <= 0 OR typeof(kind) != 'text' OR kind NOT IN ('system','custom') OR (kind = 'system' AND (system_key IS NULL OR typeof(system_key) != 'text' OR system_key NOT IN ('movie','television','game','book','comic'))) OR (kind = 'custom' AND system_key IS NOT NULL) OR typeof(name) != 'text' OR typeof(enabled) != 'integer' OR enabled NOT IN (0,1) OR typeof(rank) != 'integer'",
     ];
     for sql in checks {
         let row = database

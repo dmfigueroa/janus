@@ -6,7 +6,7 @@
 //! search fragment; they do not re-implement these rules.
 
 use super::discovery::folded;
-use super::{MediaType, WatchlistItem, WatchlistLifecycle, WatchlistSummary};
+use super::{MediaType, WatchlistItem, WatchlistLifecycle, WatchlistSummary, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 const PAGE_SIZE: usize = 50;
@@ -355,20 +355,6 @@ fn paused_date(value: &str) -> String {
 
 fn poster(path: &str) -> String {
     super::poster::poster_url(path, TMDB_POSTER_PREFIX)
-}
-
-fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {
-    left.watchlist
-        .last_watched_at
-        .is_some()
-        .cmp(&right.watchlist.last_watched_at.is_some())
-        .then_with(|| {
-            left.watchlist
-                .last_watched_at
-                .cmp(&right.watchlist.last_watched_at)
-        })
-        .then_with(|| left.watchlist.created_at.cmp(&right.watchlist.created_at))
-        .then_with(|| left.watchlist.id.cmp(&right.watchlist.id))
 }
 
 #[derive(Deserialize, Serialize)]

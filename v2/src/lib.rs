@@ -164,6 +164,11 @@ fn sessions() -> Arc<LocalSessionManager> {
     Arc::new(manager)
 }
 
+pub use features::lineups;
+pub use features::lineups::{
+    CustomLineup, Lineup, LineupIdentity, LineupReference, SystemLineup, SystemLineupKey,
+    read_lineup, read_lineups,
+};
 pub use features::search;
 pub use features::watchlists::addition;
 pub use features::watchlists::browse;
