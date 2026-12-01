@@ -1,16 +1,9 @@
 import { z } from "zod";
 import type { WatchlistItem } from "@/db/Schema";
+import { mediaTypeSchema } from "./McpSchemas.server";
 import { asMcpError } from "./McpToolResponse.server";
 
-export const mediaTypeSchema = z.enum([
-  "movie",
-  "episode",
-  "game",
-  "book",
-  "comic",
-  "anime",
-  "manga",
-]);
+export { mediaTypeSchema };
 
 export const itemOutputSchema = z.object({
   id: z.number(),

@@ -763,13 +763,13 @@
     },
     {
       "id": "batch-malformed-params-characterization",
-      "description": "batch tools reject malformed top-level schemas with a tool error envelope",
+      "description": "entry constraint failures return per-entry results; empty batches still abort the call",
       "mutating": false,
       "steps": [
         {
           "tool": "update_watchlists",
           "arguments": { "watchlists": [{ "watchlistId": 41, "itemOrderMode": "sideways" }] },
-          "expect": { "kind": "toolError" }
+          "expect": { "kind": "ok" }
         },
         {
           "tool": "reorder_watchlist_items",
@@ -783,7 +783,7 @@
               }
             ]
           },
-          "expect": { "kind": "toolError" }
+          "expect": { "kind": "ok" }
         },
         {
           "tool": "edit_watchlist_items",

@@ -1,54 +1,44 @@
-import { executeWriteBatch } from "./ExecuteWriteBatch.server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { WriteFailureContext } from "./ExecuteWriteBatch.server";
+import { baseBatchResultSchema } from "./McpSchemas.server";
+import { registerBatchTool } from "./RegisterBatchTool.server";
 import {
   mergeWatchlistsSchema,
   type MergeWatchlistsInput,
 } from "@/features/watchlists/merge/Mutation";
 import { mergeWatchlistsMutation } from "@/features/watchlists/merge/Mutation.server";
-import { asMcpContent } from "./McpToolResponse.server";
-import { serializeError, serverLogger } from "@/shared/logging/ServerLog.server";
+const mergeInputSchema = z.object({
+  sourceWatchlistIds: z.array(z.number()).optional(),
+  targetWatchlistId: z.number().optional(),
+  newWatchlistName: z.string().optional(),
+});
 
-const mergeInputSchema = z
-  .object({
-    sourceWatchlistIds: z.array(z.number()).catch([]).optional(),
-    targetWatchlistId: z.number().catch(0).optional(),
-    newWatchlistName: z.string().catch("").optional(),
-  })
-  .catch({});
+const mergeResultSchema = baseBatchResultSchema.extend({
+  targetWatchlistId: z.number().optional(),
+  deletedSourceWatchlistIds: z.array(z.number()).optional(),
+});
 
 type RawMcpMergeInput = z.infer<typeof mergeInputSchema>;
 
 const TARGET_REQUIRED_MESSAGE =
   "Provide either an existing target watchlist ID or a new target name.";
 
+const mergeFailureMessage = "The merge failed. No changes were made for this operation.";
+
 export function registerMergeWatchlistsTool(server: McpServer) {
-  server.registerTool(
-    "merge_watchlists",
-    {
-      title: "Merge watchlists",
-      description:
-        "Merge explicit source watchlists into an existing target or a newly named target. Non-target source watchlists are permanently deleted. Each merge is atomic and processed independently in order; failures leave that merge unchanged. Do not retry a successful merge because its sources no longer exist.",
-      inputSchema: { merges: z.array(mergeInputSchema).min(1) },
-      outputSchema: {
-        results: z.array(
-          z.object({
-            index: z.number(),
-            success: z.boolean(),
-            code: z.string(),
-            message: z.string(),
-            targetWatchlistId: z.number().optional(),
-            deletedSourceWatchlistIds: z.array(z.number()).optional(),
-          }),
-        ),
-      },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
-    },
-    async ({ merges }) => {
-      const results = await executeWriteBatch(merges, mergeResult, "merge_watchlists");
-      return asMcpContent({ results });
-    },
-  );
+  registerBatchTool(server, {
+    name: "merge_watchlists",
+    title: "Merge watchlists",
+    description:
+      "Merge explicit source watchlists into an existing target or a newly named target. Non-target source watchlists are permanently deleted. Each merge is atomic and processed independently in order; failures leave that merge unchanged. Do not retry a successful merge because its sources no longer exist.",
+    entriesKey: "merges",
+    entrySchema: mergeInputSchema,
+    resultSchema: mergeResultSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    operation: mergeResult,
+    errorContext: mergeFailureContext,
+  });
 }
 
 function buildMcpMergeTarget(merge: RawMcpMergeInput) {
@@ -78,9 +68,24 @@ function parseValidatedMerge(
 function parseMcpMergeInput(
   merge: RawMcpMergeInput,
 ): { success: true; data: MergeWatchlistsInput } | { success: false; message: string } {
-  const target = buildMcpMergeTarget(merge);
+  const parsedFields = mergeInputSchema.safeParse(merge);
+  if (!parsedFields.success)
+    return { success: false, message: firstMergeIssue(parsedFields.error.issues) };
+  const target = buildMcpMergeTarget(parsedFields.data);
   if (!target) return { success: false, message: TARGET_REQUIRED_MESSAGE };
-  return parseValidatedMerge(merge.sourceWatchlistIds ?? [], target);
+  return parseValidatedMerge(parsedFields.data.sourceWatchlistIds ?? [], target);
+}
+
+function mergeFailureContext(merge: RawMcpMergeInput): WriteFailureContext {
+  return {
+    log: { operation: "merge_watchlists", targetWatchlistId: targetWatchlistIdFrom(merge) },
+    result: { message: mergeFailureMessage },
+  };
+}
+
+function targetWatchlistIdFrom(merge: unknown) {
+  if (!merge || typeof merge !== "object" || !("targetWatchlistId" in merge)) return undefined;
+  return merge.targetWatchlistId;
 }
 
 async function mergeResult(merge: RawMcpMergeInput, index: number) {
@@ -89,23 +94,7 @@ async function mergeResult(merge: RawMcpMergeInput, index: number) {
     return { index, success: false, code: "validation_error", message: parsed.message };
   }
 
-  const startedAt = performance.now();
-  const result = await mergeWatchlistsMutation(parsed.data).catch((error: unknown) => {
-    serverLogger("error", "mcp.operation.failed", {
-      tool: "merge_watchlists",
-      operation: "merge_watchlists",
-      index,
-      targetWatchlistId: merge.targetWatchlistId,
-      outcome: "internal_error",
-      durationMs: Math.round(performance.now() - startedAt),
-      error: serializeError(error),
-    });
-    return {
-      success: false as const,
-      code: "internal_error",
-      message: "The merge failed. No changes were made for this operation.",
-    };
-  });
+  const result = await mergeWatchlistsMutation(parsed.data);
   if (!result.success) return { index, ...result };
   return {
     index,

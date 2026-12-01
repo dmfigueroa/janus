@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { baseBatchResultSchema } from "./McpSchemas.server";
 
 export const watchlistSchema = z.object({
   id: z.number(),
@@ -7,14 +8,15 @@ export const watchlistSchema = z.object({
   itemOrderMode: z.enum(["release", "custom"]),
 });
 
-export const batchResultSchema = z.object({
-  index: z.number().int().nonnegative(),
-  success: z.boolean(),
-  code: z.string(),
-  message: z.string(),
+export const batchResultSchema = baseBatchResultSchema.extend({
   watchlistId: z.number().optional(),
   watchlist: watchlistSchema.optional(),
 });
+
+export function entryValidationMessage(error: z.ZodError, fallback: string) {
+  const anchorIssue = error.issues.find((issue) => issue.path[0] === "referenceItemId");
+  return anchorIssue?.message ?? fallback;
+}
 
 const validationMessageOverrides: Record<string, string> = {
   "name:Required": "Name is required",
