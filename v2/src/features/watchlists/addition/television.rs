@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use crate::integrations::tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure};
 
+use super::super::MediaType;
 use super::persist::{self, NewItem, PersistResult};
 use super::request::InsertionIntent;
 use super::{
@@ -161,7 +162,7 @@ fn map_episodes(
         .map(|episode| NewItem {
             tmdb_id: episode.id.clone(),
             source: "tmdb",
-            media_type: "episode",
+            media_type: MediaType::Episode,
             title: episode.name.clone(),
             parent_id: Some(format!("tmdb:{show_id}")),
             parent_title: Some(show_title.to_owned()),

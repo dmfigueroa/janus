@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 use super::ItemOrderMode;
+use super::MediaType;
 use super::Watchlists;
 use super::storage;
 use super::summary::{self, SummarySelection, WatchlistSummary};
@@ -27,6 +28,13 @@ pub struct WatchlistRecord {
     pub paused_at: Option<String>,
 }
 
+impl WatchlistRecord {
+    /// Whether this watchlist is currently paused.
+    pub fn is_paused(&self) -> bool {
+        self.paused_at.is_some()
+    }
+}
+
 /// One stored watchlist item with watched state and metadata decoded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistItem {
@@ -34,7 +42,7 @@ pub struct WatchlistItem {
     pub watchlist_id: i64,
     pub tmdb_id: String,
     pub source: String,
-    pub media_type: String,
+    pub media_type: MediaType,
     pub title: String,
     pub parent_id: Option<String>,
     pub parent_title: Option<String>,

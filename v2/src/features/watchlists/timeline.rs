@@ -5,7 +5,7 @@
 //! database dependency, so behavior is exercised directly from snapshots.
 
 use super::dialog::WatchlistForm;
-use super::{ItemOrderMode, WatchlistDetail, WatchlistItem};
+use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
@@ -163,8 +163,8 @@ impl Row {
             runtime: format_runtime(item.runtime),
             watched: item.is_watched,
             poster: poster(item.poster_path.as_deref().unwrap_or("")),
-            media_label: media_label(&item.media_type),
-            media: item.media_type.clone(),
+            media_label: media_label(item.media_type),
+            media: item.media_type.as_str().to_owned(),
         }
     }
 }
@@ -254,7 +254,7 @@ fn parse_ym(date: &str) -> Option<(&str, u8)> {
 }
 
 fn authors_label(item: &WatchlistItem) -> String {
-    if item.media_type != "book" {
+    if item.media_type != MediaType::Book {
         return String::new();
     }
     item.authors
@@ -266,10 +266,10 @@ fn authors_label(item: &WatchlistItem) -> String {
 
 fn sequence_label(item: &WatchlistItem) -> String {
     let episode = item.episode.as_deref().unwrap_or("");
-    if episode.is_empty() || item.media_type == "movie" {
+    if episode.is_empty() || item.media_type == MediaType::Movie {
         return String::new();
     }
-    if item.media_type == "comic" || item.media_type == "comic_issue" {
+    if item.media_type == MediaType::Comic {
         return format!("Issue #{episode}");
     }
     if item.source == "custom" {
@@ -294,13 +294,13 @@ fn format_runtime(minutes: Option<i64>) -> String {
     }
 }
 
-fn media_label(media_type: &str) -> &'static str {
+fn media_label(media_type: MediaType) -> &'static str {
     match media_type {
-        "movie" => "Movie",
-        "game" => "Game",
-        "book" => "Book",
-        "comic" => "Comic",
-        _ => "",
+        MediaType::Movie => "Movie",
+        MediaType::Game => "Game",
+        MediaType::Book => "Book",
+        MediaType::Comic => "Comic",
+        MediaType::Episode | MediaType::Anime | MediaType::Manga => "",
     }
 }
 

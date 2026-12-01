@@ -850,7 +850,7 @@ async fn typed_reads_decode_stored_values_and_preserve_order_token_semantics() {
         Some(&["Écrivain".to_owned(), "著者".to_owned()][..])
     );
     assert_eq!(stats.cover_image, None);
-    assert_eq!(stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(stats.cover_media_type, Some(janus_v2::MediaType::Episode));
     assert_eq!(
         detail.order_token,
         "sha256:ce9b1d84c7ca0623380b8e2cb789f812334604e53245204fd25c9214d3fd1a7b"
@@ -869,7 +869,7 @@ async fn watched_watchlist_stats_fall_back_to_first_ordered_cover() {
     assert_eq!(stats.progress, 100);
     assert!(stats.next_unwatched.is_none());
     assert_eq!(stats.cover_image.as_deref(), Some("/poster.jpg"));
-    assert_eq!(stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(stats.cover_media_type, Some(janus_v2::MediaType::Episode));
 }
 
 #[tokio::test]
@@ -901,7 +901,10 @@ async fn all_summaries_partial_stats_match_individual_reads() {
     assert_eq!(partial.stats.progress, 33);
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
-    assert_eq!(partial.stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(
+        partial.stats.cover_media_type,
+        Some(janus_v2::MediaType::Episode)
+    );
 }
 
 #[tokio::test]
@@ -1057,7 +1060,10 @@ async fn summary_discovery_partial_stats() {
     assert_eq!(partial.stats.progress, 33);
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
-    assert_eq!(partial.stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(
+        partial.stats.cover_media_type,
+        Some(janus_v2::MediaType::Episode)
+    );
 }
 
 #[tokio::test]
@@ -1077,7 +1083,10 @@ async fn summary_discovery_completed_cover_fallback() {
     assert_eq!(completed.stats.progress, 100);
     assert!(completed.stats.next_unwatched.is_none());
     assert_eq!(completed.stats.cover_image.as_deref(), Some("/poster.jpg"));
-    assert_eq!(completed.stats.cover_media_type.as_deref(), Some("episode"));
+    assert_eq!(
+        completed.stats.cover_media_type,
+        Some(janus_v2::MediaType::Episode)
+    );
 }
 
 #[tokio::test]
@@ -1274,13 +1283,8 @@ async fn item_discovery_returns_typed_order_and_full_next_unwatched() {
     assert_eq!(next.poster_path, None);
     assert!(read.watchlist.as_ref().unwrap().stats.cover_image.is_none());
     assert_eq!(
-        read.watchlist
-            .as_ref()
-            .unwrap()
-            .stats
-            .cover_media_type
-            .as_deref(),
-        Some("episode")
+        read.watchlist.as_ref().unwrap().stats.cover_media_type,
+        Some(janus_v2::MediaType::Episode)
     );
     assert!(read.order_token.as_deref().unwrap().starts_with("sha256:"));
     assert!(read.next_cursor.is_none());

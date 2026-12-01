@@ -1,3 +1,4 @@
+use janus_v2::MediaType;
 use janus_v2::WatchlistItem;
 use janus_v2::item_dialog::{
     ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
@@ -10,7 +11,7 @@ fn stored_item() -> WatchlistItem {
         watchlist_id: 41,
         tmdb_id: "movie-1".into(),
         source: "tmdb".into(),
-        media_type: "movie".into(),
+        media_type: MediaType::Movie,
         title: "Stored Movie".into(),
         parent_id: None,
         parent_title: None,

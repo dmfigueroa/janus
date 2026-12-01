@@ -11,7 +11,9 @@ use super::{
     CursorBinding, DiscoveryError, DiscoveryOperation, DiscoveryRequest, Page, invalid, paginate,
     positive_id, trimmed_text,
 };
-use crate::features::watchlists::{WatchlistDetail, WatchlistItem, WatchlistSummary, Watchlists};
+use crate::features::watchlists::{
+    MediaType, WatchlistDetail, WatchlistItem, WatchlistSummary, Watchlists,
+};
 use std::collections::BTreeMap;
 
 /// One page of discovered items or titles, ready for an adapter.
@@ -53,14 +55,14 @@ pub enum ItemResults {
 pub struct GroupedTitle {
     pub source: String,
     pub provider_id: String,
-    pub media_type: String,
+    pub media_type: MediaType,
     pub title: String,
     pub matching_item_count: usize,
 }
 
-pub(crate) const MEDIA_TYPES: &[&str] = &[
-    "movie", "episode", "game", "book", "comic", "anime", "manga",
-];
+pub(crate) fn media_type_strings() -> [&'static str; 7] {
+    MediaType::all_as_str()
+}
 
 /// A validated item request, after transport-level normalization.
 pub enum ItemQuery {
@@ -102,7 +104,7 @@ pub enum ExactSelector {
 pub struct ProviderIdentity {
     pub provider: String,
     pub provider_id: String,
-    pub media_type: String,
+    pub media_type: MediaType,
 }
 
 impl ProviderIdentity {
@@ -111,7 +113,7 @@ impl ProviderIdentity {
     fn parse(
         provider: Option<String>,
         provider_id: Option<String>,
-        media_type: Option<String>,
+        media_type: Option<MediaType>,
     ) -> Result<Option<Self>, DiscoveryError> {
         match (provider, provider_id, media_type) {
             (None, None, None) => Ok(None),
@@ -218,12 +220,12 @@ impl FindQuery {
     }
 }
 
-fn validated_media_type(media_type: Option<String>) -> Result<Option<String>, DiscoveryError> {
+fn validated_media_type(media_type: Option<String>) -> Result<Option<MediaType>, DiscoveryError> {
     match media_type {
-        Some(media_type) if !MEDIA_TYPES.contains(&media_type.as_str()) => {
-            Err(invalid("Invalid mediaType."))
-        }
-        media_type => Ok(media_type),
+        None => Ok(None),
+        Some(media_type) => MediaType::parse(&media_type)
+            .map(Some)
+            .ok_or_else(|| invalid("Invalid mediaType.")),
     }
 }
 
@@ -383,27 +385,70 @@ fn filter_text(items: Vec<WatchlistItem>, query: &str) -> Vec<WatchlistItem> {
 }
 
 fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
-    // Keys borrow from `items`, which outlives the grouping map.
+    // Title, provider id and source borrow from `items`. Groups sort by the
+    // stored media type spelling.
     let grouped = items.iter().fold(
-        BTreeMap::<(&str, &str, &str, &str), usize>::new(),
+        BTreeMap::<(&str, &str, &str, &str), (MediaType, usize)>::new(),
         |mut grouped, item| {
             let (id, title) = item.group_title();
-            *grouped
-                .entry((title, id, &item.source, &item.media_type))
-                .or_default() += 1;
+            let entry = grouped
+                .entry((title, id, item.source.as_str(), item.media_type.as_str()))
+                .or_insert((item.media_type, 0));
+            entry.1 += 1;
             grouped
         },
     );
     grouped
         .into_iter()
         .map(
-            |((title, id, source, media_type), matching_item_count)| GroupedTitle {
-                source: source.into(),
-                provider_id: id.into(),
-                media_type: media_type.into(),
-                title: title.into(),
+            |((title, id, source, _), (media_type, matching_item_count))| GroupedTitle {
+                source: source.to_owned(),
+                provider_id: id.to_owned(),
+                media_type,
+                title: title.to_owned(),
                 matching_item_count,
             },
         )
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored_item(media_type: MediaType) -> WatchlistItem {
+        WatchlistItem {
+            id: 1,
+            watchlist_id: 41,
+            tmdb_id: "shared".into(),
+            source: "tmdb".into(),
+            media_type,
+            title: "Same".into(),
+            parent_id: None,
+            parent_title: None,
+            season: None,
+            episode: None,
+            poster_path: None,
+            release_date: None,
+            vote_average: None,
+            runtime: None,
+            custom_rank: None,
+            is_watched: false,
+            authors: None,
+            added_at: "2020-01-01 00:00:00".into(),
+        }
+    }
+
+    #[test]
+    fn grouped_titles_sort_media_types_by_stored_spelling() {
+        let titles =
+            grouped_titles(&[stored_item(MediaType::Movie), stored_item(MediaType::Anime)]);
+        assert_eq!(
+            titles
+                .iter()
+                .map(|title| title.media_type)
+                .collect::<Vec<_>>(),
+            vec![MediaType::Anime, MediaType::Movie]
+        );
+    }
 }

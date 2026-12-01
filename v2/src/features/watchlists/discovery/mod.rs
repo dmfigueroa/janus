@@ -16,7 +16,7 @@ pub use summary::SummaryPage;
 
 pub(crate) use summary::folded;
 
-pub(crate) use items::MEDIA_TYPES;
+pub(crate) use items::media_type_strings;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};

@@ -1,5 +1,6 @@
 //! Single Condition coverage for custom-order insertion planning.
 
+use janus_v2::MediaType;
 use janus_v2::addition::{
     InsertionPosition,
     order::{CustomOrderPlan, PendingInsert, StoredOrderItem, plan_custom_order},
@@ -9,7 +10,7 @@ fn stored(id: i64, rank: Option<i64>) -> StoredOrderItem {
     StoredOrderItem {
         id,
         tmdb_id: format!("existing-{id}"),
-        media_type: "movie".into(),
+        media_type: MediaType::Movie,
         release_date: None,
         custom_rank: rank,
     }
@@ -18,7 +19,7 @@ fn stored(id: i64, rank: Option<i64>) -> StoredOrderItem {
 fn pending(id: &str, release_date: Option<&str>) -> PendingInsert {
     PendingInsert {
         tmdb_id: id.into(),
-        media_type: "movie".into(),
+        media_type: MediaType::Movie,
         release_date: release_date.map(str::to_owned),
     }
 }

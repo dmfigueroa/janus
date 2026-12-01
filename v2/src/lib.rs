@@ -145,10 +145,10 @@ pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
 pub use features::watchlists::mcp::legacy_json_response;
 pub use features::watchlists::{
-    FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, PosterPath, ReleaseDate, SetWatched,
-    SetWatchedOutcome, SummarySelection, TimelineFilters, TimelineView, WatchlistDetail,
-    WatchlistItem, WatchlistItemChanges, WatchlistRecord, WatchlistStats, WatchlistSummary,
-    Watchlists, build_stats,
+    FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle, MediaType, PosterPath, ReleaseDate,
+    SetWatched, SetWatchedOutcome, SummarySelection, TimelineFilters, TimelineView,
+    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, DiscoveryRequest, ExactSelector, FindQuery, GetQuery,
         GroupedTitle, ItemPage, ItemQuery, ItemResults, ProviderIdentity, SummaryPage,

@@ -1,15 +1,20 @@
 use janus_v2::{
-    ItemOrderMode, WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
+    ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
     browse::{BrowseFilters, BrowseView},
 };
 
-fn item(episode: Option<&str>, season: Option<i64>, source: &str, media: &str) -> WatchlistItem {
+fn item(
+    episode: Option<&str>,
+    season: Option<i64>,
+    source: &str,
+    media: MediaType,
+) -> WatchlistItem {
     WatchlistItem {
         id: 1,
         watchlist_id: 1,
         tmdb_id: "entry-1".into(),
         source: source.into(),
-        media_type: media.into(),
+        media_type: media,
         title: "Episode title".into(),
         parent_id: None,
         parent_title: None,
@@ -59,7 +64,7 @@ fn summary(
             },
             next_unwatched: None,
             cover_image: Some("/poster.jpg".into()),
-            cover_media_type: Some("movie".into()),
+            cover_media_type: Some(MediaType::Movie),
         },
     }
 }
@@ -81,6 +86,31 @@ fn card_for(id: i64, summaries: &[WatchlistSummary]) -> janus_v2::browse::Browse
         .flat_map(|section| section.cards)
         .find(|card| card.id == id)
         .unwrap()
+}
+
+#[test]
+fn home_keeps_empty_and_completed_out_of_paused() {
+    let summaries = vec![
+        summary(1, "Empty paused", "2020-01-01", None, true, 0, 0),
+        summary(2, "Done paused", "2020-01-02", None, true, 2, 2),
+        summary(3, "Paused", "2020-01-03", None, true, 2, 1),
+        summary(4, "Active", "2020-01-04", None, false, 2, 1),
+    ];
+    let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    let placed = view
+        .sections
+        .iter()
+        .flat_map(|section| section.cards.iter().map(|card| (section.title, card.id)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        placed,
+        vec![
+            (Some("Watchlists"), 4),
+            (Some("Completed"), 2),
+            (Some("Empty"), 1),
+            (Some("Paused"), 3),
+        ]
+    );
 }
 
 #[test]
@@ -212,7 +242,7 @@ fn search_cursor_rejects_a_query_mismatch() {
 #[test]
 fn card_next_label_uses_season_episode_marker() {
     let mut summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
-    summaries[0].stats.next_unwatched = Some(item(Some("3"), Some(2), "tmdb", "episode"));
+    summaries[0].stats.next_unwatched = Some(item(Some("3"), Some(2), "tmdb", MediaType::Episode));
     assert_eq!(
         card_for(1, &summaries).next_label.as_deref(),
         Some("S2:E3 • Episode title")
@@ -245,16 +275,35 @@ fn card_shows_progress_when_any_item_is_watched() {
 #[test]
 fn next_item_markers_cover_custom_and_seasonless_episodes() {
     for (episode, season, source, media, expected) in [
-        (Some("7"), Some(1), "custom", "episode", "7 • Episode title"),
-        (Some("7"), None, "tmdb", "anime", "E7 • Episode title"),
-        (Some("7"), None, "tmdb", "movie", "7 • Episode title"),
+        (
+            Some("7"),
+            Some(1),
+            "custom",
+            MediaType::Episode,
+            "7 • Episode title",
+        ),
+        (
+            Some("7"),
+            None,
+            "tmdb",
+            MediaType::Anime,
+            "E7 • Episode title",
+        ),
+        (
+            Some("7"),
+            None,
+            "tmdb",
+            MediaType::Movie,
+            "7 • Episode title",
+        ),
     ] {
         let mut summaries = vec![summary(1, "List", "2020-01-01", None, false, 1, 0)];
         summaries[0].stats.next_unwatched = Some(item(episode, season, source, media));
         assert_eq!(
             card_for(1, &summaries).next_label.as_deref(),
             Some(expected),
-            "{source}/{media}"
+            "{source}/{}",
+            media.as_str()
         );
     }
 }

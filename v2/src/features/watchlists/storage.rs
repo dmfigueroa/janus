@@ -6,6 +6,7 @@ use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
 use std::collections::HashMap;
 
 use super::ItemOrderMode;
+use super::MediaType;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
 
 /// Stored item counts read without loading item rows.
@@ -221,7 +222,7 @@ fn item(row: &QueryResult) -> Result<WatchlistItem, DbErr> {
         watchlist_id: row.try_get("", "watchlist_id")?,
         tmdb_id: row.try_get("", "tmdb_id")?,
         source: row.try_get("", "source")?,
-        media_type: row.try_get("", "media_type")?,
+        media_type: MediaType::from_stored(&row.try_get::<String>("", "media_type")?)?,
         title: row.try_get("", "title")?,
         parent_id: text(row, "parent_id")?,
         parent_title: text(row, "parent_title")?,
