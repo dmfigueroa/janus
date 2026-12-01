@@ -7,8 +7,7 @@
 use super::{ItemOrderMode, WatchlistRecord, Watchlists};
 use sea_orm::sea_query::Value;
 use sea_orm::{
-    ConnectionTrait, DbBackend, DbErr, SqliteTransactionMode, Statement, TransactionOptions,
-    TransactionTrait,
+    ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
 };
 
 /// A validated new watchlist. Omitted optional values keep v1's insert defaults.
@@ -308,10 +307,6 @@ const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', MAX(\
   COALESCE((SELECT MAX(julianday(last_watched_at)) FROM watchlists), 0) + 1.0 / 86400000\
 ))";
 
-fn statement(sql: &str, values: Vec<Value>) -> Statement {
-    Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
-}
-
 impl Watchlists {
     /// Inserts one watchlist with v1 creation defaults and returns its stored row.
     ///
@@ -340,7 +335,7 @@ impl Watchlists {
             ),
         };
         let row = transaction
-            .query_one_raw(statement(&sql, values))
+            .query_one_raw(super::storage::statement(&sql, values))
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
         let record = super::storage::record(&row)?;
@@ -367,7 +362,7 @@ impl Watchlists {
 
         if changes.item_order_mode == Some(ItemOrderMode::Custom) {
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     &format!(
                         "WITH release_order AS (\
                            SELECT id, ROW_NUMBER() OVER (ORDER BY {}) AS rank \
@@ -408,7 +403,7 @@ impl Watchlists {
         }
         values.push(changes.watchlist_id.into());
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 &format!(
                     "UPDATE watchlists SET {} WHERE id=?",
                     assignments.join(", ")
@@ -459,7 +454,10 @@ impl Watchlists {
             "UPDATE watchlist_items SET {} WHERE id=? AND watchlist_id=? RETURNING id",
             assignments.join(", ")
         );
-        let updated = self.0.query_one_raw(statement(&sql, values)).await?;
+        let updated = self
+            .0
+            .query_one_raw(super::storage::statement(&sql, values))
+            .await?;
         Ok(if updated.is_some() {
             UpdateOutcome::Updated
         } else {
@@ -484,7 +482,7 @@ impl Watchlists {
             })
             .await?;
         let Some(row) = transaction
-            .query_one_raw(statement(
+            .query_one_raw(super::storage::statement(
                 "SELECT watchlist_id, is_watched FROM watchlist_items WHERE id=?",
                 vec![command.item_id.into()],
             ))
@@ -507,14 +505,14 @@ impl Watchlists {
             return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
         }
         transaction
-            .execute_raw(statement(
+            .execute_raw(super::storage::statement(
                 "UPDATE watchlist_items SET is_watched=? WHERE id=?",
                 vec![i64::from(command.is_watched).into(), command.item_id.into()],
             ))
             .await?;
         if command.is_watched && command.update_watchlist_recency {
             transaction
-                .execute_raw(statement(
+                .execute_raw(super::storage::statement(
                     &format!(
                         "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
                          updated_at=CURRENT_TIMESTAMP WHERE id=?"

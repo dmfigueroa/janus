@@ -1,5 +1,5 @@
 use super::{ItemOrderMode, Watchlists};
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use serde::Deserialize;
 
 /// A move within one watchlist, evaluated against its complete stored order.
@@ -9,9 +9,6 @@ pub struct Reorder {
     pub moved_item_id: i64,
     pub reference_item_id: i64,
     pub position: ReorderPosition,
-}
-fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
-    Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
 }
 
 /// Placement relative to the reference item.
@@ -74,7 +71,7 @@ impl Watchlists {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::NotCustomMode));
         }
         let mut items = transaction
-            .query_all_raw(statement(
+            .query_all_raw(super::storage::statement(
                 &format!(
                     "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id=? ORDER BY {}",
                     mode.order_sql()
@@ -143,7 +140,9 @@ async fn assign_custom_ranks<C: ConnectionTrait>(
         }
         values.push(watchlist_id.into());
         values.extend(chunk.iter().map(|(item_id, _)| (*item_id).into()));
-        database.execute_raw(statement(&sql, values)).await?;
+        database
+            .execute_raw(super::storage::statement(&sql, values))
+            .await?;
     }
     Ok(())
 }

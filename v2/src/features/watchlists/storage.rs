@@ -1,6 +1,6 @@
-//! Private SQLite mechanics for watchlist reads: statements, row decoding and
-//! focused queries. Feature operations own transactions and compose the
-//! resulting typed rows.
+//! Private SQLite mechanics for watchlist storage: shared statement helpers,
+//! row decoding, focused queries, and write locks. Feature operations own
+//! transactions and compose the resulting typed rows.
 
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub(super) struct SelectedSummary {
     pub cover_item: WatchlistItem,
 }
 
-fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
+pub(super) fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
 }
 
