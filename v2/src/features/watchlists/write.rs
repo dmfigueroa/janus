@@ -52,14 +52,12 @@ pub enum SetWatchedOutcome {
     NotFound,
 }
 
-/// Pause or resume found the watchlist and wrote it, or the id is absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleOutcome {
     Updated,
     NotFound,
 }
 
-/// Skip moved the watchlist to the back, or the guard rejected it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipOutcome {
     Skipped,
@@ -74,7 +72,6 @@ pub enum CardAction {
     Skip,
 }
 
-/// Offered next item for a Watch Now card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RotateCard {
     pub watchlist_id: i64,
@@ -82,7 +79,6 @@ pub struct RotateCard {
     pub action: CardAction,
 }
 
-/// Positions captured so a card action can be undone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardReceipt {
     pub watchlist_id: i64,
@@ -92,7 +88,6 @@ pub struct CardReceipt {
     pub applied_position: String,
 }
 
-/// The offered item was still next and the rotation moved, or a guard rejected it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RotateOutcome {
     Applied(CardReceipt),
@@ -100,7 +95,6 @@ pub enum RotateOutcome {
     Stale,
 }
 
-/// Receipt to restore, including a null previous rotation position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UndoCard {
     pub watchlist_id: i64,
@@ -110,7 +104,6 @@ pub struct UndoCard {
     pub applied_position: String,
 }
 
-/// Undo restored the receipt, or the list changed since that action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UndoOutcome {
     Restored,

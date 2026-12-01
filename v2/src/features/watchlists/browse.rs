@@ -223,7 +223,6 @@ fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<Brows
         .collect()
 }
 
-/// Eligible watchlists in global recency order for the flat Watch Now surface.
 #[derive(Debug)]
 pub struct WatchNowView {
     pub cards: Vec<BrowseCard>,

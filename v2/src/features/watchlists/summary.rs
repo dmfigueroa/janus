@@ -69,9 +69,6 @@ impl WatchlistSummary {
     }
 
     /// Whether Watch Now may offer this watchlist.
-    ///
-    /// Only an unpaused list with a remaining unwatched item qualifies. Empty,
-    /// completed, and paused lists stay stored and drop out of the rotation.
     pub fn eligible(&self) -> bool {
         self.lifecycle() == WatchlistLifecycle::Rotation
     }

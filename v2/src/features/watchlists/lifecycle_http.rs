@@ -1,8 +1,3 @@
-//! HTTP adapter for pause, resume, skip, and Watch Now card rotation.
-//!
-//! Guards and status codes live here. The watchlist write methods own the
-//! SQLite effects.
-
 use super::Watchlists;
 use super::browse::{BrowseError, BrowseFilters, BrowseView, WatchNowView};
 use super::web::{self, ListFilters};
