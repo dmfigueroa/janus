@@ -111,9 +111,9 @@ test("a failed watch reloads the timeline and drops the optimistic flag", async 
   });
   try {
     click(session.window, ".item-status");
-    await waitFor(() => pressed(session.window) === "true");
+    await waitFor(() => session.requests.length === 1 && pressed(session.window) === "true");
     session.releases[0]();
-    await waitFor(() => session.requests.length === 2);
+    await waitFor(() => session.requests.length === 2 && typeof session.releases[1] === "function");
     session.releases[1]();
     await waitFor(() => pressed(session.window) === "false");
     assert.deepEqual(
