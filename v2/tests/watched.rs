@@ -107,12 +107,18 @@ async fn updated_at(lists: &Watchlists) -> Option<String> {
 }
 
 #[tokio::test]
-async fn set_watched_persists_the_target_and_recomputes_progress() {
+async fn set_watched_fixture_baseline_stats() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     let before = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(before.watchlist.stats.watched_items, 1);
     assert_eq!(before.watchlist.stats.total_items, 3);
+}
+
+#[tokio::test]
+async fn set_watched_marks_remaining_items_and_recomputes_progress() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
 
     let first = lists
         .set_watched(command(101, true, true, Some(41)))
@@ -342,10 +348,9 @@ async fn call_watched(app: &axum::Router, session: &str, id: i64, arguments: Jso
 }
 
 #[tokio::test]
-async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
+async fn mcp_set_watched_tool_schema() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
-    seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
     let tools = mcp_result(
@@ -371,7 +376,15 @@ async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
         "array"
     );
     assert_eq!(tool["inputSchema"]["properties"]["updates"]["minItems"], 1);
+}
 
+#[tokio::test]
+async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
     let called = call_watched(
         &app,
         &session,
@@ -473,7 +486,34 @@ async fn mcp_returns_ordered_not_found_results_for_missing_items() {
 }
 
 #[tokio::test]
-async fn mcp_quiet_watch_skips_recency_and_a_later_entry_still_commits() {
+async fn mcp_quiet_watch_skips_recency() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 103, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app).await;
+    let called = call_watched(
+        &app,
+        &session,
+        2,
+        json!({"updates":[
+            {"watchlistItemId":103,"isWatched":true,"updateWatchlistRecency":false}
+        ]}),
+    )
+    .await;
+    assert_ne!(called.get("isError"), Some(&json!(true)));
+    let results = &called["structuredContent"]["results"];
+    assert_eq!(results[0]["code"], "watched_updated");
+    assert_eq!(results[0]["success"], true);
+    assert!(is_watched(&lists, 103).await);
+    assert_eq!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+}
+
+#[tokio::test]
+async fn mcp_batch_continues_after_not_found() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_item(&lists, 101, false).await;
@@ -497,10 +537,6 @@ async fn mcp_quiet_watch_skips_recency_and_a_later_entry_still_commits() {
     assert_eq!(results[1]["success"], true);
     assert!(is_watched(&lists, 103).await);
     assert!(!is_watched(&lists, 101).await);
-    assert_eq!(
-        last_watched_at(&lists).await.as_deref(),
-        Some(ORIGINAL_RECENCY)
-    );
 }
 
 #[tokio::test]
@@ -553,7 +589,7 @@ fn post(uri: &str, content_type: &str, htmx: bool, body: String) -> Request<Body
 }
 
 #[tokio::test]
-async fn detail_page_renders_watch_controls_and_a_shared_timeline_queue() {
+async fn detail_page_renders_watch_controls() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     let app = janus_v2::database_router(lists.0.clone());
@@ -569,12 +605,6 @@ async fn detail_page_renders_watch_controls_and_a_shared_timeline_queue() {
     assert_eq!(response.status(), axum::http::StatusCode::OK);
     let html = response_text(response).await;
     assert!(html.contains("id=\"watchlist-progress\""), "{html}");
-    assert!(html.contains("hx-sync=\"this:queue\""), "{html}");
-    assert!(html.contains("hx-sync=\".timeline:queue\""), "{html}");
-    assert!(
-        html.contains("hx-sync=\"closest .timeline:queue\""),
-        "{html}"
-    );
     assert!(html.contains("type=\"module\""), "{html}");
     assert!(html.contains("watched.js"), "{html}");
     assert!(
@@ -594,7 +624,31 @@ async fn detail_page_renders_watch_controls_and_a_shared_timeline_queue() {
 }
 
 #[tokio::test]
-async fn htmx_watch_returns_the_timeline_and_out_of_band_progress() {
+async fn detail_page_shares_a_timeline_queue() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/v2/watchlists/41?unwatched=false")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let html = response_text(response).await;
+    assert!(html.contains("hx-sync=\"this:queue\""), "{html}");
+    assert!(html.contains("hx-sync=\".timeline:queue\""), "{html}");
+    assert!(
+        html.contains("hx-sync=\"closest .timeline:queue\""),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn htmx_watch_returns_the_timeline_fragment() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     let app = janus_v2::database_router(lists.0.clone());
@@ -619,15 +673,67 @@ async fn htmx_watch_returns_the_timeline_and_out_of_band_progress() {
     assert!(!html.contains("<!doctype"), "{html}");
     assert!(html.contains("aria-pressed=\"true\""), "{html}");
     assert!(html.contains("class=\"is-watched\""), "{html}");
-    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
-    assert!(html.contains("id=\"watchlist-progress\""), "{html}");
-    assert!(html.contains("2/3 Watched"), "{html}");
-    assert!(html.contains("67% Complete"), "{html}");
     assert!(is_watched(&lists, 101).await);
 }
 
 #[tokio::test]
-async fn json_watch_reports_watched_updated_for_a_change_and_a_repeat() {
+async fn htmx_watch_returns_out_of_band_progress() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(post(
+            "/v2/watchlists/41/items/101/watched?unwatched=false",
+            "application/x-www-form-urlencoded",
+            true,
+            "isWatched=true&updateWatchlistRecency=true".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let html = response_text(response).await;
+    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
+    assert!(html.contains("id=\"watchlist-progress\""), "{html}");
+    assert!(html.contains("2/3 Watched"), "{html}");
+    assert!(html.contains("67% Complete"), "{html}");
+}
+
+#[tokio::test]
+async fn json_watch_reports_watched_updated_for_a_change() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_item(&lists, 101, false).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    let response = app
+        .oneshot(post(
+            "/v2/watchlists/41/items/101/watched",
+            "application/json",
+            false,
+            json!({"isWatched": true}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let body: Json = serde_json::from_str(&response_text(response).await).unwrap();
+    assert_eq!(
+        body,
+        json!({
+            "success": true,
+            "code": "watched_updated",
+            "message": "Watchlist item watched state updated.",
+            "watchlistId": 41,
+            "watchlistItemId": 101
+        })
+    );
+    assert_ne!(
+        last_watched_at(&lists).await.as_deref(),
+        Some(ORIGINAL_RECENCY)
+    );
+    assert!(is_watched(&lists, 101).await);
+}
+
+#[tokio::test]
+async fn json_watch_repeat_keeps_recency() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_item(&lists, 101, false).await;
@@ -643,17 +749,6 @@ async fn json_watch_reports_watched_updated_for_a_change_and_a_repeat() {
         .await
         .unwrap();
     assert_eq!(first.status(), axum::http::StatusCode::OK);
-    let first_body: Json = serde_json::from_str(&response_text(first).await).unwrap();
-    assert_eq!(
-        first_body,
-        json!({
-            "success": true,
-            "code": "watched_updated",
-            "message": "Watchlist item watched state updated.",
-            "watchlistId": 41,
-            "watchlistItemId": 101
-        })
-    );
     let recency = last_watched_at(&lists).await;
     assert_ne!(recency.as_deref(), Some(ORIGINAL_RECENCY));
 
@@ -675,13 +770,12 @@ async fn json_watch_reports_watched_updated_for_a_change_and_a_repeat() {
 }
 
 #[tokio::test]
-async fn htmx_quiet_watch_keeps_recency_and_a_foreign_item_stays_not_found() {
+async fn htmx_quiet_watch_keeps_recency() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_item(&lists, 103, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let quiet = app
-        .clone()
         .oneshot(post(
             "/v2/watchlists/41/items/103/watched?unwatched=false",
             "application/x-www-form-urlencoded",
@@ -696,7 +790,13 @@ async fn htmx_quiet_watch_keeps_recency_and_a_foreign_item_stays_not_found() {
         last_watched_at(&lists).await.as_deref(),
         Some(ORIGINAL_RECENCY)
     );
+}
 
+#[tokio::test]
+async fn json_watch_foreign_item_is_not_found() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
     let foreign = app
         .oneshot(post(
             "/v2/watchlists/42/items/101/watched",
@@ -711,7 +811,12 @@ async fn htmx_quiet_watch_keeps_recency_and_a_foreign_item_stays_not_found() {
     assert_eq!(body["code"], "not_found");
     assert_eq!(body["message"], "Item not found.");
     assert!(!is_watched(&lists, 101).await);
+}
 
+#[tokio::test]
+async fn json_watch_missing_item_is_not_found() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
     let missing = janus_v2::database_router(lists.0.clone())
         .oneshot(post(
             "/v2/watchlists/41/items/999999/watched",

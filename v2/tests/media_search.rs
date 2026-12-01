@@ -167,30 +167,40 @@ fn structured(payload: &Value) -> &Value {
     &payload["result"]["structuredContent"]
 }
 
-#[tokio::test]
-async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
-    let fixture = Fixture::v1();
-    let transport = FixtureTransport::new(vec![
-        FixtureRoute {
-            path_contains: "/search/movie".into(),
-            body: FixtureBody::Json(fight_club()),
-        },
-        FixtureRoute {
-            path_contains: "/search/tv".into(),
-            body: FixtureBody::Json(json!({"invalid": true})),
-        },
-    ]);
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router_with(
-        database,
-        Arc::new(TmdbClient::with_key(
-            transport.clone(),
-            Some("test-tmdb-key".into()),
-        )),
-    );
-    let session = init_session(&app).await;
+struct Harness {
+    transport: FixtureTransport,
+    app: axum::Router,
+    session: String,
+    _fixture: Fixture,
+}
 
-    let listed = app
+impl Harness {
+    async fn new(routes: Vec<FixtureRoute>) -> Self {
+        let fixture = Fixture::v1();
+        let transport = FixtureTransport::new(routes);
+        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let app = janus_v2::database_router_with(
+            database,
+            Arc::new(TmdbClient::with_key(
+                transport.clone(),
+                Some("test-tmdb-key".into()),
+            )),
+        );
+        let session = init_session(&app).await;
+        Self {
+            transport,
+            app,
+            session,
+            _fixture: fixture,
+        }
+    }
+}
+
+#[tokio::test]
+async fn media_search_tools_list() {
+    let harness = Harness::new(vec![]).await;
+    let listed = harness
+        .app
         .clone()
         .oneshot(
             Request::builder()
@@ -199,7 +209,7 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
-                .header("mcp-session-id", &session)
+                .header("mcp-session-id", &harness.session)
                 .body(Body::from(
                     json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).to_string(),
                 ))
@@ -226,10 +236,18 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
             .unwrap()
             .contains("TMDB for movies and TV")
     );
+}
 
+#[tokio::test]
+async fn media_search_tmdb_movie_page2_hit() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/movie".into(),
+        body: FixtureBody::Json(fight_club()),
+    }])
+    .await;
     let found_payload = call(
-        &app,
-        &session,
+        &harness.app,
+        &harness.session,
         3,
         json!({"query": "Fight Club", "mediaType": "movie", "page": 2}),
     )
@@ -254,13 +272,18 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
             "totalResults": 41
         })
     );
-    assert!(transport.calls()[0].url.contains("/search/movie"));
-    assert!(transport.calls()[0].url.contains("page=2"));
-    assert_eq!(transport.calls()[0].api_key, "test-tmdb-key");
+    assert_eq!(harness.transport.calls().len(), 1);
+    assert!(harness.transport.calls()[0].url.contains("/search/movie"));
+    assert!(harness.transport.calls()[0].url.contains("page=2"));
+    assert_eq!(harness.transport.calls()[0].api_key, "test-tmdb-key");
+}
 
+#[tokio::test]
+async fn media_search_empty_query() {
+    let harness = Harness::new(vec![]).await;
     let empty_payload = call(
-        &app,
-        &session,
+        &harness.app,
+        &harness.session,
         4,
         json!({"query": "   ", "mediaType": "book"}),
     )
@@ -274,10 +297,15 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
             "message": "Enter a search term to find media."
         })
     );
+    assert!(harness.transport.calls().is_empty());
+}
 
+#[tokio::test]
+async fn media_search_deprecated_anime() {
+    let harness = Harness::new(vec![]).await;
     let deprecated_payload = call(
-        &app,
-        &session,
+        &harness.app,
+        &harness.session,
         5,
         json!({"query": "Cowboy Bebop", "mediaType": "anime"}),
     )
@@ -291,10 +319,15 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
             "message": "Anime and manga categories are deprecated while we revisit provider data quality."
         })
     );
+    assert!(harness.transport.calls().is_empty());
+}
 
+#[tokio::test]
+async fn media_search_game_unavailable() {
+    let harness = Harness::new(vec![]).await;
     let game_payload = call(
-        &app,
-        &session,
+        &harness.app,
+        &harness.session,
         6,
         json!({"query": "Hades", "mediaType": "game", "page": 1}),
     )
@@ -308,11 +341,19 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
             "message": "Search is temporarily unavailable for this media type. Please try again later."
         })
     );
+    assert!(harness.transport.calls().is_empty());
+}
 
-    let calls_before_malformed = transport.calls().len();
+#[tokio::test]
+async fn media_search_tv_malformed() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/tv".into(),
+        body: FixtureBody::Json(json!({"invalid": true})),
+    }])
+    .await;
     let malformed_payload = call(
-        &app,
-        &session,
+        &harness.app,
+        &harness.session,
         7,
         json!({"query": "Thrones", "mediaType": "tv"}),
     )
@@ -320,11 +361,6 @@ async fn search_media_reports_tmdb_hits_and_the_non_calling_outcomes() {
     let malformed = structured(&malformed_payload);
     assert_eq!(malformed["code"], "provider_unavailable");
     assert_eq!(malformed["success"], false);
-    assert_eq!(transport.calls().len(), calls_before_malformed + 1);
-    assert!(transport.calls().last().unwrap().url.contains("/search/tv"));
-    assert_eq!(
-        transport.calls().len(),
-        2,
-        "empty, deprecated, and game must not call TMDB"
-    );
+    assert_eq!(harness.transport.calls().len(), 1);
+    assert!(harness.transport.calls()[0].url.contains("/search/tv"));
 }

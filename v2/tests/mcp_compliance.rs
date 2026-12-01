@@ -442,39 +442,44 @@ fn resolve_arguments(
         .collect()
 }
 
+async fn list_tools_by_name(app: &axum::Router, session: &str) -> BTreeMap<String, Value> {
+    let listed = rpc_json(
+        app,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        Some(session),
+    )
+    .await;
+    listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| (tool["name"].as_str().unwrap().to_owned(), tool.clone()))
+        .collect()
+}
+
 #[tokio::test]
-async fn v2_satisfies_shared_mcp_contract_pending_manifest_and_check_rep() {
+async fn v2_mcp_tools_list_matches_ported_manifest() {
     let contract = load_contract();
     let fixture = MigratedFixture::create();
     let database = janus_v2::open_database(fixture.path()).await.unwrap();
-    let app = janus_v2::database_router(database.clone());
+    let app = janus_v2::database_router(database);
     let session = init_session(&app).await;
+    let declared_by_name = list_tools_by_name(&app, &session).await;
 
-    let listed = rpc_json(
-        &app,
-        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
-        Some(&session),
-    )
-    .await;
-    let declared_tools = listed["result"]["tools"].as_array().unwrap();
-    let declared_by_name: BTreeMap<&str, &Value> = declared_tools
-        .iter()
-        .map(|tool| (tool["name"].as_str().unwrap(), tool))
-        .collect();
     let expected_ported: BTreeSet<&str> = contract
         .tools
         .ported
         .iter()
         .map(|tool| tool.name.as_str())
         .collect();
-    let actual_names: BTreeSet<&str> = declared_by_name.keys().copied().collect();
+    let actual_names: BTreeSet<&str> = declared_by_name.keys().map(String::as_str).collect();
     assert_eq!(
         actual_names, expected_ported,
         "v2 tools/list drifted from contracts/mcp-watchlists.json ported tools"
     );
 
     for expected in &contract.tools.ported {
-        let actual = declared_by_name[expected.name.as_str()];
+        let actual = &declared_by_name[expected.name.as_str()];
         assert_eq!(actual["title"], expected.title, "{} title", expected.name);
         assert_eq!(
             actual["description"], expected.description,
@@ -487,6 +492,16 @@ async fn v2_satisfies_shared_mcp_contract_pending_manifest_and_check_rep() {
             expected.name
         );
     }
+}
+
+#[tokio::test]
+async fn v2_mcp_pending_tools_stay_unlisted() {
+    let contract = load_contract();
+    let fixture = MigratedFixture::create();
+    let database = janus_v2::open_database(fixture.path()).await.unwrap();
+    let app = janus_v2::database_router(database);
+    let session = init_session(&app).await;
+    let declared_by_name = list_tools_by_name(&app, &session).await;
 
     let mut rpc_id = 10_i64;
     for pending_tool in &contract.tools.pending {
@@ -511,7 +526,17 @@ async fn v2_satisfies_shared_mcp_contract_pending_manifest_and_check_rep() {
             "pending tool {pending_tool} unexpectedly stopped returning -32601: {response}"
         );
     }
+}
 
+#[tokio::test]
+async fn v2_mcp_contract_cases_preserve_check_rep() {
+    let contract = load_contract();
+    let fixture = MigratedFixture::create();
+    let database = janus_v2::open_database(fixture.path()).await.unwrap();
+    let app = janus_v2::database_router(database.clone());
+    let session = init_session(&app).await;
+
+    let mut rpc_id = 10_i64;
     for case in &contract.cases {
         reset_and_seed(&database, &contract.fixture, &case.setup_sql).await;
         let mut previous_cursor: Option<String> = None;
