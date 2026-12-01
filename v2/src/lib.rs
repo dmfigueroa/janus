@@ -225,8 +225,8 @@ fn length_limit_exceeded(error: &dyn std::error::Error) -> bool {
 pub use features::search;
 pub use features::watchlists::addition;
 pub use features::watchlists::{
-    ItemOrderMode, SetWatched, SetWatchedOutcome, WatchlistDetail, WatchlistItem, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, Watchlists,
+    ItemOrderMode, SetWatched, SetWatchedOutcome, TimelineFilters, TimelineView, WatchlistDetail,
+    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists,
     discovery::{
         DiscoveryError, DiscoveryOperation, DiscoveryRequest, GroupedTitle, ItemPage, ItemResults,
         SummaryPage,
