@@ -118,10 +118,7 @@ impl RemovalResult {
 }
 
 impl Watchlists {
-    /// Removes one item from an explicit watchlist without modifying watchlist timestamps or ranks.
-    ///
-    /// # Errors
-    /// Returns database failures, including lock contention.
+    /// Leaves watchlist timestamps and `custom_rank` gaps untouched to match v1's SQLite state.
     pub async fn remove_item(
         &self,
         watchlist_id: i64,
@@ -139,10 +136,7 @@ impl Watchlists {
         })
     }
 
-    /// Removes every item matching `parent_id` inside one watchlist without touching other lists.
-    ///
-    /// # Errors
-    /// Returns database failures, including lock contention.
+    /// Deletes by `(watchlist_id, parent_id)` with no `media_type` or `source` filter, matching v1.
     pub async fn remove_parent(
         &self,
         watchlist_id: i64,
@@ -160,10 +154,6 @@ impl Watchlists {
         })
     }
 
-    /// Counts items and watched items that belong to `parent_id` inside one watchlist.
-    ///
-    /// # Errors
-    /// Returns database failures.
     pub async fn parent_removal_preview(
         &self,
         watchlist_id: i64,
