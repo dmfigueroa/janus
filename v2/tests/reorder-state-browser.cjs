@@ -131,7 +131,7 @@ test("visible skips rows inside collapsed details without calling getClientRects
   installReorderModules(window);
   const timeline = window.document.querySelector("watchlist-reorder");
   assert.deepEqual(
-    timeline.visible().map((row) => row.dataset.itemId),
+    Array.from(timeline.visible(), (row) => row.dataset.itemId),
     ["1", "3"],
   );
   assert.equal(rectCalls, 0);

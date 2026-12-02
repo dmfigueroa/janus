@@ -1,32 +1,49 @@
-class WatchlistDialog {
+function eventSource(event) {
+  const source = event.detail?.elt ?? event.detail?.requestConfig?.elt ?? event.target;
+  return source instanceof Element ? source : null;
+}
+
+class WatchlistDialog extends HTMLElement {
   returnFocus = null;
   pendingFocus = null;
+  committedDefaults = null;
   notificationTimeout = 0;
+  controller = null;
 
-  constructor(dialog) {
-    this.dialog = dialog;
+  connectedCallback() {
+    this.controller?.abort();
+    this.controller = new AbortController();
+    const { signal } = this.controller;
+    this.captureDefaults();
+    document.addEventListener("click", this.onClick, { signal });
+    document.addEventListener("watchlist-saved", this.onSaved, { signal });
+    document.addEventListener("htmx:afterSwap", this.onSwap, { signal });
+    document.addEventListener("htmx:oobAfterSwap", this.onOobSwap, { signal });
+    document.addEventListener("htmx:afterSettle", this.onRefreshSettled, { signal });
+    document.addEventListener("htmx:abort", this.onAbort, { signal });
+    document.addEventListener("htmx:sendAbort", this.onAbort, { signal });
+    document.addEventListener("htmx:responseError", this.onRefreshError, { signal });
+    document.addEventListener("htmx:sendError", this.onRefreshError, { signal });
+    this.dialog?.addEventListener("cancel", this.onCancel, { signal });
+    this.dialog?.addEventListener("close", this.restoreFocus, { signal });
   }
 
-  connect() {
-    document.addEventListener("click", this.onClick);
-    document.addEventListener("watchlist-saved", this.onSaved);
-    document.addEventListener("htmx:afterSwap", this.onSwap);
-    document.addEventListener("htmx:afterSettle", this.onRefreshSettled);
-    this.dialog.addEventListener("cancel", this.onCancel);
-    this.dialog.addEventListener("close", this.restoreFocus);
-    window.addEventListener("pagehide", this.disconnect, { once: true });
-  }
-
-  disconnect = () => {
-    document.removeEventListener("click", this.onClick);
-    document.removeEventListener("watchlist-saved", this.onSaved);
-    document.removeEventListener("htmx:afterSwap", this.onSwap);
-    document.removeEventListener("htmx:afterSettle", this.onRefreshSettled);
-    this.dialog.removeEventListener("cancel", this.onCancel);
-    this.dialog.removeEventListener("close", this.restoreFocus);
+  disconnectedCallback() {
+    this.controller?.abort();
+    this.controller = null;
     window.clearTimeout(this.notificationTimeout);
-    window.removeEventListener("pagehide", this.disconnect);
-  };
+    this.notificationTimeout = 0;
+    this.returnFocus = null;
+    this.pendingFocus = null;
+  }
+
+  get dialog() {
+    return this.querySelector("dialog");
+  }
+
+  get form() {
+    return this.querySelector("#watchlist-form");
+  }
 
   onClick = (event) => {
     const target = event.target;
@@ -44,31 +61,61 @@ class WatchlistDialog {
       mode: detail?.mode || null,
       trigger: this.returnFocus?.dataset.watchlistDialogTrigger || null,
     };
-    if (this.dialog.open) this.dialog.close();
+    if (this.dialog?.open) this.dialog.close();
     this.showNotification(detail?.message || "Changes saved.");
+  };
+
+  onOobSwap = (event) => {
+    const target = event.detail?.target ?? event.target;
+    if (target instanceof Element && target.id === "watchlist-form" && !this.dialog?.open) {
+      this.captureDefaults();
+    }
   };
 
   onSwap = (event) => {
     const target = event.detail?.target;
-    if (!target || !this.dialog.open) return;
+    if (!target) return;
     const replacesForm = target.id === "watchlist-form";
+    if (!this.dialog?.open) {
+      if (replacesForm) this.captureDefaults();
+      return;
+    }
     if (replacesForm || this.dialog.contains(target)) {
       this.dialog.querySelector("[autofocus]")?.focus();
+    }
+  };
+
+  onAbort = (event) => {
+    const source = eventSource(event);
+    if (!source) return;
+    if (source.id === "watchlist-refresh") {
+      this.pendingFocus = null;
+      return;
+    }
+    if (source.id !== "watchlist-form" && !this.contains(source)) return;
+    this.clearPendingState();
+  };
+
+  onRefreshError = (event) => {
+    if (eventSource(event)?.id === "watchlist-refresh") {
+      this.pendingFocus = null;
     }
   };
 
   onRefreshSettled = (event) => {
     if (!this.pendingFocus || !this.isRefreshTarget(event.detail?.target)) return;
     const { mode, trigger } = this.pendingFocus;
-    const triggerSelector = trigger
-      ? `[data-watchlist-dialog-open="${mode}"][data-watchlist-dialog-trigger="${trigger}"]`
-      : `[data-watchlist-dialog-open="${mode}"]`;
-    this.focusTarget(document.querySelector(triggerSelector))?.focus();
     this.pendingFocus = null;
+    if (!mode) return;
+    const escapedMode = CSS.escape(mode);
+    const triggerSelector = trigger
+      ? `[data-watchlist-dialog-open="${escapedMode}"][data-watchlist-dialog-trigger="${CSS.escape(trigger)}"]`
+      : `[data-watchlist-dialog-open="${escapedMode}"]`;
+    this.focusTarget(document.querySelector(triggerSelector))?.focus();
   };
 
   onCancel = (event) => {
-    if (this.dialog.querySelector(".htmx-request")) event.preventDefault();
+    if (this.dialog?.querySelector(".htmx-request")) event.preventDefault();
   };
 
   restoreFocus = () => {
@@ -77,10 +124,12 @@ class WatchlistDialog {
   };
 
   open(trigger) {
-    if (this.dialog.open) return;
+    const dialog = this.dialog;
+    if (!dialog || dialog.open) return;
+    this.clearPendingState();
     this.resetForm();
     this.returnFocus = this.focusTarget(trigger);
-    this.dialog.showModal();
+    dialog.showModal();
   }
 
   focusTarget(opener) {
@@ -89,11 +138,51 @@ class WatchlistDialog {
     return actions?.querySelector("[data-watchlist-actions-trigger]") || opener;
   }
 
+  captureDefaults() {
+    const form = this.form;
+    if (!form) return;
+    const error = form.querySelector("#watchlist-form-error");
+    if (error?.textContent?.trim()) return;
+    const checkedOrderMode =
+      form.querySelector('input[name="itemOrderMode"]:checked')?.value ?? null;
+    this.committedDefaults = {
+      name: form.querySelector("#watchlist-name")?.value ?? "",
+      description: form.querySelector("#watchlist-description")?.value ?? "",
+      itemOrderMode: checkedOrderMode,
+    };
+  }
+
+  clearPendingState() {
+    const dialog = this.dialog;
+    if (!dialog) return;
+    dialog.removeAttribute("aria-busy");
+    this.form?.removeAttribute("aria-busy");
+    this.form?.classList.remove("htmx-request");
+    dialog.querySelector("#watchlist-form-pending")?.classList.remove("htmx-request");
+    dialog.querySelectorAll("button").forEach((button) => {
+      button.disabled = false;
+    });
+  }
+
   resetForm() {
-    this.dialog.querySelector("#watchlist-form")?.reset();
-    const error = this.dialog.querySelector("#watchlist-form-error");
+    const form = this.form;
+    if (!form) return;
+    form.reset();
+    if (this.committedDefaults) {
+      const nameInput = form.querySelector("#watchlist-name");
+      if (nameInput) nameInput.value = this.committedDefaults.name;
+      const descriptionInput = form.querySelector("#watchlist-description");
+      if (descriptionInput) descriptionInput.value = this.committedDefaults.description;
+      if (this.committedDefaults.itemOrderMode !== null) {
+        form.querySelectorAll('input[name="itemOrderMode"]').forEach((radio) => {
+          radio.checked = radio.value === this.committedDefaults.itemOrderMode;
+        });
+      }
+    }
+    const error = form.querySelector("#watchlist-form-error");
     if (error) error.textContent = "";
-    this.dialog.querySelector("#watchlist-name")?.removeAttribute("aria-invalid");
+    form.removeAttribute("aria-describedby");
+    form.querySelector("#watchlist-name")?.removeAttribute("aria-invalid");
   }
 
   isRefreshTarget(target) {
@@ -112,5 +201,6 @@ class WatchlistDialog {
   }
 }
 
-const watchlistDialogElement = document.getElementById("watchlist-dialog");
-if (watchlistDialogElement) new WatchlistDialog(watchlistDialogElement).connect();
+if (!customElements.get("watchlist-dialog")) {
+  customElements.define("watchlist-dialog", WatchlistDialog);
+}

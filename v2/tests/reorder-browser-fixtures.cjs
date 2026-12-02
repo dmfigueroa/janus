@@ -6,10 +6,10 @@ const root = path.resolve(__dirname, "..");
 function installReorderModules(window) {
   const groups = fs
     .readFileSync(path.join(root, "static/watchlist-reorder-groups.js"), "utf8")
-    .replace(/^export /m, "");
+    .replaceAll(/^export /gm, "");
   const reorder = fs
     .readFileSync(path.join(root, "static/watchlist-reorder.js"), "utf8")
-    .replace(/^import .*;\n/, "");
+    .replace(/^import[\s\S]*?;\n/m, "");
   window.eval(`${groups}\n${reorder}`);
 }
 
@@ -62,20 +62,22 @@ function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
     if (response.ok) {
       const result = new window.DOMParser().parseFromString(await response.text(), "text/html");
       const timeline = window.document.querySelector(".timeline");
-      timeline.dispatchEvent(
-        new window.CustomEvent("htmx:beforeSwap", {
-          detail: { target: timeline, requestConfig: { elt: source } },
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      timeline.replaceChildren(...result.querySelector(".timeline").childNodes);
-      timeline.dispatchEvent(
-        new window.CustomEvent("htmx:afterSwap", {
-          detail: { target: timeline, requestConfig: { elt: source } },
-          bubbles: true,
-        }),
-      );
+      if (timeline) {
+        timeline.dispatchEvent(
+          new window.CustomEvent("htmx:beforeSwap", {
+            detail: { target: timeline, requestConfig: { elt: source } },
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        timeline.replaceChildren(...result.querySelector(".timeline").childNodes);
+        timeline.dispatchEvent(
+          new window.CustomEvent("htmx:afterSwap", {
+            detail: { target: timeline, requestConfig: { elt: source } },
+            bubbles: true,
+          }),
+        );
+      }
     }
     source.dispatchEvent(
       new window.CustomEvent("htmx:afterRequest", {

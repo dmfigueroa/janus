@@ -4,19 +4,28 @@ function hideRequestError() {
   document.getElementById("request-error")?.setAttribute("hidden", "");
 }
 
+function hideNotification() {
+  window.clearTimeout(notificationDismissTimer);
+  notificationDismissTimer = 0;
+  document.getElementById("notification")?.setAttribute("hidden", "");
+}
+
 function showRequestFailure(message) {
   const banner = document.getElementById("request-error");
   if (!banner) return;
+  hideNotification();
   banner.textContent = message;
   banner.removeAttribute("hidden");
 }
 
 function showResponseError(event) {
+  if (event.defaultPrevented) return;
   const message = event.detail?.xhr?.getResponseHeader("x-janus-message");
   showRequestFailure(message || "Request failed. Please try again.");
 }
 
-function showSendError() {
+function showSendError(event) {
+  if (event.defaultPrevented) return;
   showRequestFailure("Request failed. Please try again.");
 }
 
@@ -66,6 +75,7 @@ function scheduleNotificationDismiss(event) {
   if (!(notification instanceof HTMLElement) || notification.id !== "notification") return;
   window.clearTimeout(notificationDismissTimer);
   if (notification.hidden) return;
+  hideRequestError();
   const duration = Number(notification.dataset.dismissMs) || 5000;
   notificationDismissTimer = window.setTimeout(() => {
     notification.hidden = true;
@@ -78,3 +88,6 @@ document.addEventListener("htmx:beforeRequest", markCardBusy);
 document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
 document.addEventListener("htmx:oobAfterSwap", scheduleNotificationDismiss);
+document.addEventListener("watchlist-saved", hideRequestError);
+document.addEventListener("watchlist-item-saved", hideRequestError);
+document.addEventListener("search-added", hideRequestError);
