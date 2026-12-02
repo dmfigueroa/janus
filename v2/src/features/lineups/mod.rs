@@ -1,6 +1,13 @@
 mod storage;
 pub mod view;
 pub(crate) mod web;
+mod write;
+
+pub use write::{
+    LineupChanges, LineupErrorField, LineupRejection, LineupRejectionCode, SaveCustomLineup,
+    create_custom_lineup, delete_lineup, reorder_lineups, save_custom_lineup,
+    set_lineup_watchlists, update_lineup,
+};
 
 use crate::features::watchlists::{
     MediaType, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
@@ -136,7 +143,13 @@ impl Lineup {
     }
 }
 
-pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineupManagementData {
+    pub lineups: Vec<Lineup>,
+    pub watchlists: Vec<WatchlistSummary>,
+}
+
+pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
     let mut summaries = all_summaries_in(&transaction).await?;
@@ -144,10 +157,18 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     let memberships = storage::memberships(&transaction).await?;
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
-    Ok(configured
+    let lineups = configured
         .into_iter()
         .map(|entry| build_lineup(entry, &summaries, &memberships))
-        .collect())
+        .collect();
+    Ok(LineupManagementData {
+        lineups,
+        watchlists: summaries,
+    })
+}
+
+pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
+    Ok(read_lineup_management(lists).await?.lineups)
 }
 
 pub async fn read_lineup(

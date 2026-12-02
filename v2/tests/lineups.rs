@@ -1,6 +1,8 @@
 use janus_v2::{
-    LifecycleOutcome, Lineup, LineupReference, SetWatched, SkipOutcome, SystemLineupKey,
-    Watchlists, read_lineup, read_lineups,
+    LifecycleOutcome, Lineup, LineupChanges, LineupErrorField, LineupReference,
+    LineupRejectionCode, SaveCustomLineup, SetWatched, SkipOutcome, SystemLineupKey, Watchlists,
+    create_custom_lineup, delete_lineup, read_lineup, read_lineup_management, read_lineups,
+    reorder_lineups, save_custom_lineup, set_lineup_watchlists, update_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use std::{
@@ -434,4 +436,334 @@ async fn open_database_rejects_invalid_stored_lineup_rows() {
             "unexpected error for {sql}: {error}"
         );
     }
+}
+
+#[tokio::test]
+async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(&lists, "DELETE FROM watchlists", vec![]).await;
+
+    insert_watchlist(&lists, 1, "Active One", Some("2024-01-02 00:00:00"), None).await;
+    insert_watchlist(
+        &lists,
+        2,
+        "Paused Two",
+        Some("2024-01-01 00:00:00"),
+        Some("2024-02-01 00:00:00"),
+    )
+    .await;
+    insert_watchlist(&lists, 3, "Empty Three", None, None).await;
+    insert_item(&lists, 10, 1, "movie", "Film A", false).await;
+    insert_item(&lists, 20, 2, "book", "Book B", false).await;
+
+    // First write on empty lineups table seeds automatic defaults in the same transaction.
+    let weekend_id = create_custom_lineup(&lists, "  Weekend Binge  ")
+        .await
+        .unwrap()
+        .unwrap();
+    let initial = read_lineup_management(&lists).await.unwrap();
+    assert_eq!(initial.lineups.len(), 6);
+    assert_eq!(initial.watchlists.len(), 3);
+    assert_eq!(initial.lineups[5].identity().id, weekend_id);
+    assert_eq!(initial.lineups[5].identity().name, "Weekend Binge");
+    assert_eq!(initial.lineups[5].identity().rank, 5);
+    assert!(initial.lineups[5].identity().enabled);
+
+    // Reject empty, reserved system, and Unicode casefold duplicate names.
+    let empty_err = create_custom_lineup(&lists, "   ")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(empty_err.code, LineupRejectionCode::ValidationError);
+    assert_eq!(empty_err.field, Some(LineupErrorField::Name));
+    assert_eq!(empty_err.message, "Enter a name for this lineup.");
+
+    let reserved_err = create_custom_lineup(&lists, "movies")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(reserved_err.code, LineupRejectionCode::ValidationError);
+    assert_eq!(reserved_err.field, Some(LineupErrorField::Name));
+    assert_eq!(
+        reserved_err.message,
+        "Movies is reserved for an automatic lineup."
+    );
+
+    let duplicate_err = create_custom_lineup(&lists, "WEEKEND BINGE")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(duplicate_err.code, LineupRejectionCode::ValidationError);
+    assert_eq!(duplicate_err.field, Some(LineupErrorField::Name));
+    assert_eq!(duplicate_err.message, "That lineup name is already used.");
+
+    // Unicode NFC/NFD equivalence prevents duplicate names.
+    let cafe_id = create_custom_lineup(&lists, "Caf\u{00E9}")
+        .await
+        .unwrap()
+        .unwrap();
+    let nfd_duplicate = create_custom_lineup(&lists, "CAFE\u{0301}")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(nfd_duplicate.code, LineupRejectionCode::ValidationError);
+    assert_eq!(nfd_duplicate.field, Some(LineupErrorField::Name));
+    assert_eq!(nfd_duplicate.message, "That lineup name is already used.");
+
+    // Renaming a lineup to its own name with different casing succeeds.
+    update_lineup(
+        &lists,
+        LineupReference::Custom(weekend_id),
+        LineupChanges {
+            name: Some("weekend binge".into()),
+            enabled: Some(false),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let updated = read_lineup(&lists, LineupReference::Custom(weekend_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.identity().name, "weekend binge");
+    assert!(!updated.identity().enabled);
+
+    // Memberships preserve paused and empty lists alongside eligible ones.
+    set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 2, 3])
+        .await
+        .unwrap()
+        .unwrap();
+    let with_members = read_lineup(&lists, LineupReference::Custom(weekend_id))
+        .await
+        .unwrap()
+        .unwrap();
+    let Lineup::Custom(custom) = with_members else {
+        panic!("expected custom lineup");
+    };
+    assert_eq!(custom.configured_watchlists.len(), 3);
+    assert_eq!(custom.eligible_watchlists.len(), 1);
+    assert_eq!(custom.eligible_watchlists[0].watchlist.id, 1);
+
+    // Edit via save_custom_lineup preserves enabled state and rank while updating name & members.
+    let edited_id = save_custom_lineup(
+        &lists,
+        SaveCustomLineup {
+            id: Some(weekend_id),
+            name: "  Weekend Picks ".into(),
+            watchlist_ids: vec![2, 3],
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(edited_id, weekend_id);
+    let after_edit = read_lineup(&lists, LineupReference::Custom(weekend_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_edit.identity().name, "Weekend Picks");
+    assert!(!after_edit.identity().enabled);
+    assert_eq!(after_edit.identity().rank, 5);
+    let Lineup::Custom(after_edit_custom) = after_edit else {
+        panic!("expected custom lineup");
+    };
+    assert_eq!(after_edit_custom.configured_watchlists.len(), 2);
+    assert!(after_edit_custom.eligible_watchlists.is_empty());
+
+    // System lineup restrictions: toggle enabled allowed; rename, membership, and delete forbidden.
+    update_lineup(
+        &lists,
+        LineupReference::System(SystemLineupKey::Movie),
+        LineupChanges {
+            name: None,
+            enabled: Some(false),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let movies = read_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!movies.identity().enabled);
+
+    // Atomic rejection: renaming a system lineup alongside enabled:true must not toggle enabled.
+    let rename_system = update_lineup(
+        &lists,
+        LineupReference::System(SystemLineupKey::Movie),
+        LineupChanges {
+            name: Some("Films".into()),
+            enabled: Some(true),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(rename_system.code, LineupRejectionCode::Forbidden);
+    assert_eq!(
+        rename_system.message,
+        "Automatic lineups cannot be renamed."
+    );
+    let still_disabled = read_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!still_disabled.identity().enabled);
+
+    // Validation error on custom rename alongside enabled must not toggle enabled either.
+    let atomic_custom = update_lineup(
+        &lists,
+        LineupReference::Custom(weekend_id),
+        LineupChanges {
+            name: Some("TV".into()),
+            enabled: Some(true),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(atomic_custom.code, LineupRejectionCode::ValidationError);
+    assert_eq!(atomic_custom.field, Some(LineupErrorField::Name));
+    assert_eq!(
+        atomic_custom.message,
+        "TV is reserved for an automatic lineup."
+    );
+    let weekend_still_disabled = read_lineup(&lists, LineupReference::Custom(weekend_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!weekend_still_disabled.identity().enabled);
+
+    let no_fields = update_lineup(
+        &lists,
+        LineupReference::System(SystemLineupKey::Movie),
+        LineupChanges {
+            name: None,
+            enabled: None,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(no_fields.code, LineupRejectionCode::ValidationError);
+    assert_eq!(no_fields.message, "Provide a name or enabled state.");
+
+    let system_members = set_lineup_watchlists(
+        &lists,
+        LineupReference::System(SystemLineupKey::Movie),
+        &[1],
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(system_members.code, LineupRejectionCode::Forbidden);
+    assert_eq!(
+        system_members.message,
+        "Automatic lineup membership is dynamic."
+    );
+
+    let dup_members = set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 1])
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(dup_members.code, LineupRejectionCode::ValidationError);
+    assert_eq!(
+        dup_members.message,
+        "Watchlist IDs must be distinct and exist."
+    );
+
+    let missing_member_save = save_custom_lineup(
+        &lists,
+        SaveCustomLineup {
+            id: Some(weekend_id),
+            name: "Weekend Picks".into(),
+            watchlist_ids: vec![999],
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(
+        missing_member_save.code,
+        LineupRejectionCode::ValidationError
+    );
+    assert_eq!(
+        missing_member_save.message,
+        "One or more watchlists no longer exist."
+    );
+
+    let system_delete = delete_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(system_delete.code, LineupRejectionCode::Forbidden);
+    assert_eq!(
+        system_delete.message,
+        "Automatic lineups cannot be deleted."
+    );
+
+    // Reorder requires every lineup exactly once and supports interleaving custom & system.
+    let incomplete_reorder = reorder_lineups(&lists, &[LineupReference::Custom(weekend_id)])
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        incomplete_reorder.code,
+        LineupRejectionCode::ValidationError
+    );
+    assert_eq!(
+        incomplete_reorder.message,
+        "Provide every lineup exactly once."
+    );
+
+    let desired_order = vec![
+        LineupReference::Custom(weekend_id),
+        LineupReference::System(SystemLineupKey::Comic),
+        LineupReference::Custom(cafe_id),
+        LineupReference::System(SystemLineupKey::Book),
+        LineupReference::System(SystemLineupKey::Game),
+        LineupReference::System(SystemLineupKey::Television),
+        LineupReference::System(SystemLineupKey::Movie),
+    ];
+    reorder_lineups(&lists, &desired_order)
+        .await
+        .unwrap()
+        .unwrap();
+    let reordered = read_lineups(&lists).await.unwrap();
+    let actual_refs: Vec<LineupReference> = reordered.iter().map(Lineup::reference).collect();
+    assert_eq!(actual_refs, desired_order);
+    let ranks: Vec<i64> = reordered.iter().map(|l| l.identity().rank).collect();
+    assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5, 6]);
+
+    // Deleting a custom lineup removes its memberships, keeps watchlists, and leaves rank gaps.
+    delete_lineup(&lists, LineupReference::Custom(weekend_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        read_lineup(&lists, LineupReference::Custom(weekend_id))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let remaining = read_lineup_management(&lists).await.unwrap();
+    assert_eq!(remaining.watchlists.len(), 3);
+    assert_eq!(remaining.lineups[0].identity().rank, 1);
+
+    // Schema, FK, and startup validation remain intact after all writes.
+    let violations = lists
+        .0
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA foreign_key_check",
+        ))
+        .await
+        .unwrap();
+    assert!(violations.is_empty());
+    drop(lists);
+    janus_v2::open_database(&fixture.0).await.unwrap();
 }
