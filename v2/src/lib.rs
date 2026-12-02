@@ -143,6 +143,16 @@ pub fn database_router_with(
             axum::routing::post(features::watchlists::web::set_item_watched),
         )
         .route(
+            "/v2/watchlists/{id}/items/{item_id}/remove",
+            get(features::watchlists::remove_web::remove_item_form)
+                .post(features::watchlists::remove_web::remove_item_submit),
+        )
+        .route(
+            "/v2/watchlists/{id}/items/{item_id}/remove-parent",
+            get(features::watchlists::remove_web::remove_parent_form)
+                .post(features::watchlists::remove_web::remove_parent_submit),
+        )
+        .route(
             "/v2/watchlists/{id}/pause",
             axum::routing::post(features::watchlists::lifecycle_http::pause),
         )

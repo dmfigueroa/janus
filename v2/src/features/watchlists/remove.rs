@@ -1,5 +1,70 @@
-use super::{MediaType, Watchlists, storage};
+use super::{MediaType, WatchlistItem, Watchlists, storage};
 use sea_orm::{ConnectionTrait, DbErr};
+
+pub const ITEM_REMOVE_FAILED_MESSAGE: &str = "Failed to remove item";
+pub const PARENT_REMOVE_FAILED_MESSAGE: &str = "Failed to remove group";
+
+#[derive(Debug)]
+pub struct ItemRemoveForm {
+    pub action: String,
+    pub title: String,
+    pub confirm_label: &'static str,
+    pub item_title: Option<String>,
+    pub description: String,
+    pub parent_id: Option<String>,
+    pub fallback_error: &'static str,
+    pub error: Option<String>,
+}
+
+impl ItemRemoveForm {
+    pub fn for_item(item: &WatchlistItem) -> Self {
+        let labels = RemovalLabels::for_media_type(item.media_type);
+        Self {
+            action: format!(
+                "/v2/watchlists/{}/items/{}/remove",
+                item.watchlist_id, item.id
+            ),
+            title: format!("{}?", labels.item),
+            confirm_label: labels.item,
+            item_title: Some(item.title.clone()),
+            description: String::new(),
+            parent_id: None,
+            fallback_error: ITEM_REMOVE_FAILED_MESSAGE,
+            error: None,
+        }
+    }
+
+    pub fn for_parent(
+        item: &WatchlistItem,
+        parent_id: &str,
+        parent_title: &str,
+        preview: Option<ParentRemovalPreview>,
+    ) -> Self {
+        let labels = RemovalLabels::for_media_type(item.media_type);
+        let description = match preview {
+            Some(preview) => format!(
+                "This will remove {} items from {parent_title}, including {} watched.",
+                preview.count, preview.watched_count
+            ),
+            None => format!(
+                "This will remove {parent_title} from this watchlist. The affected item count is unavailable."
+            ),
+        };
+        Self {
+            action: format!(
+                "/v2/watchlists/{}/items/{}/remove-parent",
+                item.watchlist_id, item.id
+            ),
+            title: format!("{}?", labels.parent),
+            confirm_label: labels.parent,
+            item_title: None,
+            description,
+            parent_id: Some(parent_id.to_owned()),
+            fallback_error: PARENT_REMOVE_FAILED_MESSAGE,
+            error: None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RemovalLabels {

@@ -224,6 +224,40 @@
           >
             Edit
           </button>
+          <button
+            type="button"
+            class="item-action-button"
+            data-item-remove-open="item"
+            data-item-remove-id="{{row.id}}"
+            popovertarget="item-actions-menu-{{row.id}}"
+            popovertargetaction="hide"
+            hx-get="/v2/watchlists/{{view.id}}/items/{{row.id}}/remove"
+            hx-target="#item-remove-form"
+            hx-select="#item-remove-form"
+            hx-swap="outerHTML"
+            hx-sync="#item-remove-dialog:replace"
+            hx-vals="unset"
+          >
+            {{row.remove.item}}
+          </button>
+          {% if row.has_parent %}
+          <button
+            type="button"
+            class="item-action-button"
+            data-item-remove-open="parent"
+            data-item-remove-id="{{row.id}}"
+            popovertarget="item-actions-menu-{{row.id}}"
+            popovertargetaction="hide"
+            hx-get="/v2/watchlists/{{view.id}}/items/{{row.id}}/remove-parent"
+            hx-target="#item-remove-form"
+            hx-select="#item-remove-form"
+            hx-swap="outerHTML"
+            hx-sync="#item-remove-dialog:replace"
+            hx-vals="unset"
+          >
+            {{row.remove.parent}}
+          </button>
+          {% endif %}
         </div>
       </div>
       <button

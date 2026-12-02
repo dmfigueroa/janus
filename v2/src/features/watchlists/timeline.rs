@@ -5,7 +5,7 @@
 //! database dependency, so behavior is exercised directly from snapshots.
 
 use super::dialog::WatchlistForm;
-use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
+use super::{ItemOrderMode, MediaType, RemovalLabels, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
@@ -147,6 +147,8 @@ struct Row {
     poster: String,
     media: String,
     media_label: &'static str,
+    has_parent: bool,
+    remove: RemovalLabels,
 }
 
 impl Row {
@@ -165,6 +167,8 @@ impl Row {
             poster: poster(item.poster_path.as_deref().unwrap_or("")),
             media_label: media_label(item.media_type),
             media: item.media_type.as_str().to_owned(),
+            has_parent: item.parent_id.as_deref().is_some_and(|id| !id.is_empty()),
+            remove: RemovalLabels::for_media_type(item.media_type),
         }
     }
 }
@@ -228,29 +232,22 @@ fn format_release_date(date: &str, include_year: bool) -> String {
     String::new()
 }
 
+fn parse_month(year: &str, month: &str) -> Option<u8> {
+    if year.len() != 4 || month.len() != 2 {
+        return None;
+    }
+    month.parse::<u8>().ok().filter(|m| (1..=12).contains(m))
+}
+
 fn parse_ymd(date: &str) -> Option<(&str, u8, &str)> {
     let (year, rest) = date.split_once('-')?;
     let (month, day) = rest.split_once('-')?;
-    if year.len() != 4 || month.len() != 2 || day.len() != 2 {
-        return None;
-    }
-    let month = month.parse::<u8>().ok()?;
-    if !(1..=12).contains(&month) {
-        return None;
-    }
-    Some((year, month, day))
+    (day.len() == 2).then(|| parse_month(year, month).map(|m| (year, m, day)))?
 }
 
 fn parse_ym(date: &str) -> Option<(&str, u8)> {
     let (year, month) = date.split_once('-')?;
-    if year.len() != 4 || month.len() != 2 || month.contains('-') {
-        return None;
-    }
-    let month = month.parse::<u8>().ok()?;
-    if !(1..=12).contains(&month) {
-        return None;
-    }
-    Some((year, month))
+    (!month.contains('-')).then(|| parse_month(year, month).map(|m| (year, m)))?
 }
 
 fn authors_label(item: &WatchlistItem) -> String {
