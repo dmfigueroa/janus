@@ -1,10 +1,11 @@
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
-const { evalStaticModule } = require("./jsdom-polyfills.cjs");
+const { evalStaticModule, patchCssEscape } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function installReorderModules(window) {
+  patchCssEscape(window);
   const groups = fs
     .readFileSync(path.join(root, "static/watchlist-reorder-groups.js"), "utf8")
     .replaceAll(/^export /gm, "");

@@ -735,16 +735,15 @@ button.card-rotation-button.is-watch {
 
 .request-error {
   position: fixed;
-  right: 1rem;
+  inset-inline: 1rem;
   bottom: 5.5rem;
-  left: 1rem;
   z-index: 60;
   max-width: 28rem;
   margin: 0 auto;
   padding: 0.75rem 1rem;
-  border-radius: 0.875rem;
+  border-radius: var(--radius-popover);
   background: var(--danger);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1479,7 +1478,7 @@ watchlist-reorder[aria-busy="true"] {
   min-height: 12rem;
   padding: 0.75rem;
   border: 0.125rem dashed var(--border);
-  border-radius: 1.125rem;
+  border-radius: var(--radius-card);
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -1518,7 +1517,7 @@ watchlist-reorder[aria-busy="true"] {
 
 .create-watchlist-floating {
   position: fixed;
-  right: 1.5rem;
+  inset-inline-end: 1.5rem;
   bottom: 6rem;
   z-index: 40;
   display: grid;
@@ -1529,12 +1528,12 @@ watchlist-reorder[aria-busy="true"] {
   border: 0;
   border-radius: var(--radius-round);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   box-shadow: var(--shadow-lg);
   cursor: pointer;
   transition:
-    transform var(--motion-duration-fast) ease-out,
-    background-color var(--motion-duration) ease-out;
+    transform var(--motion-duration-fast) var(--ease-out),
+    background-color var(--motion-duration) var(--ease-out);
 }
 
 @media (min-width: 48rem) {
@@ -1887,6 +1886,20 @@ watchlist-dialog {
   line-height: 1.4286;
   box-shadow: var(--shadow-toast);
   transform-origin: bottom center;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--duration-motion) var(--ease-out),
+    translate var(--duration-motion) var(--ease-out),
+    display var(--duration-motion) var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@starting-style {
+  .notification:not([hidden]) {
+    opacity: 0;
+    translate: 0 100%;
+  }
 }
 
 .notification-indicator {
@@ -2750,5 +2763,11 @@ watchlist-dialog {
 
   #search-dialog.dialog {
     transform: none;
+  }
+
+  @starting-style {
+    .notification:not([hidden]) {
+      translate: none;
+    }
   }
 }

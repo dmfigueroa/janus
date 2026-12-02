@@ -196,5 +196,18 @@ test("cancel and reopen restores committed defaults after validation swaps and r
   floating.focus();
   emit("htmx:afterSettle", { target: { id: "watchlist-browse" } });
   assert.equal(window.document.activeElement.id, "floating");
+
+  // OOB refresh arriving while the dialog is open must still update committed defaults.
+  click(opener);
+  const refreshed = window.document.getElementById("watchlist-form").cloneNode(true);
+  refreshed.querySelector("#watchlist-name").setAttribute("value", "Saved Server Name");
+  refreshed.querySelector('input[value="custom"]').setAttribute("checked", "");
+  refreshed.querySelector('input[value="release"]').removeAttribute("checked");
+  window.document.getElementById("watchlist-form").replaceWith(refreshed);
+  emit("htmx:oobAfterSwap", { target: refreshed });
+  window.document.getElementById("watchlist-dialog").requestClose();
+  click(opener);
+  assert.equal(window.document.getElementById("watchlist-name").value, "Saved Server Name");
+  assert.equal(window.document.querySelector('input[value="custom"]').checked, true);
   dom.window.close();
 });

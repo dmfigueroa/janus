@@ -8,14 +8,15 @@ function eventSource(event) {
 class WatchlistDialog extends HTMLElement {
   returnFocus = null;
   pendingFocus = null;
-  committedDefaults = null;
+  committedFormMarkup = null;
+  hasValidationSwap = false;
   controller = null;
 
   connectedCallback() {
     this.controller?.abort();
     this.controller = new AbortController();
     const { signal } = this.controller;
-    this.captureDefaults();
+    this.captureCommittedForm();
     document.addEventListener("click", this.onClick, { signal });
     document.addEventListener("watchlist-saved", this.onSaved, { signal });
     document.addEventListener("htmx:afterSwap", this.onSwap, { signal });
@@ -66,8 +67,8 @@ class WatchlistDialog extends HTMLElement {
 
   onOobSwap = (event) => {
     const target = event.detail?.target ?? event.target;
-    if (target instanceof Element && target.id === "watchlist-form" && !this.dialog?.open) {
-      this.captureDefaults();
+    if (target instanceof Element && target.id === "watchlist-form") {
+      this.captureCommittedForm();
     }
   };
 
@@ -75,10 +76,11 @@ class WatchlistDialog extends HTMLElement {
     const target = event.detail?.target;
     if (!target) return;
     const replacesForm = target.id === "watchlist-form";
-    if (!this.dialog?.open) {
-      if (replacesForm) this.captureDefaults();
-      return;
+    if (replacesForm) {
+      if (this.hasFormError()) this.hasValidationSwap = true;
+      else this.captureCommittedForm();
     }
+    if (!this.dialog?.open) return;
     if (replacesForm || this.dialog.contains(target)) {
       this.dialog.querySelector("[autofocus]")?.focus();
     }
@@ -137,18 +139,15 @@ class WatchlistDialog extends HTMLElement {
     return actions?.querySelector("[data-watchlist-actions-trigger]") || opener;
   }
 
-  captureDefaults() {
+  hasFormError() {
+    return Boolean(this.form?.querySelector("#watchlist-form-error")?.textContent?.trim());
+  }
+
+  captureCommittedForm() {
     const form = this.form;
-    if (!form) return;
-    const error = form.querySelector("#watchlist-form-error");
-    if (error?.textContent?.trim()) return;
-    const checkedOrderMode =
-      form.querySelector('input[name="itemOrderMode"]:checked')?.value ?? null;
-    this.committedDefaults = {
-      name: form.querySelector("#watchlist-name")?.value ?? "",
-      description: form.querySelector("#watchlist-description")?.value ?? "",
-      itemOrderMode: checkedOrderMode,
-    };
+    if (!form || this.hasFormError()) return;
+    this.committedFormMarkup = form.innerHTML;
+    this.hasValidationSwap = false;
   }
 
   clearPendingState() {
@@ -166,22 +165,13 @@ class WatchlistDialog extends HTMLElement {
   resetForm() {
     const form = this.form;
     if (!form) return;
-    form.reset();
-    if (this.committedDefaults) {
-      const nameInput = form.querySelector("#watchlist-name");
-      if (nameInput) nameInput.value = this.committedDefaults.name;
-      const descriptionInput = form.querySelector("#watchlist-description");
-      if (descriptionInput) descriptionInput.value = this.committedDefaults.description;
-      if (this.committedDefaults.itemOrderMode !== null) {
-        form.querySelectorAll('input[name="itemOrderMode"]').forEach((radio) => {
-          radio.checked = radio.value === this.committedDefaults.itemOrderMode;
-        });
-      }
+    if ((this.hasValidationSwap || this.hasFormError()) && this.committedFormMarkup !== null) {
+      form.innerHTML = this.committedFormMarkup;
+      this.hasValidationSwap = false;
+    } else {
+      form.reset();
     }
-    const error = form.querySelector("#watchlist-form-error");
-    if (error) error.textContent = "";
     form.removeAttribute("aria-describedby");
-    form.querySelector("#watchlist-name")?.removeAttribute("aria-invalid");
   }
 
   isRefreshTarget(target) {

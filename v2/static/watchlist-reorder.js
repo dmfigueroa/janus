@@ -1,10 +1,13 @@
 import {
   destroyReorderGroups,
   expandedWatchedIds,
+  focusReorderRow,
+  hideReorderMenus,
   initializeReorderGroups,
   reorderEventSource,
   restoreExpandedWatchedGroups,
   sendReorderRequest,
+  setReorderControlsState,
   setReorderGroupsDisabled,
   visibleReorderRows,
 } from "@janus/watchlist-reorder-groups";
@@ -89,11 +92,8 @@ class WatchlistReorder extends HTMLElement {
   setDragging(dragging) {
     if (dragging && !this.canReorder()) return;
     if (dragging || this.phase === "dragging") this.phase = dragging ? "dragging" : "idle";
-    const disabled = !this.canReorder();
-    for (const trigger of this.querySelectorAll("[data-item-actions-trigger]"))
-      trigger.disabled = disabled;
-    if (dragging)
-      for (const menu of this.querySelectorAll(".item-actions-menu")) menu.hidePopover?.();
+    setReorderControlsState(this, "[data-item-actions-trigger]", !this.canReorder());
+    if (dragging) hideReorderMenus(this);
   }
 
   isOwnRequest(event) {
@@ -120,7 +120,7 @@ class WatchlistReorder extends HTMLElement {
     this.state?.add("busy");
     setReorderGroupsDisabled(this, true);
     this.setAttribute("aria-busy", "true");
-    for (const button of this.querySelectorAll("button")) button.disabled = true;
+    setReorderControlsState(this, "button", true);
     this.announce("Saving order…");
     const expanded = expandedWatchedIds(this);
     const activeId = row.dataset.itemId;
@@ -176,7 +176,7 @@ class WatchlistReorder extends HTMLElement {
     restoreExpandedWatchedGroups(this, expanded, activeId);
     this.phase = "idle";
     this.initializeGroups();
-    this.querySelector(`[data-item-id="${activeId}"] button`)?.focus({ preventScroll: true });
+    focusReorderRow(this, activeId);
     window.scrollTo({ top: scroll });
     this.clearBusy();
     setReorderGroupsDisabled(this, false);

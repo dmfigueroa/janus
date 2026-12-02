@@ -26,6 +26,22 @@ export function restoreExpandedWatchedGroups(root, expanded, activeId) {
   });
 }
 
+export function setReorderControlsState(root, selector, disabled) {
+  root.querySelectorAll(selector).forEach((control) => {
+    control.disabled = disabled;
+  });
+}
+
+export function hideReorderMenus(root) {
+  root.querySelectorAll(".item-actions-menu").forEach((menu) => menu.hidePopover?.());
+}
+
+export function focusReorderRow(root, activeId) {
+  root.querySelector(`[data-item-id="${CSS.escape(activeId)}"] button`)?.focus({
+    preventScroll: true,
+  });
+}
+
 export function initializeReorderGroups(root, handlers) {
   reorderContainers(root).forEach((container) => {
     if (Sortable.get(container)) return;

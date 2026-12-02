@@ -76,27 +76,32 @@ pub struct ListFilters {
     pub(crate) query: String,
     pub(crate) cursor: Option<String>,
 }
+impl From<ListFilters> for super::browse::BrowseFilters {
+    fn from(filters: ListFilters) -> Self {
+        Self {
+            query: filters.query,
+            cursor: filters.cursor,
+        }
+    }
+}
 #[derive(Template)]
 #[template(path = "watchlists.html")]
 struct ListPage<'a> {
     view: &'a BrowseView,
     form: &'a WatchlistForm,
     nav: crate::features::PrimaryNav,
-    include_header_totals_update: bool,
 }
 #[derive(Template)]
-#[template(path = "watchlist-browse.html")]
+#[template(
+    source = r#"{% include "watchlist-browse.html" %}<p id="home-totals" class="home-totals" hx-swap-oob="outerHTML">{{view.totals}}</p>"#,
+    ext = "html"
+)]
 struct BrowseFragment<'a> {
     view: &'a BrowseView,
-    include_header_totals_update: bool,
 }
 
 pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
-    BrowseFragment {
-        view,
-        include_header_totals_update: true,
-    }
-    .render()
+    BrowseFragment { view }.render()
 }
 pub async fn list(
     State(lists): State<Watchlists>,
@@ -104,10 +109,7 @@ pub async fn list(
     Query(filters): Query<ListFilters>,
 ) -> Result<Response, Failure> {
     use super::browse::{BrowseError, BrowseFilters, BrowseView};
-    let filters = BrowseFilters {
-        query: filters.query,
-        cursor: filters.cursor,
-    };
+    let filters = BrowseFilters::from(filters);
     let summaries = lists.all_summaries().await.map_err(failure)?;
     let view = BrowseView::build(&summaries, &filters).map_err(|error| match error {
         BrowseError::InvalidCursor => (
@@ -120,16 +122,11 @@ pub async fn list(
     format
         .respond(&view, async {
             match representation {
-                Representation::Html => BrowseFragment {
-                    view: &view,
-                    include_header_totals_update: true,
-                }
-                .render(),
+                Representation::Html => BrowseFragment { view: &view }.render(),
                 Representation::Page | Representation::Json => ListPage {
                     view: &view,
                     form: &form,
                     nav: crate::features::PrimaryNav::lists(),
-                    include_header_totals_update: false,
                 }
                 .render(),
             }
@@ -185,10 +182,11 @@ fn saved_response(title: &'static str, mode: &'static str) -> Response {
     })
     .to_string();
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-trigger"),
-        HeaderValue::from_str(&trigger).unwrap(),
-    );
+    if let Ok(header_value) = HeaderValue::from_str(&trigger) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("hx-trigger"), header_value);
+    }
     with_api_vary(response)
 }
 

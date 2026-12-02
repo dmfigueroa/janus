@@ -165,7 +165,6 @@ function onAdded(event) {
   const message = event.detail?.message;
   showNotification(
     typeof message === "string" && message.length > 0 ? message : "Added to watchlist",
-    { animate: true },
   );
 }
 
