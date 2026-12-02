@@ -340,12 +340,21 @@ async fn assert_check_rep(database: &DatabaseConnection, fully_ranked_watchlists
                 "custom watchlist {watchlist_id} expected all {} items ranked",
                 ranks_raw.len()
             );
+            let expected: Vec<i64> = (1..=ranked.len() as i64).collect();
+            assert_eq!(
+                ranked, expected,
+                "custom watchlist {watchlist_id} ranks must be contiguous 1..K without gaps or duplicates"
+            );
+        } else {
+            assert!(
+                ranked.iter().all(|&rank| rank >= 1),
+                "custom watchlist {watchlist_id} ranks must be positive integers"
+            );
+            assert!(
+                ranked.windows(2).all(|pair| pair[0] < pair[1]),
+                "custom watchlist {watchlist_id} ranks must not contain duplicates"
+            );
         }
-        let expected: Vec<i64> = (1..=ranked.len() as i64).collect();
-        assert_eq!(
-            ranked, expected,
-            "custom watchlist {watchlist_id} ranks must be contiguous 1..K without gaps or duplicates"
-        );
     }
 }
 

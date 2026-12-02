@@ -141,6 +141,26 @@
           "destructiveHint": false,
           "idempotentHint": false
         }
+      },
+      {
+        "name": "remove_watchlist_items",
+        "title": "Remove watchlist items",
+        "description": "Remove one or more individual watchlist items from a watchlist by their stable internal Janus watchlist item ID. Each removal targets a single item within an explicit watchlist and never removes sibling items or every item belonging to a parent; it is processed independently and returns an ordered result. This is irreversible; removed items cannot be restored. To remove every item of a series or other parent, use remove_watchlist_parents instead.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      },
+      {
+        "name": "remove_watchlist_parents",
+        "title": "Remove whole watchlist parent groups",
+        "description": "Remove every watchlist item belonging to one or more parents, such as all episodes of a TV series, from an explicit watchlist. Each removal targets a watchlist and parent identity and is processed independently, returning an ordered result that reports the parent and the number of items removed. This is irreversible and removes all items of the selected parent; it is distinct from remove_watchlist_items, which removes a single item at a time.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
       }
     ],
     "pending": [
@@ -148,8 +168,6 @@
       "merge_watchlists",
       "move_watchlist_items",
       "move_watchlist_parents",
-      "remove_watchlist_items",
-      "remove_watchlist_parents",
       "set_watchlist_order"
     ]
   },
@@ -1145,6 +1163,82 @@
           "expect": { "kind": "toolError" }
         }
       ]
+    },
+    {
+      "id": "remove-watchlist-items-batch",
+      "description": "removes single items in input order with stale repeats, wrong watchlists, and isolated malformed entries while preserving siblings and custom order",
+      "mutating": true,
+      "steps": [
+        {
+          "tool": "remove_watchlist_items",
+          "arguments": {
+            "removals": [
+              { "watchlistId": 41, "watchlistItemId": 102 },
+              { "watchlistId": 41, "watchlistItemId": 102 },
+              { "watchlistId": 43, "watchlistItemId": 101 },
+              { "watchlistId": 41, "watchlistItemId": "bad" },
+              { "watchlistId": 41.5, "watchlistItemId": 103 },
+              { "watchlistId": 41 }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "remove-watchlist-parents-batch",
+      "description": "removes whole parent groups scoped to one watchlist, treats stale/missing/empty parents as 0 removed, and isolates malformed entries",
+      "mutating": true,
+      "setupSql": [
+        "INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, season, episode, poster_path, release_date, vote_average, runtime, custom_rank, is_watched, authors, added_at) VALUES (299, 43, 'ep-other', 'tmdb', 'episode', 'Other List Episode', 'show-1', 'A Show', 1, '1', NULL, '2020-01-05', NULL, NULL, NULL, 0, NULL, '2020-01-03 12:35:00')"
+      ],
+      "steps": [
+        {
+          "tool": "remove_watchlist_parents",
+          "arguments": {
+            "removals": [
+              { "watchlistId": 41, "parentId": "show-1" },
+              { "watchlistId": 41, "parentId": "show-1" },
+              { "watchlistId": 41, "parentId": "" },
+              { "watchlistId": 41, "parentId": 123 },
+              { "watchlistId": 41 }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 43 },
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "remove-watchlist-tool-errors",
+      "description": "empty removals arrays return whole-call toolError for both item and parent removal",
+      "mutating": false,
+      "steps": [
+        {
+          "tool": "remove_watchlist_items",
+          "arguments": { "removals": [] },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "remove_watchlist_parents",
+          "arguments": { "removals": [] },
+          "expect": { "kind": "toolError" }
+        }
+      ]
     }
   ],
   "statefulSequences": [
@@ -1455,6 +1549,42 @@
         {
           "actor": "both",
           "tool": "list_lineups",
+          "arguments": {},
+          "mutating": false
+        }
+      ]
+    },
+    {
+      "id": "v2-and-v1-removals-interleaved",
+      "description": "v2 removes a parent group on a custom list, both agree on orderToken and remaining custom order, v1 removes the last remaining item making it empty, and both agree on empty summary and detail",
+      "steps": [
+        {
+          "actor": "v2",
+          "tool": "remove_watchlist_parents",
+          "arguments": { "removals": [{ "watchlistId": 41, "parentId": "show-1" }] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "mutating": false
+        },
+        {
+          "actor": "v1",
+          "tool": "remove_watchlist_items",
+          "arguments": { "removals": [{ "watchlistId": 41, "watchlistItemId": 103 }] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "list_watchlists",
           "arguments": {},
           "mutating": false
         }

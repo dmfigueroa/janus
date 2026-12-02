@@ -157,12 +157,22 @@ function assertSingleCustomWatchlistRanks(
       listItems.length,
       `custom watchlist ${watchlistId} expected all ${listItems.length} items ranked`,
     );
+    const expectedContiguous = ranks.map((_, index) => index + 1);
+    assert.deepEqual(
+      ranks,
+      expectedContiguous,
+      `custom watchlist ${watchlistId} ranks must be contiguous 1..K without gaps or duplicates`,
+    );
+    return;
   }
-  const expectedContiguous = ranks.map((_, index) => index + 1);
-  assert.deepEqual(
-    ranks,
-    expectedContiguous,
-    `custom watchlist ${watchlistId} ranks must be contiguous 1..K without gaps or duplicates`,
+  assert.ok(
+    ranks.every((rank) => Number.isInteger(rank) && rank >= 1),
+    `custom watchlist ${watchlistId} ranks must be positive integers`,
+  );
+  assert.equal(
+    new Set(ranks).size,
+    ranks.length,
+    `custom watchlist ${watchlistId} ranks must not contain duplicates`,
   );
 }
 

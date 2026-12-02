@@ -11,6 +11,7 @@ pub mod batched;
 pub mod lineups;
 pub mod media;
 pub mod paged;
+pub mod remove;
 
 #[derive(Clone)]
 pub struct WatchlistMcp {
@@ -33,6 +34,7 @@ enum Route {
     Paged(&'static paged::Contract),
     Lineups(&'static lineups::Contract),
     Batched(&'static batched::Contract),
+    Remove(&'static remove::Contract),
     Search,
     Add,
     AddCustom,
@@ -63,6 +65,7 @@ fn tools() -> Vec<Tool> {
         .chain(lineups::tools())
         .chain(media::tools())
         .chain(batched::tools())
+        .chain(remove::tools())
         .collect()
 }
 
@@ -71,6 +74,7 @@ fn tool(name: &str) -> Option<Tool> {
         .or_else(|| lineups::tool(name))
         .or_else(|| media::tool(name))
         .or_else(|| batched::tool(name))
+        .or_else(|| remove::tool(name))
 }
 
 fn route(name: &str) -> Option<Route> {
@@ -87,6 +91,7 @@ fn route(name: &str) -> Option<Route> {
         .map(Route::Paged)
         .or_else(|| lineups::contract(name).map(Route::Lineups))
         .or_else(|| batched::contract(name).map(Route::Batched))
+        .or_else(|| remove::contract(name).map(Route::Remove))
 }
 
 /// Renders a tool call into the protocol envelope v1 exposed.
@@ -140,6 +145,7 @@ impl ServerHandler for WatchlistMcp {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
             Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
+            Route::Remove(contract) => remove::call(&self.lists, contract, arguments).await,
             Route::Search => media::call_search(self.catalog.as_ref(), arguments).await,
             Route::Add => media::call_add(&self.lists, self.catalog.as_ref(), arguments).await,
             Route::AddCustom => media::call_add_custom(&self.lists, arguments).await,
