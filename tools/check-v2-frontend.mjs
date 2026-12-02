@@ -23,9 +23,15 @@ const JS_RULES = [
 ];
 
 export function checkScriptSource(filePath, source) {
-  return JS_RULES.filter((rule) => rule.pattern.test(source)).map(
+  const nameViolations = /(?:^|\/)[^/]+-(?:helpers|utils)\.js$/.test(filePath)
+    ? [
+        `${filePath}: Avoid grab-bag *-helpers.js or *-utils.js modules; name each V2 script after one cohesive responsibility.`,
+      ]
+    : [];
+  const sourceViolations = JS_RULES.filter((rule) => rule.pattern.test(source)).map(
     (rule) => `${filePath}: ${rule.message}`,
   );
+  return [...nameViolations, ...sourceViolations];
 }
 
 export function checkLayoutHtmxConfig(layoutSource) {

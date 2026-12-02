@@ -1,9 +1,17 @@
-{% extends "layout.html" %} {% block title %}{{ view.name }} · Janus{% endblock %} {% block content
+{% extends "layout.html" %} {% block title %}{{ view.name }} · Janus{% endblock %} {% block scripts
 %}
+<script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
+{% endblock %} {% block content %}
 <main class="home">
-  <header class="home-header">
-    <h1 class="home-title">{{ view.name }}</h1>
-  </header>
-  {% include "lineup-detail-list.html" %}
+  {% include "lineup-detail-shell.html" %}
+  <div
+    id="lineup-detail-refresh"
+    hidden
+    hx-get="/v2/rotations/custom/{{ view.id }}"
+    hx-trigger="lineup-saved from:body"
+    hx-target="#lineup-detail-shell"
+    hx-swap="outerHTML"
+  ></div>
 </main>
-{% endblock %}
+{% include "lineup-editor-dialog.html" %} {% endblock %}

@@ -1,14 +1,27 @@
+pub mod manage_view;
+mod rules;
 mod storage;
 pub mod view;
 pub(crate) mod web;
+mod write;
+
+pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
+pub use write::{
+    LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,
+    save_custom_lineup, set_lineup_watchlists, update_lineup,
+};
 
 use crate::features::watchlists::{
     MediaType, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
 };
 use sea_orm::{DbErr, TransactionTrait};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::str::FromStr;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SystemLineupKey {
     Movie,
     Television,
@@ -81,6 +94,40 @@ pub enum LineupReference {
     Custom(i64),
 }
 
+impl fmt::Display for LineupReference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::System(key) => write!(formatter, "system:{}", key.as_str()),
+            Self::Custom(id) => write!(formatter, "custom:{id}"),
+        }
+    }
+}
+
+impl FromStr for LineupReference {
+    type Err = &'static str;
+
+    fn from_str(token: &str) -> Result<Self, Self::Err> {
+        let trimmed = token.trim();
+        if let Some(key) = trimmed.strip_prefix("system:") {
+            return SystemLineupKey::parse(key)
+                .map(Self::System)
+                .ok_or("Invalid lineup reference.");
+        }
+        let Some(raw_id) = trimmed.strip_prefix("custom:") else {
+            return Err("Invalid lineup reference.");
+        };
+        if !raw_id.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("Invalid lineup reference.");
+        }
+        raw_id
+            .parse::<i64>()
+            .ok()
+            .filter(|&id| id > 0)
+            .map(Self::Custom)
+            .ok_or("Invalid lineup reference.")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupIdentity {
     pub id: i64,
@@ -136,7 +183,13 @@ impl Lineup {
     }
 }
 
-pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineupManagementData {
+    pub lineups: Vec<Lineup>,
+    pub watchlists: Vec<WatchlistSummary>,
+}
+
+pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
     let mut summaries = all_summaries_in(&transaction).await?;
@@ -144,10 +197,18 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     let memberships = storage::memberships(&transaction).await?;
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
-    Ok(configured
+    let lineups = configured
         .into_iter()
         .map(|entry| build_lineup(entry, &summaries, &memberships))
-        .collect())
+        .collect();
+    Ok(LineupManagementData {
+        lineups,
+        watchlists: summaries,
+    })
+}
+
+pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
+    Ok(read_lineup_management(lists).await?.lineups)
 }
 
 pub async fn read_lineup(

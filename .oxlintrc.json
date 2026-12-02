@@ -40,11 +40,13 @@
     "no-import-assign": "warn",
     "no-invalid-regexp": "warn",
     "no-irregular-whitespace": "warn",
+    "max-depth": ["error", 3],
     "max-lines": ["error", { "max": 200, "skipBlankLines": true, "skipComments": true }],
     "max-lines-per-function": [
       "error",
       { "max": 100, "skipBlankLines": true, "skipComments": true }
     ],
+    "no-nested-ternary": "error",
     "no-loss-of-precision": "warn",
     "no-new-native-nonconstructor": "warn",
     "no-nonoctal-decimal-escape": "warn",
@@ -184,7 +186,13 @@
       }
     },
     {
-      "files": ["v2/static/**"],
+      "files": [
+        "v2/static/item-edit-dialog.js",
+        "v2/static/item-edit-fields.js",
+        "v2/static/search-dialog.js",
+        "v2/static/search-watchlist-combobox.js",
+        "v2/static/watchlist-reorder.js"
+      ],
       "rules": {
         "complexity": "off"
       }
