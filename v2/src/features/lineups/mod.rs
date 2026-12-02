@@ -1,3 +1,4 @@
+pub mod manage_view;
 mod storage;
 pub mod view;
 pub(crate) mod web;

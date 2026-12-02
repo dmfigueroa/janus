@@ -330,3 +330,301 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
     assert_eq!(redirect.status(), StatusCode::SEE_OTHER);
     assert_eq!(redirect.headers()["location"], "/v2/rotations/custom/20");
 }
+
+#[tokio::test]
+async fn watch_now_links_to_manage_lineups_and_custom_detail_offers_edit_lineup() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+    let app = janus_v2::database_router(database);
+
+    let watch_now = app
+        .clone()
+        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(watch_now.status(), StatusCode::OK);
+    let watch_now_html = text(watch_now).await;
+    assert!(
+        watch_now_html.contains("href=\"/v2/rotations\"") && watch_now_html.contains("Customize"),
+        "{watch_now_html}"
+    );
+
+    let detail = app
+        .oneshot(
+            Request::builder()
+                .uri("/v2/rotations/custom/20")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(detail.status(), StatusCode::OK);
+    let detail_html = text(detail).await;
+    assert!(
+        detail_html.contains("Edit lineup")
+            && detail_html.contains("/v2/rotations/custom/20/edit?surface=detail"),
+        "{detail_html}"
+    );
+}
+
+#[tokio::test]
+async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reconcile() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+    let app = janus_v2::database_router(database);
+
+    let manage = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v2/rotations")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(manage.status(), StatusCode::OK);
+    let manage_html = text(manage).await;
+    assert!(manage_html.contains("Manage Lineups"));
+    assert!(manage_html.contains("Create lineup"));
+    assert!(manage_html.contains("Custom · 9 lists · 7 available now"));
+    assert!(manage_html.contains("Automatic"));
+    assert!(
+        manage_html.contains("Show <span class=\"visually-hidden\">Movies on Watch Now</span>")
+    );
+
+    // Create form loads watchlists in recency order.
+    let new_form = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v2/rotations/new")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(new_form.status(), StatusCode::OK);
+    let new_form_html = text(new_form).await;
+    assert!(new_form_html.contains("Paused List"));
+    assert!(new_form_html.contains("Empty List"));
+
+    // Validation error keeps dialog draft and sets aria-invalid.
+    let bad_create = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/rotations")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(
+                    "name=movies&watchlistIds=1&watchlistIds=8&search=Movie",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_create.status(), StatusCode::OK);
+    let bad_create_html = text(bad_create).await;
+    assert!(bad_create_html.contains("Movies is reserved for an automatic lineup."));
+    assert!(bad_create_html.contains("aria-invalid=\"true\""));
+    assert!(bad_create_html.contains("value=\"Movie\""));
+
+    // HTMX create returns 204 with HX-Trigger and persists configured + ineligible members.
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/rotations")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(
+                    "name=Late+Night&watchlistIds=1&watchlistIds=8&watchlistIds=9",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::NO_CONTENT);
+    let trigger: serde_json::Value =
+        serde_json::from_str(created.headers()["hx-trigger"].to_str().unwrap()).unwrap();
+    let created_id = trigger["lineup-saved"]["id"].as_i64().unwrap();
+    assert_eq!(trigger["lineup-saved"]["action"], "create");
+
+    // Edit form preselects existing members; rejects system ID with 404.
+    let system_edit = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v2/rotations/custom/1/edit")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(system_edit.status(), StatusCode::NOT_FOUND);
+
+    let edited = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(
+                    "name=Midnight+Queue&watchlistIds=2&watchlistIds=8&surface=detail",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.status(), StatusCode::NO_CONTENT);
+
+    // HTMX detail refresh reconciles heading and eligible cards.
+    let detail_refresh = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(detail_refresh.status(), StatusCode::OK);
+    let detail_refresh_html = text(detail_refresh).await;
+    assert!(detail_refresh_html.contains("Midnight Queue"));
+    assert!(detail_refresh_html.contains("Feature 2"));
+    assert!(!detail_refresh_html.contains("Paused Feature"));
+
+    // Toggle system lineup disabled via HTMX -> hidden on Watch Now.
+    let toggled = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/rotations/enable")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from("reference=system:movie&enabled=false"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(toggled.status(), StatusCode::OK);
+    let watch_now_after_disable = app
+        .clone()
+        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let watch_now_html = text(watch_now_after_disable).await;
+    assert!(!watch_now_html.contains("<h2 class=\"lineup-heading\">Movies</h2>"));
+    assert!(watch_now_html.contains("Midnight Queue"));
+
+    // Reorder rejects incomplete list with x-janus-message, then accepts complete order.
+    let bad_reorder = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/rotations/reorder")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(format!("references=custom:{created_id}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_reorder.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        bad_reorder.headers()["x-janus-message"],
+        "Provide every lineup exactly once."
+    );
+
+    let reordered = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v2/rotations/reorder")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(format!(
+                    "references=custom:{created_id},custom:20,system:movie,system:television,system:game,system:book,system:comic,custom:21"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reordered.status(), StatusCode::OK);
+    let reordered_html = text(reordered).await;
+    assert!(
+        reordered_html.find("Midnight Queue").unwrap()
+            < reordered_html.find("Weekend Binge").unwrap()
+    );
+
+    // Watch Now reflects the reordered position.
+    let watch_now_reordered = app
+        .clone()
+        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let watch_now_reordered_html = text(watch_now_reordered).await;
+    assert!(
+        watch_now_reordered_html.find("Midnight Queue").unwrap()
+            < watch_now_reordered_html.find("Weekend Binge").unwrap()
+    );
+
+    // Delete custom lineup via HTMX removes it while leaving watchlists intact.
+    let delete_form = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/v2/rotations/custom/{created_id}/delete"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(delete_form.status(), StatusCode::OK);
+    assert!(text(delete_form).await.contains("Delete Midnight Queue?"));
+
+    let deleted = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/v2/rotations/custom/{created_id}/delete"))
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(
+        deleted.headers()["hx-trigger"]
+            .to_str()
+            .unwrap()
+            .contains("lineup-deleted")
+    );
+
+    let gone = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+}

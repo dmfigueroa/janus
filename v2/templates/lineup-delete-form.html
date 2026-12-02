@@ -1,0 +1,47 @@
+<form
+  id="lineup-delete-form"
+  class="dialog-form lineup-delete-form"
+  method="post"
+  action="{{ form.action }}"
+  hx-post="{{ form.action }}"
+  hx-target="#lineup-delete-form"
+  hx-swap="outerHTML"
+  data-lineup-delete-form
+>
+  <header class="dialog-header lineup-dialog-header">
+    <h2 id="lineup-delete-title">Delete {{ form.name }}?</h2>
+  </header>
+  <div class="dialog-fields lineup-delete-body">
+    <p class="dialog-help">Watchlists will not be deleted.</p>
+    <p
+      id="lineup-delete-error"
+      class="form-error"
+      role="alert"
+      data-lineup-delete-error
+      {% if form.error.is_none() %}hidden{% endif %}
+    >
+      {% if let Some(error) = form.error %}{{ error }}{% endif %}
+    </p>
+  </div>
+  <footer class="dialog-footer lineup-dialog-footer" aria-live="polite" data-lineup-delete-footer>
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="lineup-delete-dialog"
+      command="request-close"
+      autofocus
+      data-lineup-delete-cancel
+    >
+      Cancel
+    </button>
+    <button
+      type="submit"
+      class="button-danger"
+      data-lineup-delete-submit
+      data-idle-label="Delete lineup"
+      data-busy-label="Deleting…"
+    >
+      Delete lineup
+    </button>
+  </footer>
+</form>

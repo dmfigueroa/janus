@@ -1,0 +1,66 @@
+{% extends "layout.html" %} {% block title %}Manage Lineups · Janus{% endblock %} {% block scripts
+%}
+<script type="module" src="{{ crate::assets::LINEUPS_MANAGE_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
+{% endblock %} {% block content %}
+<main class="lineups-manage">
+  <header class="lineups-manage-header">
+    <h1 class="home-title">Manage Lineups</h1>
+    <p class="lineups-manage-subtitle">
+      Choose what appears on Watch Now. Drag or use the arrows to reorder. Changes save
+      automatically.
+    </p>
+  </header>
+  <button
+    type="button"
+    class="lineup-create-button"
+    hx-get="/v2/rotations/new"
+    hx-target="#lineup-editor-form"
+    hx-swap="outerHTML"
+    data-lineup-editor-open="create"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+    <span>Create lineup</span>
+  </button>
+  <p id="lineup-reorder-status" class="visually-hidden" role="status" aria-live="polite"></p>
+  <p id="lineup-reorder-error" class="lineup-manage-error" role="alert" hidden></p>
+  <lineup-reorder
+    id="lineup-reorder"
+    hx-post="/v2/rotations/reorder"
+    hx-trigger="reorder"
+    hx-target="#lineups-list"
+    hx-swap="outerHTML"
+  >
+    {% include "rotations-list.html" %}
+  </lineup-reorder>
+  <div
+    id="lineups-refresh"
+    hidden
+    hx-get="/v2/rotations"
+    hx-trigger="lineup-saved from:body, lineup-deleted from:body"
+    hx-target="#lineups-list"
+    hx-swap="outerHTML"
+  ></div>
+  <div
+    id="lineups-recovery"
+    hidden
+    hx-get="/v2/rotations"
+    hx-trigger="reconcile"
+    hx-target="#lineups-list"
+    hx-swap="outerHTML"
+  ></div>
+</main>
+{% include "lineup-editor-dialog.html" %} {% include "lineup-delete-dialog.html" %} {% endblock %}

@@ -1,0 +1,16 @@
+<div id="lineup-detail-shell">
+  <header class="home-header lineup-detail-header">
+    <h1 class="home-title">{{ view.name }}</h1>
+  </header>
+  <button
+    type="button"
+    class="lineup-detail-edit"
+    hx-get="/v2/rotations/custom/{{ view.id }}/edit?surface=detail"
+    hx-target="#lineup-editor-form"
+    hx-swap="outerHTML"
+    data-lineup-editor-open="detail"
+  >
+    Edit lineup
+  </button>
+  {% include "lineup-detail-list.html" %}
+</div>

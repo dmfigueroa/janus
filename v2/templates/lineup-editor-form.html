@@ -1,0 +1,144 @@
+<form
+  id="lineup-editor-form"
+  class="dialog-form lineup-editor-form"
+  method="post"
+  action="{{ form.action }}"
+  novalidate
+  hx-post="{{ form.action }}"
+  hx-target="#lineup-editor-form"
+  hx-swap="outerHTML"
+  data-lineup-editor-form
+>
+  <header class="dialog-header lineup-dialog-header">
+    <h2 id="lineup-editor-title">{{ form.title }}</h2>
+  </header>
+  <input type="hidden" name="surface" value="{{ form.surface }}" />
+  <fieldset class="dialog-fields lineup-editor-body">
+    <legend class="visually-hidden">{{ form.title }}</legend>
+    <div class="form-field">
+      <label for="lineup-name">Name</label>
+      <input
+        id="lineup-name"
+        name="name"
+        type="text"
+        value="{{ form.name }}"
+        placeholder="e.g., Weeknights"
+        autocomplete="off"
+        required
+        autofocus
+        {% if form.name_error.is_some() %}aria-invalid="true" aria-describedby="lineup-name-error"{% endif %}
+      />
+      <p id="lineup-name-error" class="form-error" role="alert">
+        {% if let Some(error) = form.name_error %}{{ error }}{% endif %}
+      </p>
+    </div>
+    <section class="lineup-watchlists-section" aria-label="Watchlists">
+      <div class="lineup-watchlists-header">
+        <p class="lineup-watchlists-heading">Watchlists</p>
+        <p class="lineup-watchlists-count" aria-live="polite" data-lineup-selected-count>
+          {{ form.selected_count }} selected
+        </p>
+      </div>
+      <p class="lineup-watchlists-help">
+        Paused, completed, and empty lists can be selected. They appear on Watch Now when available.
+      </p>
+      <div class="form-field">
+        <label for="lineup-watchlist-search">Search watchlists</label>
+        <input
+          id="lineup-watchlist-search"
+          name="search"
+          type="text"
+          value="{{ form.search }}"
+          placeholder="Search your lists"
+          autocomplete="off"
+          data-lineup-search
+        />
+      </div>
+      <label class="lineup-filter-toggle" for="lineup-selected-only">
+        <input
+          id="lineup-selected-only"
+          name="selectedOnly"
+          value="true"
+          type="checkbox"
+          {% if form.selected_only %}checked{% endif %}
+          data-lineup-selected-only
+        />
+        <span>Show selected only</span>
+      </label>
+      <div class="lineup-choices-list" data-lineup-choices>
+        {% for choice in form.choices %}
+        <label
+          class="lineup-choice{% if choice.checked %} is-selected{% endif %}"
+          for="lineup-choice-{{ choice.id }}"
+          data-lineup-choice
+          data-choice-name="{{ choice.name }}"
+          {% if !choice.visible %}hidden{% endif %}
+        >
+          <input
+            id="lineup-choice-{{ choice.id }}"
+            type="checkbox"
+            name="watchlistIds"
+            value="{{ choice.id }}"
+            {% if choice.checked %}checked{% endif %}
+            data-lineup-choice-input
+          />
+          <span class="lineup-choice-label">{{ choice.name }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% if !form.has_watchlists %}
+      <p class="lineup-watchlists-empty">
+        No watchlists yet. You can create this lineup now and add lists later.
+      </p>
+      {% else %}
+      <div
+        class="lineup-choices-empty"
+        data-lineup-no-matches
+        {% if form.has_visible_choices %}hidden{% endif %}
+      >
+        <p class="lineup-watchlists-empty">No watchlists match your filters.</p>
+        <button type="button" class="lineup-clear-filters" data-lineup-clear-filters>
+          Clear filters
+        </button>
+      </div>
+      <p
+        class="lineup-watchlists-later"
+        data-lineup-add-later
+        {% if form.selected_count > 0 %}hidden{% endif %}
+      >
+        You can add watchlists later.
+      </p>
+      {% endif %}
+    </section>
+    <p
+      id="lineup-editor-error"
+      class="form-error"
+      role="alert"
+      data-lineup-general-error
+      {% if form.general_error.is_none() %}hidden{% endif %}
+    >
+      {% if let Some(error) = form.general_error %}{{ error }}{% endif %}
+    </p>
+  </fieldset>
+  <footer class="dialog-footer lineup-dialog-footer">
+    <span class="visually-hidden" role="status" aria-live="polite" data-lineup-saving-status></span>
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="lineup-editor-dialog"
+      command="request-close"
+      data-lineup-editor-cancel
+    >
+      Cancel
+    </button>
+    <button
+      type="submit"
+      class="button-primary"
+      data-lineup-editor-submit
+      data-idle-label="{{ form.submit_label }}"
+      data-busy-label="Saving…"
+    >
+      {{ form.submit_label }}
+    </button>
+  </footer>
+</form>

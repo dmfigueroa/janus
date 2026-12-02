@@ -88,8 +88,35 @@ pub fn database_router_with(
         .route("/v2", get(features::lineups::web::watch_now_page))
         .route("/v2/", get(features::lineups::web::watch_now_page))
         .route(
+            "/v2/rotations",
+            get(features::lineups::web::manage_lineups_page)
+                .post(features::lineups::web::create_lineup_submit),
+        )
+        .route(
+            "/v2/rotations/new",
+            get(features::lineups::web::new_lineup_form),
+        )
+        .route(
+            "/v2/rotations/enable",
+            axum::routing::post(features::lineups::web::enable_lineup_submit),
+        )
+        .route(
+            "/v2/rotations/reorder",
+            axum::routing::post(features::lineups::web::reorder_lineups_submit),
+        )
+        .route(
             "/v2/rotations/custom/{id}",
-            get(features::lineups::web::custom_lineup_page),
+            get(features::lineups::web::custom_lineup_page)
+                .post(features::lineups::web::edit_lineup_submit),
+        )
+        .route(
+            "/v2/rotations/custom/{id}/edit",
+            get(features::lineups::web::edit_lineup_form),
+        )
+        .route(
+            "/v2/rotations/custom/{id}/delete",
+            get(features::lineups::web::delete_lineup_form)
+                .post(features::lineups::web::delete_lineup_submit),
         )
         .route(
             "/v2/watchlists",

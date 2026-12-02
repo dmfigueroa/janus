@@ -1,0 +1,132 @@
+<ul id="lineups-list" class="lineup-manage-list" role="list">
+  {% for row in view.rows %}
+  <li
+    class="lineup-manage-item"
+    data-lineup-key="{{ row.key }}"
+    data-lineup-ref="{{ row.reference_token }}"
+    data-lineup-name="{{ row.name }}"
+  >
+    <div class="lineup-manage-row">
+      <button
+        type="button"
+        class="lineup-drag-handle"
+        aria-label="Drag {{ row.name }}"
+        data-lineup-drag-handle
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="9" cy="12" r="1"></circle>
+          <circle cx="9" cy="5" r="1"></circle>
+          <circle cx="9" cy="19" r="1"></circle>
+          <circle cx="15" cy="12" r="1"></circle>
+          <circle cx="15" cy="5" r="1"></circle>
+          <circle cx="15" cy="19" r="1"></circle>
+        </svg>
+      </button>
+      <div class="lineup-row-info">
+        {% if let Some(href) = row.custom_href %}
+        <a class="lineup-row-link" href="{{ href }}">{{ row.name }}</a>
+        {% else %}
+        <p class="lineup-row-name">{{ row.name }}</p>
+        {% endif %}
+        <p class="lineup-row-meta">{{ row.description }}</p>
+      </div>
+      <label class="lineup-show-toggle" for="lineup-show-{{ row.key }}">
+        <input
+          id="lineup-show-{{ row.key }}"
+          class="lineup-show-input"
+          type="checkbox"
+          {% if row.enabled %}checked{% endif %}
+          data-lineup-enable
+          data-lineup-ref="{{ row.reference_token }}"
+          hx-post="/v2/rotations/enable"
+          hx-trigger="enable-change"
+          hx-target="#lineups-list"
+          hx-swap="outerHTML"
+        />
+        <span class="lineup-show-label">
+          Show <span class="visually-hidden">{{ row.name }} on Watch Now</span>
+        </span>
+      </label>
+      <div class="lineup-row-actions">
+        <button
+          type="button"
+          class="lineup-icon-button"
+          aria-label="Move {{ row.name }} up"
+          data-lineup-move="-1"
+          {% if !row.can_move_up %}disabled{% endif %}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="lineup-icon-button"
+          aria-label="Move {{ row.name }} down"
+          data-lineup-move="1"
+          {% if !row.can_move_down %}disabled{% endif %}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <polyline points="19 12 12 19 5 12"></polyline>
+          </svg>
+        </button>
+        {% if row.is_custom %}
+        <button
+          type="button"
+          class="lineup-edit-button"
+          hx-get="/v2/rotations/custom/{{ row.custom_id }}/edit?surface=manage"
+          hx-target="#lineup-editor-form"
+          hx-swap="outerHTML"
+          data-lineup-editor-open="edit-{{ row.custom_id }}"
+        >
+          Edit
+        </button>
+        <button
+          type="button"
+          class="lineup-delete-button"
+          hx-get="/v2/rotations/custom/{{ row.custom_id }}/delete"
+          hx-target="#lineup-delete-form"
+          hx-swap="outerHTML"
+          data-lineup-delete-open="delete-{{ row.custom_id }}"
+        >
+          Delete
+        </button>
+        {% endif %}
+      </div>
+      <p class="lineup-row-error" role="alert" data-lineup-row-error hidden></p>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
