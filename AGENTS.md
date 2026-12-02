@@ -64,14 +64,6 @@ Agents should commit and push work frequently without explicit user request, and
 - When working on a GitHub issue, fetch the full issue details first (including parent PRDs and blocking dependencies) before planning implementation.
 - When feedback arrives as a screenshot, restate the target element and intended change before editing, then implement that restatement rather than a larger redesign. Ask when the screenshot does not make the target element or kind of change clear (styling, layout, interaction); a request that already names both proceeds without confirmation.
 
-## Coding Standards
-
-Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) across v1 and v2:
-
-1. **Prefer declarative over imperative code:** Express UI state, layout, and entry/exit motion in HTML, HTMX, and CSS (`:has()`, `@starting-style`, `transition-behavior: allow-discrete`, `<dialog>`, `popover`, `commandfor`) before writing JS DOM mutations. Use functional/iterator pipelines, explicit state enums, and single-owner modules (such as `@janus/notifications`) over manual loops, scattered boolean flags, field-by-field DOM scraping, or custom-event sync between parallel writers.
-2. **Use Rust and library features instead of rolling your own:** In `v2/` Rust, use standard traits (`From`/`Into`, `Default`), iterator combinators, `?` error propagation (no `.unwrap()`/`.expect()` in production), Askama template composition (`#[template(source = ...)]` / `{% include %}`) over runtime boolean flags, and Axum/`serde`/`sea-orm` primitives. On the frontend, lean on HTMX (`hx-sync`, `hx-swap-oob`, `hx-select-oob`, `hx-indicator`, `hx-disabled-elt`) and native browser APIs (`AbortController`, `CSS.escape`, `form.reset()`) instead of custom wrappers.
-3. **Write modern JS and CSS:** Consult the `modern-web-guidance` skill before authoring or refactoring HTML, CSS, or client JS. Use ES modules with import maps, Light DOM custom elements with `AbortController` teardown in `disconnectedCallback` (not `pagehide`), modern CSS selectors/scoping (`@scope`, `:has()`, `:is()`, `:where()`), logical properties, individual `translate`/`scale`, `@starting-style` + separate `transition-behavior: allow-discrete`, and semantic `:root`/Open Props tokens.
-
 ## V2 Rust
 
 Before writing new Rust or reviewing Rust changes under `v2/`, load the `rust-best-practices` skill and apply it as the review baseline. If that skill is unavailable, work from Apollo's upstream handbook at <https://github.com/apollographql/rust-best-practices> instead and say which source you used.
