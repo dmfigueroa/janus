@@ -88,17 +88,17 @@ function onClick(event) {
   openCustomDialog(opener);
 }
 
+const CUSTOM_FIELD_ERROR_IDS = {
+  "custom-item-title": "custom-item-title-error",
+  "custom-item-year": "custom-item-year-error",
+};
+
 function onInput(event) {
   const target = event.target;
   if (!(target instanceof HTMLInputElement)) return;
   const dialog = customDialog();
   if (!dialog || !dialog.contains(target)) return;
-  const errorId =
-    target.id === "custom-item-title"
-      ? "custom-item-title-error"
-      : target.id === "custom-item-year"
-        ? "custom-item-year-error"
-        : null;
+  const errorId = CUSTOM_FIELD_ERROR_IDS[target.id] ?? null;
   if (!errorId) return;
   target.removeAttribute("aria-invalid");
   target.removeAttribute("aria-describedby");

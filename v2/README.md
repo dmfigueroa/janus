@@ -238,3 +238,11 @@ screenshots to `v2/tests/artifacts/watchlists-home` (override the directory with
 For isolated end-to-end verification across both v1 and v2 against a disposable SQLite database
 with saved transcripts, ARIA snapshots, and screenshots, use the `verify` skill
 (`.agents/skills/verify/SKILL.md`).
+
+## Coding Standards
+
+V2 follows the three core principles in [`../CONTRIBUTING.md`](../CONTRIBUTING.md):
+
+- **Declarative over imperative:** Keep Rust domain rules pure with iterator combinators and `?` over a single error enum (avoid nested `Result<Result<...>>` and repeated transaction preambles). Keep templates and HTMX declarative (`hx-sync` on a stable host element to serialize list-replacing swaps, `hx-disabled-elt` for in-flight disabling, paired hidden/checkbox inputs for boolean form submits).
+- **Use Rust and library features:** Use `#[derive(Serialize, Deserialize)]`, `FromStr`, `Display`, `TryFrom`, `IntoResponse`, `form_urlencoded`, and Axum extractors instead of hand-rolled percent-decoders or manual `serde_json::Value` tree walking. Keep each `v2/src/**/*.rs` module focused on one responsibility (`<= 300` code lines, enforced by `pnpm run check:v2-rust-size` and `[lints.clippy]` in `v2/Cargo.toml`).
+- **Modern JS and CSS:** Use ES modules, `AbortController` (`{ signal }`) for listener cleanup, Light DOM custom elements scoped to their own subtree, lookup maps instead of nested ternaries or branch chains (`complexity <= 8`, `max-depth <= 3`, `no-nested-ternary`), and one cohesive responsibility per script (no `*-helpers.js` / `*-utils.js` grab-bags). Use modern CSS (`:has()`, `@scope`, `display: contents`, `.htmx-request`) instead of toggling state classes or button labels from JS.
