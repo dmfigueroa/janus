@@ -2,7 +2,7 @@
 <main class="home">
   <header class="home-header">
     <h1 class="home-title">My Lists</h1>
-    <p class="home-totals">{{view.totals}}</p>
+    <p id="home-totals" class="home-totals">{{view.totals}}</p>
   </header>
 
   <watchlist-browser class="home-content">
@@ -64,23 +64,24 @@
     </form>
     <p id="browse-status" class="browse-status" role="status" aria-live="polite"></p>
 
+    <span
+      id="watchlist-refresh"
+      hidden
+      hx-get=""
+      hx-trigger="watchlist-saved from:body"
+      hx-target="#watchlist-browse"
+      hx-select="#watchlist-browse"
+      hx-select-oob="#watchlist-form, #home-totals"
+      hx-swap="outerHTML"
+      hx-sync="closest watchlist-browser:replace"
+    ></span>
+
     {% include "watchlist-browse.html" %}
   </watchlist-browser>
 </main>
-<span
-  id="watchlist-refresh"
-  hidden
-  hx-get=""
-  hx-trigger="watchlist-saved from:body"
-  hx-target="#watchlist-browse"
-  hx-select="#watchlist-browse"
-  hx-select-oob="#watchlist-form"
-  hx-swap="outerHTML"
-></span>
-<a
+<button
+  type="button"
   class="create-watchlist-floating"
-  href="#"
-  role="button"
   data-watchlist-dialog-open="create"
   data-watchlist-dialog-trigger="floating"
   aria-label="Create watchlist"
@@ -98,7 +99,7 @@
     <line x1="12" y1="5" x2="12" y2="19"></line>
     <line x1="5" y1="12" x2="19" y2="12"></line>
   </svg>
-</a>
+</button>
 {% include "watchlist-dialog.html" %} {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::BROWSE_JS_URL }}"></script>
 {% endblock %}

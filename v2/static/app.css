@@ -1480,9 +1480,11 @@ watchlist-reorder[aria-busy="true"] {
   padding: 0.75rem;
   border: 0.125rem dashed var(--border);
   border-radius: 1.125rem;
+  background: transparent;
   color: var(--fg-muted);
+  font: inherit;
   text-align: center;
-  text-decoration: none;
+  cursor: pointer;
   transition:
     border-color var(--motion-duration) var(--ease-out),
     background-color var(--motion-duration) var(--ease-out),
@@ -1523,11 +1525,13 @@ watchlist-reorder[aria-busy="true"] {
   place-items: center;
   width: 3.5rem;
   height: 3.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-round);
   background: var(--accent);
   color: #ffffff;
   box-shadow: var(--shadow-lg);
-  text-decoration: none;
+  cursor: pointer;
   transition:
     transform var(--motion-duration-fast) ease-out,
     background-color var(--motion-duration) ease-out;
@@ -1537,6 +1541,10 @@ watchlist-reorder[aria-busy="true"] {
   .create-watchlist-floating {
     display: none;
   }
+}
+
+watchlist-dialog {
+  display: contents;
 }
 
 @scope (.dialog) {

@@ -178,16 +178,17 @@ Reorder writes renumber the complete displayed sequence, keeping ranks contiguou
 when v1 deletions left gaps. Watchlist creation writes v1's pause and rotation defaults;
 updates set `updated_at` explicitly because SeaORM does not supply Drizzle's application-side
 hook. Omitted creation fields keep stored defaults, and updates treat an empty description as
-null. `watchlist-dialog.js` keeps dialog state and lifecycle handlers in a single controller;
+null. `watchlist-dialog.js` defines the Light DOM `<watchlist-dialog>` custom element;
 dialog and form styles are scoped to the native dialog. Web dialogs validate, announce
 pending/failed requests, restore focus and refresh their list or detail surface through HTMX.
 See [PARITY.md](PARITY.md) for evidence and outstanding acceptance.
 
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
-`v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
-`v2/tests/browse-browser.cjs`, `v2/tests/watchlist-form-browser.cjs`,
-`v2/tests/watched-browser.cjs`, and `v2/tests/custom-item-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+`v2/tests/reorder-state-browser.cjs`, `v2/tests/item-edit-browser.cjs`,
+`v2/tests/item-edit-concurrency-browser.cjs`, `v2/tests/browse-browser.cjs`,
+`v2/tests/watchlist-form-browser.cjs`, `v2/tests/watched-browser.cjs`, and
+`v2/tests/custom-item-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks

@@ -19,14 +19,15 @@ function pageMarkup() {
       </head>
       <body>
         <main class="watchlist" style="min-height: 240rem"></main>
-        <dialog
-          id="watchlist-dialog"
-          class="dialog"
-          closedby="any"
-          aria-labelledby="watchlist-dialog-title"
-          aria-describedby="watchlist-dialog-help"
-          data-watchlist-dialog
-        >
+        <watchlist-dialog>
+          <dialog
+            id="watchlist-dialog"
+            class="dialog"
+            closedby="any"
+            aria-labelledby="watchlist-dialog-title"
+            aria-describedby="watchlist-dialog-help"
+            data-watchlist-dialog
+          >
           <header class="dialog-header">
             <h2 id="watchlist-dialog-title">Edit watchlist</h2>
             <p id="watchlist-dialog-help" class="dialog-help">Update your watchlist details.</p>
@@ -87,6 +88,7 @@ function pageMarkup() {
             </footer>
           </form>
         </dialog>
+        </watchlist-dialog>
       </body>
     </html>`;
 }
