@@ -43,7 +43,7 @@ async function verifyReorder({ failPost, methods, status }) {
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(page([1, 2]), {
+  const dom = new JSDOM(`${page([1, 2])}<p id="request-error" role="alert" hidden></p>`, {
     url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41?query=first`,
     runScripts: "outside-only",
   });
@@ -76,6 +76,7 @@ async function verifyReorder({ failPost, methods, status }) {
     assert.equal(window.document.getElementById("reorder-status").textContent, status);
     assert.equal(window.document.activeElement.closest("article").dataset.itemId, "1");
     assert.equal(window.document.querySelector(".timeline").hasAttribute("aria-busy"), false);
+    assert.equal(window.document.getElementById("request-error").hidden, true);
   } finally {
     dom.window.close();
     await new Promise((resolve) => server.close(resolve));
@@ -116,13 +117,15 @@ function detailPageHtml(mode) {
     </main>
     <span id="watchlist-refresh" hidden hx-get="" hx-trigger="watchlist-saved from:body" hx-target=".watchlist" hx-select=".watchlist" hx-select-oob="#watchlist-form" hx-swap="outerHTML"></span>
     <p id="notification" role="status" hidden></p>
-    <dialog id="watchlist-dialog">
-      <form id="watchlist-form">
-        <input id="watchlist-name" name="name" value="MCU" />
-        <input type="radio" name="itemOrderMode" value="release" ${releaseChecked} />
-        <input type="radio" name="itemOrderMode" value="custom" ${customChecked} />
-      </form>
-    </dialog>`;
+    <watchlist-dialog>
+      <dialog id="watchlist-dialog">
+        <form id="watchlist-form">
+          <input id="watchlist-name" name="name" value="MCU" />
+          <input type="radio" name="itemOrderMode" value="release" ${releaseChecked} />
+          <input type="radio" name="itemOrderMode" value="custom" ${customChecked} />
+        </form>
+      </dialog>
+    </watchlist-dialog>`;
 }
 
 test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB swap", async () => {

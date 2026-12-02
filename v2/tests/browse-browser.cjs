@@ -17,10 +17,12 @@ function page(cardHeights) {
     <p id="browse-status" role="status"></p>
     <div id="watchlist-browse" aria-busy="false">
       <div class="browse-heading"><h2 tabindex="-1">Search results</h2></div>
-      <div class="watchlist-grid">${cards}<a class="watchlist-card create-tile">Create</a></div>
+      <div class="watchlist-grid">${cards}<button type="button" class="watchlist-card create-tile">Create</button></div>
       <a data-page-link>Next page</a>
     </div>
-  </watchlist-browser>`;
+  </watchlist-browser>
+  <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
+  <p id="request-error" class="request-error" role="alert" hidden>Request failed. Please try again.</p>`;
 }
 
 function setHeights(window, heights) {
@@ -113,5 +115,64 @@ test("search status and continuation lifecycle stay inside the Watchlist browser
     browser.querySelector("#browse-status").textContent,
     "Unable to load watchlists. Please try again.",
   );
+  dom.window.close();
+});
+
+test("aborted browse requests clear aria-busy and local errors suppress global request-error", () => {
+  const dom = openPage([410]);
+  const { window } = dom;
+  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  const browser = window.document.querySelector("watchlist-browser");
+  const browse = browser.querySelector("#watchlist-browse");
+  const search = browser.querySelector("#watchlist-search");
+  const requestError = window.document.getElementById("request-error");
+  const notification = window.document.getElementById("notification");
+  const makeEvent = (type, xhr, element) =>
+    new window.CustomEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      detail: { elt: element, xhr, requestConfig: { elt: element } },
+    });
+
+  const abortedA = {};
+  const abortedB = {};
+  search.dispatchEvent(makeEvent("htmx:beforeRequest", abortedA, search));
+  assert.equal(browse.getAttribute("aria-busy"), "true");
+  search.dispatchEvent(makeEvent("htmx:abort", abortedA, search));
+  assert.equal(browse.getAttribute("aria-busy"), "false");
+
+  search.dispatchEvent(makeEvent("htmx:beforeRequest", abortedB, search));
+  search.dispatchEvent(makeEvent("htmx:sendAbort", abortedB, search));
+  assert.equal(browse.getAttribute("aria-busy"), "false");
+
+  search.dispatchEvent(makeEvent("htmx:responseError", {}, search));
+  assert.equal(
+    browser.querySelector("#browse-status").textContent,
+    "Unable to load watchlists. Please try again.",
+  );
+  assert.equal(requestError.hidden, true);
+
+  const cardAction = window.document.createElement("form");
+  window.document.querySelector(".watchlist-card").append(cardAction);
+  notification.textContent = "Watchlist paused";
+  notification.hidden = false;
+  cardAction.dispatchEvent(
+    new window.CustomEvent("htmx:responseError", {
+      bubbles: true,
+      cancelable: true,
+      detail: {
+        elt: cardAction,
+        xhr: { getResponseHeader: () => "Paused watchlists cannot be skipped." },
+        requestConfig: { elt: cardAction },
+      },
+    }),
+  );
+  assert.equal(requestError.hidden, false);
+  assert.equal(requestError.textContent, "Paused watchlists cannot be skipped.");
+  assert.equal(notification.hidden, true);
+
+  notification.hidden = false;
+  notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
+  assert.equal(requestError.hidden, true);
   dom.window.close();
 });

@@ -3,26 +3,31 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
-const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
+const { patchCssEscape, patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function dialogPage() {
   return `
-    <a id="opener" href="#" role="button" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="tile">Create watchlist</a>
-    <a id="floating" href="#" role="button" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="floating">Create watchlist</a>
+    <button id="opener" type="button" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="tile">Create watchlist</button>
+    <button id="floating" type="button" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="floating">Create watchlist</button>
+    <span id="watchlist-refresh" hidden></span>
     <p id="notification" role="status" aria-live="polite" hidden></p>
-    <dialog id="watchlist-dialog" closedby="any" aria-labelledby="watchlist-dialog-title" data-watchlist-dialog>
-      <header><h2 id="watchlist-dialog-title">Create watchlist</h2></header>
-      <form id="watchlist-form" hx-post="/v2/watchlists" hx-target="#watchlist-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-dialog button" hx-indicator="#watchlist-form-pending">
-        <label for="watchlist-name">Name</label>
-        <input id="watchlist-name" name="name" value="" autofocus />
-        <textarea id="watchlist-description" name="description"></textarea>
-        <p id="watchlist-form-error" role="alert"></p>
-        <span id="watchlist-form-pending" class="htmx-indicator" role="status">Saving…</span>
-        <button type="button" commandfor="watchlist-dialog" command="request-close" data-watchlist-dialog-close>Cancel</button>
-        <button type="submit">Create watchlist</button>
-      </form>
-    </dialog>`;
+    <watchlist-dialog>
+      <dialog id="watchlist-dialog" closedby="any" aria-labelledby="watchlist-dialog-title" data-watchlist-dialog>
+        <header><h2 id="watchlist-dialog-title">Create watchlist</h2></header>
+        <form id="watchlist-form" hx-post="/v2/watchlists" hx-target="#watchlist-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-dialog button" hx-indicator="#watchlist-form-pending">
+          <label for="watchlist-name">Name</label>
+          <input id="watchlist-name" name="name" value="" autofocus />
+          <textarea id="watchlist-description" name="description"></textarea>
+          <input type="radio" name="itemOrderMode" value="release" checked />
+          <input type="radio" name="itemOrderMode" value="custom" />
+          <p id="watchlist-form-error" role="alert"></p>
+          <span id="watchlist-form-pending" class="htmx-indicator" role="status">Saving…</span>
+          <button type="button" commandfor="watchlist-dialog" command="request-close" data-watchlist-dialog-close>Cancel</button>
+          <button type="submit">Create watchlist</button>
+        </form>
+      </dialog>
+    </watchlist-dialog>`;
 }
 
 function openPage() {
@@ -31,6 +36,7 @@ function openPage() {
     runScripts: "outside-only",
   });
   const { window } = dom;
+  patchCssEscape(window);
   patchHtmlDialogElement(window);
   window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
   const click = (element) =>
@@ -126,6 +132,67 @@ test("refreshed results return focus to the control that opened the dialog", () 
   floating.focus();
   click(floating);
   emit("watchlist-saved", { mode: "create", message: "Watchlist created successfully" });
+  emit("htmx:afterSettle", { target: { id: "watchlist-browse" } });
+  assert.equal(window.document.activeElement.id, "floating");
+  dom.window.close();
+});
+
+test("watchlist-dialog survives pagehide bfcache restoration and cleans up on abort", () => {
+  const { dom, window, click } = openPage();
+  window.dispatchEvent(new window.Event("pagehide"));
+  const opener = window.document.getElementById("opener");
+  click(opener);
+  const dialog = window.document.getElementById("watchlist-dialog");
+  assert.equal(dialog.open, true);
+
+  const form = window.document.getElementById("watchlist-form");
+  const pending = window.document.getElementById("watchlist-form-pending");
+  const closeButton = dialog.querySelector("[data-watchlist-dialog-close]");
+  pending.classList.add("htmx-request");
+  closeButton.disabled = true;
+  form.dispatchEvent(
+    new window.CustomEvent("htmx:sendAbort", { bubbles: true, detail: { elt: form } }),
+  );
+  assert.equal(pending.classList.contains("htmx-request"), false);
+  assert.equal(closeButton.disabled, false);
+  dialog.requestClose();
+  assert.equal(dialog.open, false);
+  dom.window.close();
+});
+
+test("cancel and reopen restores committed defaults after validation swaps and refresh errors clear pending focus", () => {
+  const { dom, window, click, emit } = openPage();
+  const opener = window.document.getElementById("opener");
+  const floating = window.document.getElementById("floating");
+  click(opener);
+  const form = window.document.getElementById("watchlist-form");
+  const rejected = form.cloneNode(true);
+  rejected.setAttribute("aria-describedby", "watchlist-form-error");
+  rejected.querySelector("#watchlist-name").setAttribute("value", "Rejected draft");
+  rejected.querySelector("#watchlist-name").setAttribute("aria-invalid", "true");
+  rejected.querySelector("#watchlist-description").textContent = "Rejected notes";
+  rejected.querySelector('input[value="custom"]').setAttribute("checked", "");
+  rejected.querySelector('input[value="release"]').removeAttribute("checked");
+  rejected.querySelector("#watchlist-form-error").textContent = "Server rejected";
+  form.replaceWith(rejected);
+  emit("htmx:afterSwap", { target: rejected });
+
+  window.document.getElementById("watchlist-dialog").requestClose();
+  click(opener);
+  assert.equal(window.document.getElementById("watchlist-name").value, "");
+  assert.equal(window.document.getElementById("watchlist-description").value, "");
+  assert.equal(window.document.querySelector('input[value="release"]').checked, true);
+  assert.equal(
+    window.document.getElementById("watchlist-form").hasAttribute("aria-describedby"),
+    false,
+  );
+
+  emit("watchlist-saved", { mode: 'create"]', message: "Saved" });
+  const refresh = window.document.getElementById("watchlist-refresh");
+  refresh.dispatchEvent(
+    new window.CustomEvent("htmx:responseError", { bubbles: true, detail: { elt: refresh } }),
+  );
+  floating.focus();
   emit("htmx:afterSettle", { target: { id: "watchlist-browse" } });
   assert.equal(window.document.activeElement.id, "floating");
   dom.window.close();

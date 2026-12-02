@@ -160,12 +160,20 @@ async fn pages_reference_the_content_addressed_assets() {
         .unwrap();
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let body = String::from_utf8(body.to_vec()).unwrap();
-    for (attribute, path) in [("href", "app.css"), ("src", "app.js")] {
+    for (attribute, path) in [
+        ("href", "vendor/open-props.min.css"),
+        ("href", "app.css"),
+        ("src", "app.js"),
+    ] {
         let url = janus_v2::asset_url(path).unwrap();
         assert!(
             body.contains(&format!("{attribute}=\"{url}\"")),
             "{path} missing from {body}"
         );
+    }
+    for unused in ["vendor/htmx.min.js", "vendor/Sortable.min.js"] {
+        let url = janus_v2::asset_url(unused).unwrap();
+        assert!(!body.contains(url), "unused {unused} loaded on smoke page");
     }
 }
 
