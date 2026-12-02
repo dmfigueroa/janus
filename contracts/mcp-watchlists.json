@@ -101,10 +101,19 @@
         "title": "Get lineup",
         "description": "Read configured and eligible watchlists in a lineup.",
         "annotations": { "readOnlyHint": true, "destructiveHint": false }
+      },
+      {
+        "name": "add_custom_items_to_watchlists",
+        "title": "Add custom watchlist items without a provider source",
+        "description": "Add one or more manually described items (movie, episode, TV, book, game, or comic) to watchlists without a provider ID. Janus stores supplied metadata directly and does not fetch canonical metadata. Custom episodes require a series title and episode label. Custom TV items are rejected because TV shows must come from TMDB so Janus can expand them into episodes. Custom-ordered destinations require an explicit insertion position. Each requested addition is processed independently and returns an ordered result.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
       }
     ],
     "pending": [
-      "add_custom_items_to_watchlists",
       "create_lineups",
       "delete_lineups",
       "delete_watchlists",
@@ -777,6 +786,119 @@
       ]
     },
     {
+      "id": "add-custom-items-batch-anchors-and-rejections",
+      "description": "add_custom_items_to_watchlists preserves field defaults, Unicode episode parentId, beginning/end/before/after custom ordering, release-mode anchor rejection, custom TV rejection, and independent ordered batch outcomes",
+      "mutating": true,
+      "expectFullyRankedWatchlists": [41],
+      "steps": [
+        {
+          "tool": "add_custom_items_to_watchlists",
+          "arguments": {
+            "items": [
+              {
+                "watchlistId": 42,
+                "title": "Local Screening",
+                "mediaType": "movie",
+                "year": "2025"
+              },
+              {
+                "watchlistId": 42,
+                "title": "Épisode Un",
+                "mediaType": "episode",
+                "parentTitle": "Café 東京",
+                "episode": "S01E01",
+                "releaseDate": "2026-10-04"
+              },
+              {
+                "watchlistId": 41,
+                "title": "Before Anchor",
+                "mediaType": "book",
+                "year": "2024",
+                "insertionPosition": "before",
+                "referenceItemId": 101
+              },
+              {
+                "watchlistId": 41,
+                "title": "After Anchor",
+                "mediaType": "game",
+                "insertionPosition": "after",
+                "referenceItemId": 103
+              },
+              {
+                "watchlistId": 41,
+                "title": "At Beginning",
+                "mediaType": "comic",
+                "insertionPosition": "beginning"
+              },
+              {
+                "watchlistId": 41,
+                "title": "Missing Position",
+                "mediaType": "movie"
+              },
+              {
+                "watchlistId": 42,
+                "title": "Release Anchor",
+                "mediaType": "movie",
+                "insertionPosition": "before",
+                "referenceItemId": 101
+              },
+              {
+                "watchlistId": 41,
+                "title": "Unknown Anchor",
+                "mediaType": "movie",
+                "insertionPosition": "before",
+                "referenceItemId": 999999
+              },
+              {
+                "watchlistId": 42,
+                "title": "Unsupported TV",
+                "mediaType": "tv",
+                "year": "2025"
+              },
+              {
+                "watchlistId": 999999,
+                "title": "Missing List",
+                "mediaType": "movie"
+              },
+              {
+                "watchlistId": 42,
+                "title": "   ",
+                "mediaType": "movie"
+              },
+              {
+                "watchlistId": 42,
+                "title": "Bad Date",
+                "mediaType": "movie",
+                "year": "2025-02-29"
+              },
+              {
+                "watchlistId": 42,
+                "title": "No Parent",
+                "mediaType": "episode"
+              },
+              {
+                "watchlistId": 41,
+                "title": "Anchor Missing Ref",
+                "mediaType": "movie",
+                "insertionPosition": "after"
+              }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "expect": { "kind": "ok", "hasOrderToken": true }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 42 },
+          "expect": { "kind": "ok", "hasOrderToken": true }
+        }
+      ]
+    },
+    {
       "id": "batch-malformed-params-characterization",
       "description": "empty batches abort the call",
       "mutating": false,
@@ -784,6 +906,11 @@
         {
           "tool": "edit_watchlist_items",
           "arguments": { "edits": [] },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "add_custom_items_to_watchlists",
+          "arguments": { "items": [] },
           "expect": { "kind": "toolError" }
         }
       ]
@@ -858,6 +985,76 @@
     }
   ],
   "statefulSequences": [
+    {
+      "id": "v2-and-v1-custom-items-interleaved",
+      "description": "v2 and v1 add custom items and episodes on one shared SQLite DB while both agree on reads and orderToken",
+      "steps": [
+        {
+          "actor": "v2",
+          "tool": "add_custom_items_to_watchlists",
+          "arguments": {
+            "items": [
+              {
+                "watchlistId": 41,
+                "title": "V2 Custom Front",
+                "mediaType": "movie",
+                "releaseDate": "2026-05-14",
+                "insertionPosition": "beginning"
+              },
+              {
+                "watchlistId": 42,
+                "title": "V2 Custom Episode",
+                "mediaType": "episode",
+                "parentTitle": "Shared Series",
+                "episode": "S01E01",
+                "year": "2026"
+              }
+            ]
+          },
+          "mutating": true,
+          "expectFullyRankedWatchlists": [41]
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "find_watchlist_items",
+          "arguments": {
+            "watchlistId": 42,
+            "query": "Shared Series",
+            "resultView": "titles"
+          },
+          "mutating": false
+        },
+        {
+          "actor": "v1",
+          "tool": "add_custom_items_to_watchlists",
+          "arguments": {
+            "items": [
+              {
+                "watchlistId": 41,
+                "title": "V1 Custom After",
+                "mediaType": "book",
+                "insertionPosition": "after",
+                "referenceItemId": 102
+              }
+            ]
+          },
+          "mutating": true,
+          "expectFullyRankedWatchlists": [41]
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": { "watchlistId": 41 },
+          "mutating": false
+        }
+      ]
+    },
     {
       "id": "v1-v2-v1-order-mode-reorder-edit-roundtrip",
       "description": "Interleaved v1 -> v2 -> v1 -> v2 writes and reads on one shared SQLite DB preserve invariants and orderToken parity",

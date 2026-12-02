@@ -201,7 +201,7 @@ async fn search_web_htmx_movie_page2_fragment() {
     assert!(fragment.contains("https://image.tmdb.org/t/p/w500/fight-club.jpg"));
     assert!(fragment.contains("id=\"search-more\""));
     assert!(fragment.contains("hx-trigger=\"revealed\""));
-    assert!(fragment.contains("hx-select=\".search-hit, #search-more\""));
+    assert!(fragment.contains("hx-select=\".search-hit, #search-more, #search-end\""));
     assert!(fragment.contains("page=3"));
     assert!(!fragment.contains(">Previous<"));
     assert!(!fragment.contains(">Next<"));
@@ -524,4 +524,175 @@ async fn search_web_add_json_provider_unavailable_no_row() {
     )
     .await;
     assert_eq!(leftover[0].try_get::<i64>("", "total").unwrap(), 0);
+}
+
+#[tokio::test]
+async fn search_web_custom_item_entry_points_and_validation() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/search/movie".into(),
+        body: FixtureBody::Json(json!({
+            "page": 1,
+            "total_pages": 1,
+            "total_results": 1,
+            "results": [{
+                "id": 550,
+                "title": "Fight Club",
+                "poster_path": "/fight-club.jpg",
+                "release_date": "1999-10-15",
+                "vote_average": 8.4
+            }]
+        })),
+    }])
+    .await;
+
+    let (status, _, empty_page) = send(&harness.app, "GET", "/v2/search", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(empty_page.contains("Create Custom Item"));
+    assert!(empty_page.contains("id=\"custom-item-dialog\""));
+
+    let (status, _, final_results) = send(
+        &harness.app,
+        "GET",
+        "/v2/search?query=fight&type=movie&page=1",
+        &[("hx-request", "true"), ("hx-target", "search-results")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(final_results.contains("id=\"search-end\""));
+    assert!(final_results.contains("Can't find what you're looking for?"));
+    assert!(final_results.contains("Create Custom Item"));
+
+    let (status, _, bad_title) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/custom",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "title=%20%20&mediaType=book&year=2026&overview=Draft",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(bad_title.contains("Title is required."));
+    assert!(bad_title.contains("Draft"));
+
+    let (status, _, bad_date) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/custom",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "title=Valid&mediaType=movie&year=2026-02-30",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(bad_date.contains("Release date must be a valid calendar date."));
+    assert!(bad_date.contains("value=\"Valid\""));
+}
+
+#[tokio::test]
+async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates() {
+    let harness = Harness::new(vec![]).await;
+
+    let (status, headers, detail_html) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/custom",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "title=Local%20Screening&mediaType=book&year=2026-05-14&overview=Hand%20picked",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-retarget"], "#search-dialog");
+    assert_eq!(headers["hx-reswap"], "innerHTML");
+    assert!(
+        headers["hx-trigger"]
+            .to_str()
+            .unwrap()
+            .contains("custom-item-created")
+    );
+    assert!(detail_html.contains("Local Screening"));
+    assert!(detail_html.contains("value=\"custom\""));
+    assert!(detail_html.contains("value=\"2026-05-14\""));
+
+    let marker = "name=\"providerId\" value=\"";
+    let start = detail_html.find(marker).unwrap() + marker.len();
+    let end = detail_html[start..].find('"').unwrap() + start;
+    let custom_id = &detail_html[start..end];
+    assert!(custom_id.starts_with("custom-"));
+
+    let form_body = format!(
+        "watchlistId=41&provider=custom&providerId={custom_id}&mediaType=book&title=Local%20Screening&releaseDate=2026-05-14&insertionPosition=beginning"
+    );
+    let (status, headers, _) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        &form_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        headers["hx-trigger"]
+            .to_str()
+            .unwrap()
+            .contains("Added to watchlist")
+    );
+
+    let (status, _, duplicate_json) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/add",
+        &[
+            ("content-type", "application/json"),
+            ("accept", "application/json"),
+        ],
+        &json!({
+            "watchlistId": 41,
+            "provider": "custom",
+            "providerId": custom_id,
+            "mediaType": "book",
+            "title": "Local Screening",
+            "releaseDate": "2026-05-14",
+            "insertionPosition": "beginning"
+        })
+        .to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let duplicate: Value = serde_json::from_str(&duplicate_json).unwrap();
+    assert_eq!(duplicate["code"], json!("duplicate"));
+    assert_eq!(duplicate["affectedCount"], json!(0));
+
+    let (status, _, tv_alert) = send(
+        &harness.app,
+        "POST",
+        "/v2/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "watchlistId=42&provider=custom&providerId=custom-tv&mediaType=tv&title=Local%20Show",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        tv_alert.contains("TV shows must come from TMDB so Janus can expand them into episodes.")
+    );
+
+    let (status, _, watchlist_page) = send(&harness.app, "GET", "/v2/watchlists/41", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(watchlist_page.contains("Local Screening"));
+    assert!(watchlist_page.contains("2026"));
 }

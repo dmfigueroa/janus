@@ -4,10 +4,11 @@
 //! the addition operation, which finishes provider HTTP before the write.
 
 use crate::features::watchlists::addition::{
-    InsertionIntent, InsertionPosition, MediaAddition, ProviderConfig, WatchlistWriteResult,
-    WriteFailure, add_provider_media,
+    CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
+    MediaAddition, ProviderConfig, WatchlistWriteResult, WriteFailure, add_custom_item,
+    add_provider_media, new_custom_id,
 };
-use crate::features::watchlists::{ItemOrderMode, WatchlistSummary};
+use crate::features::watchlists::{ItemOrderMode, ItemTitle, ReleaseDate, WatchlistSummary};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use crate::{AppState, features::search};
 use askama::Template;
@@ -45,6 +46,8 @@ pub(crate) struct DetailQuery {
     #[serde(default)]
     year: String,
     #[serde(default)]
+    release_date: String,
+    #[serde(default)]
     overview: String,
     #[serde(default)]
     poster: String,
@@ -54,17 +57,41 @@ pub(crate) struct DetailQuery {
     rating: String,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CustomItemFormInput {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    media_type: String,
+    #[serde(default)]
+    year: String,
+    #[serde(default)]
+    overview: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AddForm {
     watchlist_id: i64,
     provider: String,
+    #[serde(default)]
     provider_id: String,
     media_type: String,
     #[serde(default)]
     title: String,
     #[serde(default)]
+    year: String,
+    #[serde(default)]
+    release_date: String,
+    #[serde(default)]
+    parent_title: String,
+    #[serde(default)]
+    episode: String,
+    #[serde(default)]
     insertion_position: String,
+    #[serde(default)]
+    reference_item_id: Option<i64>,
 }
 
 struct HitView {
@@ -109,6 +136,30 @@ struct ListChoice {
     selected: bool,
 }
 
+struct CustomFormView {
+    title: String,
+    media_type: String,
+    year: String,
+    overview: String,
+    title_error: String,
+    year_error: String,
+    form_error: String,
+}
+
+impl Default for CustomFormView {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            media_type: "movie".to_owned(),
+            year: String::new(),
+            overview: String::new(),
+            title_error: String::new(),
+            year_error: String::new(),
+            form_error: String::new(),
+        }
+    }
+}
+
 struct DetailView {
     provider: String,
     provider_id: String,
@@ -116,6 +167,7 @@ struct DetailView {
     type_label: String,
     title: String,
     year_label: String,
+    release_date: String,
     overview: String,
     poster: String,
     backdrop: String,
@@ -134,6 +186,7 @@ struct DetailView {
 #[template(path = "search.html")]
 struct SearchPage<'a> {
     view: &'a SearchView,
+    custom_form: &'a CustomFormView,
     nav: crate::features::PrimaryNav,
 }
 
@@ -141,6 +194,13 @@ struct SearchPage<'a> {
 #[template(path = "search-screen.html")]
 struct SearchScreen<'a> {
     view: &'a SearchView,
+    custom_form: &'a CustomFormView,
+}
+
+#[derive(Template)]
+#[template(path = "custom-item-form.html")]
+struct CustomItemFormTemplate<'a> {
+    custom_form: &'a CustomFormView,
 }
 
 #[derive(Template)]
@@ -174,12 +234,14 @@ pub(crate) async fn search(
     let outcome =
         search::search_media(state.catalog.as_ref(), &query.query, media_type, page).await;
     let view = search_view(query.query.trim(), media_type, &outcome);
+    let custom_form = CustomFormView::default();
     match format.representation() {
         Representation::Json => vary(format, Json(search_json(&outcome)).into_response()),
         Representation::Page => render(
             format,
             SearchPage {
                 view: &view,
+                custom_form: &custom_form,
                 nav: crate::features::PrimaryNav::search(),
             },
         ),
@@ -189,7 +251,13 @@ pub(crate) async fn search(
                 .and_then(|value| value.to_str().ok())
                 == Some("search-screen") =>
         {
-            render(format, SearchScreen { view: &view })
+            render(
+                format,
+                SearchScreen {
+                    view: &view,
+                    custom_form: &custom_form,
+                },
+            )
         }
         Representation::Html => render(format, SearchResults { view: &view }),
     }
@@ -228,12 +296,138 @@ pub(crate) async fn detail(
     }
 }
 
-/// Adds the submitted hit. HTMX success is `204` plus `search-added`; failures swap an alert.
+pub(crate) async fn prepare_custom_item(
+    State(state): State<AppState>,
+    format: ResponseFormat,
+    FormOrJson(input): FormOrJson<CustomItemFormInput>,
+) -> Response {
+    let media_type = match normalize_creatable_media_type(&input.media_type) {
+        Some(media_type) => media_type,
+        None => {
+            if format.representation() == Representation::Json {
+                return add_response(format, &validation("Invalid custom item."));
+            }
+            let form = CustomFormView {
+                title: input.title,
+                media_type: "movie".to_owned(),
+                year: input.year,
+                overview: input.overview,
+                title_error: String::new(),
+                year_error: String::new(),
+                form_error: "Invalid media type.".to_owned(),
+            };
+            return render(format, CustomItemFormTemplate { custom_form: &form });
+        }
+    };
+    let title = match ItemTitle::parse(&input.title) {
+        Ok(title) => title,
+        Err(error) => {
+            if format.representation() == Representation::Json {
+                return add_response(format, &validation(error.message()));
+            }
+            let form = CustomFormView {
+                title: input.title,
+                media_type: media_type.to_owned(),
+                year: input.year,
+                overview: input.overview,
+                title_error: error.message().to_owned(),
+                year_error: String::new(),
+                form_error: String::new(),
+            };
+            return render(format, CustomItemFormTemplate { custom_form: &form });
+        }
+    };
+    let trimmed_year = input.year.trim();
+    let release_date = if trimmed_year.is_empty() {
+        None
+    } else {
+        match ReleaseDate::parse(trimmed_year) {
+            Ok(date) => Some(date),
+            Err(error) => {
+                if format.representation() == Representation::Json {
+                    return add_response(format, &validation(error.message()));
+                }
+                let form = CustomFormView {
+                    title: input.title,
+                    media_type: media_type.to_owned(),
+                    year: input.year,
+                    overview: input.overview,
+                    title_error: String::new(),
+                    year_error: error.message().to_owned(),
+                    form_error: String::new(),
+                };
+                return render(format, CustomItemFormTemplate { custom_form: &form });
+            }
+        }
+    };
+    let summaries = match state.lists.all_summaries().await {
+        Ok(summaries) => summaries,
+        Err(error) => {
+            eprintln!("Custom item watchlist load failed: {error}");
+            return vary(
+                format,
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Unable to load watchlists. Please try again.",
+                )
+                    .into_response(),
+            );
+        }
+    };
+    let release_date_text = release_date
+        .as_ref()
+        .map(|date| date.as_str().to_owned())
+        .unwrap_or_default();
+    let display_year = release_date
+        .as_ref()
+        .map(|date| date.as_str()[..4].to_owned())
+        .unwrap_or_default();
+    let detail_query = DetailQuery {
+        provider: "custom".to_owned(),
+        provider_id: new_custom_id(),
+        media_type: media_type.to_owned(),
+        title: title.into_inner(),
+        year: display_year,
+        release_date: release_date_text,
+        overview: input.overview.trim().to_owned(),
+        poster: String::new(),
+        backdrop: String::new(),
+        rating: String::new(),
+    };
+    let view = detail_view(&detail_query, &summaries);
+    if format.representation() == Representation::Json {
+        return vary(format, Json(detail_json(&view)).into_response());
+    }
+    let mut response = render(format, SearchDetail { view: &view });
+    response.headers_mut().insert(
+        HeaderName::from_static("hx-retarget"),
+        HeaderValue::from_static("#search-dialog"),
+    );
+    response.headers_mut().insert(
+        HeaderName::from_static("hx-reswap"),
+        HeaderValue::from_static("innerHTML"),
+    );
+    response.headers_mut().insert(
+        HeaderName::from_static("hx-trigger"),
+        HeaderValue::from_static("{\"custom-item-created\":{}}"),
+    );
+    response
+}
+
+/// HTMX success is `204` plus `search-added`; failures swap an alert.
 pub(crate) async fn add(
     State(state): State<AppState>,
     format: ResponseFormat,
     FormOrJson(form): FormOrJson<AddForm>,
 ) -> Response {
+    if form.provider == "custom" {
+        let addition = match parse_custom_web_addition(form) {
+            Ok(addition) => addition,
+            Err(result) => return add_response(format, &result),
+        };
+        let result = add_custom_item(&state.lists, &addition).await;
+        return add_response(format, &result);
+    }
     let addition = match parse_addition(form) {
         Ok(addition) => addition,
         Err(result) => return add_response(format, &result),
@@ -376,6 +570,11 @@ fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -> DetailVie
         } else {
             query.year.clone()
         },
+        release_date: if query.release_date.trim().is_empty() {
+            query.year.trim().to_owned()
+        } else {
+            query.release_date.trim().to_owned()
+        },
         overview: query.overview.clone(),
         poster: query.poster.clone(),
         backdrop: query.backdrop.clone(),
@@ -461,8 +660,86 @@ fn detail_json(view: &DetailView) -> Value {
         "title": view.title,
         "posterImage": if view.has_poster { Value::String(view.poster.clone()) } else { Value::Null },
         "year": view.year_label,
+        "releaseDate": if view.release_date.is_empty() { Value::Null } else { Value::String(view.release_date.clone()) },
         "overview": view.overview,
     })
+}
+
+fn normalize_creatable_media_type(value: &str) -> Option<&'static str> {
+    match value.trim() {
+        "" | "movie" => Some("movie"),
+        "tv" => Some("tv"),
+        "book" => Some("book"),
+        "game" => Some("game"),
+        "comic" => Some("comic"),
+        _ => None,
+    }
+}
+
+fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddition, WatchlistWriteResult> {
+    if form.watchlist_id <= 0 {
+        return Err(validation("Invalid custom item addition."));
+    }
+    let title = ItemTitle::parse(&form.title).map_err(|error| validation(error.message()))?;
+    let media_type = CustomMediaType::parse(form.media_type.trim())
+        .ok_or_else(|| validation("Invalid custom item addition."))?;
+    let year = parse_optional_release_date(&form.year)?;
+    let release_date = parse_optional_release_date(&form.release_date)?;
+    let position =
+        parse_position_with_message(&form.insertion_position, "Invalid custom item addition.")?;
+    let reference_item_id = match form.reference_item_id {
+        Some(id) if id <= 0 => return Err(validation("Invalid custom item addition.")),
+        other => other,
+    };
+    if position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_none() {
+        return Err(validation(
+            "referenceItemId is required when insertionPosition is before or after.",
+        ));
+    }
+    if !position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_some() {
+        return Err(validation(
+            "referenceItemId may only be set when insertionPosition is before or after.",
+        ));
+    }
+    let parent_title = non_empty_trimmed(&form.parent_title);
+    let episode = non_empty_trimmed(&form.episode);
+    let kind = match media_type {
+        CustomMediaType::Movie => CustomItemKind::Movie,
+        CustomMediaType::Book => CustomItemKind::Book,
+        CustomMediaType::Game => CustomItemKind::Game,
+        CustomMediaType::Comic => CustomItemKind::Comic,
+        CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
+        CustomMediaType::Episode => CustomItemKind::Episode {
+            parent_title: parent_title.ok_or_else(|| validation("Series title is required."))?,
+            episode: episode.ok_or_else(|| validation("Episode label is required."))?,
+        },
+    };
+    Ok(CustomItemAddition {
+        watchlist_id: form.watchlist_id,
+        title,
+        kind,
+        release_date: release_date.or(year),
+        draft_id: non_empty_trimmed(&form.provider_id),
+        insertion: InsertionIntent {
+            position,
+            reference_item_id,
+        },
+    })
+}
+
+fn parse_optional_release_date(value: &str) -> Result<Option<ReleaseDate>, WatchlistWriteResult> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    ReleaseDate::parse(trimmed)
+        .map(Some)
+        .map_err(|error| validation(error.message()))
+}
+
+fn non_empty_trimmed(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWriteResult> {
@@ -521,13 +798,20 @@ fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWriteResult> 
 }
 
 fn parse_position(value: &str) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
+    parse_position_with_message(value, "Invalid media addition.")
+}
+
+fn parse_position_with_message(
+    value: &str,
+    message: &str,
+) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Ok(None);
     }
     InsertionPosition::parse(trimmed)
         .map(Some)
-        .ok_or_else(|| validation("Invalid media addition."))
+        .ok_or_else(|| validation(message))
 }
 
 fn tmdb_id(value: &str) -> Result<u64, WatchlistWriteResult> {

@@ -35,6 +35,7 @@ enum Route {
     Batched(&'static batched::Contract),
     Search,
     Add,
+    AddCustom,
 }
 
 pub(super) fn object_schema(properties: Value, required: Value) -> Map<String, Value> {
@@ -78,6 +79,9 @@ fn route(name: &str) -> Option<Route> {
     }
     if media::is_add(name) {
         return Some(Route::Add);
+    }
+    if media::is_add_custom(name) {
+        return Some(Route::AddCustom);
     }
     paged::contract(name)
         .map(Route::Paged)
@@ -138,6 +142,7 @@ impl ServerHandler for WatchlistMcp {
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
             Route::Search => media::call_search(self.catalog.as_ref(), arguments).await,
             Route::Add => media::call_add(&self.lists, self.catalog.as_ref(), arguments).await,
+            Route::AddCustom => media::call_add_custom(&self.lists, arguments).await,
         };
         envelope(called)
     }
