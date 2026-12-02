@@ -1,10 +1,10 @@
 use super::rules::{
-    LineupRejection, find_custom_target, find_target, resolve_complete_order, valid_watchlists,
-    validate_custom_name,
+    LineupError, LineupRejection, find_custom_target, find_target, resolve_complete_order,
+    valid_watchlists, validate_custom_name,
 };
 use super::{LineupReference, storage};
 use crate::features::watchlists::Watchlists;
-use sea_orm::{DatabaseTransaction, DbErr, TransactionTrait};
+use sea_orm::{DatabaseTransaction, TransactionTrait};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveCustomLineup {
@@ -19,20 +19,33 @@ pub struct LineupChanges {
     pub enabled: Option<bool>,
 }
 
-/// Commits idempotent system-lineup seeding before returning a domain rejection to match
-/// v1's Drizzle transaction commit semantics and SQLite `sqlite_sequence` progression.
-async fn reject<T>(
-    transaction: DatabaseTransaction,
-    rejection: LineupRejection,
-) -> Result<Result<T, LineupRejection>, DbErr> {
-    transaction.commit().await?;
-    Ok(Err(rejection))
+/// Runs a lineup write inside an `IMMEDIATE` transaction with seeded system lineups.
+/// Commits idempotent system-lineup seeding even on domain rejections to match v1's
+/// Drizzle transaction commit semantics and SQLite `sqlite_sequence` progression.
+async fn with_seeded_lineups<T>(
+    lists: &Watchlists,
+    operation: impl AsyncFnOnce(
+        &DatabaseTransaction,
+        Vec<storage::StoredLineup>,
+    ) -> Result<T, LineupError>,
+) -> Result<T, LineupError> {
+    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
+    storage::seed_system_lineups_in(&transaction).await?;
+    let existing = storage::configured_lineups(&transaction).await?;
+    match operation(&transaction, existing).await {
+        Ok(value) => {
+            transaction.commit().await?;
+            Ok(value)
+        }
+        Err(LineupError::Rejected(rejection)) => {
+            transaction.commit().await?;
+            Err(LineupError::Rejected(rejection))
+        }
+        Err(error) => Err(error),
+    }
 }
 
-pub async fn create_custom_lineup(
-    lists: &Watchlists,
-    name: &str,
-) -> Result<Result<i64, LineupRejection>, DbErr> {
+pub async fn create_custom_lineup(lists: &Watchlists, name: &str) -> Result<i64, LineupError> {
     save_custom_lineup(
         lists,
         SaveCustomLineup {
@@ -47,175 +60,119 @@ pub async fn create_custom_lineup(
 pub async fn save_custom_lineup(
     lists: &Watchlists,
     input: SaveCustomLineup,
-) -> Result<Result<i64, LineupRejection>, DbErr> {
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
-
-    let target_id = if let Some(requested_id) = input.id {
-        let Some(found) = find_custom_target(&existing, requested_id) else {
-            return reject(transaction, LineupRejection::not_found()).await;
+) -> Result<i64, LineupError> {
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let target_id = match input.id {
+            Some(requested_id) => Some(
+                find_custom_target(&existing, requested_id)
+                    .ok_or_else(LineupRejection::not_found)?,
+            ),
+            None => None,
         };
-        Some(found)
-    } else {
-        None
-    };
-
-    let trimmed_name = match validate_custom_name(&input.name, &existing, target_id) {
-        Ok(name) => name,
-        Err(rejection) => return reject(transaction, rejection).await,
-    };
-
-    if !valid_watchlists(&transaction, &input.watchlist_ids).await? {
-        return reject(
-            transaction,
-            LineupRejection::validation("One or more watchlists no longer exist."),
-        )
-        .await;
-    }
-
-    let lineup_id = if let Some(id) = target_id {
-        storage::update_lineup_fields(&transaction, id, Some(trimmed_name), None).await?;
-        id
-    } else {
-        let next_rank = existing
-            .iter()
-            .map(|entry| entry.identity().rank)
-            .max()
-            .unwrap_or(-1)
-            + 1;
-        storage::insert_custom_lineup(&transaction, trimmed_name, next_rank).await?
-    };
-
-    storage::replace_members(&transaction, lineup_id, &input.watchlist_ids).await?;
-    transaction.commit().await?;
-    Ok(Ok(lineup_id))
+        let trimmed_name = validate_custom_name(&input.name, &existing, target_id)?;
+        if !valid_watchlists(transaction, &input.watchlist_ids).await? {
+            return Err(
+                LineupRejection::validation("One or more watchlists no longer exist.").into(),
+            );
+        }
+        let lineup_id = match target_id {
+            Some(id) => {
+                storage::update_lineup_fields(transaction, id, Some(trimmed_name), None).await?;
+                id
+            }
+            None => {
+                let next_rank = existing
+                    .iter()
+                    .map(|entry| entry.identity().rank)
+                    .max()
+                    .unwrap_or(-1)
+                    + 1;
+                storage::insert_custom_lineup(transaction, trimmed_name, next_rank).await?
+            }
+        };
+        storage::replace_members(transaction, lineup_id, &input.watchlist_ids).await?;
+        Ok(lineup_id)
+    })
+    .await
 }
 
 pub async fn update_lineup(
     lists: &Watchlists,
     reference: LineupReference,
     changes: LineupChanges,
-) -> Result<Result<(), LineupRejection>, DbErr> {
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
-
-    let Some(target) = find_target(&existing, reference) else {
-        return reject(transaction, LineupRejection::not_found()).await;
-    };
-
-    if changes.name.is_none() && changes.enabled.is_none() {
-        return reject(
-            transaction,
-            LineupRejection::validation("Provide a name or enabled state."),
-        )
-        .await;
-    }
-
-    if changes.name.is_some() && target.is_system() {
-        return reject(
-            transaction,
-            LineupRejection::forbidden("Automatic lineups cannot be renamed."),
-        )
-        .await;
-    }
-
-    let trimmed_name = match changes.name.as_deref() {
-        Some(raw_name) => {
-            match validate_custom_name(raw_name, &existing, Some(target.identity().id)) {
-                Ok(name) => Some(name),
-                Err(rejection) => return reject(transaction, rejection).await,
-            }
+) -> Result<(), LineupError> {
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let target = find_target(&existing, reference).ok_or_else(LineupRejection::not_found)?;
+        if changes.name.is_none() && changes.enabled.is_none() {
+            return Err(LineupRejection::validation("Provide a name or enabled state.").into());
         }
-        None => None,
-    };
-
-    storage::update_lineup_fields(
-        &transaction,
-        target.identity().id,
-        trimmed_name,
-        changes.enabled,
-    )
-    .await?;
-    transaction.commit().await?;
-    Ok(Ok(()))
+        if changes.name.is_some() && target.is_system() {
+            return Err(LineupRejection::forbidden("Automatic lineups cannot be renamed.").into());
+        }
+        let trimmed_name = changes
+            .name
+            .as_deref()
+            .map(|raw_name| validate_custom_name(raw_name, &existing, Some(target.identity().id)))
+            .transpose()?;
+        storage::update_lineup_fields(
+            transaction,
+            target.identity().id,
+            trimmed_name,
+            changes.enabled,
+        )
+        .await?;
+        Ok(())
+    })
+    .await
 }
 
 pub async fn set_lineup_watchlists(
     lists: &Watchlists,
     reference: LineupReference,
     watchlist_ids: &[i64],
-) -> Result<Result<(), LineupRejection>, DbErr> {
+) -> Result<(), LineupError> {
     if matches!(reference, LineupReference::System(_)) {
-        return Ok(Err(LineupRejection::forbidden(
-            "Automatic lineup membership is dynamic.",
-        )));
+        return Err(LineupRejection::forbidden("Automatic lineup membership is dynamic.").into());
     }
-
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
-
-    let Some(target) = find_target(&existing, reference) else {
-        return reject(transaction, LineupRejection::not_found()).await;
-    };
-
-    if !valid_watchlists(&transaction, watchlist_ids).await? {
-        return reject(
-            transaction,
-            LineupRejection::validation("Watchlist IDs must be distinct and exist."),
-        )
-        .await;
-    }
-
-    storage::replace_members(&transaction, target.identity().id, watchlist_ids).await?;
-    transaction.commit().await?;
-    Ok(Ok(()))
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let target = find_target(&existing, reference).ok_or_else(LineupRejection::not_found)?;
+        if !valid_watchlists(transaction, watchlist_ids).await? {
+            return Err(
+                LineupRejection::validation("Watchlist IDs must be distinct and exist.").into(),
+            );
+        }
+        storage::replace_members(transaction, target.identity().id, watchlist_ids).await?;
+        Ok(())
+    })
+    .await
 }
 
 pub async fn delete_lineup(
     lists: &Watchlists,
     reference: LineupReference,
-) -> Result<Result<(), LineupRejection>, DbErr> {
+) -> Result<(), LineupError> {
     if matches!(reference, LineupReference::System(_)) {
-        return Ok(Err(LineupRejection::forbidden(
-            "Automatic lineups cannot be deleted.",
-        )));
+        return Err(LineupRejection::forbidden("Automatic lineups cannot be deleted.").into());
     }
-
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
-
-    let Some(target) = find_target(&existing, reference) else {
-        return reject(transaction, LineupRejection::not_found()).await;
-    };
-
-    storage::delete_lineup_row(&transaction, target.identity().id).await?;
-    transaction.commit().await?;
-    Ok(Ok(()))
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let target = find_target(&existing, reference).ok_or_else(LineupRejection::not_found)?;
+        storage::delete_lineup_row(transaction, target.identity().id).await?;
+        Ok(())
+    })
+    .await
 }
 
 pub async fn reorder_lineups(
     lists: &Watchlists,
     references: &[LineupReference],
-) -> Result<Result<(), LineupRejection>, DbErr> {
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
-
-    let Some(ordered_ids) = resolve_complete_order(&existing, references) else {
-        return reject(
-            transaction,
-            LineupRejection::validation("Provide every lineup exactly once."),
-        )
-        .await;
-    };
-
-    for (rank, lineup_id) in ordered_ids.into_iter().enumerate() {
-        storage::set_lineup_rank(&transaction, lineup_id, rank as i64).await?;
-    }
-    transaction.commit().await?;
-    Ok(Ok(()))
+) -> Result<(), LineupError> {
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let ordered_ids = resolve_complete_order(&existing, references)
+            .ok_or_else(|| LineupRejection::validation("Provide every lineup exactly once."))?;
+        for (rank, lineup_id) in ordered_ids.into_iter().enumerate() {
+            storage::set_lineup_rank(transaction, lineup_id, rank as i64).await?;
+        }
+        Ok(())
+    })
+    .await
 }

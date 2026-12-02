@@ -1,202 +1,218 @@
-import {
-  GENERIC_LINEUP_ERROR,
-  createLineupSortable,
-  dispatchLineupHtmx,
-  restoreManageRowFocus,
-} from "@janus/lineups-helpers";
+const GENERIC_LINEUP_ERROR = "Could not save lineup changes. Please try again.";
+const ARROW_OFFSETS = { ArrowUp: -1, ArrowDown: 1 };
+const FOCUS_SELECTORS = {
+  up: '[data-lineup-move="-1"]:not(:disabled), [data-lineup-move="1"]:not(:disabled), [data-lineup-drag-handle]',
+  down: '[data-lineup-move="1"]:not(:disabled), [data-lineup-move="-1"]:not(:disabled), [data-lineup-drag-handle]',
+  handle: "[data-lineup-drag-handle]",
+};
+
+function dispatchHtmx(source, trigger, values) {
+  if (values) source.setAttribute("hx-vals", JSON.stringify(values));
+  return new Promise((resolve, reject) => {
+    source.addEventListener(
+      "htmx:afterRequest",
+      (event) => {
+        if (values) source.removeAttribute("hx-vals");
+        if (event.detail?.successful) return resolve();
+        reject(
+          new Error(
+            event.detail?.xhr?.getResponseHeader("x-janus-message") || GENERIC_LINEUP_ERROR,
+          ),
+        );
+      },
+      { once: true },
+    );
+    source.dispatchEvent(new CustomEvent(trigger, { bubbles: true }));
+  });
+}
+
+function createSortable(list, onDrop) {
+  if (!list || typeof window.Sortable !== "function") return null;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return window.Sortable.create(list, {
+    animation: reduced ? 0 : 150,
+    handle: ".lineup-drag-handle",
+    draggable: "li[data-lineup-ref]",
+    delay: 180,
+    delayOnTouchOnly: true,
+    touchStartThreshold: 5,
+    onEnd: ({ oldIndex, newIndex, item }) => {
+      if (oldIndex !== newIndex && newIndex != null) onDrop(item, newIndex);
+    },
+  });
+}
 
 class LineupReorder extends HTMLElement {
-  constructor() {
-    super();
-    this.busy = false;
-    this.sortable = null;
-    this.grabbed = null;
-    this.grabOrigin = [];
-    this.pendingFocus = null;
-    this.onClick = (event) => this.handleClick(event);
-    this.onChange = (event) => this.handleChange(event);
-    this.onKeydown = (event) => this.handleKeydown(event);
-    this.onAfterSwap = (event) => this.handleAfterSwap(event);
-    this.onEnableDone = (event) => this.handleEnableDone(event);
-  }
+  #events = null;
+  #busy = false;
+  #sortable = null;
+  #grabbed = null;
+  #grabOrigin = [];
+  #pendingFocus = null;
+
   connectedCallback() {
-    this.addEventListener("click", this.onClick);
-    this.addEventListener("change", this.onChange);
-    this.addEventListener("keydown", this.onKeydown);
-    document.addEventListener("htmx:afterSwap", this.onAfterSwap);
-    document.addEventListener("htmx:afterRequest", this.onEnableDone);
+    this.#events = new AbortController();
+    const { signal } = this.#events;
+    this.addEventListener("click", (event) => this.handleClick(event), { signal });
+    this.addEventListener("keydown", (event) => this.handleKeydown(event), { signal });
+    document.addEventListener("htmx:afterSwap", (event) => this.handleAfterSwap(event), { signal });
     this.initSortable();
   }
+
   disconnectedCallback() {
-    this.removeEventListener("click", this.onClick);
-    this.removeEventListener("change", this.onChange);
-    this.removeEventListener("keydown", this.onKeydown);
-    document.removeEventListener("htmx:afterSwap", this.onAfterSwap);
-    document.removeEventListener("htmx:afterRequest", this.onEnableDone);
-    this.sortable?.destroy();
-    this.sortable = null;
+    this.#events?.abort();
+    this.#events = null;
+    this.#sortable?.destroy();
+    this.#sortable = null;
   }
+
   items() {
     return [...this.querySelectorAll("li[data-lineup-ref]")];
   }
+
   initSortable() {
-    this.sortable?.destroy();
-    this.sortable = createLineupSortable(this.querySelector("#lineups-list"), (item, index) => {
+    this.#sortable?.destroy();
+    this.#sortable = createSortable(this.querySelector("#lineups-list"), (item, index) => {
       this.saveOrder(item, index, this.items().length, "handle");
     });
   }
+
   handleAfterSwap(event) {
     const target = event.detail?.target;
-    if (target && (target === this || target.id === "lineups-list" || this.contains(target))) {
-      this.initSortable();
-      restoreManageRowFocus(this, this.pendingFocus);
-      this.pendingFocus = null;
-    }
+    if (!(target instanceof Element)) return;
+    if (target !== this && target.id !== "lineups-list" && !this.contains(target)) return;
+    this.initSortable();
+    this.restoreFocus();
   }
+
   handleClick(event) {
     const button =
       event.target instanceof Element ? event.target.closest("[data-lineup-move]") : null;
     const item = button?.closest("li[data-lineup-ref]");
-    if (!button || !item || this.busy) return;
+    if (!button || !item || this.#busy) return;
     const offset = Number(button.dataset.lineupMove);
     if (Number.isFinite(offset)) this.stepItem(item, offset, offset < 0 ? "up" : "down", true);
   }
-  handleChange(event) {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || !input.matches("[data-lineup-enable]")) return;
-    const ref = input.dataset.lineupRef;
-    if (!ref) return;
-    const rowError = input.closest(".lineup-manage-row")?.querySelector("[data-lineup-row-error]");
-    if (rowError) {
-      rowError.textContent = "";
-      rowError.hidden = true;
-    }
-    this.pendingFocus = {
-      key: input.closest("li[data-lineup-key]")?.dataset.lineupKey,
-      kind: "show",
-    };
-    input.disabled = true;
-    input.dataset.prevChecked = input.checked ? "false" : "true";
-    input.setAttribute(
-      "hx-vals",
-      JSON.stringify({ reference: ref, enabled: String(input.checked) }),
-    );
-    input.dispatchEvent(new CustomEvent("enable-change", { bubbles: true }));
-  }
-  handleEnableDone(event) {
-    const source = event.detail?.elt;
-    if (!(source instanceof HTMLInputElement) || !source.matches("[data-lineup-enable]")) return;
-    source.removeAttribute("hx-vals");
-    source.disabled = false;
-    if (event.detail?.successful) return;
-    document.getElementById("request-error")?.setAttribute("hidden", "");
-    source.checked = source.dataset.prevChecked === "true";
-    const rowError = source.closest(".lineup-manage-row")?.querySelector("[data-lineup-row-error]");
-    if (rowError) {
-      rowError.textContent =
-        event.detail?.xhr?.getResponseHeader("x-janus-message") || GENERIC_LINEUP_ERROR;
-      rowError.hidden = false;
-    }
-    this.pendingFocus = null;
-  }
+
   handleKeydown(event) {
-    const handle =
-      event.target instanceof Element ? event.target.closest("[data-lineup-drag-handle]") : null;
+    if (this.#busy || !(event.target instanceof Element)) return;
+    const handle = event.target.closest("[data-lineup-drag-handle]");
     const item = handle?.closest("li[data-lineup-ref]");
-    if (!handle || !item || this.busy) return;
-    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    if (!handle || !item) return;
+    this.dispatchHandleKey(event, item, handle);
+  }
+
+  dispatchHandleKey(event, item, handle) {
+    const arrowOffset = ARROW_OFFSETS[event.key];
+    if (event.altKey && arrowOffset) {
       event.preventDefault();
-      this.stepItem(item, event.key === "ArrowUp" ? -1 : 1, "handle", true);
+      this.stepItem(item, arrowOffset, "handle", true);
     } else if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
       this.toggleGrab(item, handle);
-    } else if (this.grabbed === item && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      event.preventDefault();
-      this.stepItem(item, event.key === "ArrowUp" ? -1 : 1, "handle", false);
-    } else if (this.grabbed === item && event.key === "Escape") {
-      event.preventDefault();
-      const list = this.querySelector("#lineups-list");
-      if (list) this.grabOrigin.forEach((entry) => list.append(entry));
-      handle.removeAttribute("aria-pressed");
-      handle.focus();
-      this.grabbed = null;
-      this.grabOrigin = [];
-      this.announce("Reorder cancelled.");
+    } else if (this.#grabbed === item) {
+      this.handleGrabbedKey(event, item, handle, arrowOffset);
     }
   }
+
+  handleGrabbedKey(event, item, handle, arrowOffset) {
+    if (arrowOffset) {
+      event.preventDefault();
+      return this.stepItem(item, arrowOffset, "handle", false);
+    }
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    const list = this.querySelector("#lineups-list");
+    if (list) this.#grabOrigin.forEach((entry) => list.append(entry));
+    handle.removeAttribute("aria-pressed");
+    handle.focus();
+    this.#grabbed = null;
+    this.#grabOrigin = [];
+    this.announce("Reorder cancelled.");
+  }
+
   toggleGrab(item, handle) {
-    if (this.grabbed === item) {
+    if (this.#grabbed === item) {
       const items = this.items();
-      const changed = items.some((entry, idx) => entry !== this.grabOrigin[idx]);
+      const changed = items.some((entry, idx) => entry !== this.#grabOrigin[idx]);
       handle.removeAttribute("aria-pressed");
-      this.grabbed = null;
-      this.grabOrigin = [];
+      this.#grabbed = null;
+      this.#grabOrigin = [];
       if (changed) this.saveOrder(item, items.indexOf(item), items.length, "handle");
       return;
     }
-    this.grabbed = item;
-    this.grabOrigin = this.items();
+    this.#grabbed = item;
+    this.#grabOrigin = this.items();
     handle.setAttribute("aria-pressed", "true");
     this.announce(
       `Picked up ${item.dataset.lineupName}. Use arrow keys to move, Enter or Space to drop.`,
     );
   }
+
   stepItem(item, offset, focusKind, commit) {
     const items = this.items();
     const to = items.indexOf(item) + offset;
     if (to < 0 || to >= items.length) return;
     items[to].insertAdjacentElement(offset < 0 ? "beforebegin" : "afterend", item);
-    if (commit) this.saveOrder(item, to, items.length, focusKind);
-    else {
-      item.querySelector("[data-lineup-drag-handle]")?.focus();
-      this.announce(`${item.dataset.lineupName} at position ${to + 1} of ${items.length}.`);
-    }
+    if (commit) return this.saveOrder(item, to, items.length, focusKind);
+    item.querySelector("[data-lineup-drag-handle]")?.focus();
+    this.announce(`${item.dataset.lineupName} at position ${to + 1} of ${items.length}.`);
   }
+
   async saveOrder(item, toIndex, total, focusKind) {
-    if (this.busy) return;
-    this.busy = true;
-    this.sortable?.option("disabled", true);
+    if (this.#busy) return;
+    this.#busy = true;
+    this.#sortable?.option("disabled", true);
     this.setAttribute("aria-busy", "true");
     this.setReorderError("");
     this.announce("");
-    this.pendingFocus = { key: item.dataset.lineupKey, kind: focusKind };
+    this.#pendingFocus = { key: item.dataset.lineupKey, kind: focusKind };
     const references = this.items()
       .map((entry) => entry.dataset.lineupRef)
       .join(",");
     try {
-      await dispatchLineupHtmx(this, "reorder", { references });
+      await dispatchHtmx(this, "reorder", { references });
       this.announce(`${item.dataset.lineupName} moved to position ${toIndex + 1} of ${total}.`);
     } catch (error) {
-      document.getElementById("request-error")?.setAttribute("hidden", "");
-      this.setReorderError(error.message || GENERIC_LINEUP_ERROR);
-      const recovery = document.getElementById("lineups-recovery");
-      if (recovery) {
-        try {
-          await dispatchLineupHtmx(recovery, "reconcile", null);
-        } catch {
-          this.setReorderError("Unable to reload order. Refresh before reordering again.");
-        }
-      }
+      await this.recoverOrder(error.message);
     } finally {
-      this.busy = false;
+      this.#busy = false;
       this.removeAttribute("aria-busy");
-      this.sortable?.option("disabled", false);
-      restoreManageRowFocus(this, this.pendingFocus);
-      this.pendingFocus = null;
+      this.#sortable?.option("disabled", false);
+      this.restoreFocus();
     }
   }
-  announce(message) {
-    const status = document.getElementById("lineup-reorder-status");
-    if (status) status.textContent = message;
+
+  async recoverOrder(message) {
+    document.getElementById("request-error")?.setAttribute("hidden", "");
+    this.setReorderError(message || GENERIC_LINEUP_ERROR);
+    const recovery = document.getElementById("lineups-recovery");
+    if (!recovery) return;
+    try {
+      await dispatchHtmx(recovery, "reconcile", null);
+    } catch {
+      this.setReorderError("Unable to reload order. Refresh before reordering again.");
+    }
   }
+
+  restoreFocus() {
+    if (!this.#pendingFocus) return;
+    const { key, kind } = this.#pendingFocus;
+    this.#pendingFocus = null;
+    const row = key ? this.querySelector(`li[data-lineup-key="${key}"]`) : null;
+    const selector = FOCUS_SELECTORS[kind] ?? FOCUS_SELECTORS.handle;
+    row?.querySelector(selector)?.focus({ preventScroll: true });
+  }
+
+  announce(message) {
+    const el = document.getElementById("lineup-reorder-status");
+    if (el) el.textContent = message;
+  }
+
   setReorderError(message) {
-    const error = document.getElementById("lineup-reorder-error");
-    if (!error) return;
-    error.textContent = message;
-    error.hidden = !message;
+    const el = document.getElementById("lineup-reorder-error");
+    if (el) Object.assign(el, { textContent: message, hidden: !message });
   }
 }
 
-if (!customElements.get("lineup-reorder")) {
-  customElements.define("lineup-reorder", LineupReorder);
-}
+if (!customElements.get("lineup-reorder")) customElements.define("lineup-reorder", LineupReorder);

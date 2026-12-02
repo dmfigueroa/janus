@@ -11,7 +11,7 @@ function rowHtml(key, ref, name, canUp, canDown, isCustom) {
   const customButtons = isCustom
     ? `<button type="button" data-lineup-editor-open="edit-6">Edit</button><button type="button" data-lineup-delete-open="delete-6">Delete</button>`
     : "";
-  return `<li data-lineup-key="${key}" data-lineup-ref="${ref}" data-lineup-name="${name}"><div class="lineup-manage-row"><button type="button" class="lineup-drag-handle" aria-label="Drag ${name}" data-lineup-drag-handle></button><div><p>${name}</p></div><label><input type="checkbox" checked data-lineup-enable data-lineup-ref="${ref}" />Show</label><div><button type="button" aria-label="Move ${name} up" data-lineup-move="-1" ${canUp ? "" : "disabled"}></button><button type="button" aria-label="Move ${name} down" data-lineup-move="1" ${canDown ? "" : "disabled"}></button>${customButtons}</div><p data-lineup-row-error role="alert" hidden></p></div></li>`;
+  return `<li data-lineup-key="${key}" data-lineup-ref="${ref}" data-lineup-name="${name}"><div class="lineup-manage-row"><button type="button" class="lineup-drag-handle" aria-label="Drag ${name}" data-lineup-drag-handle></button><div><p>${name}</p></div><form data-lineup-enable-form><input type="hidden" name="reference" value="${ref}" /><input type="hidden" name="enabled" value="false" /><label><input type="checkbox" name="enabled" value="true" checked data-lineup-enable />Show</label></form><div><button type="button" aria-label="Move ${name} up" data-lineup-move="-1" ${canUp ? "" : "disabled"}></button><button type="button" aria-label="Move ${name} down" data-lineup-move="1" ${canDown ? "" : "disabled"}></button>${customButtons}</div><p data-lineup-row-error role="alert" hidden></p></div></li>`;
 }
 
 function listHtml(order) {
@@ -27,11 +27,11 @@ function manageMarkup(order) {
 }
 
 function editorFormHtml() {
-  return `<form id="lineup-editor-form" novalidate data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" autofocus /><p id="lineup-name-error" role="alert"></p><p data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="text" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><span data-lineup-saving-status role="status" aria-live="polite"></span><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit data-idle-label="Create lineup" data-busy-label="Saving…">Create lineup</button></form>`;
+  return `<form id="lineup-editor-form" novalidate data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" autofocus /><p id="lineup-name-error" role="alert"></p><lineup-watchlist-filter><p data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="text" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p></lineup-watchlist-filter><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span><span class="submit-label-busy">Saving…</span></button></form>`;
 }
 
 function deleteFormHtml() {
-  return `<form id="lineup-delete-form" data-lineup-delete-form><h2 id="lineup-delete-title">Delete Friends?</h2><p>Watchlists will not be deleted.</p><p data-lineup-delete-error role="alert" hidden></p><footer data-lineup-delete-footer><button type="button" commandfor="lineup-delete-dialog" command="request-close" autofocus>Cancel</button><button type="submit" data-lineup-delete-submit data-idle-label="Delete lineup" data-busy-label="Deleting…">Delete lineup</button></footer></form>`;
+  return `<form id="lineup-delete-form" data-lineup-delete-form><h2 id="lineup-delete-title">Delete Friends?</h2><p>Watchlists will not be deleted.</p><p data-lineup-delete-error role="alert" hidden></p><footer data-lineup-delete-footer><button type="button" commandfor="lineup-delete-dialog" command="request-close" autofocus>Cancel</button><button type="submit" data-lineup-delete-submit><span class="submit-label-idle">Delete lineup</span><span class="submit-label-busy">Deleting…</span></button></footer></form>`;
 }
 
 function boot(order) {
@@ -41,16 +41,13 @@ function boot(order) {
   });
   patchXPathEvaluate(dom.window);
   patchHtmlDialogElement(dom.window);
-  const helpers = fs
-    .readFileSync(path.join(root, "static/lineups-helpers.js"), "utf8")
-    .replaceAll(/^export /gm, "");
-  const manage = fs
-    .readFileSync(path.join(root, "static/lineups-manage.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
-  const editor = fs
-    .readFileSync(path.join(root, "static/lineup-editor.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
-  dom.window.eval(`${helpers}\n${manage}\n${editor}`);
+  const manage = fs.readFileSync(path.join(root, "static/lineups-manage.js"), "utf8");
+  const enable = fs.readFileSync(path.join(root, "static/lineup-enable.js"), "utf8");
+  const editor = fs.readFileSync(path.join(root, "static/lineup-editor.js"), "utf8");
+  const filter = fs.readFileSync(path.join(root, "static/lineup-watchlist-filter.js"), "utf8");
+  dom.window.eval(
+    `(() => { ${manage} })();\n(() => { ${enable} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`,
+  );
   return { dom, window: dom.window, document: dom.window.document };
 }
 
@@ -69,11 +66,11 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
     requests.push(vals.references);
     const succeed = requests.length === 1;
     if (succeed) {
-      document.getElementById("lineups-list").outerHTML = listHtml([initial[1], initial[0]]);
+      reorder.innerHTML = listHtml([initial[1], initial[0]]);
       document.dispatchEvent(
         new window.CustomEvent("htmx:afterSwap", {
           bubbles: true,
-          detail: { target: document.getElementById("lineups-list") },
+          detail: { target: reorder },
         }),
       );
     }
@@ -89,7 +86,7 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
     );
   });
   recovery.addEventListener("reconcile", () => {
-    document.getElementById("lineups-list").outerHTML = listHtml([initial[1], initial[0]]);
+    reorder.innerHTML = listHtml([initial[1], initial[0]]);
     recovery.dispatchEvent(
       new window.CustomEvent("htmx:afterRequest", {
         bubbles: true,
@@ -112,24 +109,23 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
   assert.equal(document.getElementById("lineup-reorder-error").hidden, false);
   assert.equal(document.querySelector("li[data-lineup-key]").dataset.lineupKey, "custom-6");
 
-  const toggle = document.querySelector("[data-lineup-enable]");
-  toggle.addEventListener("enable-change", () => {
-    document.dispatchEvent(
-      new window.CustomEvent("htmx:afterRequest", {
-        bubbles: true,
-        detail: {
-          elt: toggle,
-          successful: false,
-          xhr: { getResponseHeader: () => "Toggle failed." },
-        },
-      }),
-    );
-  });
+  const enableForm = document.querySelector("[data-lineup-enable-form]");
+  const toggle = enableForm.querySelector("[data-lineup-enable]");
   toggle.checked = false;
   toggle.dispatchEvent(new window.Event("change", { bubbles: true }));
+  document.dispatchEvent(
+    new window.CustomEvent("htmx:afterRequest", {
+      bubbles: true,
+      detail: {
+        elt: enableForm,
+        successful: false,
+        xhr: { getResponseHeader: () => "Toggle failed." },
+      },
+    }),
+  );
   assert.equal(toggle.checked, true);
   assert.equal(
-    toggle.closest(".lineup-manage-row").querySelector("[data-lineup-row-error]").textContent,
+    enableForm.closest(".lineup-manage-row").querySelector("[data-lineup-row-error]").textContent,
     "Toggle failed.",
   );
   dom.window.close();
@@ -202,4 +198,23 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   assert.equal(deleteDialog.open, true);
   assert.equal(document.activeElement.textContent.trim(), "Cancel");
   dom.window.close();
+});
+
+test("manage templates coordinate all list-replacing HTMX requests on stable #lineup-reorder host", () => {
+  const page = fs.readFileSync(path.join(root, "templates/rotations.html"), "utf8");
+  const list = fs.readFileSync(path.join(root, "templates/rotations-list.html"), "utf8");
+  for (const snippet of [
+    'hx-target="#lineup-reorder"',
+    'hx-swap="innerHTML"',
+    'hx-sync="#lineup-reorder:queue all"',
+    'hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"',
+  ]) {
+    assert.ok(page.includes(snippet), `rotations.html missing ${snippet}`);
+    assert.ok(list.includes(snippet), `rotations-list.html missing ${snippet}`);
+  }
+  assert.ok(!page.includes('hx-target="#lineups-list"'), "rotations.html must target stable host");
+  assert.ok(
+    !list.includes('hx-target="#lineups-list"'),
+    "rotations-list.html must target stable host",
+  );
 });

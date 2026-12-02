@@ -1,7 +1,9 @@
 {% extends "layout.html" %} {% block title %}Manage Lineups · Janus{% endblock %} {% block scripts
 %}
 <script type="module" src="{{ crate::assets::LINEUPS_MANAGE_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::LINEUP_ENABLE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main class="lineups-manage">
   <header class="lineups-manage-header">
@@ -41,8 +43,10 @@
     id="lineup-reorder"
     hx-post="/v2/rotations/reorder"
     hx-trigger="reorder"
-    hx-target="#lineups-list"
-    hx-swap="outerHTML"
+    hx-target="#lineup-reorder"
+    hx-swap="innerHTML"
+    hx-sync="#lineup-reorder:queue all"
+    hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
   >
     {% include "rotations-list.html" %}
   </lineup-reorder>
@@ -51,16 +55,18 @@
     hidden
     hx-get="/v2/rotations"
     hx-trigger="lineup-saved from:body, lineup-deleted from:body"
-    hx-target="#lineups-list"
-    hx-swap="outerHTML"
+    hx-target="#lineup-reorder"
+    hx-swap="innerHTML"
+    hx-sync="#lineup-reorder:queue all"
   ></div>
   <div
     id="lineups-recovery"
     hidden
     hx-get="/v2/rotations"
     hx-trigger="reconcile"
-    hx-target="#lineups-list"
-    hx-swap="outerHTML"
+    hx-target="#lineup-reorder"
+    hx-swap="innerHTML"
+    hx-sync="#lineup-reorder:queue all"
   ></div>
 </main>
 {% include "lineup-editor-dialog.html" %} {% include "lineup-delete-dialog.html" %} {% endblock %}

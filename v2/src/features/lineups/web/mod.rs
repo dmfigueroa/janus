@@ -18,11 +18,10 @@ use crate::http::{is_htmx_request, with_api_vary};
 use askama::Template;
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{Html, IntoResponse, Response},
 };
-
-pub(super) type Failure = (StatusCode, &'static str);
+use responses::{WebFailure, render_html};
 
 #[derive(Template)]
 #[template(path = "watch-now.html")]
@@ -58,68 +57,57 @@ struct CustomLineupFragment<'a> {
 
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
-) -> Result<Html<String>, Failure> {
+) -> Result<Html<String>, WebFailure> {
     let lineups = read_lineups(&lists).await.map_err(|error| {
-        eprintln!("Watch Now failed: {error}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to load Watch Now.",
-        )
+        WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
     })?;
     let view = WatchNowView::from_lineups(&lineups);
-    WatchNowPage {
-        view: &view,
-        nav: PrimaryNav::watch(),
-    }
-    .render()
-    .map(Html)
-    .map_err(|error| {
-        eprintln!("Watch Now render failed: {error}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to load Watch Now.",
-        )
-    })
+    render_html(
+        &WatchNowPage {
+            view: &view,
+            nav: PrimaryNav::watch(),
+        },
+        "Watch Now render failed",
+        "Unable to load Watch Now.",
+    )
 }
 
 pub(crate) async fn custom_lineup_page(
     State(lists): State<Watchlists>,
     Path(raw_id): Path<String>,
     headers: HeaderMap,
-) -> Result<Response, Failure> {
-    let lineup_id =
-        parse_positive_id(&raw_id).ok_or((StatusCode::NOT_FOUND, "Lineup not found"))?;
+) -> Result<Response, WebFailure> {
+    let lineup_id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
     let lineup = read_lineup(&lists, LineupReference::Custom(lineup_id))
         .await
         .map_err(|error| {
-            eprintln!("Lineup read failed for {lineup_id}: {error}");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
+            WebFailure::internal(
+                "Lineup read failed",
+                error,
                 "Unable to load lineup. Please try again.",
             )
         })?;
     let Some(Lineup::Custom(custom)) = lineup else {
-        return Err((StatusCode::NOT_FOUND, "Lineup not found"));
+        return Err(WebFailure::not_found());
     };
     let view = CustomLineupView::from_lineup(&custom);
-    let rendered = if is_htmx_request(&headers) {
-        CustomLineupShell { view: &view }.render()
+    let html = if is_htmx_request(&headers) {
+        render_html(
+            &CustomLineupShell { view: &view },
+            "Lineup shell render failed",
+            "Unable to load lineup. Please try again.",
+        )?
     } else {
-        CustomLineupPage {
-            view: &view,
-            nav: PrimaryNav::none(),
-        }
-        .render()
+        render_html(
+            &CustomLineupPage {
+                view: &view,
+                nav: PrimaryNav::none(),
+            },
+            "Lineup page render failed",
+            "Unable to load lineup. Please try again.",
+        )?
     };
-    rendered
-        .map(|html| with_api_vary(Html(html).into_response()))
-        .map_err(|error| {
-            eprintln!("Lineup render failed for {lineup_id}: {error}");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to load lineup. Please try again.",
-            )
-        })
+    Ok(with_api_vary(html.into_response()))
 }
 
 pub(crate) fn render_watch_now_fragment(lineups: &[Lineup]) -> Result<String, askama::Error> {
@@ -135,8 +123,8 @@ pub(crate) fn render_custom_lineup_fragment(
 }
 
 pub(super) fn parse_positive_id(raw: &str) -> Option<i64> {
-    if !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    raw.parse::<i64>().ok().filter(|id| *id > 0)
+    raw.bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| raw.parse::<i64>().ok().filter(|&id| id > 0))
+        .flatten()
 }

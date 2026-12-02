@@ -460,7 +460,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let weekend_id = create_custom_lineup(&lists, "  Weekend Binge  ")
         .await
-        .unwrap()
         .unwrap();
     let initial = read_lineup_management(&lists).await.unwrap();
     assert_eq!(initial.lineups.len(), 6);
@@ -472,16 +471,18 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let empty_err = create_custom_lineup(&lists, "   ")
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(empty_err.code, LineupRejectionCode::ValidationError);
     assert_eq!(empty_err.field, Some(LineupErrorField::Name));
     assert_eq!(empty_err.message, "Enter a name for this lineup.");
 
     let reserved_err = create_custom_lineup(&lists, "movies")
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(reserved_err.code, LineupRejectionCode::ValidationError);
     assert_eq!(reserved_err.field, Some(LineupErrorField::Name));
     assert_eq!(
@@ -491,20 +492,19 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let duplicate_err = create_custom_lineup(&lists, "WEEKEND BINGE")
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(duplicate_err.code, LineupRejectionCode::ValidationError);
     assert_eq!(duplicate_err.field, Some(LineupErrorField::Name));
     assert_eq!(duplicate_err.message, "That lineup name is already used.");
 
-    let cafe_id = create_custom_lineup(&lists, "Caf\u{00E9}")
-        .await
-        .unwrap()
-        .unwrap();
+    let cafe_id = create_custom_lineup(&lists, "Caf\u{00E9}").await.unwrap();
     let nfd_duplicate = create_custom_lineup(&lists, "CAFE\u{0301}")
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(nfd_duplicate.code, LineupRejectionCode::ValidationError);
     assert_eq!(nfd_duplicate.field, Some(LineupErrorField::Name));
     assert_eq!(nfd_duplicate.message, "That lineup name is already used.");
@@ -518,7 +518,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
     .unwrap();
     let updated = read_lineup(&lists, LineupReference::Custom(weekend_id))
         .await
@@ -529,7 +528,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 2, 3])
         .await
-        .unwrap()
         .unwrap();
     let with_members = read_lineup(&lists, LineupReference::Custom(weekend_id))
         .await
@@ -551,7 +549,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
     .unwrap();
     assert_eq!(edited_id, weekend_id);
     let after_edit = read_lineup(&lists, LineupReference::Custom(weekend_id))
@@ -576,7 +573,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
     .unwrap();
     let movies = read_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
         .await
@@ -593,8 +589,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
-    .unwrap_err();
+    .unwrap_err()
+    .into_rejection()
+    .unwrap();
     assert_eq!(rename_system.code, LineupRejectionCode::Forbidden);
     assert_eq!(
         rename_system.message,
@@ -615,8 +612,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
-    .unwrap_err();
+    .unwrap_err()
+    .into_rejection()
+    .unwrap();
     assert_eq!(atomic_custom.code, LineupRejectionCode::ValidationError);
     assert_eq!(atomic_custom.field, Some(LineupErrorField::Name));
     assert_eq!(
@@ -638,8 +636,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
-    .unwrap_err();
+    .unwrap_err()
+    .into_rejection()
+    .unwrap();
     assert_eq!(no_fields.code, LineupRejectionCode::ValidationError);
     assert_eq!(no_fields.message, "Provide a name or enabled state.");
 
@@ -649,8 +648,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         &[1],
     )
     .await
-    .unwrap()
-    .unwrap_err();
+    .unwrap_err()
+    .into_rejection()
+    .unwrap();
     assert_eq!(system_members.code, LineupRejectionCode::Forbidden);
     assert_eq!(
         system_members.message,
@@ -659,8 +659,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let dup_members = set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 1])
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(dup_members.code, LineupRejectionCode::ValidationError);
     assert_eq!(
         dup_members.message,
@@ -676,8 +677,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         },
     )
     .await
-    .unwrap()
-    .unwrap_err();
+    .unwrap_err()
+    .into_rejection()
+    .unwrap();
     assert_eq!(
         missing_member_save.code,
         LineupRejectionCode::ValidationError
@@ -689,8 +691,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let system_delete = delete_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(system_delete.code, LineupRejectionCode::Forbidden);
     assert_eq!(
         system_delete.message,
@@ -699,8 +702,9 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let incomplete_reorder = reorder_lineups(&lists, &[LineupReference::Custom(weekend_id)])
         .await
-        .unwrap()
-        .unwrap_err();
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(
         incomplete_reorder.code,
         LineupRejectionCode::ValidationError
@@ -719,10 +723,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         LineupReference::System(SystemLineupKey::Television),
         LineupReference::System(SystemLineupKey::Movie),
     ];
-    reorder_lineups(&lists, &desired_order)
-        .await
-        .unwrap()
-        .unwrap();
+    reorder_lineups(&lists, &desired_order).await.unwrap();
     let reordered = read_lineups(&lists).await.unwrap();
     let actual_refs: Vec<LineupReference> = reordered.iter().map(Lineup::reference).collect();
     assert_eq!(actual_refs, desired_order);
@@ -731,7 +732,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     delete_lineup(&lists, LineupReference::Custom(weekend_id))
         .await
-        .unwrap()
         .unwrap();
     assert!(
         read_lineup(&lists, LineupReference::Custom(weekend_id))

@@ -71,22 +71,11 @@ pub(super) fn build_contracts() -> Vec<Contract> {
             name: "create_lineups",
             title: "Create lineups",
             description: "Create custom lineups in order.",
-            input_schema: object_schema(
-                json!({
-                    "lineups": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {"type": "string"},
-                            },
-                            "required": ["name"],
-                        },
-                    },
-                }),
-                json!(["lineups"]),
-            ),
+            input_schema: batch_lineups_input(json!({
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            })),
             output_schema: batch_output.clone(),
             annotations: ToolAnnotations::new().read_only(false).destructive(false),
             accepted: LINEUPS_FIELDS,
@@ -96,24 +85,15 @@ pub(super) fn build_contracts() -> Vec<Contract> {
             name: "update_lineups",
             title: "Update lineups",
             description: "Rename or enable lineups.",
-            input_schema: object_schema(
-                json!({
-                    "lineups": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "reference": reference_schema(),
-                                "name": {"type": "string"},
-                                "enabled": {"type": "boolean"},
-                            },
-                            "required": ["reference"],
-                        },
-                    },
-                }),
-                json!(["lineups"]),
-            ),
+            input_schema: batch_lineups_input(json!({
+                "type": "object",
+                "properties": {
+                    "reference": reference_schema(),
+                    "name": {"type": "string"},
+                    "enabled": {"type": "boolean"},
+                },
+                "required": ["reference"],
+            })),
             output_schema: batch_output.clone(),
             annotations: ToolAnnotations::new().read_only(false).destructive(false),
             accepted: LINEUPS_FIELDS,
@@ -123,16 +103,7 @@ pub(super) fn build_contracts() -> Vec<Contract> {
             name: "delete_lineups",
             title: "Delete lineups",
             description: "Delete custom lineups without deleting watchlists.",
-            input_schema: object_schema(
-                json!({
-                    "lineups": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": reference_schema(),
-                    },
-                }),
-                json!(["lineups"]),
-            ),
+            input_schema: batch_lineups_input(reference_schema()),
             output_schema: batch_output,
             annotations: ToolAnnotations::new().read_only(false).destructive(true),
             accepted: LINEUPS_FIELDS,
@@ -182,6 +153,13 @@ pub(super) fn build_contracts() -> Vec<Contract> {
             operation: LineupOperation::Reorder,
         }),
     ]
+}
+
+fn batch_lineups_input(items: Value) -> Map<String, Value> {
+    object_schema(
+        json!({"lineups": {"type": "array", "minItems": 1, "items": items}}),
+        json!(["lineups"]),
+    )
 }
 
 fn contract_entry(spec: LineupContractSpec) -> Contract {

@@ -6,6 +6,7 @@
   hx-post="{{ form.action }}"
   hx-target="#lineup-delete-form"
   hx-swap="outerHTML"
+  hx-disabled-elt="find input, find button"
   data-lineup-delete-form
 >
   <header class="dialog-header lineup-dialog-header">
@@ -34,14 +35,9 @@
     >
       Cancel
     </button>
-    <button
-      type="submit"
-      class="button-danger"
-      data-lineup-delete-submit
-      data-idle-label="Delete lineup"
-      data-busy-label="Deleting…"
-    >
-      Delete lineup
+    <button type="submit" class="button-danger" data-lineup-delete-submit>
+      <span class="submit-label-idle">Delete lineup</span>
+      <span class="submit-label-busy" aria-hidden="true">Deleting…</span>
     </button>
   </footer>
 </form>

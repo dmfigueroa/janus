@@ -1666,6 +1666,11 @@ watchlist-reorder[aria-busy="true"] {
     opacity: 0.6;
   }
 
+  .dialog-form:not(.htmx-request) .submit-label-busy,
+  .dialog-form.htmx-request .submit-label-idle {
+    display: none;
+  }
+
   .dialog-fields {
     display: flex;
     flex-direction: column;
@@ -2735,6 +2740,10 @@ watchlist-reorder[aria-busy="true"] {
   color: var(--fg-muted);
 }
 
+.lineup-show-form {
+  display: contents;
+}
+
 .lineup-show-toggle {
   display: inline-flex;
   align-items: center;
@@ -2858,8 +2867,12 @@ watchlist-reorder[aria-busy="true"] {
   cursor: pointer;
 }
 
-.lineup-choice.is-selected {
+.lineup-choice:has(input:checked) {
   background: var(--bg-subtle);
+}
+
+.lineup-watchlists-section:has([data-lineup-choice-input]:checked) .lineup-watchlists-later {
+  display: none;
 }
 
 .lineup-choice-label {

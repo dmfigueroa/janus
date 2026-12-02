@@ -40,23 +40,35 @@
         {% endif %}
         <p class="lineup-row-meta">{{ row.description }}</p>
       </div>
-      <label class="lineup-show-toggle" for="lineup-show-{{ row.key }}">
-        <input
-          id="lineup-show-{{ row.key }}"
-          class="lineup-show-input"
-          type="checkbox"
-          {% if row.enabled %}checked{% endif %}
-          data-lineup-enable
-          data-lineup-ref="{{ row.reference_token }}"
-          hx-post="/v2/rotations/enable"
-          hx-trigger="enable-change"
-          hx-target="#lineups-list"
-          hx-swap="outerHTML"
-        />
-        <span class="lineup-show-label">
-          Show <span class="visually-hidden">{{ row.name }} on Watch Now</span>
-        </span>
-      </label>
+      <form
+        class="lineup-show-form"
+        method="post"
+        action="/v2/rotations/enable"
+        hx-post="/v2/rotations/enable"
+        hx-trigger="change"
+        hx-target="#lineup-reorder"
+        hx-swap="innerHTML"
+        hx-sync="#lineup-reorder:queue all"
+        hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+        data-lineup-enable-form
+      >
+        <input type="hidden" name="reference" value="{{ row.reference_token }}" />
+        <input type="hidden" name="enabled" value="false" />
+        <label class="lineup-show-toggle" for="lineup-show-{{ row.key }}">
+          <input
+            id="lineup-show-{{ row.key }}"
+            class="lineup-show-input"
+            type="checkbox"
+            name="enabled"
+            value="true"
+            {% if row.enabled %}checked{% endif %}
+            data-lineup-enable
+          />
+          <span class="lineup-show-label">
+            Show <span class="visually-hidden">{{ row.name }} on Watch Now</span>
+          </span>
+        </label>
+      </form>
       <div class="lineup-row-actions">
         <button
           type="button"

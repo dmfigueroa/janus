@@ -7,6 +7,7 @@
   hx-post="{{ form.action }}"
   hx-target="#lineup-editor-form"
   hx-swap="outerHTML"
+  hx-disabled-elt="find input, find button"
   data-lineup-editor-form
 >
   <header class="dialog-header lineup-dialog-header">
@@ -32,7 +33,7 @@
         {% if let Some(error) = form.name_error %}{{ error }}{% endif %}
       </p>
     </div>
-    <section class="lineup-watchlists-section" aria-label="Watchlists">
+    <lineup-watchlist-filter class="lineup-watchlists-section" role="region" aria-label="Watchlists">
       <div class="lineup-watchlists-header">
         <p class="lineup-watchlists-heading">Watchlists</p>
         <p class="lineup-watchlists-count" aria-live="polite" data-lineup-selected-count>
@@ -68,7 +69,7 @@
       <div class="lineup-choices-list" data-lineup-choices>
         {% for choice in form.choices %}
         <label
-          class="lineup-choice{% if choice.checked %} is-selected{% endif %}"
+          class="lineup-choice"
           for="lineup-choice-{{ choice.id }}"
           data-lineup-choice
           data-choice-name="{{ choice.name }}"
@@ -101,15 +102,11 @@
           Clear filters
         </button>
       </div>
-      <p
-        class="lineup-watchlists-later"
-        data-lineup-add-later
-        {% if form.selected_count > 0 %}hidden{% endif %}
-      >
+      <p class="lineup-watchlists-later" data-lineup-add-later>
         You can add watchlists later.
       </p>
       {% endif %}
-    </section>
+    </lineup-watchlist-filter>
     <p
       id="lineup-editor-error"
       class="form-error"
@@ -121,7 +118,6 @@
     </p>
   </fieldset>
   <footer class="dialog-footer lineup-dialog-footer">
-    <span class="visually-hidden" role="status" aria-live="polite" data-lineup-saving-status></span>
     <button
       type="button"
       class="button-secondary"
@@ -131,14 +127,9 @@
     >
       Cancel
     </button>
-    <button
-      type="submit"
-      class="button-primary"
-      data-lineup-editor-submit
-      data-idle-label="{{ form.submit_label }}"
-      data-busy-label="Saving…"
-    >
-      {{ form.submit_label }}
+    <button type="submit" class="button-primary" data-lineup-editor-submit>
+      <span class="submit-label-idle">{{ form.submit_label }}</span>
+      <span class="submit-label-busy" aria-hidden="true">Saving…</span>
     </button>
   </footer>
 </form>

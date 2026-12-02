@@ -1,9 +1,95 @@
-use crate::features::lineups::{Lineup, LineupReference, LineupRejection, SystemLineupKey};
+use crate::features::lineups::{
+    Lineup, LineupErrorField, LineupReference, LineupRejection, LineupRejectionCode,
+    SystemLineupKey,
+};
 use crate::features::watchlists::mcp::paged::summary_json;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Deserializer, Serialize, de};
+use serde_json::{Value, json};
+use std::fmt;
 
 const INTERNAL_ERROR_MESSAGE: &str =
     "The operation failed unexpectedly. Verify its state before retrying.";
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PositiveId(pub i64);
+
+impl<'de> Deserialize<'de> for PositiveId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct PositiveIdVisitor;
+
+        impl de::Visitor<'_> for PositiveIdVisitor {
+            type Value = PositiveId;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a positive integer")
+            }
+
+            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Self::Value, E> {
+                (value > 0)
+                    .then_some(PositiveId(value))
+                    .ok_or_else(|| E::custom("expected positive integer"))
+            }
+
+            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Self::Value, E> {
+                i64::try_from(value)
+                    .ok()
+                    .filter(|&id| id > 0)
+                    .map(PositiveId)
+                    .ok_or_else(|| E::custom("expected positive integer"))
+            }
+
+            fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {
+                (value.is_finite()
+                    && value.fract() == 0.0
+                    && value > 0.0
+                    && value < i64::MAX as f64)
+                    .then_some(PositiveId(value as i64))
+                    .ok_or_else(|| E::custom("expected positive integer"))
+            }
+        }
+
+        deserializer.deserialize_any(PositiveIdVisitor)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub(super) enum McpLineupReference {
+    System { key: SystemLineupKey },
+    Custom { id: PositiveId },
+}
+
+impl From<McpLineupReference> for LineupReference {
+    fn from(reference: McpLineupReference) -> Self {
+        match reference {
+            McpLineupReference::System { key } => Self::System(key),
+            McpLineupReference::Custom { id } => Self::Custom(id.0),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct BatchRejectionEntry {
+    index: usize,
+    success: bool,
+    code: LineupRejectionCode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<LineupErrorField>,
+    message: String,
+}
+
+#[derive(Serialize)]
+struct CommandRejectionBody {
+    success: bool,
+    code: LineupRejectionCode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<LineupErrorField>,
+    message: String,
+}
+
+fn to_value(body: impl Serialize) -> Value {
+    serde_json::to_value(body).expect("static MCP envelope structs always serialize")
+}
 
 pub fn list_envelope(lineups: &[Lineup]) -> Value {
     json!({
@@ -49,15 +135,13 @@ pub fn batch_success_entry(index: usize, code: &'static str) -> Value {
 }
 
 pub fn batch_rejection_entry(index: usize, rejection: LineupRejection) -> Value {
-    let mut entry = Map::new();
-    entry.insert("index".into(), json!(index));
-    entry.insert("success".into(), json!(false));
-    entry.insert("code".into(), json!(rejection.code.as_str()));
-    if let Some(field) = rejection.field {
-        entry.insert("field".into(), json!(field.as_str()));
-    }
-    entry.insert("message".into(), json!(rejection.message));
-    Value::Object(entry)
+    to_value(BatchRejectionEntry {
+        index,
+        success: false,
+        code: rejection.code,
+        field: rejection.field,
+        message: rejection.message,
+    })
 }
 
 pub fn batch_invalid_entry(index: usize) -> Value {
@@ -81,16 +165,12 @@ pub(super) fn batch_internal_error_entry(index: usize) -> Value {
 pub fn command_envelope(outcome: Result<(), LineupRejection>) -> Value {
     match outcome {
         Ok(()) => json!({ "success": true }),
-        Err(rejection) => {
-            let mut body = Map::new();
-            body.insert("success".into(), json!(false));
-            body.insert("code".into(), json!(rejection.code.as_str()));
-            if let Some(field) = rejection.field {
-                body.insert("field".into(), json!(field.as_str()));
-            }
-            body.insert("message".into(), json!(rejection.message));
-            Value::Object(body)
-        }
+        Err(rejection) => to_value(CommandRejectionBody {
+            success: false,
+            code: rejection.code,
+            field: rejection.field,
+            message: rejection.message,
+        }),
     }
 }
 
@@ -110,10 +190,10 @@ fn lineup_json(lineup: &Lineup) -> Value {
             "enabled": system.identity.enabled,
             "rank": system.identity.rank,
             "kind": "system",
-            "systemKey": system.system_key.as_str(),
+            "systemKey": system.system_key,
             "reference": {
                 "kind": "system",
-                "key": system.system_key.as_str(),
+                "key": system.system_key,
             },
             "eligibleWatchlists": system.eligible_watchlists.iter().map(summary_json).collect::<Vec<_>>(),
             "eligibleCount": system.eligible_watchlists.len(),
@@ -134,52 +214,5 @@ fn lineup_json(lineup: &Lineup) -> Value {
             "eligibleWatchlists": custom.eligible_watchlists.iter().map(summary_json).collect::<Vec<_>>(),
             "eligibleCount": custom.eligible_watchlists.len(),
         }),
-    }
-}
-
-pub(super) fn parse_reference_arg(
-    arguments: &Map<String, Value>,
-    tool_name: &str,
-) -> Result<LineupReference, String> {
-    let Some(reference) = arguments.get("reference") else {
-        return Err(format!(
-            "Invalid arguments for tool {tool_name}: reference is required."
-        ));
-    };
-    parse_reference_value(reference)
-        .ok_or_else(|| format!("Invalid arguments for tool {tool_name}: invalid lineup reference."))
-}
-
-pub(super) fn parse_reference_value(value: &Value) -> Option<LineupReference> {
-    let reference = value.as_object()?;
-    match reference.get("kind").and_then(Value::as_str)? {
-        "system" => reference
-            .get("key")
-            .and_then(Value::as_str)
-            .and_then(SystemLineupKey::parse)
-            .map(LineupReference::System),
-        "custom" => reference
-            .get("id")
-            .and_then(positive_json_integer)
-            .map(LineupReference::Custom),
-        _ => None,
-    }
-}
-
-pub(super) fn positive_json_integer(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(number) => number
-            .as_i64()
-            .or_else(|| {
-                number.as_f64().and_then(|value| {
-                    (value.is_finite()
-                        && value.fract() == 0.0
-                        && value > 0.0
-                        && value < i64::MAX as f64)
-                        .then_some(value as i64)
-                })
-            })
-            .filter(|id| *id > 0),
-        _ => None,
     }
 }

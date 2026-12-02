@@ -1,9 +1,12 @@
 use super::{LineupReference, matches_reference, storage};
 use sea_orm::{ConnectionTrait, DbErr};
+use serde::Serialize;
 use std::collections::HashSet;
+use std::fmt;
 use unicode_normalization::UnicodeNormalization;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LineupErrorField {
     Name,
 }
@@ -16,7 +19,8 @@ impl LineupErrorField {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LineupRejectionCode {
     ValidationError,
     NotFound,
@@ -74,6 +78,52 @@ impl LineupRejection {
     }
 }
 
+impl fmt::Display for LineupRejection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for LineupRejection {}
+
+#[derive(Debug)]
+pub enum LineupError {
+    Rejected(LineupRejection),
+    Database(DbErr),
+}
+
+impl LineupError {
+    pub fn into_rejection(self) -> Result<LineupRejection, DbErr> {
+        match self {
+            Self::Rejected(rejection) => Ok(rejection),
+            Self::Database(error) => Err(error),
+        }
+    }
+}
+
+impl From<LineupRejection> for LineupError {
+    fn from(rejection: LineupRejection) -> Self {
+        Self::Rejected(rejection)
+    }
+}
+
+impl From<DbErr> for LineupError {
+    fn from(error: DbErr) -> Self {
+        Self::Database(error)
+    }
+}
+
+impl fmt::Display for LineupError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rejected(rejection) => rejection.fmt(formatter),
+            Self::Database(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for LineupError {}
+
 pub(super) fn find_target(
     existing: &[storage::StoredLineup],
     reference: LineupReference,
@@ -87,13 +137,12 @@ pub(super) fn find_target(
 }
 
 pub(super) fn find_custom_target(existing: &[storage::StoredLineup], id: i64) -> Option<i64> {
-    if id <= 0 {
-        return None;
-    }
-    existing.iter().find_map(|entry| match entry {
-        storage::StoredLineup::Custom { identity } if identity.id == id => Some(identity.id),
-        _ => None,
-    })
+    (id > 0).then(|| {
+        existing.iter().find_map(|entry| match entry {
+            storage::StoredLineup::Custom { identity } if identity.id == id => Some(identity.id),
+            _ => None,
+        })
+    })?
 }
 
 pub(super) fn validate_custom_name<'a>(
@@ -108,24 +157,20 @@ pub(super) fn validate_custom_name<'a>(
         ));
     }
     let normalized = unicode_case_fold(trimmed);
-    for entry in existing {
-        let identity = entry.identity();
-        if Some(identity.id) == exclude_id {
-            continue;
-        }
-        if unicode_case_fold(&identity.name) == normalized {
-            if entry.is_system() {
-                return Err(LineupRejection::name_validation(format!(
-                    "{} is reserved for an automatic lineup.",
-                    identity.name
-                )));
-            }
-            return Err(LineupRejection::name_validation(
-                "That lineup name is already used.",
-            ));
-        }
+    let conflict = existing
+        .iter()
+        .filter(|entry| Some(entry.identity().id) != exclude_id)
+        .find(|entry| unicode_case_fold(&entry.identity().name) == normalized);
+    match conflict {
+        Some(entry) if entry.is_system() => Err(LineupRejection::name_validation(format!(
+            "{} is reserved for an automatic lineup.",
+            entry.identity().name
+        ))),
+        Some(_) => Err(LineupRejection::name_validation(
+            "That lineup name is already used.",
+        )),
+        None => Ok(trimmed),
     }
-    Ok(trimmed)
 }
 
 fn unicode_case_fold(value: &str) -> String {
@@ -140,13 +185,13 @@ pub(super) async fn valid_watchlists<C: ConnectionTrait>(
         return Ok(true);
     }
     let mut distinct = HashSet::with_capacity(watchlist_ids.len());
-    for &id in watchlist_ids {
-        if id <= 0 || !distinct.insert(id) {
-            return Ok(false);
-        }
+    if !watchlist_ids
+        .iter()
+        .all(|&id| id > 0 && distinct.insert(id))
+    {
+        return Ok(false);
     }
-    let count = storage::existing_watchlist_count(connection, watchlist_ids).await?;
-    Ok(count == watchlist_ids.len())
+    Ok(storage::existing_watchlist_count(connection, watchlist_ids).await? == watchlist_ids.len())
 }
 
 pub(super) fn resolve_complete_order(
@@ -157,14 +202,11 @@ pub(super) fn resolve_complete_order(
         return None;
     }
     let mut seen = HashSet::with_capacity(existing.len());
-    let mut ordered = Vec::with_capacity(existing.len());
-    for &reference in references {
-        let target = find_target(existing, reference)?;
-        let id = target.identity().id;
-        if !seen.insert(id) {
-            return None;
-        }
-        ordered.push(id);
-    }
-    Some(ordered)
+    references
+        .iter()
+        .map(|&reference| {
+            let id = find_target(existing, reference)?.identity().id;
+            seen.insert(id).then_some(id)
+        })
+        .collect()
 }

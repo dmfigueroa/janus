@@ -1,6 +1,7 @@
 {% extends "layout.html" %} {% block title %}{{ view.name }} · Janus{% endblock %} {% block scripts
 %}
 <script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main class="home">
   {% include "lineup-detail-shell.html" %}

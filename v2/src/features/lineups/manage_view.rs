@@ -1,4 +1,4 @@
-use super::{CustomLineup, Lineup, LineupReference, SystemLineupKey};
+use super::{CustomLineup, Lineup};
 use crate::features::watchlists::WatchlistSummary;
 use std::collections::HashSet;
 
@@ -59,7 +59,7 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
     };
     ManageLineupRowView {
         key,
-        reference_token: format_reference_token(reference),
+        reference_token: reference.to_string(),
         name: identity.name.clone(),
         is_custom,
         custom_id,
@@ -181,32 +181,27 @@ impl LineupEditorView {
         let is_edit = lineup_id.is_some();
         let selected_set: HashSet<i64> = draft.selected_ids.iter().copied().collect();
         let search_lower = draft.search.to_lowercase();
-        let mut choices = Vec::with_capacity(watchlists.len());
-        let mut selected_count = 0;
-        let mut has_visible_choices = false;
-        for summary in watchlists {
-            let id = summary.watchlist.id;
-            let checked = selected_set.contains(&id);
-            if checked {
-                selected_count += 1;
-            }
-            let matches_search = search_lower.is_empty()
-                || summary
-                    .watchlist
-                    .name
-                    .to_lowercase()
-                    .contains(&search_lower);
-            let visible = matches_search && (!draft.selected_only || checked);
-            if visible {
-                has_visible_choices = true;
-            }
-            choices.push(LineupWatchlistChoice {
-                id,
-                name: summary.watchlist.name.clone(),
-                checked,
-                visible,
-            });
-        }
+        let choices: Vec<LineupWatchlistChoice> = watchlists
+            .iter()
+            .map(|summary| {
+                let id = summary.watchlist.id;
+                let checked = selected_set.contains(&id);
+                let matches_search = search_lower.is_empty()
+                    || summary
+                        .watchlist
+                        .name
+                        .to_lowercase()
+                        .contains(&search_lower);
+                LineupWatchlistChoice {
+                    id,
+                    name: summary.watchlist.name.clone(),
+                    checked,
+                    visible: matches_search && (!draft.selected_only || checked),
+                }
+            })
+            .collect();
+        let selected_count = choices.iter().filter(|choice| choice.checked).count();
+        let has_visible_choices = choices.iter().any(|choice| choice.visible);
         let action = match lineup_id {
             Some(id) => format!("/v2/rotations/custom/{id}"),
             None => "/v2/rotations".to_owned(),
@@ -256,29 +251,4 @@ impl LineupDeleteView {
             error,
         }
     }
-}
-
-pub fn format_reference_token(reference: LineupReference) -> String {
-    match reference {
-        LineupReference::System(key) => format!("system:{}", key.as_str()),
-        LineupReference::Custom(id) => format!("custom:{id}"),
-    }
-}
-
-pub fn parse_reference_token(token: &str) -> Option<LineupReference> {
-    let trimmed = token.trim();
-    if let Some(key) = trimmed.strip_prefix("system:") {
-        return SystemLineupKey::parse(key).map(LineupReference::System);
-    }
-    if let Some(raw_id) = trimmed.strip_prefix("custom:") {
-        if !raw_id.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        return raw_id
-            .parse::<i64>()
-            .ok()
-            .filter(|id| *id > 0)
-            .map(LineupReference::Custom);
-    }
-    None
 }
