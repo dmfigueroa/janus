@@ -5,7 +5,7 @@
 Read the relevant on-demand document before exploring or modifying an area:
 
 - **v1 (`src/`) architecture, file placement, and TanStack Start boundaries:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
-- **v1 coding style (JSX ownership, declarative/functional preferences):** [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Coding standards (v1 & v2 — declarative style, Rust/library reuse, modern JS/CSS, JSX ownership):** [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **v2 (`v2/`) routes, module ownership, setup, checks, tests, and visual parity rules:** [`v2/README.md`](v2/README.md).
 - **v2 parity baseline, checklist, and UI mapping:** [`v2/PARITY.md`](v2/PARITY.md) and [`v2/V1-UI-MAP.md`](v2/V1-UI-MAP.md).
 - **Container deployment, v1/v2 coexistence, and demo seeding:** [`deploy/README.md`](deploy/README.md).
@@ -68,13 +68,11 @@ Agents should commit and push work frequently without explicit user request, and
 
 Before writing new Rust or reviewing Rust changes under `v2/`, load the `rust-best-practices` skill and apply it as the review baseline. If that skill is unavailable, work from Apollo's upstream handbook at <https://github.com/apollographql/rust-best-practices> instead and say which source you used.
 
-- Follow the three coding principles in [`CONTRIBUTING.md`](CONTRIBUTING.md): prefer declarative over imperative code, use Rust and library features (`serde` derives, `form_urlencoded`, `FromStr`/`Display`/`TryFrom`/`IntoResponse`, Axum extractors, iterator combinators, single error enums with `?`) instead of rolling your own parsers or nested `Result<Result<...>>`, and split modules cleanly by responsibility (`<= 300` code lines per `v2/src/**/*.rs` file).
-
 ## V2 Frontend
 
-- All first-party V2 browser JavaScript is loaded as ES modules. Name each script after one cohesive responsibility; do not create `*-helpers.js` or `*-utils.js` grab-bags.
-- Prefer declarative HTML, HTMX, and modern CSS (`<dialog closedby="any">`, `commandfor` / `command="request-close"`, `popover="auto"` + `popovertarget`, `hx-sync` on a stable host element, `hx-disabled-elt`, paired hidden/checkbox inputs, CSS `:placeholder-shown`, `:has()`, `@scope`, `display: contents`, `.htmx-request`, `autofocus`) over imperative JS reimplementations or state-class toggling.
-- Register DOM listeners explicitly 1-by-1 (`target.addEventListener("event", handler, { signal })` with an `AbortController` or matching `removeEventListener`); do not pack event/handler pairs into arrays or loops. Keep functions shallow (`complexity <= 8`, `max-depth <= 3`, `no-nested-ternary`).
+- All first-party V2 browser JavaScript is loaded as ES modules.
+- Prefer native HTML and CSS (`<dialog closedby="any">`, `commandfor` / `command="request-close"`, `popover="auto"` + `popovertarget`, CSS `:placeholder-shown`, `:has()`, `autofocus`) over custom JS reimplementations or browser fallbacks.
+- Register DOM listeners explicitly 1-by-1 (`target.addEventListener("event", handler)` / `removeEventListener`); do not pack event/handler pairs into arrays or loops.
 - Use relative units and Open Props tokens for spacing, type and sizing. Add fixed units only where the browser requires them, such as hairline borders.
 - Before changing V2 visuals or making any layout/parity claim, follow the local preview, screenshot comparison, and `390x844`/`1280x800` measurement rules in [`v2/README.md`](v2/README.md); never use a remote preview deployment as the development loop.
 - A new V2 affordance needs a V1 counterpart (confirmed via [`v2/V1-UI-MAP.md`](v2/V1-UI-MAP.md) and [`v2/PARITY.md`](v2/PARITY.md)) or an explicit user request. In review, treat an unrequested control, glyph, or interaction without a V1 counterpart as a defect to remove.
