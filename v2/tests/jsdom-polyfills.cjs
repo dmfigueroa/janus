@@ -1,3 +1,8 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+const staticDirectory = path.resolve(__dirname, "../static");
+
 function patchHtmlDialogElement(window) {
   const prototype = window.HTMLDialogElement?.prototype;
   if (!prototype) return;
@@ -30,4 +35,26 @@ function patchCssEscape(window) {
   window.CSS.escape ??= (value) => value;
 }
 
-module.exports = { patchCssEscape, patchHtmlDialogElement, patchXPathEvaluate };
+function installNotificationsModule(window) {
+  if (window.__janusNotificationsLoaded) return;
+  window.__janusNotificationsLoaded = true;
+  const source = fs
+    .readFileSync(path.join(staticDirectory, "notifications.js"), "utf8")
+    .replaceAll(/^export /gm, "");
+  window.eval(source);
+}
+
+function evalStaticModule(window, fileName) {
+  const raw = fs.readFileSync(path.join(staticDirectory, fileName), "utf8");
+  if (raw.includes('"@janus/notifications"')) installNotificationsModule(window);
+  const source = raw.replaceAll(/^import\s[\s\S]*?;\r?\n/gm, "").replaceAll(/^export /gm, "");
+  window.eval(source);
+}
+
+module.exports = {
+  evalStaticModule,
+  installNotificationsModule,
+  patchCssEscape,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+};

@@ -1,3 +1,4 @@
+import { showNotification } from "@janus/notifications";
 import { bindWatchlistComboboxes } from "@janus/search-watchlist-combobox";
 
 const GENERIC_CUSTOM_ERROR = "Unable to create custom item. Please try again.";
@@ -158,30 +159,13 @@ function onChange(event) {
   if (dialog) syncInsertion(dialog);
 }
 
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function onAdded(event) {
   const dialog = searchDialog();
   if (dialog?.open) dialog.close();
-  const notification = document.querySelector("#notification");
-  if (!(notification instanceof HTMLElement)) return;
   const message = event.detail?.message;
-  notification.textContent =
-    typeof message === "string" && message.length > 0 ? message : "Added to watchlist";
-  notification.hidden = false;
-  if (prefersReducedMotion() || typeof notification.animate !== "function") return;
-  notification.animate(
-    [
-      { opacity: 0, transform: "translateY(100%)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ],
-    {
-      duration: 200,
-      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
-      fill: "both",
-    },
+  showNotification(
+    typeof message === "string" && message.length > 0 ? message : "Added to watchlist",
+    { animate: true },
   );
 }
 

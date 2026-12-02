@@ -4,6 +4,7 @@ const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
+  evalStaticModule,
   patchCssEscape,
   patchHtmlDialogElement,
   patchXPathEvaluate,
@@ -55,7 +56,7 @@ async function verifyReorder({ failPost, methods, status }) {
     const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
     window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+    evalStaticModule(window, "app.js");
     installReorderModules(window);
     await htmxReady;
     const settled = whenReorderSettled(window, status);
@@ -146,7 +147,7 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
     patchHtmlDialogElement(window);
     const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
+    evalStaticModule(window, "watchlist-dialog.js");
     await htmxReady;
     const menuItem = window.document.querySelector('[data-watchlist-dialog-open="edit"]');
     menuItem.focus();

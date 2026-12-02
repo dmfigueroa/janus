@@ -4,9 +4,9 @@ import {
   requestElement,
   restoreItemFocus,
   showFormError,
-  showItemNotification,
   syncPosterPreview,
 } from "@janus/item-edit-fields";
+import { showNotification } from "@janus/notifications";
 
 const GENERIC_SAVE_ERROR = "Failed to save changes. Please try again.";
 
@@ -15,7 +15,6 @@ class ItemEditDialog {
   pendingFocus = null;
   openingItem = false;
   activeOpenRequest = null;
-  notificationTimeout = 0;
 
   constructor(dialog) {
     this.dialog = dialog;
@@ -50,7 +49,6 @@ class ItemEditDialog {
     document.removeEventListener("htmx:abort", this.onAbort);
     this.dialog.removeEventListener("cancel", this.onCancel);
     this.dialog.removeEventListener("close", this.restoreFocus);
-    window.clearTimeout(this.notificationTimeout);
     window.removeEventListener("pagehide", this.disconnect);
   };
 
@@ -90,10 +88,7 @@ class ItemEditDialog {
       expanded: expandedWatchedItemIds(),
     };
     if (this.dialog.open) this.dialog.close();
-    this.notificationTimeout = showItemNotification(
-      detail?.message || "Changes saved successfully",
-      this.notificationTimeout,
-    );
+    showNotification(detail?.message || "Changes saved successfully");
   };
 
   onRequest = (event) => {

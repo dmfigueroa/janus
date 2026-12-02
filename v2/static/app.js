@@ -1,32 +1,18 @@
-let notificationDismissTimer = 0;
-
-function hideRequestError() {
-  document.getElementById("request-error")?.setAttribute("hidden", "");
-}
-
-function hideNotification() {
-  window.clearTimeout(notificationDismissTimer);
-  notificationDismissTimer = 0;
-  document.getElementById("notification")?.setAttribute("hidden", "");
-}
-
-function showRequestFailure(message) {
-  const banner = document.getElementById("request-error");
-  if (!banner) return;
-  hideNotification();
-  banner.textContent = message;
-  banner.removeAttribute("hidden");
-}
+import {
+  hideRequestError,
+  scheduleNotificationDismiss,
+  showRequestError,
+} from "@janus/notifications";
 
 function showResponseError(event) {
   if (event.defaultPrevented) return;
   const message = event.detail?.xhr?.getResponseHeader("x-janus-message");
-  showRequestFailure(message || "Request failed. Please try again.");
+  showRequestError(message || "Request failed. Please try again.");
 }
 
 function showSendError(event) {
   if (event.defaultPrevented) return;
-  showRequestFailure("Request failed. Please try again.");
+  showRequestError("Request failed. Please try again.");
 }
 
 function clearRequestErrorOnSuccess(event) {
@@ -70,16 +56,10 @@ document.addEventListener("click", (event) => {
   syncWatchlistFilterToggle(button.dataset.unwatched === "true");
 });
 
-function scheduleNotificationDismiss(event) {
+function onNotificationSwap(event) {
   const notification = event.target;
   if (!(notification instanceof HTMLElement) || notification.id !== "notification") return;
-  window.clearTimeout(notificationDismissTimer);
-  if (notification.hidden) return;
-  hideRequestError();
-  const duration = Number(notification.dataset.dismissMs) || 5000;
-  notificationDismissTimer = window.setTimeout(() => {
-    notification.hidden = true;
-  }, duration);
+  scheduleNotificationDismiss(notification);
 }
 
 document.addEventListener("htmx:responseError", showResponseError);
@@ -87,7 +67,4 @@ document.addEventListener("htmx:sendError", showSendError);
 document.addEventListener("htmx:beforeRequest", markCardBusy);
 document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
-document.addEventListener("htmx:oobAfterSwap", scheduleNotificationDismiss);
-document.addEventListener("watchlist-saved", hideRequestError);
-document.addEventListener("watchlist-item-saved", hideRequestError);
-document.addEventListener("search-added", hideRequestError);
+document.addEventListener("htmx:oobAfterSwap", onNotificationSwap);

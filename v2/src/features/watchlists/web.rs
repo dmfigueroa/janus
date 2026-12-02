@@ -82,19 +82,19 @@ struct ListPage<'a> {
     view: &'a BrowseView,
     form: &'a WatchlistForm,
     nav: crate::features::PrimaryNav,
-    totals_oob: bool,
+    include_header_totals_update: bool,
 }
 #[derive(Template)]
 #[template(path = "watchlist-browse.html")]
 struct BrowseFragment<'a> {
     view: &'a BrowseView,
-    totals_oob: bool,
+    include_header_totals_update: bool,
 }
 
 pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
     BrowseFragment {
         view,
-        totals_oob: true,
+        include_header_totals_update: true,
     }
     .render()
 }
@@ -122,14 +122,14 @@ pub async fn list(
             match representation {
                 Representation::Html => BrowseFragment {
                     view: &view,
-                    totals_oob: true,
+                    include_header_totals_update: true,
                 }
                 .render(),
                 Representation::Page | Representation::Json => ListPage {
                     view: &view,
                     form: &form,
                     nav: crate::features::PrimaryNav::lists(),
-                    totals_oob: false,
+                    include_header_totals_update: false,
                 }
                 .render(),
             }

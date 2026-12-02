@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
+const { evalStaticModule } = require("./jsdom-polyfills.cjs");
 const {
   installReorderModules,
   openReorderPage,
@@ -157,7 +158,7 @@ test("collapsed watched groups reject incoming drops while expanded groups accep
   );
   const { window } = dom;
   window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  evalStaticModule(window, "app.js");
   installReorderModules(window);
   const timelineElement = window.document.querySelector("watchlist-reorder");
   const group = window.document.querySelector("details");

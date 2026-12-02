@@ -63,17 +63,6 @@ export function requestElement(event) {
   return element instanceof Element ? element : null;
 }
 
-export function showItemNotification(message, previousTimeout) {
-  const notification = document.getElementById("notification");
-  if (!notification) return 0;
-  notification.textContent = message;
-  notification.removeAttribute("hidden");
-  window.clearTimeout(previousTimeout);
-  return window.setTimeout(() => {
-    notification.setAttribute("hidden", "");
-  }, 4000);
-}
-
 export function showFormError(form, message) {
   const error = form.querySelector("#item-edit-form-error");
   if (error) error.textContent = message;

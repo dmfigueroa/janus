@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
+const { evalStaticModule } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function page(cardHeights) {
@@ -121,7 +122,7 @@ test("search status and continuation lifecycle stay inside the Watchlist browser
 test("aborted browse requests clear aria-busy and local errors suppress global request-error", () => {
   const dom = openPage([410]);
   const { window } = dom;
-  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  evalStaticModule(window, "app.js");
   const browser = window.document.querySelector("watchlist-browser");
   const browse = browser.querySelector("#watchlist-browse");
   const search = browser.querySelector("#watchlist-search");
@@ -174,5 +175,30 @@ test("aborted browse requests clear aria-busy and local errors suppress global r
   notification.hidden = false;
   notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
   assert.equal(requestError.hidden, true);
+
+  window.showRequestError("Save failed.");
+  assert.equal(requestError.hidden, false);
+  assert.equal(notification.hidden, true);
+
+  const timers = [];
+  window.setTimeout = (callback, delay) => {
+    const id = timers.length + 1;
+    timers.push({ id, callback, delay, cleared: false });
+    return id;
+  };
+  window.clearTimeout = (id) => {
+    const entry = timers.find((timer) => timer.id === id);
+    if (entry) entry.cleared = true;
+  };
+
+  window.showNotification("Watchlist created successfully");
+  assert.equal(requestError.hidden, true);
+  assert.equal(notification.hidden, false);
+  assert.equal(timers.length, 1);
+
+  window.showNotification("Second notice");
+  assert.equal(timers[0].cleared, true);
+  assert.equal(timers.length, 2);
+  assert.equal(notification.textContent, "Second notice");
   dom.window.close();
 });

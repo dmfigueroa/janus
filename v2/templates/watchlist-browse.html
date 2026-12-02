@@ -56,6 +56,6 @@
   </nav>
   {% endif %}
 </div>
-{% if totals_oob %}
+{% if include_header_totals_update %}
 <p id="home-totals" class="home-totals" hx-swap-oob="outerHTML">{{view.totals}}</p>
 {% endif %}

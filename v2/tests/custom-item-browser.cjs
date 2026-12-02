@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
-const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
+const { installNotificationsModule, patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function searchPage() {
@@ -68,12 +68,13 @@ function detailFragment() {
 
 function installSearchModules(window) {
   window.matchMedia = () => ({ matches: true });
+  installNotificationsModule(window);
   const combobox = fs
     .readFileSync(path.join(root, "static/search-watchlist-combobox.js"), "utf8")
     .replaceAll(/^export /gm, "");
   const dialog = fs
     .readFileSync(path.join(root, "static/search-dialog.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
+    .replaceAll(/^import\s[\s\S]*?;\r?\n/gm, "");
   window.eval(`${combobox}\n${dialog}`);
 }
 

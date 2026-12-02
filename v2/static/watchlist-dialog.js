@@ -1,3 +1,5 @@
+import { showNotification } from "@janus/notifications";
+
 function eventSource(event) {
   const source = event.detail?.elt ?? event.detail?.requestConfig?.elt ?? event.target;
   return source instanceof Element ? source : null;
@@ -7,7 +9,6 @@ class WatchlistDialog extends HTMLElement {
   returnFocus = null;
   pendingFocus = null;
   committedDefaults = null;
-  notificationTimeout = 0;
   controller = null;
 
   connectedCallback() {
@@ -31,8 +32,6 @@ class WatchlistDialog extends HTMLElement {
   disconnectedCallback() {
     this.controller?.abort();
     this.controller = null;
-    window.clearTimeout(this.notificationTimeout);
-    this.notificationTimeout = 0;
     this.returnFocus = null;
     this.pendingFocus = null;
   }
@@ -62,7 +61,7 @@ class WatchlistDialog extends HTMLElement {
       trigger: this.returnFocus?.dataset.watchlistDialogTrigger || null,
     };
     if (this.dialog?.open) this.dialog.close();
-    this.showNotification(detail?.message || "Changes saved.");
+    showNotification(detail?.message || "Changes saved.");
   };
 
   onOobSwap = (event) => {
@@ -187,17 +186,6 @@ class WatchlistDialog extends HTMLElement {
 
   isRefreshTarget(target) {
     return target?.id === "watchlist-browse" || target?.matches?.(".watchlist");
-  }
-
-  showNotification(message) {
-    const notification = document.getElementById("notification");
-    if (!notification) return;
-    notification.textContent = message;
-    notification.removeAttribute("hidden");
-    window.clearTimeout(this.notificationTimeout);
-    this.notificationTimeout = window.setTimeout(() => {
-      notification.setAttribute("hidden", "");
-    }, 4000);
   }
 }
 

@@ -6,6 +6,13 @@
     <title>Janus v2 · Development</title>
     <link rel="stylesheet" href="{{ crate::assets::VENDOR_OPEN_PROPS_MIN_CSS_URL }}" />
     <link rel="stylesheet" href="{{ crate::assets::APP_CSS_URL }}" />
+    <script type="importmap">
+      {
+        "imports": {
+          "@janus/notifications": "{{ crate::assets::NOTIFICATIONS_JS_URL|safe }}"
+        }
+      }
+    </script>
     <script type="module" src="{{ crate::assets::APP_JS_URL }}"></script>
   </head>
   <body>

@@ -1,6 +1,7 @@
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
+const { evalStaticModule } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 
 function installReorderModules(window) {
@@ -88,7 +89,7 @@ function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
   }
   window.document.addEventListener("reorder", respondToTrigger);
   window.document.addEventListener("reconcile", respondToTrigger);
-  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  evalStaticModule(window, "app.js");
   installReorderModules(window);
   return { dom, window, calls, scrolled };
 }

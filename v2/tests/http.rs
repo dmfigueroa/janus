@@ -171,6 +171,11 @@ async fn pages_reference_the_content_addressed_assets() {
             "{path} missing from {body}"
         );
     }
+    let notifications_url = janus_v2::asset_url("notifications.js").unwrap();
+    assert!(
+        body.contains("<script type=\"importmap\">") && body.contains(notifications_url),
+        "notifications.js importmap missing from {body}"
+    );
     for unused in ["vendor/htmx.min.js", "vendor/Sortable.min.js"] {
         let url = janus_v2::asset_url(unused).unwrap();
         assert!(!body.contains(url), "unused {unused} loaded on smoke page");

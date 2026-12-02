@@ -1,10 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
-const fs = require("node:fs");
-const path = require("node:path");
-const { patchCssEscape, patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
-const root = path.resolve(__dirname, "..");
+const {
+  evalStaticModule,
+  patchCssEscape,
+  patchHtmlDialogElement,
+} = require("./jsdom-polyfills.cjs");
 
 function dialogPage() {
   return `
@@ -38,7 +39,7 @@ function openPage() {
   const { window } = dom;
   patchCssEscape(window);
   patchHtmlDialogElement(window);
-  window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
+  evalStaticModule(window, "watchlist-dialog.js");
   const click = (element) =>
     element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
   const emit = (type, detail) =>

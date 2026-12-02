@@ -4,7 +4,11 @@ const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
-const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const {
+  installNotificationsModule,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+} = require("./jsdom-polyfills.cjs");
 const { installReorderModules } = require("./reorder-browser-fixtures.cjs");
 
 const root = path.resolve(__dirname, "..");
@@ -27,12 +31,13 @@ function patchDom(window) {
 }
 
 function installItemEditModules(window) {
+  installNotificationsModule(window);
   const fields = fs
     .readFileSync(path.join(root, "static/item-edit-fields.js"), "utf8")
     .replaceAll(/^export /gm, "");
   const dialog = fs
     .readFileSync(path.join(root, "static/item-edit-dialog.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
+    .replaceAll(/^import\s[\s\S]*?;\r?\n/gm, "");
   window.eval(`${fields}\n${dialog}`);
 }
 
