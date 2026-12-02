@@ -1,13 +1,14 @@
 pub mod manage_view;
+mod rules;
 mod storage;
 pub mod view;
 pub(crate) mod web;
 mod write;
 
+pub use rules::{LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
-    LineupChanges, LineupErrorField, LineupRejection, LineupRejectionCode, SaveCustomLineup,
-    create_custom_lineup, delete_lineup, reorder_lineups, save_custom_lineup,
-    set_lineup_watchlists, update_lineup,
+    LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,
+    save_custom_lineup, set_lineup_watchlists, update_lineup,
 };
 
 use crate::features::watchlists::{
