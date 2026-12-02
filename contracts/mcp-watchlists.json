@@ -103,6 +103,36 @@
         "annotations": { "readOnlyHint": true, "destructiveHint": false }
       },
       {
+        "name": "create_lineups",
+        "title": "Create lineups",
+        "description": "Create custom lineups in order.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": false }
+      },
+      {
+        "name": "update_lineups",
+        "title": "Update lineups",
+        "description": "Rename or enable lineups.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": false }
+      },
+      {
+        "name": "delete_lineups",
+        "title": "Delete lineups",
+        "description": "Delete custom lineups without deleting watchlists.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": true }
+      },
+      {
+        "name": "set_lineup_watchlists",
+        "title": "Set lineup watchlists",
+        "description": "Replace all configured watchlists in a custom lineup.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true }
+      },
+      {
+        "name": "reorder_lineups",
+        "title": "Reorder lineups",
+        "description": "Replace the complete order of all lineups.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+      },
+      {
         "name": "add_custom_items_to_watchlists",
         "title": "Add custom watchlist items without a provider source",
         "description": "Add one or more manually described items (movie, episode, TV, book, game, or comic) to watchlists without a provider ID. Janus stores supplied metadata directly and does not fetch canonical metadata. Custom episodes require a series title and episode label. Custom TV items are rejected because TV shows must come from TMDB so Janus can expand them into episodes. Custom-ordered destinations require an explicit insertion position. Each requested addition is processed independently and returns an ordered result.",
@@ -114,18 +144,13 @@
       }
     ],
     "pending": [
-      "create_lineups",
-      "delete_lineups",
       "delete_watchlists",
       "merge_watchlists",
       "move_watchlist_items",
       "move_watchlist_parents",
       "remove_watchlist_items",
       "remove_watchlist_parents",
-      "reorder_lineups",
-      "set_lineup_watchlists",
-      "set_watchlist_order",
-      "update_lineups"
+      "set_watchlist_order"
     ]
   },
   "fixture": {
@@ -982,6 +1007,144 @@
           "expect": { "kind": "toolError" }
         }
       ]
+    },
+    {
+      "id": "lineups-create-update-members-reorder-delete-and-validation",
+      "description": "create_lineups, update_lineups, set_lineup_watchlists, reorder_lineups, and delete_lineups match v1 batch isolation, validation, forbidden system rules, and SQLite post-state",
+      "mutating": true,
+      "steps": [
+        {
+          "tool": "create_lineups",
+          "arguments": {
+            "lineups": [
+              { "name": "  Weekend Binge  " },
+              { "name": "movies" },
+              { "name": "weekend binge" },
+              { "name": "   " },
+              { "name": 42 },
+              { "name": "Late Night" }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "set_lineup_watchlists",
+          "arguments": {
+            "reference": { "kind": "custom", "id": 6 },
+            "watchlistIds": [41, 42, 43]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "set_lineup_watchlists",
+          "arguments": {
+            "reference": { "kind": "custom", "id": 6 },
+            "watchlistIds": [41, 41]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "set_lineup_watchlists",
+          "arguments": {
+            "reference": { "kind": "system", "key": "movie" },
+            "watchlistIds": [41]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "update_lineups",
+          "arguments": {
+            "lineups": [
+              { "reference": { "kind": "custom", "id": 6 } },
+              { "reference": { "kind": "system", "key": "movie" }, "enabled": false },
+              {
+                "reference": { "kind": "system", "key": "movie" },
+                "name": "Films",
+                "enabled": true
+              },
+              { "reference": { "kind": "custom", "id": "bad" }, "name": "Invalid" },
+              { "reference": { "kind": "custom", "id": 6 }, "name": "TV", "enabled": false },
+              { "reference": { "kind": "custom", "id": 6 }, "name": "  Weekend Picks " }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "reorder_lineups",
+          "arguments": {
+            "lineups": []
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "reorder_lineups",
+          "arguments": {
+            "lineups": [
+              { "kind": "custom", "id": 27 },
+              { "kind": "system", "key": "comic" },
+              { "kind": "custom", "id": 6 },
+              { "kind": "system", "key": "book" },
+              { "kind": "system", "key": "game" },
+              { "kind": "system", "key": "television" },
+              { "kind": "system", "key": "movie" }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "delete_lineups",
+          "arguments": {
+            "lineups": [
+              { "kind": "system", "key": "movie" },
+              { "kind": "custom", "id": 27 },
+              { "kind": "custom", "id": 27 },
+              { "kind": "custom", "id": 999 },
+              { "kind": "custom", "id": "bad" }
+            ]
+          },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "list_lineups",
+          "arguments": {},
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "lineups-write-tool-errors",
+      "description": "empty batch arrays and malformed command arguments return toolError",
+      "mutating": false,
+      "steps": [
+        {
+          "tool": "create_lineups",
+          "arguments": { "lineups": [] },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "update_lineups",
+          "arguments": { "lineups": [] },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "delete_lineups",
+          "arguments": { "lineups": [] },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "set_lineup_watchlists",
+          "arguments": {
+            "reference": { "kind": "custom", "id": 6 },
+            "watchlistIds": [0]
+          },
+          "expect": { "kind": "toolError" }
+        },
+        {
+          "tool": "reorder_lineups",
+          "arguments": { "lineups": [{ "kind": "custom", "id": 0 }] },
+          "expect": { "kind": "toolError" }
+        }
+      ]
     }
   ],
   "statefulSequences": [
@@ -1233,6 +1396,66 @@
           "actor": "both",
           "tool": "get_lineup",
           "arguments": { "reference": { "kind": "custom", "id": 6 } },
+          "mutating": false
+        }
+      ]
+    },
+    {
+      "id": "v2-lineup-management-and-v1-interleaved",
+      "description": "v2 creates, assigns memberships, updates, reorders, and deletes lineups while v1 edits and reads on the same shared SQLite DB",
+      "steps": [
+        {
+          "actor": "v2",
+          "tool": "create_lineups",
+          "arguments": { "lineups": [{ "name": "V2 Custom" }, { "name": "Temporary" }] },
+          "mutating": true
+        },
+        {
+          "actor": "v2",
+          "tool": "set_lineup_watchlists",
+          "arguments": { "reference": { "kind": "custom", "id": 6 }, "watchlistIds": [41, 42] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "list_lineups",
+          "arguments": {},
+          "mutating": false
+        },
+        {
+          "actor": "v1",
+          "tool": "update_lineups",
+          "arguments": {
+            "lineups": [{ "reference": { "kind": "custom", "id": 6 }, "name": "Shared Custom" }]
+          },
+          "mutating": true
+        },
+        {
+          "actor": "v2",
+          "tool": "reorder_lineups",
+          "arguments": {
+            "lineups": [
+              { "kind": "custom", "id": 6 },
+              { "kind": "system", "key": "movie" },
+              { "kind": "system", "key": "television" },
+              { "kind": "system", "key": "game" },
+              { "kind": "system", "key": "book" },
+              { "kind": "system", "key": "comic" },
+              { "kind": "custom", "id": 12 }
+            ]
+          },
+          "mutating": true
+        },
+        {
+          "actor": "v2",
+          "tool": "delete_lineups",
+          "arguments": { "lineups": [{ "kind": "custom", "id": 12 }] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "list_lineups",
+          "arguments": {},
           "mutating": false
         }
       ]

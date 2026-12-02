@@ -1,10 +1,14 @@
 mod common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
-use janus_v2::mcp::lineups::{contract, contracts, get_envelope, list_envelope};
+use janus_v2::mcp::lineups::{
+    batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry,
+    batch_success_entry, command_envelope, contract, contracts, get_envelope, list_envelope,
+};
 use janus_v2::{
-    CustomLineup, ItemOrderMode, Lineup, LineupIdentity, MediaType, SystemLineup, SystemLineupKey,
-    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
+    CustomLineup, ItemOrderMode, Lineup, LineupErrorField, LineupIdentity, LineupRejection,
+    LineupRejectionCode, MediaType, SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord,
+    WatchlistStats, WatchlistSummary,
 };
 use serde_json::Value;
 
@@ -94,4 +98,48 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
     assert_lineup_output("get_lineup", &get_envelope(Some(&system)));
     assert_lineup_output("get_lineup", &get_envelope(Some(&custom)));
     assert_lineup_output("get_lineup", &get_envelope(None));
+
+    let name_rejection = LineupRejection {
+        code: LineupRejectionCode::ValidationError,
+        field: Some(LineupErrorField::Name),
+        message: "Enter a name for this lineup.".into(),
+    };
+    let forbidden_rejection = LineupRejection {
+        code: LineupRejectionCode::Forbidden,
+        field: None,
+        message: "Automatic lineups cannot be deleted.".into(),
+    };
+
+    assert_lineup_output(
+        "create_lineups",
+        &batch_envelope(vec![
+            batch_created_entry(0, 6),
+            batch_rejection_entry(1, name_rejection.clone()),
+            batch_invalid_entry(2),
+        ]),
+    );
+    assert_lineup_output(
+        "update_lineups",
+        &batch_envelope(vec![
+            batch_success_entry(0, "updated"),
+            batch_rejection_entry(1, name_rejection),
+        ]),
+    );
+    assert_lineup_output(
+        "delete_lineups",
+        &batch_envelope(vec![
+            batch_success_entry(0, "deleted"),
+            batch_rejection_entry(1, forbidden_rejection.clone()),
+        ]),
+    );
+    assert_lineup_output("set_lineup_watchlists", &command_envelope(Ok(())));
+    assert_lineup_output(
+        "set_lineup_watchlists",
+        &command_envelope(Err(forbidden_rejection.clone())),
+    );
+    assert_lineup_output("reorder_lineups", &command_envelope(Ok(())));
+    assert_lineup_output(
+        "reorder_lineups",
+        &command_envelope(Err(forbidden_rejection)),
+    );
 }
