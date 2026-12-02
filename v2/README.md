@@ -78,8 +78,9 @@ The pool has at most two connections, a five-second connect/acquire timeout and 
 SQLite busy timeout. V1 alone owns migrations. No schema-sync/migration features are enabled.
 The existing directory must be mounted, including WAL/SHM sidecars.
 
-- `/v2`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
-- `/v2/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs). Lineup creation, editing, and reordering stay with `#264`.
+- `/v2`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), a `Customize` link to `/v2/rotations`, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
+- `/v2/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /v2/rotations`, `GET /v2/rotations/new`, `POST /v2/rotations/enable`, `POST /v2/rotations/reorder`, `GET/POST /v2/rotations/custom/{id}/edit`, `GET/POST /v2/rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
+- `/v2/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
 - `/v2/static/*`: every embedded static file is hashed with SHA-256 at build time and
   exposes a generated `*_URL` constant (`APP_CSS_URL`, `APP_JS_URL`, `BROWSE_JS_URL`, ...).
   Templates reference those constants, so a URL changes exactly when its bytes do. The
@@ -106,7 +107,8 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared provider and custom addition operations.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.
 - `/v2/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
-  `list_lineups`, `get_lineup`, `create_watchlists`, `update_watchlists`,
+  `list_lineups`, `get_lineup`, `create_lineups`, `update_lineups`, `delete_lineups`,
+  `set_lineup_watchlists`, `reorder_lineups`, `create_watchlists`, `update_watchlists`,
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
   `search_media`, `skip_watchlists`, `add_media_to_watchlists`,
   `add_custom_items_to_watchlists`.
@@ -187,7 +189,7 @@ V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's tes
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
 `v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
 `v2/tests/browse-browser.cjs`, `v2/tests/watchlist-form-browser.cjs`,
-`v2/tests/watched-browser.cjs`, and `v2/tests/custom-item-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+`v2/tests/watched-browser.cjs`, `v2/tests/custom-item-browser.cjs`, and `v2/tests/lineups-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks

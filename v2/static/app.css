@@ -1601,8 +1601,16 @@ watchlist-reorder[aria-busy="true"] {
     }
   }
 
+  :scope.lineup-editor-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+  }
+
   .dialog-header {
     padding: var(--size-5) var(--size-5) var(--size-3);
+  }
+
+  .dialog-header.lineup-dialog-header {
+    padding: 0 0 var(--size-3);
   }
 
   .dialog-header h2 {
@@ -1647,6 +1655,11 @@ watchlist-reorder[aria-busy="true"] {
     display: flex;
     flex-direction: column;
     padding: var(--size-2) var(--size-5) var(--size-3);
+  }
+
+  .dialog-form.lineup-editor-form,
+  .dialog-form.lineup-delete-form {
+    padding: var(--size-5);
   }
 
   :scope:has(.htmx-request) .dialog-fields {
@@ -2567,12 +2580,14 @@ watchlist-reorder[aria-busy="true"] {
   }
 }
 
-.watch-now-header {
+.home-header.watch-now-header {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: var(--size-3);
   flex-wrap: wrap;
+  text-align: left;
 }
 
 .watch-now-customize {
@@ -2777,19 +2792,6 @@ watchlist-reorder[aria-busy="true"] {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--danger);
-}
-
-.lineup-editor-dialog {
-  width: min(32rem, calc(100vw - 2rem));
-}
-
-.lineup-dialog-header {
-  padding: 0 0 var(--size-3);
-}
-
-.lineup-editor-form,
-.lineup-delete-form {
-  padding: var(--size-5);
 }
 
 .lineup-watchlists-section {

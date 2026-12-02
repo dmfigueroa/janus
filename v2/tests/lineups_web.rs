@@ -397,7 +397,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         manage_html.contains("Show <span class=\"visually-hidden\">Movies on Watch Now</span>")
     );
 
-    // Create form loads watchlists in recency order.
     let new_form = app
         .clone()
         .oneshot(
@@ -413,7 +412,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     assert!(new_form_html.contains("Paused List"));
     assert!(new_form_html.contains("Empty List"));
 
-    // Validation error keeps dialog draft and sets aria-invalid.
     let bad_create = app
         .clone()
         .oneshot(
@@ -435,7 +433,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     assert!(bad_create_html.contains("aria-invalid=\"true\""));
     assert!(bad_create_html.contains("value=\"Movie\""));
 
-    // HTMX create returns 204 with HX-Trigger and persists configured + ineligible members.
     let created = app
         .clone()
         .oneshot(
@@ -457,7 +454,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     let created_id = trigger["lineup-saved"]["id"].as_i64().unwrap();
     assert_eq!(trigger["lineup-saved"]["action"], "create");
 
-    // Edit form preselects existing members; rejects system ID with 404.
     let system_edit = app
         .clone()
         .oneshot(
@@ -487,7 +483,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .unwrap();
     assert_eq!(edited.status(), StatusCode::NO_CONTENT);
 
-    // HTMX detail refresh reconciles heading and eligible cards.
     let detail_refresh = app
         .clone()
         .oneshot(
@@ -505,7 +500,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     assert!(detail_refresh_html.contains("Feature 2"));
     assert!(!detail_refresh_html.contains("Paused Feature"));
 
-    // Toggle system lineup disabled via HTMX -> hidden on Watch Now.
     let toggled = app
         .clone()
         .oneshot(
@@ -529,7 +523,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     assert!(!watch_now_html.contains("<h2 class=\"lineup-heading\">Movies</h2>"));
     assert!(watch_now_html.contains("Midnight Queue"));
 
-    // Reorder rejects incomplete list with x-janus-message, then accepts complete order.
     let bad_reorder = app
         .clone()
         .oneshot(
@@ -571,7 +564,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
             < reordered_html.find("Weekend Binge").unwrap()
     );
 
-    // Watch Now reflects the reordered position.
     let watch_now_reordered = app
         .clone()
         .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
@@ -583,7 +575,6 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
             < watch_now_reordered_html.find("Weekend Binge").unwrap()
     );
 
-    // Delete custom lineup via HTMX removes it while leaving watchlists intact.
     let delete_form = app
         .clone()
         .oneshot(

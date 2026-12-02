@@ -458,7 +458,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     insert_item(&lists, 10, 1, "movie", "Film A", false).await;
     insert_item(&lists, 20, 2, "book", "Book B", false).await;
 
-    // First write on empty lineups table seeds automatic defaults in the same transaction.
     let weekend_id = create_custom_lineup(&lists, "  Weekend Binge  ")
         .await
         .unwrap()
@@ -471,7 +470,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(initial.lineups[5].identity().rank, 5);
     assert!(initial.lineups[5].identity().enabled);
 
-    // Reject empty, reserved system, and Unicode casefold duplicate names.
     let empty_err = create_custom_lineup(&lists, "   ")
         .await
         .unwrap()
@@ -499,7 +497,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(duplicate_err.field, Some(LineupErrorField::Name));
     assert_eq!(duplicate_err.message, "That lineup name is already used.");
 
-    // Unicode NFC/NFD equivalence prevents duplicate names.
     let cafe_id = create_custom_lineup(&lists, "Caf\u{00E9}")
         .await
         .unwrap()
@@ -512,7 +509,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(nfd_duplicate.field, Some(LineupErrorField::Name));
     assert_eq!(nfd_duplicate.message, "That lineup name is already used.");
 
-    // Renaming a lineup to its own name with different casing succeeds.
     update_lineup(
         &lists,
         LineupReference::Custom(weekend_id),
@@ -531,7 +527,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(updated.identity().name, "weekend binge");
     assert!(!updated.identity().enabled);
 
-    // Memberships preserve paused and empty lists alongside eligible ones.
     set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 2, 3])
         .await
         .unwrap()
@@ -547,7 +542,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(custom.eligible_watchlists.len(), 1);
     assert_eq!(custom.eligible_watchlists[0].watchlist.id, 1);
 
-    // Edit via save_custom_lineup preserves enabled state and rank while updating name & members.
     let edited_id = save_custom_lineup(
         &lists,
         SaveCustomLineup {
@@ -573,7 +567,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(after_edit_custom.configured_watchlists.len(), 2);
     assert!(after_edit_custom.eligible_watchlists.is_empty());
 
-    // System lineup restrictions: toggle enabled allowed; rename, membership, and delete forbidden.
     update_lineup(
         &lists,
         LineupReference::System(SystemLineupKey::Movie),
@@ -591,7 +584,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         .unwrap();
     assert!(!movies.identity().enabled);
 
-    // Atomic rejection: renaming a system lineup alongside enabled:true must not toggle enabled.
     let rename_system = update_lineup(
         &lists,
         LineupReference::System(SystemLineupKey::Movie),
@@ -614,7 +606,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         .unwrap();
     assert!(!still_disabled.identity().enabled);
 
-    // Validation error on custom rename alongside enabled must not toggle enabled either.
     let atomic_custom = update_lineup(
         &lists,
         LineupReference::Custom(weekend_id),
@@ -706,7 +697,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         "Automatic lineups cannot be deleted."
     );
 
-    // Reorder requires every lineup exactly once and supports interleaving custom & system.
     let incomplete_reorder = reorder_lineups(&lists, &[LineupReference::Custom(weekend_id)])
         .await
         .unwrap()
@@ -739,7 +729,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     let ranks: Vec<i64> = reordered.iter().map(|l| l.identity().rank).collect();
     assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5, 6]);
 
-    // Deleting a custom lineup removes its memberships, keeps watchlists, and leaves rank gaps.
     delete_lineup(&lists, LineupReference::Custom(weekend_id))
         .await
         .unwrap()
@@ -754,7 +743,6 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(remaining.watchlists.len(), 3);
     assert_eq!(remaining.lineups[0].identity().rank, 1);
 
-    // Schema, FK, and startup validation remain intact after all writes.
     let violations = lists
         .0
         .query_all_raw(Statement::from_string(

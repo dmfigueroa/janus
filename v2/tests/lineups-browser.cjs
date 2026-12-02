@@ -106,14 +106,12 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
     "Friends moved to position 1 of 2.",
   );
 
-  // Second reorder fails -> shows alert and restores authoritative order without fake announcement.
   document.querySelector('[aria-label="Move Friends down"]').click();
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(document.getElementById("lineup-reorder-error").textContent, "Reorder failed.");
   assert.equal(document.getElementById("lineup-reorder-error").hidden, false);
   assert.equal(document.querySelector("li[data-lineup-key]").dataset.lineupKey, "custom-6");
 
-  // Failed enable toggle reverts checkbox and renders row-level alert.
   const toggle = document.querySelector("[data-lineup-enable]");
   toggle.addEventListener("enable-change", () => {
     document.dispatchEvent(
@@ -142,11 +140,12 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   const { dom, window, document } = boot(initial);
   const createButton = document.querySelector('[data-lineup-editor-open="create"]');
   createButton.click();
-  document.getElementById("lineup-editor-form").outerHTML = editorFormHtml();
+  const detachedEditorTarget = document.getElementById("lineup-editor-form");
+  detachedEditorTarget.outerHTML = editorFormHtml();
   document.dispatchEvent(
     new window.CustomEvent("htmx:afterSwap", {
       bubbles: true,
-      detail: { target: document.getElementById("lineup-editor-form") },
+      detail: { target: detachedEditorTarget },
     }),
   );
 
@@ -156,7 +155,6 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   assert.equal(dialog.open, true);
   assert.equal(document.activeElement, nameInput);
 
-  // Empty submit shows inline validation error and focuses Name.
   const submitEvent = new window.Event("submit", { bubbles: true, cancelable: true });
   form.dispatchEvent(submitEvent);
   assert.equal(submitEvent.defaultPrevented, true);
@@ -166,7 +164,6 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
     "Enter a name for this lineup.",
   );
 
-  // Search filtering, Enter prevention, Show selected only, and Clear filters.
   const search = document.getElementById("lineup-watchlist-search");
   const enter = new window.KeyboardEvent("keydown", {
     key: "Enter",
@@ -189,17 +186,16 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   assert.equal(document.querySelector("[data-lineup-no-matches]").hidden, true);
   assert.equal(pausedInput.checked, true);
 
-  // Cancel restores focus to Create lineup button.
   dialog.close();
   assert.equal(document.activeElement, createButton);
 
-  // Delete confirmation dialog autofocuses Cancel.
   document.querySelector('[data-lineup-delete-open="delete-6"]').click();
-  document.getElementById("lineup-delete-form").outerHTML = deleteFormHtml();
+  const detachedDeleteTarget = document.getElementById("lineup-delete-form");
+  detachedDeleteTarget.outerHTML = deleteFormHtml();
   document.dispatchEvent(
     new window.CustomEvent("htmx:afterSwap", {
       bubbles: true,
-      detail: { target: document.getElementById("lineup-delete-form") },
+      detail: { target: detachedDeleteTarget },
     }),
   );
   const deleteDialog = document.getElementById("lineup-delete-dialog");

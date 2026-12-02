@@ -144,7 +144,13 @@ class LineupDialogs {
   };
   onAfterSwap = (event) => {
     const target = event.detail?.target;
-    const dialog = target instanceof Element ? target.closest("dialog") : null;
+    if (!(target instanceof Element)) return;
+    const dialog =
+      target.id === "lineup-editor-form"
+        ? this.editorDialog
+        : target.id === "lineup-delete-form"
+          ? this.deleteDialog
+          : target.closest("dialog");
     if (!dialog || (dialog !== this.editorDialog && dialog !== this.deleteDialog)) return;
     if (this.openingDialog === dialog && !dialog.open) {
       this.openingDialog = null;
