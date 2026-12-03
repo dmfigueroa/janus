@@ -93,7 +93,10 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   lifecycle sections, Unicode name search and continuation pages. Search swaps only the grid
   through HTMX and keeps the URL in sync. Create tile and mobile button open the native dialog.
   `POST /v2/watchlists` creates through the shared operation; HTMX swaps the refreshed grid,
-  while JSON callers receive the structured result.
+  while JSON callers receive the structured result. `Merge lists` selects cards without
+  leaving the grid. `GET /v2/watchlists/merge` loads the confirmation dialog and
+  `POST /v2/watchlists/merge` runs the shared merge; HTML success exits selection and
+  refreshes the grid, while JSON callers receive the structured result.
 - `/v2/watchlists/{id}`: existing items in release/custom order, text filtering, release-year
   grouping, expandable watched runs, stable IDs and nullable metadata. The edit dialog updates
   name, description and order mode, then refreshes the header in place.
@@ -111,7 +114,7 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   `list_lineups`, `get_lineup`, `create_lineups`, `update_lineups`, `delete_lineups`,
   `set_lineup_watchlists`, `reorder_lineups`, `create_watchlists`, `update_watchlists`,
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
-  `remove_watchlist_items`, `remove_watchlist_parents`,
+  `remove_watchlist_items`, `remove_watchlist_parents`, `merge_watchlists`,
   `search_media`, `skip_watchlists`, `add_media_to_watchlists`,
   `add_custom_items_to_watchlists`.
 - `/v2/health/live`: HTTP liveness.
@@ -175,8 +178,9 @@ still replaces the current result page and remains bound to the normalized query
 and mode-specific ranked selections instead of loading every item or issuing per-list
 queries. `web.rs` chooses the full page or the grid fragment;
 HTMX search and pagination swap only `#watchlist-browse` and push the new URL. A
-shared layout provides the v1 bottom navigation on the home and detail pages. Delete and
-merge controls remain with their own slices.
+shared layout provides the v1 bottom navigation on the home and detail pages. Delete
+controls remain with their own slice. Merge selection stays in `<watchlist-merge>` while
+search swaps only the grid.
 
 Reorder writes renumber the complete displayed sequence, keeping ranks contiguous even
 when v1 deletions left gaps. Watchlist creation writes v1's pause and rotation defaults;
@@ -192,7 +196,8 @@ The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
 `v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
 `v2/tests/item-remove-browser.cjs`, `v2/tests/browse-browser.cjs`,
 `v2/tests/watchlist-form-browser.cjs`, `v2/tests/watched-browser.cjs`,
-`v2/tests/custom-item-browser.cjs`, and `v2/tests/lineups-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+`v2/tests/custom-item-browser.cjs`, `v2/tests/lineups-browser.cjs`, and
+`v2/tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks
