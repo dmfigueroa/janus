@@ -8,11 +8,10 @@ import {
 function filterDestinations(query) {
   const options = query.form.querySelector(".item-move-options");
   const search = query.value.toLowerCase();
-  let hasMatches = false;
-  for (const option of options.querySelectorAll("[data-move-destination]")) {
+  options.querySelectorAll("[data-move-destination]").forEach((option) => {
     option.hidden = !option.dataset.moveDestination.toLowerCase().includes(search);
-    hasMatches ||= !option.hidden;
-  }
+  });
+  const hasMatches = Boolean(options.querySelector("[data-move-destination]:not([hidden])"));
   options.hidden = !hasMatches;
   query.form.querySelector("#item-move-no-matches").hidden = hasMatches;
 }
