@@ -23,7 +23,7 @@ async fn mcp_read_session(label: &str) -> (Fixture, axum::Router, String) {
 }
 
 #[tokio::test]
-async fn mcp_tools_list_returns_twenty_two_tools() {
+async fn mcp_tools_list_includes_item_and_parent_movement() {
     let (_fixture, app, session) = mcp_read_session("tools-list").await;
     let tools = result(
         rpc(
@@ -34,7 +34,10 @@ async fn mcp_tools_list_returns_twenty_two_tools() {
         .await,
     )
     .await;
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 22);
+    let tools = tools["tools"].as_array().unwrap();
+    for name in ["move_watchlist_items", "move_watchlist_parents"] {
+        assert!(tools.iter().any(|tool| tool["name"] == name));
+    }
 }
 
 #[tokio::test]

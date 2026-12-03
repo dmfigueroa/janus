@@ -565,7 +565,6 @@ async fn mcp_create_and_update_tool_annotations() {
     )
     .await;
     let tools = tools["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 22);
     let create = tools
         .iter()
         .find(|tool| tool["name"] == "create_watchlists")

@@ -103,7 +103,7 @@ describe("Janus v1 vs v2 MCP differential and shared-DB stateful parity", () => 
     rmSync(temporaryDirectory, { recursive: true, force: true });
   });
 
-  it("matches tools/list metadata and schemas across v1 and v2 and gates all 19 pending tools", async () => {
+  it("matches tools/list metadata and schemas across v1 and v2 and gates pending tools", async () => {
     const [v1Listed, v2Listed] = await Promise.all([
       v1Session.rpc("tools/list"),
       v2DiffSession.rpc("tools/list"),

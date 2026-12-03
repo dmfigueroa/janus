@@ -1,0 +1,82 @@
+<form
+  id="item-move-form"
+  class="dialog-form item-move-form"
+  method="post"
+  action="{{ action }}"
+  hx-post="{{ action }}"
+  hx-target="#item-move-error"
+  hx-swap="outerHTML"
+  hx-sync="#item-move-dialog:drop"
+  hx-disabled-elt="find .item-move-fields, find [type=submit], find [command]"
+>
+  <header class="dialog-header item-move-header">
+    <h2 id="item-move-title">{{ title }}</h2>
+    <p id="item-move-description" class="visually-hidden">{{ description }}</p>
+  </header>
+  <fieldset class="dialog-fields item-move-fields">
+    <div class="item-move-preview">
+      {% if !poster.is_empty() %}
+      <img src="{{ poster }}" alt="" referrerpolicy="no-referrer" />
+      {% else %}
+      <span class="item-move-poster-placeholder" aria-hidden="true"></span>
+      {% endif %}
+      <div>
+        <strong>{{ item_title }}</strong>
+        <small>{{ media }}</small>
+      </div>
+    </div>
+    <div class="form-field">
+      {% if destinations.is_empty() %}
+      <p class="item-move-empty">No other watchlists available</p>
+      {% else %}
+      <label for="item-move-query">Select destination</label>
+      <input id="item-move-query" type="search" placeholder="Search watchlists..." autofocus />
+      <div class="item-move-options" role="group" aria-label="Destination watchlists">
+        {% for destination in destinations %}
+        <label data-move-destination="{{ destination.name }}">
+          <input
+            type="radio"
+            name="destinationWatchlistId"
+            value="{{ destination.id }}"
+            data-custom="{{ destination.custom }}"
+            required
+          />
+          <span>
+            <strong>{{ destination.name }}</strong>
+            <small>{{ destination.total_items }} item{% if destination.total_items != 1 %}s{% endif %}</small>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="item-move-empty" id="item-move-no-matches" role="status" hidden>
+        No matching watchlists
+      </p>
+      {% endif %}
+    </div>
+    <p class="item-move-release" hidden>
+      This watchlist is ordered by release date. The item will be inserted near similar release dates.
+    </p>
+    <fieldset class="item-move-position" disabled hidden>
+      <legend>Insert position</legend>
+      <p>Choose where this item should land in the watchlist's manual sequence.</p>
+      <label><input type="radio" name="position" value="beginning" /> Beginning</label>
+      <label><input type="radio" name="position" value="end" checked /> End</label>
+    </fieldset>
+  </fieldset>
+  <p id="item-move-error" class="form-error" role="alert"></p>
+  <footer class="dialog-footer item-move-footer" aria-live="polite">
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="item-move-dialog"
+      command="request-close"
+      {% if destinations.is_empty() %}autofocus{% endif %}
+    >
+      Cancel
+    </button>
+    <button type="submit" class="button-primary" disabled>
+      <span class="submit-label-idle">Move</span>
+      <span class="submit-label-busy">Moving…</span>
+    </button>
+  </footer>
+</form>

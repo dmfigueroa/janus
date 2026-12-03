@@ -26,8 +26,10 @@ mod storage;
 mod summary;
 
 pub mod addition;
+pub mod movement;
 
 pub mod lifecycle_http;
+pub(crate) mod move_web;
 pub mod remove_web;
 pub mod web;
 
