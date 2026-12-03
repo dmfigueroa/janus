@@ -29,6 +29,7 @@ mod summary;
 pub mod addition;
 
 pub mod lifecycle_http;
+pub mod merge_web;
 pub mod remove_web;
 pub mod web;
 
