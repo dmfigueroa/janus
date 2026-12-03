@@ -187,7 +187,7 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
     assert_eq!(response.headers()["cache-control"], "no-cache");
     let html = body(response).await;
     assert!(
-        html.contains("<h1 class=\"home-title\">My Lists</h1>"),
+        html.contains("<h1 class=\"home-title\" data-merge-title>My Lists</h1>"),
         "{html}"
     );
     assert!(html.contains("2 watchlists, 3 items"), "{html}");
