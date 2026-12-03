@@ -14,6 +14,7 @@ const {
 const { rejectItemTitle, editItemFromV1, checkV2EditedItems } = require("./item-edit-fixtures.cjs");
 const { sqliteContractActions } = require("./sqlite-contract-fixtures.cjs");
 const { seedBaseline, publishTemplate } = require("./v1-template-fixture.cjs");
+const { mergeFixtureActions } = require("./merge-fixtures.cjs");
 const database = openSqliteConnection(process.argv[2]);
 const customOrder = "ORDER BY custom_rank IS NULL, custom_rank, id";
 const watchlistItemIds = (watchlistId) =>
@@ -159,6 +160,7 @@ const actions = {
       );
     }
   },
+  ...mergeFixtureActions(database),
   incompatible() {
     database.exec("ALTER TABLE watchlists ADD COLUMN unexpected TEXT");
   },
