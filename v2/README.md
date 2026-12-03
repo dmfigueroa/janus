@@ -107,11 +107,13 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared provider and custom addition operations.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.
 - `/v2/watchlists/{id}/items/{item_id}/remove` and `/remove-parent`: content-negotiated confirmation dialogs and atomic single-item or parent-group removal.
+- `/v2/watchlists/{id}/items/{item_id}/move` and `/move-parent`: destination search and selection, beginning or end placement for custom order, and atomic movement shared with JSON and MCP callers.
 - `/v2/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
   `list_lineups`, `get_lineup`, `create_lineups`, `update_lineups`, `delete_lineups`,
   `set_lineup_watchlists`, `reorder_lineups`, `create_watchlists`, `update_watchlists`,
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
-  `remove_watchlist_items`, `remove_watchlist_parents`,
+  `remove_watchlist_items`, `remove_watchlist_parents`, `move_watchlist_items`,
+  `move_watchlist_parents`,
   `search_media`, `skip_watchlists`, `add_media_to_watchlists`,
   `add_custom_items_to_watchlists`.
 - `/v2/health/live`: HTTP liveness.

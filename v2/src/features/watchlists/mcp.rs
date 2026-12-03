@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub mod batched;
 pub mod lineups;
 pub mod media;
+mod movement;
 pub mod paged;
 pub mod remove;
 
@@ -31,7 +32,7 @@ impl WatchlistMcp {
         Self {
             lists,
             catalog,
-            router: remove::router(),
+            router: remove::router() + movement::router(),
         }
     }
 }

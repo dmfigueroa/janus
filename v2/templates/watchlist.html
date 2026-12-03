@@ -160,14 +160,15 @@
   id="watchlist-refresh"
   hidden
   hx-get=""
-  hx-trigger="watchlist-saved from:body, watchlist-item-saved from:body, watchlist-item-removed from:body"
+  hx-trigger="watchlist-saved from:body, watchlist-item-saved from:body, watchlist-item-removed from:body, watchlist-item-moved from:body"
   hx-target=".watchlist"
   hx-select=".watchlist"
   hx-select-oob="#watchlist-form"
   hx-swap="outerHTML"
 ></span>
 {% include "watchlist-dialog.html" %} {% include "item-edit-dialog.html" %}
-{% include "item-remove-dialog.html" %} {% endblock %} {% block scripts %}
+{% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %} {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::ITEM_MOVE_DIALOG_JS_URL }}"></script>
 {% endblock %}
