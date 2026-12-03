@@ -161,11 +161,20 @@
           "destructiveHint": true,
           "idempotentHint": false
         }
+      },
+      {
+        "name": "merge_watchlists",
+        "title": "Merge watchlists",
+        "description": "Merge explicit source watchlists into an existing target or a newly named target. Non-target source watchlists are permanently deleted. Each merge is atomic and processed independently in order; failures leave that merge unchanged. Do not retry a successful merge because its sources no longer exist.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
       }
     ],
     "pending": [
       "delete_watchlists",
-      "merge_watchlists",
       "move_watchlist_items",
       "move_watchlist_parents",
       "set_watchlist_order"
@@ -1236,6 +1245,48 @@
         {
           "tool": "remove_watchlist_parents",
           "arguments": { "removals": [] },
+          "expect": { "kind": "toolError" }
+        }
+      ]
+    },
+    {
+      "id": "merge-watchlists-batch",
+      "description": "merges release and custom lists in order, isolates not_found and malformed entries, and creates a trimmed new target",
+      "mutating": true,
+      "expectFullyRankedWatchlists": [44],
+      "steps": [
+        {
+          "tool": "merge_watchlists",
+          "arguments": {
+            "merges": [
+              { "sourceWatchlistIds": [43, 43], "targetWatchlistId": 42 },
+              { "sourceWatchlistIds": [41], "targetWatchlistId": 999999 },
+              { "sourceWatchlistIds": [41, 41], "newWatchlistName": "  Merged Queue  " },
+              {
+                "sourceWatchlistIds": [41],
+                "targetWatchlistId": 41,
+                "newWatchlistName": "Invalid"
+              },
+              { "sourceWatchlistIds": [41], "targetWatchlistId": "bad" },
+              { "sourceWatchlistIds": [1], "newWatchlistName": "   " },
+              { "sourceWatchlistIds": [], "newWatchlistName": "Name" },
+              { "sourceWatchlistIds": [1.5], "targetWatchlistId": 1 },
+              { "sourceWatchlistIds": [0], "targetWatchlistId": 1 },
+              null
+            ]
+          },
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "merge-watchlists-tool-error",
+      "description": "an empty merges array returns a whole-call toolError",
+      "mutating": false,
+      "steps": [
+        {
+          "tool": "merge_watchlists",
+          "arguments": { "merges": [] },
           "expect": { "kind": "toolError" }
         }
       ]

@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub mod batched;
 pub mod lineups;
 pub mod media;
+pub mod merge;
 pub mod paged;
 pub mod remove;
 
@@ -31,9 +32,17 @@ impl WatchlistMcp {
         Self {
             lists,
             catalog,
-            router: remove::router(),
+            router: combined_router(),
         }
     }
+}
+
+fn combined_router() -> ToolRouter<WatchlistMcp> {
+    let mut router = remove::router();
+    for route in merge::router() {
+        router.add_route(route);
+    }
+    router
 }
 
 pub(super) struct StructuredEnvelope<T>(pub T);
