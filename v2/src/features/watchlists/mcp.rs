@@ -3,7 +3,13 @@
 use super::Watchlists;
 use crate::integrations::tmdb::TmdbCatalog;
 use axum::http::{StatusCode, header};
-use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
+use rmcp::{
+    ErrorData, RoleServer, ServerHandler,
+    handler::server::tool::{IntoCallToolResult, ToolCallContext, ToolRouter},
+    model::*,
+    service::RequestContext,
+};
+use serde::Serialize;
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -11,16 +17,32 @@ pub mod batched;
 pub mod lineups;
 pub mod media;
 pub mod paged;
+pub mod remove;
 
 #[derive(Clone)]
 pub struct WatchlistMcp {
-    lists: Watchlists,
+    pub(super) lists: Watchlists,
     catalog: Arc<dyn TmdbCatalog>,
+    router: ToolRouter<Self>,
 }
 
 impl WatchlistMcp {
     pub fn new(lists: Watchlists, catalog: Arc<dyn TmdbCatalog>) -> Self {
-        Self { lists, catalog }
+        Self {
+            lists,
+            catalog,
+            router: remove::router(),
+        }
+    }
+}
+
+pub(super) struct StructuredEnvelope<T>(pub T);
+
+impl<T: Serialize> IntoCallToolResult for StructuredEnvelope<T> {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
+        envelope(
+            serde_json::to_value(self.0).map_err(|error| McpCallError::Failure(error.to_string())),
+        )
     }
 }
 
@@ -117,21 +139,33 @@ impl ServerHandler for WatchlistMcp {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
+        let mut all = tools();
+        all.extend(self.router.list_all());
         Ok(ListToolsResult {
-            tools: tools(),
+            tools: all,
             ..Default::default()
         })
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        tool(name)
+        self.router.get(name).cloned().or_else(|| tool(name))
     }
 
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if self.router.has_route(&request.name) {
+            let mut response = self
+                .router
+                .call(ToolCallContext::new(self, request, context))
+                .await?;
+            if let CallToolResponse::Complete(result) = &mut response {
+                result.result_type = None;
+            }
+            return Ok(response);
+        }
         let Some(route) = route(&request.name) else {
             return Err(ErrorData::method_not_found::<CallToolRequestMethod>());
         };

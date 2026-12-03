@@ -1609,7 +1609,8 @@ watchlist-reorder[aria-busy="true"] {
     padding: var(--size-5) var(--size-5) var(--size-3);
   }
 
-  .dialog-header.lineup-dialog-header {
+  .dialog-header.lineup-dialog-header,
+  .dialog-header.item-remove-header {
     padding: 0 0 var(--size-3);
   }
 
@@ -1658,7 +1659,8 @@ watchlist-reorder[aria-busy="true"] {
   }
 
   .dialog-form.lineup-editor-form,
-  .dialog-form.lineup-delete-form {
+  .dialog-form.lineup-delete-form,
+  .dialog-form.item-remove-form {
     padding: var(--size-5);
   }
 
@@ -1810,6 +1812,17 @@ watchlist-reorder[aria-busy="true"] {
 
   .dialog-footer .htmx-indicator {
     margin-right: auto;
+  }
+
+  @media (max-width: 30rem) {
+    .dialog-footer.item-remove-footer {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    .dialog-footer.item-remove-footer button {
+      width: 100%;
+    }
   }
 
   button {

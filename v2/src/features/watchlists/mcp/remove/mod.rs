@@ -1,0 +1,172 @@
+mod payloads;
+
+use super::{StructuredEnvelope, WatchlistMcp, object_schema, output_schema};
+use crate::features::watchlists::RemovalResult;
+use futures::{
+    future::BoxFuture,
+    stream::{self, StreamExt},
+};
+use payloads::{
+    BatchEnvelope, BatchResult, ConfirmedTarget, ItemRemoval, ParentRemoval, RemovalCommand,
+    RemovalOutcome, RemovalsArgs,
+};
+use rmcp::{
+    handler::server::{
+        tool::{ToolRoute, ToolRouter},
+        wrapper::Parameters,
+    },
+    model::{Tool, ToolAnnotations},
+};
+use sea_orm::DbErr;
+use serde_json::{Map, Value, json};
+use std::{borrow::Cow, future::Future, sync::Arc};
+
+pub(in crate::features::watchlists::mcp) fn router() -> ToolRouter<WatchlistMcp> {
+    let destructive = ToolAnnotations::new()
+        .read_only(false)
+        .destructive(true)
+        .idempotent(false);
+    ToolRouter::new()
+        .with_route(ToolRoute::new(
+            Tool::new(
+                "remove_watchlist_items",
+                "Remove one or more individual watchlist items from a watchlist by their stable internal Janus watchlist item ID. Each removal targets a single item within an explicit watchlist and never removes sibling items or every item belonging to a parent; it is processed independently and returns an ordered result. This is irreversible; removed items cannot be restored. To remove every item of a series or other parent, use remove_watchlist_parents instead.",
+                removals_input_schema(json!({
+                    "watchlistId": { "type": "integer" },
+                    "watchlistItemId": { "type": "integer" },
+                })),
+            )
+            .with_title("Remove watchlist items")
+            .with_annotations(destructive.clone())
+            .with_raw_output_schema(removals_output_schema("watchlistItemId", "number")),
+            remove_watchlist_items,
+        ))
+        .with_route(ToolRoute::new(
+            Tool::new(
+                "remove_watchlist_parents",
+                "Remove every watchlist item belonging to one or more parents, such as all episodes of a TV series, from an explicit watchlist. Each removal targets a watchlist and parent identity and is processed independently, returning an ordered result that reports the parent and the number of items removed. This is irreversible and removes all items of the selected parent; it is distinct from remove_watchlist_items, which removes a single item at a time.",
+                removals_input_schema(json!({
+                    "watchlistId": { "type": "integer" },
+                    "parentId": { "type": "string" },
+                })),
+            )
+            .with_title("Remove whole watchlist parent groups")
+            .with_annotations(destructive)
+            .with_raw_output_schema(removals_output_schema("parentId", "string")),
+            remove_watchlist_parents,
+        ))
+}
+
+fn removals_input_schema(item_properties: Value) -> Map<String, Value> {
+    object_schema(
+        json!({
+            "removals": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "object", "properties": item_properties },
+            }
+        }),
+        json!(["removals"]),
+    )
+}
+
+fn removals_output_schema(target_key: &str, target_type: &str) -> Arc<Map<String, Value>> {
+    let properties = Map::from_iter([
+        ("index".into(), json!({ "type": "integer", "minimum": 0 })),
+        ("success".into(), json!({ "type": "boolean" })),
+        ("code".into(), json!({ "type": "string" })),
+        ("message".into(), json!({ "type": "string" })),
+        ("watchlistId".into(), json!({ "type": "number" })),
+        ("affectedCount".into(), json!({ "type": "number" })),
+        (target_key.into(), json!({ "type": target_type })),
+    ]);
+    output_schema(
+        json!({
+            "results": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": ["index", "success", "code", "message"],
+                },
+            }
+        }),
+        Some(json!(["results"])),
+    )
+}
+
+fn remove_watchlist_items(
+    mcp: &WatchlistMcp,
+    Parameters(args): Parameters<RemovalsArgs<ItemRemoval>>,
+) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope>> {
+    Box::pin(run_removals(
+        "remove_watchlist_items",
+        args,
+        move |command| async move {
+            let result = mcp
+                .lists
+                .remove_item(command.watchlist_id, command.item_id)
+                .await?;
+            Ok(RemovalOutcome::removed(
+                command.watchlist_id,
+                ConfirmedTarget::Item {
+                    watchlist_item_id: command.item_id,
+                },
+                result.removed_count,
+                Cow::Borrowed(RemovalResult::item_message()),
+            ))
+        },
+    ))
+}
+
+fn remove_watchlist_parents(
+    mcp: &WatchlistMcp,
+    Parameters(args): Parameters<RemovalsArgs<ParentRemoval>>,
+) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope>> {
+    Box::pin(run_removals(
+        "remove_watchlist_parents",
+        args,
+        move |command| async move {
+            let result = mcp
+                .lists
+                .remove_parent(command.watchlist_id, &command.parent_id)
+                .await?;
+            Ok(RemovalOutcome::removed(
+                command.watchlist_id,
+                ConfirmedTarget::Parent {
+                    parent_id: command.parent_id,
+                },
+                result.removed_count,
+                Cow::Owned(result.parent_message()),
+            ))
+        },
+    ))
+}
+
+async fn run_removals<Command, F, Fut>(
+    tool_name: &str,
+    args: RemovalsArgs<Command>,
+    execute: F,
+) -> StructuredEnvelope<BatchEnvelope>
+where
+    Command: RemovalCommand,
+    F: Fn(Command) -> Fut,
+    Fut: Future<Output = Result<RemovalOutcome, DbErr>>,
+{
+    let execute = &execute;
+    let results = stream::iter(args.removals.into_iter().enumerate())
+        .then(|(index, input)| async move {
+            let outcome = match input.into_entry().map(Command::try_from) {
+                None => RemovalOutcome::internal_error(),
+                Some(Err(validation_error)) => validation_error,
+                Some(Ok(command)) => execute(command).await.unwrap_or_else(|error| {
+                    eprintln!("MCP {tool_name} database error at index {index}: {error}");
+                    RemovalOutcome::internal_error()
+                }),
+            };
+            BatchResult { index, outcome }
+        })
+        .collect()
+        .await;
+    StructuredEnvelope(BatchEnvelope { results })
+}

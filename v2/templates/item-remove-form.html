@@ -1,0 +1,49 @@
+<form
+  id="item-remove-form"
+  class="dialog-form item-remove-form"
+  method="post"
+  action="{{ form.action }}"
+  hx-post="{{ form.action }}"
+  hx-target="#item-remove-form"
+  hx-swap="outerHTML"
+  hx-disabled-elt="find input, find button"
+  data-item-remove-form
+  data-fallback-error="{{ form.fallback_error }}"
+>
+  <header class="dialog-header item-remove-header">
+    <h2 id="item-remove-title">{{ form.title }}</h2>
+    <p id="item-remove-description" class="dialog-help">
+      {% if let Some(item_title) = form.item_title %}This will remove
+      <strong>{{ item_title }}</strong> from this watchlist.{% else %}{{ form.description }}{% endif
+      %}
+    </p>
+  </header>
+  {% if let Some(parent_id) = form.parent_id %}
+  <input type="hidden" name="parentId" value="{{ parent_id }}" />
+  {% endif %}
+  <p
+    id="item-remove-error"
+    class="form-error"
+    role="alert"
+    data-item-remove-error
+    {% if form.error.is_none() %}hidden{% endif %}
+  >
+    {% if let Some(error) = form.error %}{{ error }}{% endif %}
+  </p>
+  <footer class="dialog-footer item-remove-footer" aria-live="polite" data-item-remove-footer>
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="item-remove-dialog"
+      command="request-close"
+      autofocus
+      data-item-remove-cancel
+    >
+      Cancel
+    </button>
+    <button type="submit" class="button-danger" data-item-remove-submit>
+      <span class="submit-label-idle">{{ form.confirm_label }}</span>
+      <span class="submit-label-busy" aria-hidden="true">Removing…</span>
+    </button>
+  </footer>
+</form>
