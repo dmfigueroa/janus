@@ -223,6 +223,10 @@ pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
 pub use features::watchlists::mcp::legacy_json_response;
+pub use features::watchlists::merge::{
+    MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest,
+    MergeTarget,
+};
 pub use features::watchlists::{
     CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle,
     LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate, RemovalLabels,

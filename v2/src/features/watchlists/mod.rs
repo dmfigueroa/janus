@@ -20,6 +20,7 @@ pub use write::{
 
 mod item_order;
 mod media_type;
+pub mod merge;
 mod remove;
 mod snapshot;
 mod storage;
