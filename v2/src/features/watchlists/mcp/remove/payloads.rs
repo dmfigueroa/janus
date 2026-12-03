@@ -96,9 +96,23 @@ impl<T: Default> BatchInput<T> {
     }
 }
 
+fn deserialize_non_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let items = Vec::<T>::deserialize(deserializer)?;
+    if items.is_empty() {
+        return Err(de::Error::custom("removals must be a non-empty array."));
+    }
+    Ok(items)
+}
+
 #[derive(Deserialize)]
-pub(super) struct RemovalsArgs<T> {
-    pub(super) removals: Vec<BatchInput<T>>,
+#[serde(bound(deserialize = ""))]
+pub(super) struct RemovalsArgs<Command: RemovalCommand> {
+    #[serde(deserialize_with = "deserialize_non_empty")]
+    pub(super) removals: Vec<BatchInput<Command::Input>>,
 }
 
 pub(super) trait RemovalCommand:
