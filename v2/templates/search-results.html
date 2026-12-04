@@ -49,10 +49,12 @@
           </span>
           {% endif %}
         </span>
-        <span class="search-title">{{ hit.title }}</span>
-        {% if hit.year != "" %}
-        <span class="search-year">{{ hit.year }}</span>
-        {% endif %}
+        <span class="search-details">
+          <span class="search-title">{{ hit.title }}</span>
+          {% if hit.year != "" %}
+          <span class="search-year">{{ hit.year }}</span>
+          {% endif %}
+        </span>
       </button>
     </form>
     {% endfor %} {% if view.has_next %}

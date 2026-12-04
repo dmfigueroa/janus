@@ -70,7 +70,7 @@
   --measure-lede: calc(var(--size-15) - var(--size-7));
   --measure-form: calc(var(--size-15) + var(--size-7));
   --measure-tabs: calc(var(--size-15) + var(--size-14) - var(--size-7));
-  --measure-page: calc(var(--size-15) * 2 + var(--size-8) * 4);
+  --measure-page: 80rem;
   --control-min-inline: calc(var(--size-10) + var(--size-4));
   --shadow-card: 0 var(--border-size-1) 0.125rem rgb(0 0 0 / 0.05);
   --shadow-lg:
@@ -2266,23 +2266,23 @@ watchlist-reorder[aria-busy="true"] {
 
 .search-page {
   display: grid;
-  gap: var(--size-4);
+  gap: var(--size-5);
   width: min(var(--measure-page), 100%);
   margin-inline: auto;
-  padding: var(--size-5) var(--size-3) calc(var(--size-9) + var(--size-5));
+  padding: var(--size-7) var(--size-3) calc(var(--size-9) + var(--size-5));
 }
 
 .search-heading {
   display: grid;
   justify-items: center;
-  gap: var(--size-3);
+  gap: var(--size-5);
   margin: 0;
   text-align: center;
 }
 
 .search-heading h1 {
   margin: 0;
-  font-size: var(--font-size-5);
+  font-size: 1.875rem;
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: 1;
@@ -2314,12 +2314,13 @@ watchlist-reorder[aria-busy="true"] {
 }
 
 .search-notice {
+  width: min(36rem, 100%);
   margin: 0;
-  padding: var(--size-2) var(--size-3);
-  border: var(--border-size-1) solid var(--orange-6);
+  padding: var(--size-2) calc(var(--size-1) * 3);
+  border: var(--border-size-1) solid var(--orange-2);
   border-radius: var(--radius-md);
   background: var(--orange-1);
-  color: var(--orange-9);
+  color: var(--orange-11);
   font-size: var(--font-size-sm);
   text-align: center;
 }
@@ -2443,6 +2444,10 @@ watchlist-reorder[aria-busy="true"] {
   }
 }
 
+.search-results {
+  margin-top: var(--size-2);
+}
+
 .search-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2462,7 +2467,7 @@ watchlist-reorder[aria-busy="true"] {
   }
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 62rem) {
   .search-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -2545,10 +2550,19 @@ watchlist-reorder[aria-busy="true"] {
   flex: 0 0 auto;
 }
 
+.search-details {
+  display: grid;
+  gap: calc(var(--size-1) / 2);
+  min-width: 0;
+}
+
 .search-title {
+  overflow: hidden;
   padding-inline: var(--size-1);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-year {
@@ -2752,10 +2766,10 @@ watchlist-reorder[aria-busy="true"] {
 #search-dialog {
   width: 100%;
   max-width: 100%;
-  max-height: min(92dvh, 100%);
-  margin-block: auto 0;
-  margin-inline: 0;
-  border-radius: var(--size-3) var(--size-3) 0 0;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  border-radius: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -2814,8 +2828,36 @@ watchlist-reorder[aria-busy="true"] {
 
 #search-dialog .search-detail {
   display: grid;
-  gap: var(--size-3);
-  padding: var(--size-5) var(--size-4) var(--size-6);
+  gap: 0;
+  padding: 0 0 var(--size-6);
+}
+
+#search-dialog .search-detail > * {
+  margin: 0 var(--size-5);
+}
+
+#search-dialog .search-detail > .search-backdrop {
+  margin: 0;
+}
+
+#search-dialog .search-detail > h2 {
+  margin-top: var(--size-7);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.75rem;
+}
+
+#search-dialog .search-detail > .search-meta {
+  margin-top: var(--size-2);
+}
+
+#search-dialog .search-detail > p:not(.search-meta) {
+  margin-top: var(--size-4);
+  font-size: var(--font-size-1);
+}
+
+#search-dialog .search-detail > .search-add-form {
+  margin-top: var(--size-7);
 }
 
 #search-dialog .search-add-form {
@@ -2861,16 +2903,30 @@ watchlist-reorder[aria-busy="true"] {
 }
 
 @media (min-width: 48rem) {
+  .search-page {
+    padding-inline: var(--size-7);
+  }
+
   .search-heading h1 {
     font-size: var(--font-size-7);
+    line-height: 1.875rem;
+  }
+
+  .search-notice {
+    padding-inline: var(--size-3);
   }
 
   #search-dialog {
-    width: min(var(--measure-lede), 40vw);
-    height: 100%;
-    max-height: 100%;
+    width: min(42rem, 100%);
     margin: 0 0 0 auto;
-    border-radius: 0;
+  }
+
+  #search-dialog .search-detail > * {
+    margin-inline: var(--size-7);
+  }
+
+  #search-dialog .search-detail > .search-backdrop {
+    margin-inline: 0;
   }
 
   @media (prefers-reduced-motion: no-preference) {
