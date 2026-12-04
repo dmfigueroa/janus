@@ -24,6 +24,7 @@ pub(super) struct NewItem {
     pub(super) release_date: Option<String>,
     pub(super) vote_average: Option<f64>,
     pub(super) runtime: i64,
+    pub(super) authors: Option<Vec<String>>,
 }
 
 pub(super) enum PersistResult {
@@ -70,11 +71,24 @@ pub(super) async fn movie_exists(
     watchlist_id: i64,
     tmdb_id: &str,
 ) -> Result<bool, DbErr> {
+    media_exists(lists, watchlist_id, tmdb_id, MediaType::Movie).await
+}
+
+pub(super) async fn media_exists(
+    lists: &Watchlists,
+    watchlist_id: i64,
+    provider_id: &str,
+    media_type: MediaType,
+) -> Result<bool, DbErr> {
     let row = lists
         .0
         .query_one_raw(statement(
-            "SELECT id FROM watchlist_items WHERE watchlist_id = ? AND tmdb_id = ? AND media_type = 'movie' LIMIT 1",
-            vec![watchlist_id.into(), tmdb_id.to_owned().into()],
+            "SELECT id FROM watchlist_items WHERE watchlist_id = ? AND tmdb_id = ? AND media_type = ? LIMIT 1",
+            vec![
+                watchlist_id.into(),
+                provider_id.to_owned().into(),
+                media_type.as_str().to_owned().into(),
+            ],
         ))
         .await?;
     Ok(row.is_some())
@@ -176,9 +190,9 @@ async fn insert_release(
             .query_one_raw(statement(
                 "INSERT INTO watchlist_items (\
                     watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                    season, episode, poster_path, release_date, vote_average, runtime, is_watched, \
-                    custom_rank\
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL) \
+                    season, episode, poster_path, release_date, vote_average, runtime, authors, \
+                    is_watched, custom_rank\
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL) \
                  ON CONFLICT(watchlist_id, tmdb_id, media_type) DO NOTHING RETURNING id",
                 item_values(watchlist_id, item),
             ))
@@ -222,9 +236,9 @@ async fn insert_custom(
                     .execute_raw(statement(
                         "INSERT INTO watchlist_items (\
                             watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                            season, episode, poster_path, release_date, vote_average, runtime, is_watched, \
-                            custom_rank\
-                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+                            season, episode, poster_path, release_date, vote_average, runtime, authors, \
+                            is_watched, custom_rank\
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
                         values,
                     ))
                     .await?;
@@ -282,6 +296,7 @@ fn item_values(watchlist_id: i64, item: &NewItem) -> Vec<sea_orm::Value> {
         item.release_date.clone().into(),
         vote_value(item.vote_average),
         item.runtime.into(),
+        authors_value(&item.authors),
     ]
 }
 
@@ -289,6 +304,15 @@ fn vote_value(vote_average: Option<f64>) -> sea_orm::Value {
     match vote_average {
         Some(value) => value.into(),
         None => None::<f64>.into(),
+    }
+}
+
+fn authors_value(authors: &Option<Vec<String>>) -> sea_orm::Value {
+    match authors {
+        Some(values) => serde_json::to_string(values)
+            .unwrap_or_else(|_| "[]".to_owned())
+            .into(),
+        None => Option::<String>::None.into(),
     }
 }
 

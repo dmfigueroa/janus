@@ -1,7 +1,7 @@
 //! MCP adapter: tool routing, protocol envelopes, and legacy transport shim.
 
 use super::Watchlists;
-use crate::integrations::tmdb::TmdbCatalog;
+use crate::integrations::Providers;
 use axum::http::{StatusCode, header};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
@@ -25,15 +25,15 @@ pub mod remove;
 #[derive(Clone)]
 pub struct WatchlistMcp {
     pub(super) lists: Watchlists,
-    catalog: Arc<dyn TmdbCatalog>,
+    providers: Providers,
     router: ToolRouter<Self>,
 }
 
 impl WatchlistMcp {
-    pub fn new(lists: Watchlists, catalog: Arc<dyn TmdbCatalog>) -> Self {
+    pub fn new(lists: Watchlists, providers: Providers) -> Self {
         Self {
             lists,
-            catalog,
+            providers,
             router: remove::router() + merge::router() + movement::router(),
         }
     }
@@ -177,8 +177,8 @@ impl ServerHandler for WatchlistMcp {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
             Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
-            Route::Search => media::call_search(self.catalog.as_ref(), arguments).await,
-            Route::Add => media::call_add(&self.lists, self.catalog.as_ref(), arguments).await,
+            Route::Search => media::call_search(&self.providers, arguments).await,
+            Route::Add => media::call_add(&self.lists, &self.providers, arguments).await,
             Route::AddCustom => media::call_add_custom(&self.lists, arguments).await,
         };
         envelope(called)

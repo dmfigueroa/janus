@@ -2,7 +2,7 @@
 
 One Rust crate serves HTML, local assets and MCP. Dialog and layout values use
 [browser-ready Open Props tokens](https://open-props.style/) served from `static/vendor`. V2 owns watchlist reads, create/edit,
-reordering, TMDB movie and television search and additions, and their MCP tools; v1 remains the application for the remaining writes.
+reordering, TMDB movie and television search and additions, RAWG game search and additions, Google Books search and additions, and their MCP tools; v1 remains the application for the remaining writes.
 Requires Rust 1.94.0 and a native C compiler.
 Production needs no Node runtime or frontend build.
 
@@ -106,7 +106,7 @@ The existing directory must be mounted, including WAL/SHM sidecars.
 - `POST /v2/watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
 - `GET /v2/watchlists/{id}/delete` and `POST /v2/watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/v2/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /v2/watchlists`. HTMX from a home card answers `204`, announces `Watchlist deleted`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
 - `POST /v2/watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
-- `/v2/search`: movie and television search plus custom-item creation. Game, book, and comic searches report the provider
+- `/v2/search`: movie and television search through TMDB, game search through RAWG, book search through Google Books, plus custom-item creation. Comic searches report the provider
   unavailable, and anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /v2/search/custom`), and the
   detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared provider and custom addition operations.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.

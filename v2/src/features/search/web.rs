@@ -6,11 +6,12 @@
 use super::destination::{ListChoice, last_added_choices};
 use crate::features::watchlists::addition::{
     CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
-    MediaAddition, ProviderConfig, WatchlistWriteResult, WriteFailure, add_custom_item,
-    add_provider_media, new_custom_id,
+    MediaAddition, WatchlistWriteResult, WriteFailure, add_custom_item, add_provider_media,
+    new_custom_id,
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate, WatchlistSummary};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
+use crate::integrations::{google_books, rawg};
 use crate::{AppState, features::search};
 use askama::Template;
 use axum::{
@@ -101,6 +102,7 @@ struct HitView {
     media_type: String,
     title: String,
     year: String,
+    authors_label: String,
     overview: String,
     poster: String,
     backdrop: String,
@@ -224,8 +226,7 @@ pub(crate) async fn search(
     let media_type =
         SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let page = query.page.unwrap_or(1);
-    let outcome =
-        search::search_media(state.catalog.as_ref(), &query.query, media_type, page).await;
+    let outcome = search::search_media(&state.providers, &query.query, media_type, page).await;
     let view = search_view(query.query.trim(), media_type, &outcome);
     let custom_form = CustomFormView::default();
     match format.representation() {
@@ -425,13 +426,7 @@ pub(crate) async fn add(
         Ok(addition) => addition,
         Err(result) => return add_response(format, &result),
     };
-    let result = add_provider_media(
-        &state.lists,
-        state.catalog.as_ref(),
-        &ProviderConfig::from_env(),
-        &addition,
-    )
-    .await;
+    let result = add_provider_media(&state.lists, &state.providers, &addition).await;
     add_response(format, &result)
 }
 
@@ -524,6 +519,11 @@ fn hit_view(hit: &UnifiedMedia) -> HitView {
         media_type: hit.media_type.as_str().to_owned(),
         title: hit.title.clone(),
         year: hit.year.clone().unwrap_or_default(),
+        authors_label: hit
+            .authors
+            .as_ref()
+            .map(|authors| authors.join(", "))
+            .unwrap_or_default(),
         overview: hit.overview.clone().unwrap_or_default(),
         poster: hit.poster.clone().unwrap_or_default(),
         backdrop: hit.backdrop.clone().unwrap_or_default(),
@@ -631,6 +631,9 @@ fn hit_json(hit: &UnifiedMedia) -> Value {
     }
     if let Some(overview) = &hit.overview {
         value["overview"] = Value::String(overview.clone());
+    }
+    if let Some(authors) = &hit.authors {
+        value["authors"] = json!(authors);
     }
     value
 }
@@ -747,20 +750,16 @@ fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWriteResult> 
             title: form.title,
             insertion,
         },
-        ("rawg", "game") => {
-            required_id(&form.provider_id)?;
-            MediaAddition::Game {
-                watchlist_id: form.watchlist_id,
-                insertion,
-            }
-        }
-        ("google_books", "book") => {
-            required_id(&form.provider_id)?;
-            MediaAddition::Book {
-                watchlist_id: form.watchlist_id,
-                insertion,
-            }
-        }
+        ("rawg", "game") => MediaAddition::Game {
+            watchlist_id: form.watchlist_id,
+            rawg_id: valid_rawg_id(&form.provider_id)?,
+            insertion,
+        },
+        ("google_books", "book") => MediaAddition::Book {
+            watchlist_id: form.watchlist_id,
+            google_books_id: valid_google_books_id(&form.provider_id)?,
+            insertion,
+        },
         ("comicvine", "comic" | "comic_issue") => {
             required_id(&form.provider_id)?;
             MediaAddition::Comic {
@@ -812,6 +811,18 @@ fn required_id(value: &str) -> Result<(), WatchlistWriteResult> {
     } else {
         Ok(())
     }
+}
+
+fn valid_rawg_id(value: &str) -> Result<String, WatchlistWriteResult> {
+    rawg::validate_id(value)
+        .map(str::to_owned)
+        .map_err(validation)
+}
+
+fn valid_google_books_id(value: &str) -> Result<String, WatchlistWriteResult> {
+    google_books::validate_id(value)
+        .map(str::to_owned)
+        .map_err(validation)
 }
 
 fn validation(message: &str) -> WatchlistWriteResult {

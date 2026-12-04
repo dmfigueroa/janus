@@ -10,7 +10,8 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use janus_v2::Watchlists;
-use janus_v2::addition::{InsertionIntent, MediaAddition, ProviderConfig, add_provider_media};
+use janus_v2::addition::{InsertionIntent, MediaAddition, add_provider_media};
+use janus_v2::integrations::Providers;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -706,15 +707,10 @@ async fn media_tv_batch_tv_failure_isolates_movie() {
 async fn media_tv_direct_add_fallback_parent_titles() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let lists = Watchlists(harness.database.clone());
-    let config = ProviderConfig {
-        rawg: false,
-        google_books: false,
-        comicvine: false,
-    };
+    let providers = Providers::tmdb_only(harness.catalog.clone());
     let fallback = add_provider_media(
         &lists,
-        harness.catalog.as_ref(),
-        &config,
+        &providers,
         &MediaAddition::Television {
             watchlist_id: 42,
             show_id: 46,
@@ -742,8 +738,7 @@ async fn media_tv_direct_add_fallback_parent_titles() {
     );
     let unknown = add_provider_media(
         &lists,
-        harness.catalog.as_ref(),
-        &config,
+        &providers,
         &MediaAddition::Episode {
             watchlist_id: 42,
             episode_id: 4701,

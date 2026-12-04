@@ -2368,6 +2368,7 @@ watchlist-reorder[aria-busy="true"] {
 .search-muted,
 .search-lede,
 .search-year,
+.search-authors,
 .search-meta,
 .search-status {
   color: var(--fg-muted);
@@ -2674,6 +2675,13 @@ watchlist-reorder[aria-busy="true"] {
 
 .search-year {
   font-size: var(--font-size-0);
+}
+
+.search-authors {
+  overflow: hidden;
+  font-size: var(--font-size-0);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-more {

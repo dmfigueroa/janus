@@ -175,6 +175,7 @@ fn map_episodes(
             release_date: episode.air_date.clone(),
             vote_average: Some(episode.vote_average),
             runtime: episode.runtime,
+            authors: None,
         })
         .collect()
 }

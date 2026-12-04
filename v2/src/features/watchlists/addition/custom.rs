@@ -166,6 +166,7 @@ fn build_item(addition: &CustomItemAddition) -> Option<NewItem> {
             .map(|date| date.as_str().to_owned()),
         vote_average: None,
         runtime: 0,
+        authors: None,
     })
 }
 

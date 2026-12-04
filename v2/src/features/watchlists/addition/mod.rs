@@ -1,8 +1,10 @@
 //! Watchlist addition. Destination checks and provider HTTP finish before the
 //! SQLite write transaction opens.
 
+mod book;
 mod custom;
 mod destination;
+mod game;
 mod movie;
 pub mod order;
 mod persist;
@@ -10,7 +12,10 @@ mod request;
 mod television;
 
 use crate::features::search::DEPRECATED_MEDIA_MESSAGE;
-use crate::integrations::tmdb::{TmdbCatalog, TmdbFailure};
+use crate::integrations::Providers;
+use crate::integrations::google_books::GoogleBooksFailure;
+use crate::integrations::rawg::RawgFailure;
+use crate::integrations::tmdb::TmdbFailure;
 use sea_orm::DbErr;
 
 use super::Watchlists;
@@ -20,7 +25,7 @@ pub use custom::{
     add_custom_item, custom_parent_id, new_custom_id,
 };
 pub use destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
-pub use request::{InsertionIntent, MediaAddition, ProviderConfig};
+pub use request::{InsertionIntent, MediaAddition};
 
 /// Success codes that still report `success: true` when nothing new was stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,13 +159,12 @@ pub enum Unchanged {
 
 /// Adds one parsed provider item.
 ///
-/// The watchlist mode is checked before any provider call. Movie metadata is
+/// The watchlist mode is checked before any provider call. Provider metadata is
 /// fetched only after that check and the duplicate read, and the write
 /// transaction opens after the fetch returns.
 pub async fn add_provider_media(
     lists: &Watchlists,
-    catalog: &dyn TmdbCatalog,
-    config: &ProviderConfig,
+    providers: &Providers,
     addition: &MediaAddition,
 ) -> WatchlistWriteResult {
     let mode = match persist::order_mode(lists, addition.watchlist_id()).await {
@@ -175,13 +179,32 @@ pub async fn add_provider_media(
             watchlist_id,
             tmdb_id,
             insertion,
-        } => movie::add_movie(lists, catalog, *watchlist_id, *tmdb_id, insertion).await,
+        } => {
+            movie::add_movie(
+                lists,
+                providers.tmdb.as_ref(),
+                *watchlist_id,
+                *tmdb_id,
+                insertion,
+            )
+            .await
+        }
         MediaAddition::Television {
             watchlist_id,
             show_id,
             title,
             insertion,
-        } => television::add_show(lists, catalog, *watchlist_id, *show_id, title, insertion).await,
+        } => {
+            television::add_show(
+                lists,
+                providers.tmdb.as_ref(),
+                *watchlist_id,
+                *show_id,
+                title,
+                insertion,
+            )
+            .await
+        }
         MediaAddition::Episode {
             watchlist_id,
             episode_id,
@@ -191,7 +214,7 @@ pub async fn add_provider_media(
         } => {
             television::add_episode(
                 lists,
-                catalog,
+                providers.tmdb.as_ref(),
                 *watchlist_id,
                 *episode_id,
                 *show_id,
@@ -200,9 +223,35 @@ pub async fn add_provider_media(
             )
             .await
         }
-        MediaAddition::Game { .. } => stub_provider(config.rawg, StubKind::Rawg),
-        MediaAddition::Book { .. } => stub_provider(config.google_books, StubKind::GoogleBooks),
-        MediaAddition::Comic { .. } => stub_provider(config.comicvine, StubKind::ComicVine),
+        MediaAddition::Game {
+            watchlist_id,
+            rawg_id,
+            insertion,
+        } => {
+            game::add_game(
+                lists,
+                providers.rawg.as_ref(),
+                *watchlist_id,
+                rawg_id,
+                insertion,
+            )
+            .await
+        }
+        MediaAddition::Book {
+            watchlist_id,
+            google_books_id,
+            insertion,
+        } => {
+            book::add_book(
+                lists,
+                providers.google_books.as_ref(),
+                *watchlist_id,
+                google_books_id,
+                insertion,
+            )
+            .await
+        }
+        MediaAddition::Comic { .. } => stub_comic(providers.comicvine_configured),
         MediaAddition::Deprecated { .. } => WatchlistWriteResult::failed(
             WriteFailure::Unsupported,
             format!(
@@ -212,33 +261,17 @@ pub async fn add_provider_media(
     }
 }
 
-enum StubKind {
-    Rawg,
-    GoogleBooks,
-    ComicVine,
-}
-
-fn stub_provider(configured: bool, kind: StubKind) -> WatchlistWriteResult {
+fn stub_comic(configured: bool) -> WatchlistWriteResult {
     if !configured {
-        let message = match kind {
-            StubKind::Rawg => {
-                "Game additions are unavailable because the RAWG integration is not configured."
-            }
-            StubKind::GoogleBooks => {
-                "Google Books additions are unavailable because the integration is not configured."
-            }
-            StubKind::ComicVine => {
-                "Comic additions are unavailable because the ComicVine integration is not configured."
-            }
-        };
-        return WatchlistWriteResult::failed(WriteFailure::ProviderNotConfigured, message);
+        return WatchlistWriteResult::failed(
+            WriteFailure::ProviderNotConfigured,
+            "Comic additions are unavailable because the ComicVine integration is not configured.",
+        );
     }
-    let message = match kind {
-        StubKind::Rawg => "RAWG is temporarily unavailable. Please try again later.",
-        StubKind::GoogleBooks => "Google Books is temporarily unavailable. Please try again later.",
-        StubKind::ComicVine => "ComicVine is temporarily unavailable. Please try again later.",
-    };
-    WatchlistWriteResult::failed(WriteFailure::ProviderUnavailable, message)
+    WatchlistWriteResult::failed(
+        WriteFailure::ProviderUnavailable,
+        "ComicVine is temporarily unavailable. Please try again later.",
+    )
 }
 
 fn from_destination(failure: DestinationFailure) -> WatchlistWriteResult {
@@ -259,6 +292,32 @@ fn tmdb_failure(failure: TmdbFailure) -> WatchlistWriteResult {
         TmdbFailure::Unavailable => WatchlistWriteResult::failed(
             WriteFailure::ProviderUnavailable,
             "TMDB is temporarily unavailable. Please try again later.",
+        ),
+    }
+}
+
+fn rawg_failure(failure: RawgFailure) -> WatchlistWriteResult {
+    match failure {
+        RawgFailure::NotConfigured => WatchlistWriteResult::failed(
+            WriteFailure::ProviderNotConfigured,
+            "RAWG additions are unavailable because the integration is not configured.",
+        ),
+        RawgFailure::Unavailable => WatchlistWriteResult::failed(
+            WriteFailure::ProviderUnavailable,
+            "RAWG is temporarily unavailable. Please try again later.",
+        ),
+    }
+}
+
+fn google_books_failure(failure: GoogleBooksFailure) -> WatchlistWriteResult {
+    match failure {
+        GoogleBooksFailure::NotConfigured => WatchlistWriteResult::failed(
+            WriteFailure::ProviderNotConfigured,
+            "Google Books additions are unavailable because the integration is not configured.",
+        ),
+        GoogleBooksFailure::Unavailable => WatchlistWriteResult::failed(
+            WriteFailure::ProviderUnavailable,
+            "Google Books is temporarily unavailable. Please try again later.",
         ),
     }
 }

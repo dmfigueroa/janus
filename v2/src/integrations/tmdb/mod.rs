@@ -4,35 +4,13 @@
 //! [`FixtureTransport`] so provider HTTP never leaves the process.
 
 mod dto;
-mod fixture;
-mod http;
 
-use std::{future::Future, pin::Pin};
+use crate::integrations::provider::{ApiKey, BoxFuture, JsonTransport, encode_component};
 
-pub use fixture::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport};
-pub use http::LiveTransport;
-
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-/// Why a TMDB call did not return usable JSON.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TmdbFailure {
-    /// `TMDB_API_KEY` is missing or empty.
-    NotConfigured,
-    /// The provider returned an error, timed out, or sent a body this client rejects.
-    Unavailable,
-}
-
-impl std::fmt::Display for TmdbFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotConfigured => write!(formatter, "TMDB is not configured"),
-            Self::Unavailable => write!(formatter, "TMDB is unavailable"),
-        }
-    }
-}
-
-impl std::error::Error for TmdbFailure {}
+pub use crate::integrations::provider::ProviderFailure as TmdbFailure;
+pub use crate::integrations::provider::{
+    FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport,
+};
 
 /// Movie or television search, the only TMDB search kinds v1 exposes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,15 +81,6 @@ pub struct TmdbEpisode {
     pub runtime: i64,
 }
 
-/// Fetches TMDB JSON. Implementations must be safe to call concurrently.
-pub trait TmdbTransport: Send + Sync {
-    fn get_json<'a>(
-        &'a self,
-        url: &'a str,
-        api_key: &'a str,
-    ) -> BoxFuture<'a, Result<serde_json::Value, TmdbFailure>>;
-}
-
 /// The operations search and addition call. HTTP stays behind this trait.
 pub trait TmdbCatalog: Send + Sync {
     fn search<'a>(
@@ -132,24 +101,6 @@ pub trait TmdbCatalog: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>>;
 }
 
-#[derive(Clone)]
-enum ApiKey {
-    Environment,
-    Fixed(Option<String>),
-}
-
-impl ApiKey {
-    fn current(&self) -> Result<String, TmdbFailure> {
-        let value = match self {
-            Self::Environment => std::env::var("TMDB_API_KEY").ok(),
-            Self::Fixed(value) => value.clone(),
-        };
-        value
-            .filter(|key| !key.is_empty())
-            .ok_or(TmdbFailure::NotConfigured)
-    }
-}
-
 /// TMDB client over an injected transport.
 #[derive(Clone)]
 pub struct TmdbClient<T> {
@@ -161,8 +112,8 @@ impl TmdbClient<LiveTransport> {
     /// Live client. The API key is read from the environment on every call.
     pub fn from_env() -> Self {
         Self {
-            transport: LiveTransport::new(),
-            api_key: ApiKey::Environment,
+            transport: LiveTransport::bearer(),
+            api_key: ApiKey::Environment("TMDB_API_KEY"),
         }
     }
 }
@@ -177,7 +128,7 @@ impl<T> TmdbClient<T> {
     }
 }
 
-impl<T: TmdbTransport> TmdbCatalog for TmdbClient<T> {
+impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
     fn search<'a>(
         &'a self,
         kind: TmdbKind,
@@ -219,7 +170,7 @@ impl<T: TmdbTransport> TmdbCatalog for TmdbClient<T> {
     }
 }
 
-impl<T: TmdbTransport> TmdbClient<T> {
+impl<T: JsonTransport> TmdbClient<T> {
     async fn get(&self, url: &str) -> Result<serde_json::Value, TmdbFailure> {
         let api_key = self.api_key.current()?;
         self.transport.get_json(url, &api_key).await
@@ -240,17 +191,4 @@ fn search_url(kind: TmdbKind, query: &str, page: u32) -> String {
 
 fn resource_url(path: &str) -> String {
     format!("https://api.themoviedb.org/3/{path}")
-}
-
-fn encode_component(value: &str) -> String {
-    let mut encoded = String::new();
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(char::from(byte));
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    encoded
 }
