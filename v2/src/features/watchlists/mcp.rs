@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 
 pub mod batched;
+mod id_batch;
 pub mod lineups;
 pub mod media;
 mod movement;

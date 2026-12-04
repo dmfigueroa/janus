@@ -6,7 +6,7 @@ use crate::features::watchlists::{
     reorder::{Reorder, ReorderOutcome, ReorderPosition},
     write::{
         FieldPatch, ItemTitle, NewWatchlist, PosterPath, ReleaseDate, SetWatched,
-        SetWatchedOutcome, SkipOutcome, UpdateOutcome, WatchlistChanges, WatchlistItemChanges,
+        SetWatchedOutcome, UpdateOutcome, WatchlistChanges, WatchlistItemChanges,
     },
 };
 use rmcp::model::{Tool, ToolAnnotations};
@@ -19,6 +19,7 @@ const WRITE_FIELDS: &[&str] = &["watchlists"];
 const EDIT_ITEM_FIELDS: &[&str] = &["edits"];
 const WATCHED_FIELDS: &[&str] = &["updates"];
 const SKIP_FIELDS: &[&str] = &["watchlistIds"];
+const DELETE_FIELDS: &[&str] = &["watchlistIds"];
 
 pub struct Contract {
     pub name: &'static str,
@@ -192,6 +193,7 @@ enum BatchTool {
     EditItems,
     SetWatched,
     Skip,
+    Delete,
 }
 
 impl BatchTool {
@@ -201,7 +203,7 @@ impl BatchTool {
             Self::Reorder => ("reorders", "reorders must be a non-empty array"),
             Self::EditItems => ("edits", "edits must be a non-empty array"),
             Self::SetWatched => ("updates", "updates must be a non-empty array"),
-            Self::Skip => ("watchlistIds", "watchlistIds must be a non-empty array"),
+            Self::Skip | Self::Delete => ("watchlistIds", "watchlistIds must be a non-empty array"),
         }
     }
 
@@ -211,7 +213,7 @@ impl BatchTool {
             Self::Reorder => "Invalid reorder input",
             Self::EditItems => "Invalid watchlist item edit input",
             Self::SetWatched => "Invalid watchlist item watched input",
-            Self::Skip => "Invalid watchlist input",
+            Self::Skip | Self::Delete => "Invalid watchlist input",
         }
     }
 
@@ -223,6 +225,7 @@ impl BatchTool {
             Self::EditItems => parse_edit(entry).map(Attempt::Edit),
             Self::SetWatched => parse_watched(entry).map(Attempt::Watched),
             Self::Skip => parse_skip_id(entry).map(Attempt::Skip),
+            Self::Delete => Ok(Attempt::Delete(super::id_batch::parse_delete(entry))),
         }
     }
 }
@@ -255,7 +258,10 @@ async fn run_attempt(lists: &Watchlists, attempt: Attempt, index: usize) -> Batc
         Attempt::Reorder(attempt) => reorder_entry(lists, attempt, index).await,
         Attempt::Edit(attempt) => edit_entry(lists, attempt, index).await,
         Attempt::Watched(attempt) => watched_entry(lists, attempt, index).await,
-        Attempt::Skip(watchlist_id) => skip_entry(lists, watchlist_id, index).await,
+        Attempt::Skip(watchlist_id) => {
+            super::id_batch::skip_entry(lists, watchlist_id, index).await
+        }
+        Attempt::Delete(attempt) => super::id_batch::delete_entry(lists, attempt, index).await,
     }
 }
 
@@ -287,6 +293,7 @@ enum Attempt {
     Edit(EditAttempt),
     Watched(WatchedAttempt),
     Skip(i64),
+    Delete(super::id_batch::DeleteAttempt),
 }
 
 enum CreateAttempt {
@@ -499,25 +506,6 @@ async fn watched_entry(lists: &Watchlists, attempt: WatchedAttempt, index: usize
     }
 }
 
-async fn skip_entry(lists: &Watchlists, watchlist_id: i64, index: usize) -> BatchEntry {
-    match lists.skip_watchlist(watchlist_id).await {
-        Ok(SkipOutcome::Skipped) => {
-            BatchEntry::done("skipped", "Watchlist skipped.").with_watchlist_id(watchlist_id)
-        }
-        Ok(SkipOutcome::NotFound) => {
-            BatchEntry::failed("not_found", "Watchlist not found.").with_watchlist_id(watchlist_id)
-        }
-        Ok(SkipOutcome::Paused) => {
-            BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
-                .with_watchlist_id(watchlist_id)
-        }
-        Err(error) => {
-            eprintln!("MCP skip failed for watchlist {watchlist_id}, batch entry {index}: {error}");
-            internal_error()
-        }
-    }
-}
-
 fn parse_skip_id(entry: &Value) -> Result<i64, ShapeError> {
     match entry.as_i64() {
         Some(watchlist_id) if watchlist_id > 0 => Ok(watchlist_id),
@@ -720,24 +708,8 @@ fn build_contracts() -> Vec<Contract> {
             .idempotent(false),
     );
 
-    let mut skip = Tool::new(
-        "skip_watchlists",
-        "Skip watchlists",
-        object_schema(
-            json!({
-                "watchlistIds": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {"type": "integer", "exclusiveMinimum": 0}
-                }
-            }),
-            json!(["watchlistIds"]),
-        ),
-    );
-    skip.title = Some("Skip watchlists".into());
-    skip.description = Some("Skip one or more watchlists using Janus's existing recency behavior. Each requested watchlist is processed independently and returns an ordered result.".into());
-    skip.output_schema = Some(write_output_schema());
-    skip.annotations = Some(ToolAnnotations::new().read_only(false).destructive(false));
+    let skip = super::id_batch::skip_tool(write_output_schema());
+    let delete = super::id_batch::delete_tool(write_output_schema());
 
     vec![
         Contract {
@@ -775,6 +747,12 @@ fn build_contracts() -> Vec<Contract> {
             tool: skip,
             accepted: SKIP_FIELDS,
             kind: BatchTool::Skip,
+        },
+        Contract {
+            name: "delete_watchlists",
+            tool: delete,
+            accepted: DELETE_FIELDS,
+            kind: BatchTool::Delete,
         },
     ]
 }

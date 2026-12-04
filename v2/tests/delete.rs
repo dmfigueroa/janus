@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, body, schema_snapshot};
+use common::{Fixture, body, mcp_session, result, rpc, schema_snapshot};
 use janus_v2::{
     DeleteOutcome, LineupReference, Watchlists, create_custom_lineup, set_lineup_watchlists,
 };
@@ -405,4 +405,128 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
             "message": "Watchlist not found."
         })
     );
+}
+
+#[tokio::test]
+async fn delete_watchlists_returns_ordered_rows_and_cascades() {
+    let fixture = Fixture::v1().await;
+    let lists = open(&fixture).await;
+    let lineup = create_custom_lineup(&lists, "Delete cascade")
+        .await
+        .unwrap();
+    set_lineup_watchlists(&lists, LineupReference::Custom(lineup), &[41, 42])
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(lists.0.clone());
+    let session = mcp_session(&app, "delete-batch").await;
+    let empty = result(
+        rpc(
+            &app,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "delete_watchlists", "arguments": {"watchlistIds": []}}
+            }),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(empty["isError"], true);
+    assert_eq!(
+        empty["content"][0]["text"],
+        "watchlistIds must be a non-empty array"
+    );
+
+    let doomed = count(
+        &lists,
+        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
+        41,
+    )
+    .await;
+    assert!(doomed > 0);
+    let response = result(
+        rpc(
+            &app,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "delete_watchlists",
+                    "arguments": {"watchlistIds": [41, 999999, 0, "later", 1.5]}
+                }
+            }),
+            Some(&session),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        response["structuredContent"]["results"],
+        json!([
+            {
+                "index": 0,
+                "success": true,
+                "code": "deleted",
+                "message": "Watchlist deleted.",
+                "watchlistId": 41
+            },
+            {
+                "index": 1,
+                "success": false,
+                "code": "not_found",
+                "message": "Watchlist not found.",
+                "watchlistId": 999999
+            },
+            {
+                "index": 2,
+                "success": false,
+                "code": "validation_error",
+                "message": "Number must be greater than 0",
+                "watchlistId": 0
+            },
+            {
+                "index": 3,
+                "success": false,
+                "code": "validation_error",
+                "message": "Expected number, received string"
+            },
+            {
+                "index": 4,
+                "success": false,
+                "code": "validation_error",
+                "message": "Expected integer, received float"
+            }
+        ])
+    );
+    assert_eq!(
+        count(
+            &lists,
+            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
+            41,
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &lists,
+            "SELECT COUNT(*) FROM lineup_watchlists WHERE watchlist_id=?",
+            41,
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &lists,
+            "SELECT COUNT(*) FROM lineup_watchlists WHERE watchlist_id=?",
+            42,
+        )
+        .await,
+        1
+    );
+    assert!(lists.record(42).await.unwrap().is_some());
 }
