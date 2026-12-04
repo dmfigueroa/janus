@@ -4,13 +4,13 @@
 use super::{batched::BatchEntry, object_schema};
 use crate::features::watchlists::{DeleteOutcome, SkipOutcome, Watchlists};
 use rmcp::model::{Tool, ToolAnnotations};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Number, Value, json};
 use std::sync::Arc;
 
 pub(super) enum DeleteAttempt {
     Ready(i64),
     Invalid {
-        watchlist_id: Option<i64>,
+        watchlist_id: Option<Number>,
         message: &'static str,
     },
 }
@@ -26,21 +26,15 @@ pub(super) fn parse_delete(entry: &Value) -> DeleteAttempt {
             message: expected_number(entry),
         };
     };
-    if number.is_f64() {
+    let Some(watchlist_id) = integer(number) else {
         return DeleteAttempt::Invalid {
-            watchlist_id: None,
-            message: "Expected integer, received float",
-        };
-    }
-    let Some(watchlist_id) = number.as_i64() else {
-        return DeleteAttempt::Invalid {
-            watchlist_id: None,
+            watchlist_id: Some(number.clone()),
             message: "Expected integer, received float",
         };
     };
     if watchlist_id <= 0 {
         return DeleteAttempt::Invalid {
-            watchlist_id: Some(watchlist_id),
+            watchlist_id: Some(number.clone()),
             message: "Number must be greater than 0",
         };
     }
@@ -134,7 +128,16 @@ fn watchlist_id_schema() -> Map<String, Value> {
     )
 }
 
-fn identified(outcome: BatchEntry, watchlist_id: Option<i64>) -> BatchEntry {
+/// Accepts integral JSON numbers such as `1.0`, as JavaScript does for v1's `z.number().int()`.
+fn integer(number: &Number) -> Option<i64> {
+    number.as_i64().or_else(|| {
+        let value = number.as_f64()?;
+        (value.fract() == 0.0 && value >= i64::MIN as f64 && value < i64::MAX as f64)
+            .then_some(value as i64)
+    })
+}
+
+fn identified(outcome: BatchEntry, watchlist_id: Option<Number>) -> BatchEntry {
     match watchlist_id {
         Some(watchlist_id) => outcome.with_watchlist_id(watchlist_id),
         None => outcome,

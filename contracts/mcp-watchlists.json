@@ -1505,6 +1505,11 @@
           "tool": "delete_watchlists",
           "arguments": { "watchlistIds": [41, 999999, 0, "later"] },
           "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "delete_watchlists",
+          "arguments": { "watchlistIds": [41.5, -1, 42, 43.0] },
+          "expect": { "kind": "ok" }
         }
       ]
     }

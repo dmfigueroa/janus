@@ -497,7 +497,8 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
                 "index": 4,
                 "success": false,
                 "code": "validation_error",
-                "message": "Expected integer, received float"
+                "message": "Expected integer, received float",
+                "watchlistId": 1.5
             }
         ])
     );

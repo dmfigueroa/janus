@@ -11,7 +11,7 @@ use crate::features::watchlists::{
 };
 use rmcp::model::{Tool, ToolAnnotations};
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Number, Value, json};
 use std::sync::{Arc, LazyLock};
 
 const REORDER_FIELDS: &[&str] = &["reorders"];
@@ -92,7 +92,7 @@ pub struct BatchEntry {
     success: bool,
     code: &'static str,
     message: String,
-    watchlist_id: Option<i64>,
+    watchlist_id: Option<Number>,
     watchlist_item_id: Option<i64>,
     moved_item_id: Option<i64>,
     reference_item_id: Option<i64>,
@@ -107,7 +107,7 @@ struct BatchResultRow {
     code: &'static str,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    watchlist_id: Option<i64>,
+    watchlist_id: Option<Number>,
     #[serde(skip_serializing_if = "Option::is_none")]
     watchlist_item_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,8 +145,8 @@ impl BatchEntry {
         Self::blank(false, code, message)
     }
 
-    pub fn with_watchlist_id(mut self, watchlist_id: i64) -> Self {
-        self.watchlist_id = Some(watchlist_id);
+    pub fn with_watchlist_id(mut self, watchlist_id: impl Into<Number>) -> Self {
+        self.watchlist_id = Some(watchlist_id.into());
         self
     }
 
