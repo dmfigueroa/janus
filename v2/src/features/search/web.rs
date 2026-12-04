@@ -3,12 +3,13 @@
 //! The sheet is the search hit the browser already has. Adding a title calls
 //! the addition operation, which finishes provider HTTP before the write.
 
+use super::destination::{ListChoice, last_added_choices};
 use crate::features::watchlists::addition::{
     CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
     MediaAddition, ProviderConfig, WatchlistWriteResult, WriteFailure, add_custom_item,
     add_provider_media, new_custom_id,
 };
-use crate::features::watchlists::{ItemOrderMode, ItemTitle, ReleaseDate, WatchlistSummary};
+use crate::features::watchlists::{ItemTitle, ReleaseDate, WatchlistSummary};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use crate::{AppState, features::search};
 use askama::Template;
@@ -129,13 +130,6 @@ struct SearchView {
     tabs: Vec<TabView>,
 }
 
-struct ListChoice {
-    id: i64,
-    name: String,
-    custom: bool,
-    selected: bool,
-}
-
 struct CustomFormView {
     title: String,
     media_type: String,
@@ -179,7 +173,6 @@ struct DetailView {
     has_notice: bool,
     watchlists: Vec<ListChoice>,
     has_lists: bool,
-    insertion_visible: bool,
 }
 
 #[derive(Template)]
@@ -548,16 +541,7 @@ fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -> DetailVie
         .parse::<f64>()
         .ok()
         .filter(|rating| *rating > 0.0);
-    let watchlists = summaries
-        .iter()
-        .enumerate()
-        .map(|(index, summary)| ListChoice {
-            id: summary.watchlist.id,
-            name: summary.watchlist.name.clone(),
-            custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
-            selected: index == 0,
-        })
-        .collect::<Vec<_>>();
+    let watchlists = last_added_choices(summaries);
     let (notice_media, notice_items) = addition_notice(&query.media_type);
     DetailView {
         provider: query.provider.clone(),
@@ -587,7 +571,6 @@ fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -> DetailVie
         notice_media: notice_media.unwrap_or("").to_owned(),
         notice_items: notice_items.unwrap_or("").to_owned(),
         has_lists: !watchlists.is_empty(),
-        insertion_visible: watchlists.first().is_some_and(|choice| choice.custom),
         watchlists,
     }
 }

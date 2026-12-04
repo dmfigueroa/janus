@@ -340,6 +340,51 @@ async fn search_web_detail_sheet_tv_markup() {
     assert!(detail.contains("role=\"combobox\""));
     assert!(detail.contains("id=\"search-watchlist-listbox\""));
     assert!(detail.contains("name=\"watchlistId\""));
+    assert!(detail.contains("search-meta-badge"));
+    assert!(detail.contains("search-meta-star"));
+    assert!(!detail.contains("aria-selected=\"true\""));
+    assert!(detail.contains("search-add-submit\" disabled"));
+    assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_detail_lists_follow_last_added_order_without_preselection() {
+    let harness = Harness::new(vec![]).await;
+    harness
+        .database
+        .execute_unprepared(
+            "UPDATE watchlists SET created_at = '2020-01-01 00:00:00', last_item_added_at = NULL",
+        )
+        .await
+        .unwrap();
+    harness
+        .database
+        .execute_unprepared(
+            "UPDATE watchlists SET created_at = '2020-01-02 00:00:00' WHERE id = 41",
+        )
+        .await
+        .unwrap();
+    harness
+        .database
+        .execute_unprepared(
+            "UPDATE watchlists SET last_item_added_at = '2020-01-03 00:00:00' WHERE id = 42",
+        )
+        .await
+        .unwrap();
+
+    let (status, _, detail) = send(
+        &harness.app,
+        "GET",
+        "/v2/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&year=1999",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let custom_option = detail.find("data-value=\"41\"").unwrap();
+    let release_option = detail.find("data-value=\"42\"").unwrap();
+    assert!(release_option < custom_option, "last added list first");
+    assert!(!detail.contains("aria-selected=\"true\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 

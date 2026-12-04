@@ -26,9 +26,38 @@
   {% endif %}
   <h2 id="search-dialog-title">{{ view.title }}</h2>
   <p class="search-meta">
-    <span>{{ view.year_label }}</span>
-    <span>{{ view.type_label }}</span>
-    <span>{{ view.rating_label }}</span>
+    <span class="search-meta-item">
+      <svg
+        class="search-meta-icon"
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>{{ view.year_label }}</span>
+    </span>
+    <span class="search-meta-item">
+      <svg
+        class="search-meta-icon search-meta-star"
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+      >
+        <path
+          d="M12 2.5l2.83 6.18 6.77.74-5.05 4.6 1.4 6.63L12 17.77 6.05 20.65l1.4-6.63-5.05-4.6 6.77-.74L12 2.5z"
+        ></path>
+      </svg>
+      <span>{{ view.rating_label }}</span>
+    </span>
+    <span class="search-meta-badge">{{ view.type_label }}</span>
   </p>
   {% if view.has_poster && !view.has_backdrop %}
   <img class="search-detail-poster" src="{{ view.poster }}" alt="" width="96" height="144" />
@@ -40,7 +69,7 @@
     hx-post="/v2/search/add"
     hx-target="#search-add-alert"
     hx-swap="outerHTML"
-    hx-disabled-elt="find button"
+    hx-disabled-elt="find [type=submit]"
     hx-indicator="#search-add-indicator"
   >
     <p id="search-add-alert" class="search-add-alert" role="alert"></p>
@@ -49,34 +78,77 @@
     <input type="hidden" name="mediaType" value="{{ view.media_type }}" />
     <input type="hidden" name="title" value="{{ view.title }}" />
     <input type="hidden" name="releaseDate" value="{{ view.release_date }}" />
-    <p class="search-add-label" id="search-watchlist-label">Add to Watchlist</p>
+    <p class="search-add-label">Add to Watchlist</p>
     <div class="search-add-row">
       <div class="search-watchlist" data-watchlist-combobox>
-        <label class="search-add-label" for="search-watchlist-input">Watchlist</label>
-        {% for list in view.watchlists %} {% if list.selected %}
+        <label class="search-add-label" id="search-watchlist-field-label" for="search-watchlist-input"
+          >Watchlist</label
+        >
         <input
           type="hidden"
           id="search-watchlist"
           name="watchlistId"
-          value="{{ list.id }}"
+          value=""
           data-watchlist-value
-          data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+          data-order=""
         />
-        {% endif %} {% endfor %}
         <input
           id="search-watchlist-input"
           type="text"
           role="combobox"
           data-watchlist-input
-          aria-labelledby="search-watchlist-label"
+          aria-labelledby="search-watchlist-field-label"
           aria-autocomplete="list"
           aria-expanded="false"
           aria-controls="search-watchlist-listbox"
           autocomplete="off"
           spellcheck="false"
           placeholder="Select a watchlist..."
-          value="{% for list in view.watchlists %}{% if list.selected %}{{ list.name }}{% endif %}{% endfor %}"
+          value=""
         />
+        <span class="search-watchlist-indicators">
+          <button
+            type="button"
+            class="search-watchlist-clear"
+            data-watchlist-clear
+            aria-label="Clear watchlist"
+            hidden
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="search-watchlist-trigger"
+            data-watchlist-trigger
+            aria-label="Open watchlist list"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </button>
+        </span>
         <ul
           id="search-watchlist-listbox"
           class="search-watchlist-listbox"
@@ -90,7 +162,7 @@
             id="search-watchlist-option-{{ list.id }}"
             data-value="{{ list.id }}"
             data-order="{% if list.custom %}custom{% else %}release{% endif %}"
-            aria-selected="{{ list.selected }}"
+            aria-selected="false"
           >
             {{ list.name }}
           </li>
@@ -98,12 +170,12 @@
         </ul>
         <p class="search-watchlist-empty" data-watchlist-empty hidden>No watchlists match.</p>
       </div>
-      <button type="submit" class="button-primary search-add-submit">
+      <button type="submit" class="button-primary search-add-submit" disabled>
         <span class="search-submit-label">Add</span>
         <span id="search-add-indicator" class="htmx-indicator">Adding...</span>
       </button>
     </div>
-    <fieldset id="search-insertion" data-custom="{{ view.insertion_visible }}">
+    <fieldset id="search-insertion" data-custom="false" hidden disabled>
       <legend>Insert in custom order</legend>
       <p>Choose where this item should land in the watchlist's manual sequence.</p>
       <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
