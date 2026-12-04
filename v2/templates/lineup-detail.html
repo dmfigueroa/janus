@@ -2,6 +2,7 @@
 %}
 <script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main class="home">
   {% include "lineup-detail-shell.html" %}
@@ -9,9 +10,10 @@
     id="lineup-detail-refresh"
     hidden
     hx-get="/v2/rotations/custom/{{ view.id }}"
-    hx-trigger="lineup-saved from:body"
+    hx-trigger="lineup-saved from:body, watchlist-deleted from:body"
     hx-target="#lineup-detail-shell"
     hx-swap="outerHTML"
   ></div>
 </main>
-{% include "lineup-editor-dialog.html" %} {% endblock %}
+{% include "lineup-editor-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
+{% endblock %}

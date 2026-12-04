@@ -81,6 +81,12 @@
         "annotations": { "readOnlyHint": false, "destructiveHint": false }
       },
       {
+        "name": "delete_watchlists",
+        "title": "Delete watchlists",
+        "description": "Permanently delete one or more watchlists and their watchlist items. Each requested watchlist is processed independently and returns an ordered result.",
+        "annotations": { "readOnlyHint": false, "destructiveHint": true }
+      },
+      {
         "name": "add_media_to_watchlists",
         "title": "Add provider-backed media to watchlists",
         "description": "Add TMDB movies, TV, or individual episodes; RAWG games; Google Books books; or ComicVine volumes or individual issues by provider ID. Janus fetches canonical provider metadata before persisting each addition. TMDB episode additions require their parent show ID. A ComicVine item copied from read tool results (mediaType \"comic\" with its parent volume) adds that single issue; a \"comic\" addition without a parent adds the whole volume. Anime and manga additions remain unavailable. TV additions expand into episodes, and ComicVine volume additions expand into issues, so they are consequential bulk actions requiring confirmation. Each requested addition is processed independently in input order and returns an ordered result.",
@@ -193,7 +199,7 @@
         }
       }
     ],
-    "pending": ["delete_watchlists", "set_watchlist_order"]
+    "pending": ["set_watchlist_order"]
   },
   "fixture": {
     "watchlists": [
@@ -1536,6 +1542,28 @@
           }
         }
       ]
+    },
+    {
+      "id": "delete-watchlists-ordered-results-and-cascade",
+      "description": "delete_watchlists returns ordered deleted, missing, and invalid results and cascades items plus lineup membership",
+      "mutating": true,
+      "setupSql": [
+        "INSERT INTO lineups(id, kind, name, enabled, rank) VALUES (90, 'custom', 'Delete cascade', 1, 90)",
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES (90, 41)",
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES (90, 42)"
+      ],
+      "steps": [
+        {
+          "tool": "delete_watchlists",
+          "arguments": { "watchlistIds": [41, 999999, 0, "later"] },
+          "expect": { "kind": "ok" }
+        },
+        {
+          "tool": "delete_watchlists",
+          "arguments": { "watchlistIds": [41.5, -1, 42, 43.0] },
+          "expect": { "kind": "ok" }
+        }
+      ]
     }
   ],
   "statefulSequences": [
@@ -1944,6 +1972,36 @@
             "watchlistId": 41
           },
           "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "list_watchlists",
+          "arguments": {},
+          "mutating": false
+        }
+      ]
+    },
+    {
+      "id": "v2-and-v1-delete-watchlists-interleaved",
+      "description": "v2 deletes one watchlist, v1 deletes another, and both list_watchlists agree on what remains",
+      "steps": [
+        {
+          "actor": "v2",
+          "tool": "delete_watchlists",
+          "arguments": { "watchlistIds": [42] },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "list_watchlists",
+          "arguments": {},
+          "mutating": false
+        },
+        {
+          "actor": "v1",
+          "tool": "delete_watchlists",
+          "arguments": { "watchlistIds": [43] },
+          "mutating": true
         },
         {
           "actor": "both",

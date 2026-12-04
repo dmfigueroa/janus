@@ -180,6 +180,11 @@ pub fn database_router_with(
             axum::routing::post(features::watchlists::lifecycle_http::skip),
         )
         .route(
+            "/v2/watchlists/{id}/delete",
+            get(features::watchlists::delete_web::delete_watchlist_form)
+                .post(features::watchlists::delete_web::delete_watchlist_submit),
+        )
+        .route(
             "/v2/watchlists/{id}/rotate",
             axum::routing::post(features::watchlists::lifecycle_http::rotate),
         )
@@ -243,12 +248,12 @@ pub use features::watchlists::merge::{
     MergeTarget,
 };
 pub use features::watchlists::{
-    CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle,
-    LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate, RemovalLabels,
-    RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome, SkipOutcome,
-    SummarySelection, TimelineFilters, TimelineView, UndoCard, UndoOutcome, WatchlistDetail,
-    WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord, WatchlistStats,
-    WatchlistSummary, Watchlists, build_stats,
+    CardAction, CardReceipt, DeleteOutcome, FieldPatch, ItemMetadataError, ItemOrderMode,
+    ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate,
+    RemovalLabels, RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
+    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoCard, UndoOutcome,
+    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
