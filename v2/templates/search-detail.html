@@ -52,7 +52,7 @@
     <p class="search-add-label" id="search-watchlist-label">Add to Watchlist</p>
     <div class="search-add-row">
       <div class="search-watchlist" data-watchlist-combobox>
-        <label class="visually-hidden" for="search-watchlist-input">Watchlist</label>
+        <label class="search-add-label" for="search-watchlist-input">Watchlist</label>
         {% for list in view.watchlists %} {% if list.selected %}
         <input
           type="hidden"

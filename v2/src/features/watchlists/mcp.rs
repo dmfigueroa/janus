@@ -17,6 +17,7 @@ pub mod batched;
 mod id_batch;
 pub mod lineups;
 pub mod media;
+pub mod merge;
 mod movement;
 pub mod paged;
 pub mod remove;
@@ -33,7 +34,7 @@ impl WatchlistMcp {
         Self {
             lists,
             catalog,
-            router: remove::router() + movement::router(),
+            router: remove::router() + merge::router() + movement::router(),
         }
     }
 }

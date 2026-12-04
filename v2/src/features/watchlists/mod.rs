@@ -22,6 +22,7 @@ pub use write::{
 mod delete;
 mod item_order;
 mod media_type;
+pub mod merge;
 mod remove;
 mod snapshot;
 mod storage;
@@ -32,6 +33,7 @@ pub mod movement;
 
 pub mod delete_web;
 pub mod lifecycle_http;
+pub mod merge_web;
 pub(crate) mod move_web;
 pub mod remove_web;
 pub mod web;

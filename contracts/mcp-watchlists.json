@@ -169,6 +169,16 @@
         }
       },
       {
+        "name": "merge_watchlists",
+        "title": "Merge watchlists",
+        "description": "Merge explicit source watchlists into an existing target or a newly named target. Non-target source watchlists are permanently deleted. Each merge is atomic and processed independently in order; failures leave that merge unchanged. Do not retry a successful merge because its sources no longer exist.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      },
+      {
         "name": "move_watchlist_items",
         "title": "Move watchlist items",
         "description": "Move one or more individual watchlist items from their current watchlist to an explicit destination watchlist by their stable internal Janus watchlist item ID. Each move targets a single item, never moves sibling items or the whole parent group, and is processed independently, returning an ordered result. Janus preserves its duplicate-prevention and destination-ordering rules: a custom-ordered destination requires an explicit position (beginning, end, before, or after), and a duplicate target is rejected without changing the source. To move every item of a series or other parent together, use move_watchlist_parents instead.",
@@ -189,7 +199,7 @@
         }
       }
     ],
-    "pending": ["merge_watchlists", "set_watchlist_order"]
+    "pending": ["set_watchlist_order"]
   },
   "fixture": {
     "watchlists": [
@@ -1256,6 +1266,48 @@
         {
           "tool": "remove_watchlist_parents",
           "arguments": { "removals": [] },
+          "expect": { "kind": "toolError" }
+        }
+      ]
+    },
+    {
+      "id": "merge-watchlists-batch",
+      "description": "merges release and custom lists in order, isolates not_found and malformed entries, and creates a trimmed new target",
+      "mutating": true,
+      "expectFullyRankedWatchlists": [44],
+      "steps": [
+        {
+          "tool": "merge_watchlists",
+          "arguments": {
+            "merges": [
+              { "sourceWatchlistIds": [43, 43], "targetWatchlistId": 42 },
+              { "sourceWatchlistIds": [41], "targetWatchlistId": 999999 },
+              { "sourceWatchlistIds": [41, 41], "newWatchlistName": "  Merged Queue  " },
+              {
+                "sourceWatchlistIds": [41],
+                "targetWatchlistId": 41,
+                "newWatchlistName": "Invalid"
+              },
+              { "sourceWatchlistIds": [41], "targetWatchlistId": "bad" },
+              { "sourceWatchlistIds": [1], "newWatchlistName": "   " },
+              { "sourceWatchlistIds": [], "newWatchlistName": "Name" },
+              { "sourceWatchlistIds": [1.5], "targetWatchlistId": 1 },
+              { "sourceWatchlistIds": [0], "targetWatchlistId": 1 },
+              null
+            ]
+          },
+          "expect": { "kind": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "merge-watchlists-tool-error",
+      "description": "an empty merges array returns a whole-call toolError",
+      "mutating": false,
+      "steps": [
+        {
+          "tool": "merge_watchlists",
+          "arguments": { "merges": [] },
           "expect": { "kind": "toolError" }
         }
       ]

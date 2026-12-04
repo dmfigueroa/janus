@@ -368,7 +368,7 @@ impl WatchlistItemChanges {
 
 // v1 binds new watchlists to the back of the global rotation with the same
 // millisecond-monotonic timestamp expression used for watched/skipped lists.
-const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', MAX(\
+pub(super) const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', MAX(\
   julianday('now'),\
   COALESCE((SELECT MAX(julianday(last_watched_at)) FROM watchlists), 0) + 1.0 / 86400000\
 ))";

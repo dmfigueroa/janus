@@ -1,11 +1,30 @@
 {% extends "layout.html" %} {% block title %}Watchlists · Janus{% endblock %} {% block content %}
 <main class="home">
-  <header class="home-header">
-    <h1 class="home-title">My Lists</h1>
-    <p class="home-totals">{{view.totals}}</p>
-  </header>
+  <watchlist-merge>
+    <header class="home-header">
+      <div class="home-heading">
+        <h1 class="home-title" data-merge-title>My Lists</h1>
+        <div class="home-actions">
+          <button
+            type="button"
+            class="merge-lists-button"
+            data-merge-enter
+            aria-label="Select watchlists to merge"
+            title="Select watchlists"
+          >
+            Merge lists
+          </button>
+          <button type="button" class="merge-lists-button" data-merge-cancel hidden>Cancel</button>
+          <button type="button" class="merge-lists-button" data-merge-open hidden disabled>
+            Merge
+          </button>
+        </div>
+      </div>
+      <p class="home-totals" data-merge-totals>{{view.totals}}</p>
+      <p class="home-totals" data-merge-hint hidden>Select watchlists to merge</p>
+    </header>
 
-  <watchlist-browser class="home-content">
+    <watchlist-browser class="home-content">
     <form
       id="watchlist-search"
       class="watchlist-search"
@@ -64,8 +83,10 @@
     </form>
     <p id="browse-status" class="browse-status" role="status" aria-live="polite"></p>
 
-    {% include "watchlist-browse.html" %}
-  </watchlist-browser>
+      {% include "watchlist-browse.html" %}
+    </watchlist-browser>
+    {% include "watchlist-merge-dialog.html" %}
+  </watchlist-merge>
 </main>
 <span
   id="watchlist-refresh"
@@ -103,4 +124,5 @@
 {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::BROWSE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::WATCHLIST_MERGE_JS_URL }}"></script>
 {% endblock %}
