@@ -175,6 +175,11 @@ pub fn database_router_with(
             axum::routing::post(features::watchlists::lifecycle_http::skip),
         )
         .route(
+            "/v2/watchlists/{id}/delete",
+            get(features::watchlists::delete_web::delete_watchlist_form)
+                .post(features::watchlists::delete_web::delete_watchlist_submit),
+        )
+        .route(
             "/v2/watchlists/{id}/rotate",
             axum::routing::post(features::watchlists::lifecycle_http::rotate),
         )

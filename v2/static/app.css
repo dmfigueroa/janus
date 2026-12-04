@@ -958,6 +958,17 @@ button.watchlist-actions-trigger {
   }
 }
 
+.menu-separator {
+  height: var(--border-size-1);
+  margin: var(--size-1) 0;
+  border: 0;
+  background: var(--border);
+}
+
+button.watchlist-action-danger {
+  color: var(--danger);
+}
+
 button.watchlist-action-button {
   display: flex;
   align-items: center;
@@ -1729,7 +1740,8 @@ watchlist-reorder[aria-busy="true"] {
 
   .dialog-header.lineup-dialog-header,
   .dialog-header.item-move-header,
-  .dialog-header.item-remove-header {
+  .dialog-header.item-remove-header,
+  .dialog-header.watchlist-delete-header {
     padding: 0 0 var(--size-3);
   }
 
@@ -1780,8 +1792,66 @@ watchlist-reorder[aria-busy="true"] {
   .dialog-form.lineup-editor-form,
   .dialog-form.lineup-delete-form,
   .dialog-form.item-move-form,
-  .dialog-form.item-remove-form {
+  .dialog-form.item-remove-form,
+  .dialog-form.watchlist-delete-form {
     padding: var(--size-5);
+  }
+
+  .delete-name-box {
+    display: flex;
+    align-items: center;
+    gap: var(--size-2);
+    padding: var(--size-1) var(--size-1) var(--size-1) var(--size-3);
+    border: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-field);
+    background: var(--bg-subtle);
+  }
+
+  .delete-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .delete-copy-button {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: var(--control-size-lg);
+    height: var(--control-size-lg);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+
+  .delete-copy-button svg {
+    width: var(--size-4);
+    height: var(--size-4);
+  }
+
+  .delete-copy-button .copied-icon,
+  .delete-copy-button.is-copied .copy-icon {
+    display: none;
+  }
+
+  .delete-copy-button.is-copied .copied-icon {
+    display: block;
+  }
+
+  .delete-copy-status {
+    min-height: var(--size-4);
+    margin: var(--size-2) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .delete-copy-status:empty {
+    display: none;
   }
 
   :scope:has(.htmx-request) .dialog-fields {
@@ -1937,13 +2007,15 @@ watchlist-reorder[aria-busy="true"] {
 
   @media (max-width: 30rem) {
     .dialog-footer.item-move-footer,
-    .dialog-footer.item-remove-footer {
+    .dialog-footer.item-remove-footer,
+    .dialog-footer.watchlist-delete-footer {
       flex-direction: column-reverse;
       align-items: stretch;
     }
 
     .dialog-footer.item-move-footer button,
-    .dialog-footer.item-remove-footer button {
+    .dialog-footer.item-remove-footer button,
+    .dialog-footer.watchlist-delete-footer button {
       width: 100%;
     }
   }

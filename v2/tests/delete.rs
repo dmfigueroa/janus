@@ -1,10 +1,16 @@
 mod common;
 
-use common::{Fixture, schema_snapshot};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use common::{Fixture, body, schema_snapshot};
 use janus_v2::{
     DeleteOutcome, LineupReference, Watchlists, create_custom_lineup, set_lineup_watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
+use serde_json::json;
+use tower::ServiceExt;
 
 async fn open(fixture: &Fixture) -> Watchlists {
     Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
@@ -157,4 +163,246 @@ async fn opening_a_missing_database_does_not_create_one() {
     assert!(!missing.exists());
     assert!(janus_v2::open_database(&missing).await.is_err());
     assert!(!missing.exists());
+}
+
+async fn router(fixture: &Fixture) -> axum::Router {
+    janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap())
+}
+
+async fn send(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    content_type: &str,
+    accept: &str,
+    htmx: bool,
+    payload: &'static str,
+) -> axum::response::Response {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", content_type)
+        .header("accept", accept);
+    if htmx {
+        request = request.header("hx-request", "true");
+    }
+    app.clone()
+        .oneshot(request.body(Body::from(payload)).unwrap())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn detail_and_home_pages_include_the_delete_dialog() {
+    let fixture = Fixture::v1().await;
+    let app = router(&fixture).await;
+    let detail = body(
+        send(
+            &app,
+            "GET",
+            "/v2/watchlists/41",
+            "text/html",
+            "text/html",
+            false,
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(detail.contains("data-watchlist-delete-open"));
+    assert!(detail.contains("Delete watchlist"));
+    assert!(detail.contains("id=\"watchlist-delete-dialog\""));
+    assert!(detail.contains("watchlist-delete-dialog.js"));
+    assert!(detail.contains("/v2/watchlists/41/delete?surface=detail"));
+    let home = body(
+        send(
+            &app,
+            "GET",
+            "/v2/watchlists",
+            "text/html",
+            "text/html",
+            false,
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(home.contains("data-watchlist-delete-open"));
+    assert!(home.contains("/delete?surface=browse"));
+    assert!(home.contains("id=\"watchlist-delete-dialog\""));
+}
+
+#[tokio::test]
+async fn delete_form_describes_the_watchlist_for_html_and_json() {
+    let fixture = Fixture::v1().await;
+    let app = router(&fixture).await;
+    let html = body(
+        send(
+            &app,
+            "GET",
+            "/v2/watchlists/41/delete?surface=browse&lineupId=",
+            "text/html",
+            "text/html",
+            true,
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(html.contains("Delete watchlist?"));
+    assert!(html.contains(
+        "This permanently deletes this watchlist and all its items. This cannot be undone."
+    ));
+    assert!(html.contains("Type the watchlist name to confirm"));
+    assert!(html.contains("Copy watchlist name"));
+    assert!(html.contains("name=\"surface\" value=\"home\""));
+    assert!(html.contains("Café 東京"));
+    assert!(html.contains("data-watchlist-delete-submit"));
+    assert!(html.contains("disabled"));
+
+    let json_response = send(
+        &app,
+        "GET",
+        "/v2/watchlists/41/delete",
+        "text/html",
+        "application/json",
+        false,
+        "",
+    )
+    .await;
+    assert_eq!(json_response.status(), StatusCode::OK);
+    let parsed: serde_json::Value = serde_json::from_str(&body(json_response).await).unwrap();
+    assert_eq!(parsed["watchlistId"], 41);
+    assert_eq!(parsed["name"], "Café 東京 <collection>");
+}
+
+#[tokio::test]
+async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
+    let fixture = Fixture::v1().await;
+    let app = router(&fixture).await;
+
+    let html = send(
+        &app,
+        "POST",
+        "/v2/watchlists/41/delete",
+        "application/x-www-form-urlencoded",
+        "text/html",
+        false,
+        "surface=detail",
+    )
+    .await;
+    assert_eq!(html.status(), StatusCode::SEE_OTHER);
+    assert_eq!(html.headers()["location"], "/v2/watchlists");
+    assert!(open(&fixture).await.record(41).await.unwrap().is_none());
+
+    let fixture = Fixture::v1().await;
+    let app = router(&fixture).await;
+    let redirected = send(
+        &app,
+        "POST",
+        "/v2/watchlists/41/delete",
+        "application/x-www-form-urlencoded",
+        "text/html",
+        true,
+        "surface=detail",
+    )
+    .await;
+    assert_eq!(redirected.status(), StatusCode::OK);
+    assert_eq!(redirected.headers()["hx-redirect"], "/v2/watchlists");
+
+    let fixture = Fixture::v1().await;
+    let app = router(&fixture).await;
+    let lists = open(&fixture).await;
+    let doomed = count(
+        &lists,
+        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
+        41,
+    )
+    .await;
+    assert!(doomed > 0);
+    let json_response = send(
+        &app,
+        "POST",
+        "/v2/watchlists/41/delete",
+        "application/json",
+        "application/json",
+        false,
+        r#"{"surface":"home"}"#,
+    )
+    .await;
+    assert_eq!(json_response.status(), StatusCode::OK);
+    let parsed: serde_json::Value = serde_json::from_str(&body(json_response).await).unwrap();
+    assert_eq!(
+        parsed,
+        json!({
+            "success": true,
+            "code": "deleted",
+            "message": "Watchlist deleted.",
+            "watchlistId": 41
+        })
+    );
+    assert_eq!(
+        count(
+            &lists,
+            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
+            41,
+        )
+        .await,
+        0
+    );
+    assert!(lists.record(42).await.unwrap().is_some());
+
+    let home = send(
+        &app,
+        "POST",
+        "/v2/watchlists/42/delete",
+        "application/x-www-form-urlencoded",
+        "text/html",
+        true,
+        "surface=browse",
+    )
+    .await;
+    assert_eq!(home.status(), StatusCode::NO_CONTENT);
+    let trigger = home.headers()["hx-trigger"].to_str().unwrap();
+    assert!(trigger.contains("watchlist-deleted"));
+    assert!(trigger.contains("watchlist-saved"));
+    assert!(trigger.contains("Watchlist deleted"));
+
+    let watch_now = send(
+        &app,
+        "POST",
+        "/v2/watchlists/999999/delete",
+        "application/x-www-form-urlencoded",
+        "text/html",
+        true,
+        "surface=watch-now",
+    )
+    .await;
+    assert_eq!(watch_now.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        watch_now.headers()["x-janus-message"],
+        "Watchlist not found."
+    );
+    assert_eq!(body(watch_now).await, "Watchlist not found.");
+
+    let missing = send(
+        &app,
+        "POST",
+        "/v2/watchlists/999999/delete",
+        "application/json",
+        "application/json",
+        false,
+        "{}",
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let parsed: serde_json::Value = serde_json::from_str(&body(missing).await).unwrap();
+    assert_eq!(
+        parsed,
+        json!({
+            "success": false,
+            "code": "not_found",
+            "message": "Watchlist not found."
+        })
+    );
 }

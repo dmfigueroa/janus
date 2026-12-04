@@ -242,5 +242,37 @@
       </button>
     </form>
     {% endif %}
+    <hr class="menu-separator" />
+    <button
+      type="button"
+      class="watchlist-action-button watchlist-action-danger"
+      data-watchlist-delete-open
+      popovertarget="{{card.menu_id}}"
+      popovertargetaction="hide"
+      hx-get="/v2/watchlists/{{card.id}}/delete?surface={{card.surface}}&lineupId={{card.lineup_id}}"
+      hx-target="#watchlist-delete-form"
+      hx-select="#watchlist-delete-form"
+      hx-swap="outerHTML"
+      hx-sync="#watchlist-delete-dialog:replace"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M3 6h18"></path>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        <line x1="10" x2="10" y1="11" y2="17"></line>
+        <line x1="14" x2="14" y1="11" y2="17"></line>
+      </svg>
+      Delete watchlist
+    </button>
   </div>
 </div>

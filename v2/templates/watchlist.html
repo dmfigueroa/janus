@@ -55,6 +55,38 @@
             </svg>
             Edit watchlist
           </button>
+          <hr class="menu-separator" />
+          <button
+            type="button"
+            class="watchlist-action-button watchlist-action-danger"
+            data-watchlist-delete-open
+            popovertarget="watchlist-actions-menu"
+            popovertargetaction="hide"
+            hx-get="/v2/watchlists/{{view.id}}/delete?surface=detail"
+            hx-target="#watchlist-delete-form"
+            hx-select="#watchlist-delete-form"
+            hx-swap="outerHTML"
+            hx-sync="#watchlist-delete-dialog:replace"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              <line x1="10" x2="10" y1="11" y2="17"></line>
+              <line x1="14" x2="14" y1="11" y2="17"></line>
+            </svg>
+            Delete watchlist
+          </button>
         </div>
       </div>
     </div>
@@ -167,8 +199,10 @@
   hx-swap="outerHTML"
 ></span>
 {% include "watchlist-dialog.html" %} {% include "item-edit-dialog.html" %}
-{% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %} {% endblock %} {% block scripts %}
+{% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %}
+{% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_MOVE_DIALOG_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %}
