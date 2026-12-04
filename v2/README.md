@@ -101,6 +101,7 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   semantics.
 - `/v2/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
 - `POST /v2/watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
+- `GET /v2/watchlists/{id}/delete` and `POST /v2/watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/v2/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /v2/watchlists`. HTMX from a home card answers `204`, announces `Watchlist deleted`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
 - `POST /v2/watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
 - `/v2/search`: movie and television search plus custom-item creation. Game, book, and comic searches report the provider
   unavailable, and anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /v2/search/custom`), and the
@@ -114,7 +115,7 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
   `remove_watchlist_items`, `remove_watchlist_parents`, `move_watchlist_items`,
   `move_watchlist_parents`,
-  `search_media`, `skip_watchlists`, `add_media_to_watchlists`,
+  `search_media`, `skip_watchlists`, `delete_watchlists`, `add_media_to_watchlists`,
   `add_custom_items_to_watchlists`.
 - `/v2/health/live`: HTTP liveness.
 - `/v2/health/ready`: compatibility-validated application readiness.
@@ -177,8 +178,8 @@ still replaces the current result page and remains bound to the normalized query
 and mode-specific ranked selections instead of loading every item or issuing per-list
 queries. `web.rs` chooses the full page or the grid fragment;
 HTMX search and pagination swap only `#watchlist-browse` and push the new URL. A
-shared layout provides the v1 bottom navigation on the home and detail pages. Delete and
-merge controls remain with their own slices.
+shared layout provides the v1 bottom navigation on the home and detail pages. Delete is
+on the detail header menu and the shared card menu. Merge remains outstanding.
 
 Reorder writes renumber the complete displayed sequence, keeping ranks contiguous even
 when v1 deletions left gaps. Watchlist creation writes v1's pause and rotation defaults;
