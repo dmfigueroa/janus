@@ -149,6 +149,7 @@ struct Row {
     media_label: &'static str,
     has_parent: bool,
     remove: RemovalLabels,
+    move_parent: &'static str,
 }
 
 impl Row {
@@ -169,6 +170,7 @@ impl Row {
             media: item.media_type.as_str().to_owned(),
             has_parent: item.parent_id.as_deref().is_some_and(|id| !id.is_empty()),
             remove: RemovalLabels::for_media_type(item.media_type),
+            move_parent: super::move_web::parent_label(item.media_type),
         }
     }
 }

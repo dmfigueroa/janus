@@ -5,6 +5,7 @@
 
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
 
+use super::super::storage::stamp_last_added;
 use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
 use super::order::{CustomOrderPlan, PendingInsert, StoredOrderItem, plan_custom_order};
@@ -264,21 +265,6 @@ async fn load_custom_items(
             })
         })
         .collect()
-}
-
-async fn stamp_last_added(
-    transaction: &impl ConnectionTrait,
-    watchlist_id: i64,
-) -> Result<(), DbErr> {
-    // Match v1: Drizzle `$onUpdate` advances `updated_at` whenever
-    // `last_item_added_at` is written. SeaORM raw SQL must set both.
-    transaction
-        .execute_raw(statement(
-            "UPDATE watchlists SET last_item_added_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            vec![watchlist_id.into()],
-        ))
-        .await?;
-    Ok(())
 }
 
 fn item_values(watchlist_id: i64, item: &NewItem) -> Vec<sea_orm::Value> {

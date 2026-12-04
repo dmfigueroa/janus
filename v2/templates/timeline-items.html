@@ -240,6 +240,21 @@
           >
             {{row.remove.item}}
           </button>
+          <button
+            type="button"
+            class="item-action-button"
+            data-item-move-open="{{row.id}}"
+            popovertarget="item-actions-menu-{{row.id}}"
+            popovertargetaction="hide"
+            hx-get="/v2/watchlists/{{view.id}}/items/{{row.id}}/move"
+            hx-target="#item-move-form"
+            hx-select="#item-move-form"
+            hx-swap="outerHTML"
+            hx-sync="#item-move-dialog:replace"
+            hx-vals="unset"
+          >
+            Move to...
+          </button>
           {% if row.has_parent %}
           <button
             type="button"
@@ -256,6 +271,21 @@
             hx-vals="unset"
           >
             {{row.remove.parent}}
+          </button>
+          <button
+            type="button"
+            class="item-action-button"
+            data-item-move-open="{{row.id}}"
+            popovertarget="item-actions-menu-{{row.id}}"
+            popovertargetaction="hide"
+            hx-get="/v2/watchlists/{{view.id}}/items/{{row.id}}/move-parent"
+            hx-target="#item-move-form"
+            hx-select="#item-move-form"
+            hx-swap="outerHTML"
+            hx-sync="#item-move-dialog:replace"
+            hx-vals="unset"
+          >
+            {{row.move_parent}}
           </button>
           {% endif %}
         </div>

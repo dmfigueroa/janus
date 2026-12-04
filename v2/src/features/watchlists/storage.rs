@@ -22,6 +22,21 @@ pub(super) fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
 }
 
+pub(super) async fn stamp_last_added(
+    transaction: &impl ConnectionTrait,
+    watchlist_id: i64,
+) -> Result<(), DbErr> {
+    // Match v1: Drizzle `$onUpdate` advances `updated_at` whenever
+    // `last_item_added_at` is written. SeaORM raw SQL must set both.
+    transaction
+        .execute_raw(statement(
+            "UPDATE watchlists SET last_item_added_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            vec![watchlist_id.into()],
+        ))
+        .await?;
+    Ok(())
+}
+
 fn text(row: &QueryResult, column: &str) -> Result<Option<String>, DbErr> {
     row.try_get("", column)
 }

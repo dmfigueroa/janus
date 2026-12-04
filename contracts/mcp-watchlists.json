@@ -171,14 +171,29 @@
           "destructiveHint": true,
           "idempotentHint": false
         }
+      },
+      {
+        "name": "move_watchlist_items",
+        "title": "Move watchlist items",
+        "description": "Move one or more individual watchlist items from their current watchlist to an explicit destination watchlist by their stable internal Janus watchlist item ID. Each move targets a single item, never moves sibling items or the whole parent group, and is processed independently, returning an ordered result. Janus preserves its duplicate-prevention and destination-ordering rules: a custom-ordered destination requires an explicit position (beginning, end, before, or after), and a duplicate target is rejected without changing the source. To move every item of a series or other parent together, use move_watchlist_parents instead.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      },
+      {
+        "name": "move_watchlist_parents",
+        "title": "Move whole watchlist parent groups",
+        "description": "Move every watchlist item belonging to one or more parents, such as all episodes of a TV series, from an explicit watchlist to an explicit destination watchlist as one requested operation. Each move targets a source watchlist and parent identity, moves the parent and its children together, and is processed independently, returning an ordered result that reports the parent and the number of items moved. Janus preserves its duplicate-prevention and destination-ordering rules: a custom-ordered destination requires an explicit position (beginning, end, before, or after), and a duplicate target is rejected without changing the source. This is a bulk operation and is distinct from move_watchlist_items, which moves a single item at a time.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
       }
     ],
-    "pending": [
-      "delete_watchlists",
-      "move_watchlist_items",
-      "move_watchlist_parents",
-      "set_watchlist_order"
-    ]
+    "pending": ["delete_watchlists", "set_watchlist_order"]
   },
   "fixture": {
     "watchlists": [
@@ -1290,6 +1305,237 @@
           "expect": { "kind": "toolError" }
         }
       ]
+    },
+    {
+      "id": "move-watchlist-items-anchors",
+      "description": "isolates bad entries and stale IDs, validates source and destination, and preserves custom order and rotation metadata",
+      "mutating": true,
+      "setupSql": [
+        "UPDATE watchlists SET paused_at = '2020-01-03 08:00:00' WHERE id = 41",
+        "INSERT INTO watchlist_items (watchlist_id, tmdb_id, source, media_type, title, is_watched) VALUES (41, 'rel-5', 'tmdb', 'movie', 'Duplicate', 0)"
+      ],
+      "expectFullyRankedWatchlists": [41],
+      "steps": [
+        {
+          "tool": "move_watchlist_items",
+          "arguments": {
+            "moves": [
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41
+              },
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41,
+                "position": "before"
+              },
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41,
+                "position": "before",
+                "referenceItemId": 202.5
+              },
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41,
+                "position": "before",
+                "referenceItemId": 202
+              },
+              {
+                "watchlistItemId": 101,
+                "destinationWatchlistId": 41,
+                "position": "before",
+                "referenceItemId": 102
+              },
+              {
+                "watchlistItemId": 202,
+                "destinationWatchlistId": 42,
+                "position": "after",
+                "referenceItemId": 201
+              },
+              {
+                "watchlistItemId": 205,
+                "destinationWatchlistId": 41,
+                "position": "end"
+              },
+              null,
+              {},
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41,
+                "position": "before",
+                "referenceItemId": 102
+              },
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 42
+              },
+              {
+                "watchlistItemId": 202,
+                "destinationWatchlistId": 41,
+                "position": "after",
+                "referenceItemId": 102
+              },
+              {
+                "watchlistItemId": 203,
+                "destinationWatchlistId": 41,
+                "position": "beginning"
+              },
+              {
+                "watchlistItemId": 204,
+                "destinationWatchlistId": 41,
+                "position": "end"
+              }
+            ]
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 41
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 43
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "id": "move-watchlist-parent-group",
+      "description": "moves siblings as one ordered group, with failure isolation for duplicates and unavailable anchors",
+      "mutating": true,
+      "setupSql": [
+        "UPDATE watchlists SET item_order_mode = 'custom' WHERE id = 43",
+        "UPDATE watchlist_items SET custom_rank = 1 WHERE id = 201",
+        "UPDATE watchlist_items SET parent_id = 'show-1' WHERE id IN (101, 102)"
+      ],
+      "expectFullyRankedWatchlists": [43],
+      "steps": [
+        {
+          "tool": "move_watchlist_parents",
+          "arguments": {
+            "moves": [
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 43,
+                "position": "before",
+                "referenceItemId": 205
+              },
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 41,
+                "position": "end"
+              },
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 43,
+                "position": "after",
+                "referenceItemId": 201
+              },
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 43,
+                "position": "end"
+              },
+              {
+                "watchlistId": 41,
+                "parentId": 12,
+                "destinationWatchlistId": 43
+              }
+            ]
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 41
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 43
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "id": "move-watchlist-transaction-rollback",
+      "description": "rolls back a group when the second insertion fails and processes the next move in the batch",
+      "mutating": true,
+      "setupSql": [
+        "CREATE TRIGGER IF NOT EXISTS test_move_rollback BEFORE INSERT ON watchlist_items WHEN NEW.parent_id = 'show-1' AND NEW.watchlist_id = 42 AND EXISTS (SELECT 1 FROM watchlist_items WHERE watchlist_id = 42 AND parent_id = 'show-1') AND (SELECT description FROM watchlists WHERE id = 42) = 'rollback fixture' BEGIN SELECT RAISE(ABORT, 'fixture rejects second moved item'); END",
+        "UPDATE watchlists SET description = 'rollback fixture', item_order_mode = 'custom' WHERE id = 42",
+        "INSERT INTO watchlist_items (watchlist_id, tmdb_id, source, media_type, title, custom_rank, is_watched) VALUES (42, 'rollback-anchor', 'tmdb', 'movie', 'Rollback Anchor', 1, 0)",
+        "INSERT INTO watchlist_items (watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, episode, season, custom_rank, is_watched) VALUES (41, 'ep-other', 'tmdb', 'episode', 'Other Episode', 'show-other', 'Other Show', '1', 1, 4, 0)"
+      ],
+      "expectFullyRankedWatchlists": [42],
+      "steps": [
+        {
+          "tool": "move_watchlist_parents",
+          "arguments": {
+            "moves": [
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 42,
+                "position": "beginning"
+              },
+              {
+                "watchlistId": 41,
+                "parentId": "show-other",
+                "destinationWatchlistId": 43
+              }
+            ]
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 41
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        },
+        {
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 42
+          },
+          "expect": {
+            "kind": "ok"
+          }
+        }
+      ]
     }
   ],
   "statefulSequences": [
@@ -1631,6 +1877,72 @@
           "actor": "both",
           "tool": "get_watchlist",
           "arguments": { "watchlistId": 41 },
+          "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "list_watchlists",
+          "arguments": {},
+          "mutating": false
+        }
+      ]
+    },
+    {
+      "id": "v1-v2-interleaved-moves",
+      "description": "moves a group in v2 then moves a different item in v1, checking shared source and destination views",
+      "steps": [
+        {
+          "actor": "v2",
+          "tool": "move_watchlist_parents",
+          "arguments": {
+            "moves": [
+              {
+                "watchlistId": 41,
+                "parentId": "show-1",
+                "destinationWatchlistId": 43
+              }
+            ]
+          },
+          "mutating": true
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 43
+          },
+          "mutating": false
+        },
+        {
+          "actor": "v1",
+          "tool": "move_watchlist_items",
+          "arguments": {
+            "moves": [
+              {
+                "watchlistItemId": 201,
+                "destinationWatchlistId": 41,
+                "position": "before",
+                "referenceItemId": 103
+              }
+            ]
+          },
+          "mutating": true,
+          "expectFullyRankedWatchlists": [41]
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 43
+          },
+          "mutating": false
+        },
+        {
+          "actor": "both",
+          "tool": "get_watchlist",
+          "arguments": {
+            "watchlistId": 41
+          },
           "mutating": false
         },
         {

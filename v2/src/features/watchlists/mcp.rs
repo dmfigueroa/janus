@@ -17,6 +17,7 @@ pub mod batched;
 pub mod lineups;
 pub mod media;
 pub mod merge;
+mod movement;
 pub mod paged;
 pub mod remove;
 
@@ -32,17 +33,9 @@ impl WatchlistMcp {
         Self {
             lists,
             catalog,
-            router: combined_router(),
+            router: remove::router() + merge::router() + movement::router(),
         }
     }
-}
-
-fn combined_router() -> ToolRouter<WatchlistMcp> {
-    let mut router = remove::router();
-    for route in merge::router() {
-        router.add_route(route);
-    }
-    router
 }
 
 pub(super) struct StructuredEnvelope<T>(pub T);
