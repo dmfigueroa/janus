@@ -234,12 +234,12 @@ pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
 pub use features::watchlists::mcp::legacy_json_response;
 pub use features::watchlists::{
-    CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle,
-    LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate, RemovalLabels,
-    RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome, SkipOutcome,
-    SummarySelection, TimelineFilters, TimelineView, UndoCard, UndoOutcome, WatchlistDetail,
-    WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord, WatchlistStats,
-    WatchlistSummary, Watchlists, build_stats,
+    CardAction, CardReceipt, DeleteOutcome, FieldPatch, ItemMetadataError, ItemOrderMode,
+    ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate,
+    RemovalLabels, RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
+    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoCard, UndoOutcome,
+    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,

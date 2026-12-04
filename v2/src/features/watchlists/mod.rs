@@ -3,6 +3,7 @@ use sea_orm::DatabaseConnection;
 #[derive(Clone)]
 pub struct Watchlists(pub DatabaseConnection);
 
+pub use delete::DeleteOutcome;
 pub use item_order::ItemOrderMode;
 pub use media_type::MediaType;
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
@@ -18,6 +19,7 @@ pub use write::{
     UndoCard, UndoOutcome, WatchlistItemChanges,
 };
 
+mod delete;
 mod item_order;
 mod media_type;
 mod remove;
