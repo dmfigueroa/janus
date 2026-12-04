@@ -51,7 +51,17 @@ function restoreInput(input, options) {
   input.value = selected ? optionLabel(selected) : "";
 }
 
-function selectOption(value, input, listbox, options, option, onSelect) {
+function clearSelection(value, input, options, clear, onSelect) {
+  value.value = "";
+  value.dataset.order = "";
+  input.value = "";
+  for (const option of options) option.setAttribute("aria-selected", "false");
+  if (clear instanceof HTMLButtonElement) clear.hidden = true;
+  onSelect?.();
+  value.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function selectOption(value, input, listbox, options, option, onSelect, clear) {
   if (!(option instanceof HTMLElement)) return;
   value.value = option.dataset.value ?? "";
   value.dataset.order = option.dataset.order ?? "release";
@@ -59,6 +69,7 @@ function selectOption(value, input, listbox, options, option, onSelect) {
   for (const candidate of options) {
     candidate.setAttribute("aria-selected", candidate === option ? "true" : "false");
   }
+  if (clear instanceof HTMLButtonElement) clear.hidden = false;
   setExpanded(input, listbox, options, false);
   onSelect?.();
   value.dispatchEvent(new Event("change", { bubbles: true }));
@@ -128,8 +139,23 @@ function bindWatchlistCombobox(root, onSelect) {
   const options = [...listbox.querySelectorAll('[role="option"]')].filter(
     (option) => option instanceof HTMLElement,
   );
-  const select = (option) => selectOption(value, input, listbox, options, option, onSelect);
+  const clear = root.querySelector("[data-watchlist-clear]");
+  const trigger = root.querySelector("[data-watchlist-trigger]");
+  if (clear instanceof HTMLButtonElement) clear.hidden = selectedOption(options) === null;
+  const select = (option) => selectOption(value, input, listbox, options, option, onSelect, clear);
 
+  if (clear instanceof HTMLButtonElement) {
+    clear.addEventListener("click", () => {
+      clearSelection(value, input, options, clear, onSelect);
+      input.focus();
+    });
+  }
+  if (trigger instanceof HTMLButtonElement) {
+    trigger.addEventListener("click", () => {
+      input.focus();
+      openList(input, listbox, options, empty);
+    });
+  }
   input.addEventListener("focus", () => openList(input, listbox, options, empty));
   input.addEventListener("input", () => {
     setExpanded(input, listbox, options, true);

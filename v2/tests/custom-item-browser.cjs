@@ -49,19 +49,24 @@ function detailFragment() {
         <input type="hidden" name="title" value="Local Screening" />
         <input type="hidden" name="releaseDate" value="2026-05-14" />
         <div class="search-watchlist" data-watchlist-combobox>
-          <input type="hidden" id="search-watchlist" name="watchlistId" value="42" data-watchlist-value data-order="release" />
-          <input id="search-watchlist-input" type="text" role="combobox" data-watchlist-input value="Release Queue" />
+          <label class="search-add-label" for="search-watchlist-input">Watchlist</label>
+          <input type="hidden" id="search-watchlist" name="watchlistId" value="" data-watchlist-value data-order="" />
+          <input id="search-watchlist-input" type="text" role="combobox" data-watchlist-input value="" />
+          <span class="search-watchlist-indicators">
+            <button type="button" data-watchlist-clear aria-label="Clear watchlist" hidden>Clear</button>
+            <button type="button" data-watchlist-trigger aria-label="Open watchlist list">Open</button>
+          </span>
           <ul id="search-watchlist-listbox" role="listbox" data-watchlist-listbox hidden>
-            <li role="option" id="opt-42" data-value="42" data-order="release" aria-selected="true">Release Queue</li>
+            <li role="option" id="opt-42" data-value="42" data-order="release" aria-selected="false">Release Queue</li>
             <li role="option" id="opt-41" data-value="41" data-order="custom" aria-selected="false">Custom Queue</li>
           </ul>
           <p data-watchlist-empty hidden>No watchlists match.</p>
         </div>
-        <fieldset id="search-insertion" data-custom="false">
+        <fieldset id="search-insertion" data-custom="false" hidden disabled>
           <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
           <label><input type="radio" name="insertionPosition" value="end" /> End</label>
         </fieldset>
-        <button type="submit">Add</button>
+        <button type="submit" class="search-add-submit" disabled>Add</button>
       </form>
     </div>`;
 }
@@ -150,6 +155,7 @@ test("creating a custom item hands off to the detail sheet, syncs custom order, 
   assert.equal(window.document.getElementById("custom-item-dialog").open, false);
   assert.equal(searchDialog.open, true);
   assert.equal(window.document.getElementById("search-insertion").hidden, true);
+  assert.equal(window.document.querySelector(".search-add-submit").disabled, true);
 
   const customOption = window.document.getElementById("opt-41");
   customOption.dispatchEvent(
@@ -157,6 +163,15 @@ test("creating a custom item hands off to the detail sheet, syncs custom order, 
   );
   assert.equal(window.document.getElementById("search-watchlist").value, "41");
   assert.equal(window.document.getElementById("search-insertion").hidden, false);
+  assert.equal(window.document.querySelector(".search-add-submit").disabled, false);
+  const clear = window.document.querySelector("[data-watchlist-clear]");
+  assert.equal(clear.hidden, false);
+
+  clear.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.equal(window.document.getElementById("search-watchlist").value, "");
+  assert.equal(window.document.getElementById("search-insertion").hidden, true);
+  assert.equal(window.document.querySelector(".search-add-submit").disabled, true);
+  assert.equal(clear.hidden, true);
 
   emit("search-added", { message: "Added to watchlist" });
   assert.equal(searchDialog.open, false);

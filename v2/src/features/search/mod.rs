@@ -9,6 +9,8 @@ use crate::integrations::tmdb::{TmdbCatalog, TmdbFailure, TmdbKind, TmdbSearchHi
 
 pub mod web;
 
+mod destination;
+
 /// Shown when the trimmed query is empty. No provider is contacted.
 pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
 

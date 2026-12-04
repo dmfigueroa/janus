@@ -67,8 +67,11 @@ function openCustomDialog(trigger) {
 function syncInsertion(dialog) {
   const value = dialog.querySelector("#search-watchlist");
   const fieldset = dialog.querySelector("#search-insertion");
+  const submit = dialog.querySelector(".search-add-submit");
+  const selected = value instanceof HTMLInputElement && value.value !== "";
+  if (submit instanceof HTMLButtonElement) submit.disabled = !selected;
   if (!(value instanceof HTMLInputElement) || !(fieldset instanceof HTMLFieldSetElement)) return;
-  const custom = value.dataset.order === "custom";
+  const custom = selected && value.dataset.order === "custom";
   fieldset.dataset.custom = custom ? "true" : "false";
   fieldset.hidden = !custom;
   fieldset.disabled = !custom;
