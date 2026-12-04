@@ -123,6 +123,11 @@ pub fn database_router_with(
             get(features::watchlists::web::list).post(features::watchlists::web::create),
         )
         .route(
+            "/v2/watchlists/merge",
+            get(features::watchlists::merge_web::merge_form)
+                .post(features::watchlists::merge_web::merge_submit),
+        )
+        .route(
             "/v2/watchlists/{id}",
             get(features::watchlists::web::detail).post(features::watchlists::web::update),
         )
@@ -233,6 +238,10 @@ pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
 pub use features::watchlists::mcp;
 pub use features::watchlists::mcp::legacy_json_response;
+pub use features::watchlists::merge::{
+    MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest,
+    MergeTarget,
+};
 pub use features::watchlists::{
     CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemOrderMode, ItemTitle,
     LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate, RemovalLabels,

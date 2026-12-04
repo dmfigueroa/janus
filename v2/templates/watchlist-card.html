@@ -1,4 +1,8 @@
 <div class="watchlist-card" role="group">
+  <label class="merge-toggle">
+    <input class="merge-toggle-input" type="checkbox" value="{{card.id}}" />
+    <span class="visually-hidden">Select {{card.name}}</span>
+  </label>
   <div class="card-art">
     <a class="card-cover" href="/v2/watchlists/{{card.id}}" aria-label="{{card.name}}">
       {% if card.cover.is_empty() %}

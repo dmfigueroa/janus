@@ -35,7 +35,11 @@ async fn mcp_tools_list_includes_item_and_parent_movement() {
     )
     .await;
     let tools = tools["tools"].as_array().unwrap();
-    for name in ["move_watchlist_items", "move_watchlist_parents"] {
+    for name in [
+        "merge_watchlists",
+        "move_watchlist_items",
+        "move_watchlist_parents",
+    ] {
         assert!(tools.iter().any(|tool| tool["name"] == name));
     }
 }
