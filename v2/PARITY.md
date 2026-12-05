@@ -61,7 +61,7 @@ For each later v1 commit, inspect `git diff <baseline>..<new revision> -- src pu
 - [ ] MCP schemas/envelopes/defaults/annotations/pagination/batch isolation. Contract compliance and pagination are covered (`mcp_compliance.rs`, `mcp_paged.rs`). Residual: invalid `itemOrderMode` and reorder `position` still whole-call reject in v2 (`mcp_batch_wire.rs`) while v1 `#383` returns per-entry `validation_error` for those shape failures.
 - [ ] MCP initialization, sessions, termination, and expiry. Init and DELETE termination are covered (`mcp_compliance.rs` `init_session`; `mcp_missing_session_is_not_found` / `mcp_deleting_session_makes_later_list_not_found` in `database_discovery.rs`). `keep_alive` is 15 minutes in `v2/src/lib.rs`; no expiry test advances time.
 - [ ] Local browser checks, deployed Access checks, real-client, and real-device acceptance. Local DOM/browser gates passed in `#273` (`test:v2:dom` 41/41, `test:v2:browser` chromium 15/15). Deployed Access authenticated client, real MCP client, and physical device remain open.
-- [ ] Resource measurements and owner acceptance before v1 retirement.
+- [ ] Resource measurements and owner acceptance before v1 retirement. `#273` recorded a one-run local ballpark (Vite-dev v1 tree idle RSS median ≈471 MiB vs debug `janus-v2` ≈19 MiB; active CPU 0.54s vs 0.02s on interleaved Watch Now / My Lists / MCP `tools/list`). Production image and release-profile comparison remain INCONCLUSIVE. Evidence: `/opt/cursor/artifacts/issue-273-evidence/resources/`. Owner acceptance stays pending (`ACCEPTANCE.md` in that pack).
 
 ## MCP source inventory
 
