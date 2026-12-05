@@ -4,7 +4,7 @@ import {
   restoreItemFocus,
   showItemNotification,
 } from "@janus/item-edit-fields";
-import { connectDialogSession } from "@janus/dialog-session";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 function filterDestinations(query) {
   const options = query.form.querySelector(".item-move-options");
@@ -35,7 +35,7 @@ function actionsTrigger(opener) {
 function connectItemMoveDialog(dialog) {
   let pendingFocus = null;
   let notificationTimeout = 0;
-  const session = connectDialogSession({
+  const lazyDialog = connectLazyDialog({
     dialog,
     formId: "item-move-form",
     openSelector: "[data-item-move-open]",
@@ -51,8 +51,8 @@ function connectItemMoveDialog(dialog) {
       restoreItemFocus(saved.itemId, saved.expanded);
     },
   });
-  if (!session) return;
-  const { signal } = session;
+  if (!lazyDialog) return;
+  const { signal } = lazyDialog;
 
   dialog.addEventListener(
     "input",

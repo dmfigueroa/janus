@@ -1,5 +1,5 @@
 import { requestElement, showItemNotification } from "@janus/item-edit-fields";
-import { connectDialogSession } from "@janus/dialog-session";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 const COPIED = "Watchlist name copied";
 const COPY_FAILED = "Could not copy the watchlist name. Please select and copy it manually.";
@@ -54,15 +54,15 @@ function errorMessage(form, xhr) {
 
 function connectWatchlistDeleteDialog(dialog) {
   let notificationTimeout = 0;
-  const session = connectDialogSession({
+  const lazyDialog = connectLazyDialog({
     dialog,
     formId: "watchlist-delete-form",
     openSelector: "[data-watchlist-delete-open]",
     guardStaleSwap: true,
     openerError: "any",
   });
-  if (!session) return;
-  const { signal } = session;
+  if (!lazyDialog) return;
+  const { signal } = lazyDialog;
 
   document.addEventListener(
     "click",

@@ -1,4 +1,4 @@
-import { connectDialogSession } from "@janus/dialog-session";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 const GENERIC_LINEUP_ERROR = "Could not save lineup changes. Please try again.";
 const REFRESH_TARGET_IDS = new Set(["lineup-reorder", "lineups-list", "lineup-detail-shell"]);
@@ -58,7 +58,7 @@ function showDialogTransportError(form, xhr) {
 function connectLineupDialog({ dialog, formId, openSelector, resolveFocusSelector, validateName }) {
   let candidateFocusSelector = null;
   let savedFocusSelector = null;
-  const session = connectDialogSession({
+  const lazyDialog = connectLazyDialog({
     dialog,
     formId,
     openSelector,
@@ -75,7 +75,7 @@ function connectLineupDialog({ dialog, formId, openSelector, resolveFocusSelecto
     },
     validate: validateName ? attachEditorValidation : undefined,
   });
-  if (!session) return null;
+  if (!lazyDialog) return null;
   document.addEventListener(
     "htmx:afterRequest",
     (event) => {
@@ -84,18 +84,18 @@ function connectLineupDialog({ dialog, formId, openSelector, resolveFocusSelecto
       if (failedSave && !event.detail?.successful)
         showDialogTransportError(element, event.detail?.xhr);
     },
-    { signal: session.signal },
+    { signal: lazyDialog.signal },
   );
   return {
-    signal: session.signal,
+    signal: lazyDialog.signal,
     closeAfterSave() {
       savedFocusSelector = candidateFocusSelector;
-      session.closeAfterSave();
+      lazyDialog.closeAfterSave();
     },
   };
 }
 
-const editorSession = connectLineupDialog({
+const editorDialog = connectLineupDialog({
   dialog: document.getElementById("lineup-editor-dialog"),
   formId: "lineup-editor-form",
   openSelector: "[data-lineup-editor-open]",
@@ -103,20 +103,20 @@ const editorSession = connectLineupDialog({
     `[data-lineup-editor-open="${opener.dataset.lineupEditorOpen}"]`,
   validateName: true,
 });
-if (editorSession) {
-  document.addEventListener("lineup-saved", editorSession.closeAfterSave, {
-    signal: editorSession.signal,
+if (editorDialog) {
+  document.addEventListener("lineup-saved", editorDialog.closeAfterSave, {
+    signal: editorDialog.signal,
   });
 }
 
-const deleteSession = connectLineupDialog({
+const deleteDialog = connectLineupDialog({
   dialog: document.getElementById("lineup-delete-dialog"),
   formId: "lineup-delete-form",
   openSelector: "[data-lineup-delete-open]",
   resolveFocusSelector: () => '[data-lineup-editor-open="create"]',
 });
-if (deleteSession) {
-  document.addEventListener("lineup-deleted", deleteSession.closeAfterSave, {
-    signal: deleteSession.signal,
+if (deleteDialog) {
+  document.addEventListener("lineup-deleted", deleteDialog.closeAfterSave, {
+    signal: deleteDialog.signal,
   });
 }

@@ -7,7 +7,7 @@ function openerFrom(event, openSelector) {
   return eventElement(event)?.closest(openSelector) ?? null;
 }
 
-function isSessionTarget(target, dialog, formId, containedSwap) {
+function isDialogSwapTarget(target, dialog, formId, containedSwap) {
   if (!(target instanceof Element)) return false;
   if (target.id === formId) return true;
   return containedSwap && dialog.contains(target);
@@ -38,7 +38,7 @@ function revealDialog(dialog, state, openOnSwap) {
   dialog.showModal();
 }
 
-function onSessionClick(event, { state, openSelector, focusFromOpener, onOpen }) {
+function onOpenerClick(event, { state, openSelector, focusFromOpener, onOpen }) {
   const opener = event.target instanceof Element ? event.target.closest(openSelector) : null;
   if (!opener) return;
   const focusTarget = focusFromOpener(opener);
@@ -52,7 +52,7 @@ function onAfterSwap(
   event,
   { dialog, state, formId, containedSwap, openOnSwap, refocusWhileOpen },
 ) {
-  if (!isSessionTarget(event.detail?.target, dialog, formId, containedSwap)) return;
+  if (!isDialogSwapTarget(event.detail?.target, dialog, formId, containedSwap)) return;
   revealDialog(dialog, state, openOnSwap);
   if (refocusWhileOpen && dialog.open) dialog.querySelector("[autofocus]")?.focus();
 }
@@ -63,55 +63,59 @@ function onDialogClose(state) {
   state.skipReturnFocus = false;
 }
 
-function bindStaleGuard(session, signal) {
-  if (!session.guardStaleSwap) return;
+function bindStaleGuard(lazyDialog, signal) {
+  if (!lazyDialog.guardStaleSwap) return;
   document.addEventListener(
     "htmx:beforeRequest",
     (event) => {
-      const opener = openerFrom(event, session.openSelector);
+      const opener = openerFrom(event, lazyDialog.openSelector);
       if (!opener) return;
-      session.state.activeOpenRequest = event.detail?.xhr || opener;
+      lazyDialog.state.activeOpenRequest = event.detail?.xhr || opener;
     },
     { signal },
   );
   document.addEventListener(
     "htmx:beforeSwap",
-    (event) => rejectStaleSwap(event, session.state, session.openSelector),
+    (event) => rejectStaleSwap(event, lazyDialog.state, lazyDialog.openSelector),
     { signal },
   );
 }
 
-function bindOpenerFailure(session, signal) {
-  if (session.openerErrorMode === "none") return;
+function bindOpenerFailure(lazyDialog, signal) {
+  if (lazyDialog.openerErrorMode === "none") return;
   const onFailure = (event) => {
-    const opener = openerFrom(event, session.openSelector);
+    const opener = openerFrom(event, lazyDialog.openSelector);
     if (!opener) return;
-    clearOpening(session.state, event.detail?.xhr || opener, session.openerErrorMode === "any");
+    clearOpening(
+      lazyDialog.state,
+      event.detail?.xhr || opener,
+      lazyDialog.openerErrorMode === "any",
+    );
   };
   document.addEventListener("htmx:responseError", onFailure, { signal });
   document.addEventListener("htmx:sendError", onFailure, { signal });
 }
 
-function bindAbort(session, signal) {
-  if (!session.clearOnAbort) return;
+function bindAbort(lazyDialog, signal) {
+  if (!lazyDialog.clearOnAbort) return;
   document.addEventListener(
     "htmx:abort",
     (event) => {
-      const opener = openerFrom(event, session.openSelector);
+      const opener = openerFrom(event, lazyDialog.openSelector);
       if (!opener) return;
-      clearOpening(session.state, event.detail?.xhr || opener, false);
+      clearOpening(lazyDialog.state, event.detail?.xhr || opener, false);
     },
     { signal },
   );
 }
 
-function bindRefresh(session, signal) {
-  if (!session.isRefreshTarget || !session.onRefresh) return;
+function bindRefresh(lazyDialog, signal) {
+  if (!lazyDialog.isRefreshTarget || !lazyDialog.onRefresh) return;
   document.addEventListener(
     "htmx:afterSettle",
     (event) => {
-      if (!session.isRefreshTarget(event.detail?.target)) return;
-      session.onRefresh();
+      if (!lazyDialog.isRefreshTarget(event.detail?.target)) return;
+      lazyDialog.onRefresh();
     },
     { signal },
   );
@@ -127,7 +131,7 @@ function closeAfterSave(dialog, state) {
   dialog.close();
 }
 
-function createSession(dialog, options, state) {
+function createLazyDialog(dialog, options, state) {
   const guardStaleSwap = options.guardStaleSwap === true;
   return {
     dialog,
@@ -148,7 +152,7 @@ function createSession(dialog, options, state) {
   };
 }
 
-export function connectDialogSession(options) {
+export function connectLazyDialog(options) {
   const dialog = options.dialog;
   if (!(dialog instanceof HTMLDialogElement)) return null;
   const events = new AbortController();
@@ -159,14 +163,16 @@ export function connectDialogSession(options) {
     activeOpenRequest: null,
     skipReturnFocus: false,
   };
-  const session = createSession(dialog, options, state);
+  const lazyDialog = createLazyDialog(dialog, options, state);
 
-  document.addEventListener("click", (event) => onSessionClick(event, session), { signal });
-  document.addEventListener("htmx:afterSwap", (event) => onAfterSwap(event, session), { signal });
-  bindStaleGuard(session, signal);
-  bindOpenerFailure(session, signal);
-  bindAbort(session, signal);
-  bindRefresh(session, signal);
+  document.addEventListener("click", (event) => onOpenerClick(event, lazyDialog), { signal });
+  document.addEventListener("htmx:afterSwap", (event) => onAfterSwap(event, lazyDialog), {
+    signal,
+  });
+  bindStaleGuard(lazyDialog, signal);
+  bindOpenerFailure(lazyDialog, signal);
+  bindAbort(lazyDialog, signal);
+  bindRefresh(lazyDialog, signal);
   dialog.addEventListener(
     "cancel",
     (event) => {
@@ -177,5 +183,5 @@ export function connectDialogSession(options) {
   dialog.addEventListener("close", () => onDialogClose(state), { signal });
   options.validate?.(dialog, signal);
   window.addEventListener("pagehide", () => events.abort(), { once: true });
-  return { signal, closeAfterSave: session.closeAfterSave };
+  return { signal, closeAfterSave: lazyDialog.closeAfterSave };
 }

@@ -11,9 +11,9 @@ function source(rel) {
 }
 
 function dialogModules(...rels) {
-  const session = source("static/dialog-session.js");
+  const lazyDialog = source("static/lazy-dialog.js");
   const rest = rels.map(source).join("\n");
-  return `const connectDialogSession = (() => {\n${session}\nreturn connectDialogSession;\n})();\n${rest}`;
+  return `const connectLazyDialog = (() => {\n${lazyDialog}\nreturn connectLazyDialog;\n})();\n${rest}`;
 }
 
 module.exports = { dialogModules };

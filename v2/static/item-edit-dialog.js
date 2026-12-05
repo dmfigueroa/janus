@@ -7,7 +7,7 @@ import {
   showItemNotification,
   syncPosterPreview,
 } from "@janus/item-edit-fields";
-import { connectDialogSession } from "@janus/dialog-session";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 const GENERIC_SAVE_ERROR = "Failed to save changes. Please try again.";
 
@@ -20,7 +20,7 @@ function actionsTrigger(opener) {
 function connectItemEditDialog(dialog) {
   let pendingFocus = null;
   let notificationTimeout = 0;
-  const session = connectDialogSession({
+  const lazyDialog = connectLazyDialog({
     dialog,
     formId: "item-edit-form",
     openSelector: "[data-item-edit-open]",
@@ -35,8 +35,8 @@ function connectItemEditDialog(dialog) {
       restoreItemFocus(saved.itemId, saved.expanded);
     },
   });
-  if (!session) return;
-  const { signal } = session;
+  if (!lazyDialog) return;
+  const { signal } = lazyDialog;
 
   document.addEventListener(
     "click",
@@ -74,7 +74,7 @@ function connectItemEditDialog(dialog) {
         detail?.message || "Changes saved successfully",
         notificationTimeout,
       );
-      session.closeAfterSave();
+      lazyDialog.closeAfterSave();
     },
     { signal },
   );

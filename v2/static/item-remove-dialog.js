@@ -3,7 +3,7 @@ import {
   requestElement,
   showItemNotification,
 } from "@janus/item-edit-fields";
-import { connectDialogSession } from "@janus/dialog-session";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 const FALLBACK_REMOVE_ERROR = "Failed to remove item";
 
@@ -92,7 +92,7 @@ function connectItemRemoveDialog(dialog) {
   let candidateFocusIds = [];
   let pendingFocus = null;
   let notificationTimeout = 0;
-  const session = connectDialogSession({
+  const lazyDialog = connectLazyDialog({
     dialog,
     formId: "item-remove-form",
     openSelector: "[data-item-remove-open]",
@@ -110,8 +110,8 @@ function connectItemRemoveDialog(dialog) {
       restoreAfterRemoval(saved.candidates, saved.expanded);
     },
   });
-  if (!session) return;
-  const { signal } = session;
+  if (!lazyDialog) return;
+  const { signal } = lazyDialog;
 
   document.addEventListener(
     "watchlist-item-removed",
@@ -122,7 +122,7 @@ function connectItemRemoveDialog(dialog) {
       };
       const message = event.detail?.message;
       if (message) notificationTimeout = showItemNotification(message, notificationTimeout);
-      session.closeAfterSave();
+      lazyDialog.closeAfterSave();
     },
     { signal },
   );
