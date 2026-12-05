@@ -28,6 +28,8 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+ARG JANUS_V1_PUBLIC_BASE=/v1
+ENV JANUS_V1_PUBLIC_BASE=$JANUS_V1_PUBLIC_BASE
 ENV NITRO_PRESET=node-server
 RUN pnpm run build
 # Compile migration, seed, and orphan-scrub scripts using esbuild.

@@ -5,7 +5,7 @@
 #
 # Routing after the root cutover:
 # - v2 owns the public hostname at `/` (and legacy `/v2` redirects inside the app).
-# - v1 is available under `/v1` with StripPrefix so the Node app still sees `/`.
+# - v1 is available under `/v1`. Traefik forwards that prefix unchanged.
 services:
   v1:
     image: ghcr.io/dmfigueroa/janus:latest
@@ -28,19 +28,17 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/v1/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
       start_period: 30s
     labels:
       - traefik.enable=true
-      - traefik.http.middlewares.janus-v1-strip.stripprefix.prefixes=/v1
       - traefik.http.routers.janus-v1.rule=Host(`janus.dmfigueroa.com`) && PathPrefix(`/v1`)
       - traefik.http.routers.janus-v1.entrypoints=https
       - traefik.http.routers.janus-v1.tls=true
       - traefik.http.routers.janus-v1.priority=1000
-      - traefik.http.routers.janus-v1.middlewares=janus-v1-strip
       - traefik.http.routers.janus-v1.service=janus-v1
       - traefik.http.services.janus-v1.loadbalancer.server.port=3000
   v2:
