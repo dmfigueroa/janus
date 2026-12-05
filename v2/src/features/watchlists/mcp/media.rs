@@ -416,153 +416,52 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
         .get("mediaType")
         .and_then(Value::as_str)
         .ok_or("Invalid media addition.")?;
-    let addition = match (provider, media_type) {
-        ("tmdb", "movie") => MediaAddition::Movie {
+    // Checked after provider ids so a bad id still fails before a bad anchor.
+    let insertion = insertion_intent(entry);
+    match (provider, media_type) {
+        ("tmdb", "movie") => Ok(MediaAddition::movie(
             watchlist_id,
-            tmdb_id: tmdb_numeric_id(provider_id)?,
-            insertion: InsertionIntent {
-                position: None,
-                reference_item_id: None,
-            },
-        },
-        ("tmdb", "tv") => MediaAddition::Television {
+            tmdb_numeric_id(provider_id)?,
+            insertion?,
+        )),
+        ("tmdb", "tv") => Ok(MediaAddition::television(
             watchlist_id,
-            show_id: tmdb_numeric_id(provider_id)?,
-            title: String::new(),
-            insertion: InsertionIntent {
-                position: None,
-                reference_item_id: None,
-            },
-        },
+            tmdb_numeric_id(provider_id)?,
+            String::new(),
+            insertion?,
+        )),
         ("tmdb", "episode") => {
             let (show_id, show_title) = parent_show(entry)?;
-            MediaAddition::Episode {
+            Ok(MediaAddition::episode(
                 watchlist_id,
-                episode_id: tmdb_numeric_id(provider_id)?,
+                tmdb_numeric_id(provider_id)?,
                 show_id,
                 show_title,
-                insertion: InsertionIntent {
-                    position: None,
-                    reference_item_id: None,
-                },
-            }
+                insertion?,
+            ))
         }
-        ("rawg", "game") => MediaAddition::Game {
+        ("rawg", "game") => Ok(MediaAddition::game(
             watchlist_id,
-            rawg_id: rawg::validate_id(provider_id)
+            rawg::validate_id(provider_id)
                 .map_err(str::to_owned)?
                 .to_owned(),
-            insertion: empty_insertion(),
-        },
-        ("google_books", "book") => MediaAddition::Book {
+            insertion?,
+        )),
+        ("google_books", "book") => Ok(MediaAddition::book(
             watchlist_id,
-            google_books_id: google_books::validate_id(provider_id)
+            google_books::validate_id(provider_id)
                 .map_err(str::to_owned)?
                 .to_owned(),
-            insertion: empty_insertion(),
-        },
+            insertion?,
+        )),
         ("comicvine", "comic" | "comic_issue") => {
-            media_comic::parse(entry, watchlist_id, provider_id, media_type)?
+            media_comic::parse(entry, watchlist_id, provider_id, media_type, insertion)
         }
         ("anilist", "anime" | "manga") => {
             required_provider_id(provider_id)?;
-            MediaAddition::Deprecated {
-                watchlist_id,
-                insertion: empty_insertion(),
-            }
+            Ok(MediaAddition::deprecated(watchlist_id, insertion?))
         }
-        _ => return Err("Invalid media addition.".into()),
-    };
-    let insertion = insertion_intent(entry)?;
-    Ok(with_insertion(addition, insertion))
-}
-
-fn empty_insertion() -> InsertionIntent {
-    InsertionIntent {
-        position: None,
-        reference_item_id: None,
-    }
-}
-
-fn with_insertion(addition: MediaAddition, insertion: InsertionIntent) -> MediaAddition {
-    match addition {
-        MediaAddition::Movie {
-            watchlist_id,
-            tmdb_id,
-            ..
-        } => MediaAddition::Movie {
-            watchlist_id,
-            tmdb_id,
-            insertion,
-        },
-        MediaAddition::Television {
-            watchlist_id,
-            show_id,
-            title,
-            ..
-        } => MediaAddition::Television {
-            watchlist_id,
-            show_id,
-            title,
-            insertion,
-        },
-        MediaAddition::Episode {
-            watchlist_id,
-            episode_id,
-            show_id,
-            show_title,
-            ..
-        } => MediaAddition::Episode {
-            watchlist_id,
-            episode_id,
-            show_id,
-            show_title,
-            insertion,
-        },
-        MediaAddition::Game {
-            watchlist_id,
-            rawg_id,
-            ..
-        } => MediaAddition::Game {
-            watchlist_id,
-            rawg_id,
-            insertion,
-        },
-        MediaAddition::Book {
-            watchlist_id,
-            google_books_id,
-            ..
-        } => MediaAddition::Book {
-            watchlist_id,
-            google_books_id,
-            insertion,
-        },
-        MediaAddition::ComicVolume {
-            watchlist_id,
-            volume_id,
-            title,
-            ..
-        } => MediaAddition::ComicVolume {
-            watchlist_id,
-            volume_id,
-            title,
-            insertion,
-        },
-        MediaAddition::ComicIssue {
-            watchlist_id,
-            issue_id,
-            parent,
-            ..
-        } => MediaAddition::ComicIssue {
-            watchlist_id,
-            issue_id,
-            parent,
-            insertion,
-        },
-        MediaAddition::Deprecated { watchlist_id, .. } => MediaAddition::Deprecated {
-            watchlist_id,
-            insertion,
-        },
+        _ => Err("Invalid media addition.".into()),
     }
 }
 
