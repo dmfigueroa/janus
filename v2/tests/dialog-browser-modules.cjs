@@ -10,10 +10,22 @@ function source(rel) {
     .replaceAll(/^import [\s\S]*?;\n/gm, "");
 }
 
-function dialogModules(...rels) {
-  const session = source("static/dialog-session.js");
-  const rest = rels.map(source).join("\n");
-  return `const connectDialogSession = (() => {\n${session}\nreturn connectDialogSession;\n})();\n${rest}`;
+function bind(name, rel) {
+  const body = source(rel);
+  return `const ${name} = (() => {\n${body}\nreturn ${name};\n})();`;
 }
 
-module.exports = { dialogModules };
+function dialogModules(...rels) {
+  const shared = [
+    bind("requestElement", "static/request-element.js"),
+    bind("showNotification", "static/notification.js"),
+    bind("connectDialogSession", "static/dialog-session.js"),
+  ].join("\n");
+  return `${shared}\n${rels.map(source).join("\n")}`;
+}
+
+function evalDialogEntry(window, rel) {
+  window.eval(`${bind("showNotification", "static/notification.js")}\n${source(rel)}`);
+}
+
+module.exports = { dialogModules, evalDialogEntry, source };

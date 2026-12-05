@@ -7,6 +7,8 @@ use tower::ServiceExt;
 const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.css",
     "app.js",
+    "notification.js",
+    "request-element.js",
     "watchlist-reorder-groups.js",
     "watchlist-reorder.js",
     "watchlist-dialog.js",
@@ -20,18 +22,7 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
 
 #[tokio::test]
 async fn shared_layout_references_every_versioned_entry_asset() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let response = janus_v2::database_router(database)
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let layout = body(response).await;
+    let layout = page_html("/watchlists").await;
     for path in ENTRY_ASSET_PATHS {
         let url = janus_v2::asset_url(path).expect(path);
         assert!(layout.contains(url), "{path} missing from {layout}");
@@ -40,37 +31,25 @@ async fn shared_layout_references_every_versioned_entry_asset() {
 
 #[tokio::test]
 async fn shared_layout_uses_importmap_and_module_scripts() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let response = janus_v2::database_router(database)
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let layout = body(response).await;
+    let layout = page_html("/watchlists").await;
     assert!(layout.contains("<script type=\"importmap\">"));
     assert!(layout.contains("<script type=\"module\""));
 }
 
 #[tokio::test]
 async fn shared_layout_does_not_reference_unversioned_app_css() {
+    let layout = page_html("/watchlists").await;
+    assert!(!layout.contains("app.css\""));
+}
+
+async fn page_html(uri: &str) -> String {
     let fixture = Fixture::v1().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let response = janus_v2::database_router(database)
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
-    let layout = body(response).await;
-    assert!(!layout.contains("app.css\""));
+    body(response).await
 }
 
 #[test]

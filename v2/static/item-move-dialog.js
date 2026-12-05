@@ -1,10 +1,7 @@
-import {
-  expandedWatchedItemIds,
-  requestElement,
-  restoreItemFocus,
-  showItemNotification,
-} from "@janus/item-edit-fields";
+import { expandedWatchedItemIds, restoreItemFocus } from "@janus/item-edit-fields";
 import { connectDialogSession } from "@janus/dialog-session";
+import { showNotification } from "@janus/notification";
+import { requestElement } from "@janus/request-element";
 
 function filterDestinations(query) {
   const options = query.form.querySelector(".item-move-options");
@@ -34,7 +31,6 @@ function actionsTrigger(opener) {
 
 function connectItemMoveDialog(dialog) {
   let pendingFocus = null;
-  let notificationTimeout = 0;
   const session = connectDialogSession({
     dialog,
     formId: "item-move-form",
@@ -111,13 +107,10 @@ function connectItemMoveDialog(dialog) {
         expanded: expandedWatchedItemIds(),
       };
       dialog.close();
-      notificationTimeout = showItemNotification(detail.message, notificationTimeout);
+      showNotification(detail.message);
     },
     { signal },
   );
-  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
-    once: true,
-  });
 }
 
 const itemMoveDialog = document.getElementById("item-move-dialog");
