@@ -71,5 +71,6 @@ fn movie_item(tmdb_id: String, details: TmdbMovie) -> NewItem {
         release_date: details.release_date,
         vote_average: details.vote_average,
         runtime: details.runtime,
+        authors: None,
     }
 }

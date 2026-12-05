@@ -1,15 +1,16 @@
 //! Media search outcomes shared by the web page and `search_media`.
 //!
 //! Query and page normalization, deprecated categories, and the four outcome
-//! statuses live here. Provider HTTP stays in `integrations::tmdb`. Only movie
-//! and television call TMDB. Game, book, and comic stay unavailable until their
-//! providers are ported.
-
-use crate::integrations::tmdb::{TmdbCatalog, TmdbFailure, TmdbKind, TmdbSearchHit};
+//! statuses live here. Provider HTTP stays in `integrations`. Movies and TV call
+//! TMDB, games call RAWG, and books call Google Books. Comics stay unavailable
+//! until their provider is ported.
 
 pub mod web;
 
 mod destination;
+mod dispatch;
+
+pub use dispatch::search_media;
 
 /// Shown when the trimmed query is empty. No provider is contacted.
 pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
@@ -118,6 +119,7 @@ pub struct UnifiedMedia {
     pub poster: Option<String>,
     pub backdrop: Option<String>,
     pub rating: Option<f64>,
+    pub authors: Option<Vec<String>>,
 }
 
 /// The four search statuses. Messages are the constants above, not free text.
@@ -180,65 +182,6 @@ pub fn normalize_page(page: i64) -> u32 {
         1
     } else {
         u32::try_from(page).unwrap_or(u32::MAX)
-    }
-}
-
-/// Search one media category. Empty queries and deprecated types never call TMDB.
-/// A missing key, transport failure, or malformed body is `provider_unavailable`.
-pub async fn search_media(
-    catalog: &dyn TmdbCatalog,
-    query: &str,
-    media_type: SearchableMediaType,
-    page: i64,
-) -> MediaSearchOutcome {
-    let page = normalize_page(page);
-    let query = normalize_query(query);
-    if let Some(outcome) = local_rejection(&query, media_type, page) {
-        return outcome;
-    }
-    let Some(kind) = tmdb_kind(media_type) else {
-        return MediaSearchOutcome::ProviderUnavailable { page };
-    };
-    match catalog.search(kind, &query, page).await {
-        Ok(found) => MediaSearchOutcome::Results {
-            results: found.hits.into_iter().map(unified_hit).collect(),
-            page,
-            total_pages: found.total_pages,
-            total_results: found.total_results,
-        },
-        Err(TmdbFailure::NotConfigured | TmdbFailure::Unavailable) => {
-            MediaSearchOutcome::ProviderUnavailable { page }
-        }
-    }
-}
-
-fn tmdb_kind(media_type: SearchableMediaType) -> Option<TmdbKind> {
-    match media_type {
-        SearchableMediaType::Movie => Some(TmdbKind::Movie),
-        SearchableMediaType::Tv => Some(TmdbKind::Tv),
-        SearchableMediaType::Game
-        | SearchableMediaType::Book
-        | SearchableMediaType::Comic
-        | SearchableMediaType::Anime
-        | SearchableMediaType::Manga => None,
-    }
-}
-
-fn unified_hit(hit: TmdbSearchHit) -> UnifiedMedia {
-    UnifiedMedia {
-        provider: MediaProvider::Tmdb,
-        id: hit.id,
-        media_type: match hit.media_type {
-            TmdbKind::Movie => SearchableMediaType::Movie,
-            TmdbKind::Tv => SearchableMediaType::Tv,
-        },
-        title: hit.title,
-        release_date: hit.release_date,
-        year: hit.year,
-        overview: hit.overview,
-        poster: hit.poster,
-        backdrop: hit.backdrop,
-        rating: hit.rating,
     }
 }
 

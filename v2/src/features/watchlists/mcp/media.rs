@@ -7,18 +7,17 @@
 
 use super::super::addition::{
     CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
-    MediaAddition, ProviderConfig, WatchlistWriteResult, WriteFailure, add_custom_item,
-    add_provider_media,
+    MediaAddition, WatchlistWriteResult, WriteFailure, add_custom_item, add_provider_media,
 };
 use super::super::{ItemTitle, ReleaseDate, Watchlists};
 use super::{McpCallError, object_schema, output_schema};
-use crate::features::search::{
-    MediaSearchOutcome, SearchableMediaType, UnifiedMedia, search_media,
-};
-use crate::integrations::tmdb::TmdbCatalog;
+use crate::features::search::{SearchableMediaType, search_media};
+use crate::integrations::{Providers, google_books, rawg};
 use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
+
+mod search_json;
 
 const SEARCH_FIELDS: &[&str] = &["query", "mediaType", "page"];
 
@@ -70,13 +69,13 @@ pub(super) fn is_add_custom(name: &str) -> bool {
 }
 
 pub(super) async fn call_search(
-    catalog: &dyn TmdbCatalog,
+    providers: &Providers,
     mut arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
     arguments.retain(|key, _| SEARCH_FIELDS.contains(&key.as_str()));
     let (query, media_type, page) = parse_search(&arguments).map_err(McpCallError::Failure)?;
-    Ok(outcome_json(
-        search_media(catalog, &query, media_type, page).await,
+    Ok(search_json::outcome_json(
+        search_media(providers, &query, media_type, page).await,
     ))
 }
 
@@ -104,51 +103,9 @@ fn parse_search(
     Ok((query.to_owned(), media_type, page))
 }
 
-fn outcome_json(outcome: MediaSearchOutcome) -> Value {
-    match outcome {
-        MediaSearchOutcome::Results {
-            results,
-            page,
-            total_pages,
-            total_results,
-        } => json!({
-            "success": true,
-            "results": results.into_iter().map(hit_json).collect::<Vec<_>>(),
-            "page": page,
-            "totalPages": total_pages,
-            "totalResults": total_results,
-        }),
-        rejected => json!({
-            "success": false,
-            "code": rejected.status(),
-            "message": rejected.message().unwrap_or(""),
-        }),
-    }
-}
-
-fn hit_json(hit: UnifiedMedia) -> Value {
-    let mut value = json!({
-        "provider": hit.provider.as_str(),
-        "providerId": hit.id,
-        "mediaType": hit.media_type.as_str(),
-        "title": hit.title,
-        "posterImage": hit.poster,
-    });
-    if let Some(release_date) = hit.release_date {
-        value["releaseDate"] = Value::String(release_date);
-    }
-    if let Some(year) = hit.year {
-        value["year"] = Value::String(year);
-    }
-    if let Some(overview) = hit.overview {
-        value["overview"] = Value::String(overview);
-    }
-    value
-}
-
 pub(super) async fn call_add(
     lists: &Watchlists,
-    catalog: &dyn TmdbCatalog,
+    providers: &Providers,
     mut arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
     arguments.retain(|key, _| ADD_FIELDS.contains(&key.as_str()));
@@ -164,13 +121,12 @@ pub(super) async fn call_add(
             "Invalid media addition input".into(),
         ));
     }
-    let config = ProviderConfig::from_env();
     let mut results = Vec::with_capacity(additions.len());
     for (index, entry) in additions.iter().enumerate() {
         let identity = identity(entry);
         let outcome = match entry.as_object() {
             Some(entry) => match parse_addition(entry) {
-                Ok(addition) => add_provider_media(lists, catalog, &config, &addition).await,
+                Ok(addition) => add_provider_media(lists, providers, &addition).await,
                 Err(message) => validation_error(message),
             },
             None => validation_error("Invalid media addition."),
@@ -490,20 +446,20 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
                 },
             }
         }
-        ("rawg", "game") => {
-            required_provider_id(provider_id)?;
-            MediaAddition::Game {
-                watchlist_id,
-                insertion: empty_insertion(),
-            }
-        }
-        ("google_books", "book") => {
-            required_provider_id(provider_id)?;
-            MediaAddition::Book {
-                watchlist_id,
-                insertion: empty_insertion(),
-            }
-        }
+        ("rawg", "game") => MediaAddition::Game {
+            watchlist_id,
+            rawg_id: rawg::validate_id(provider_id)
+                .map_err(str::to_owned)?
+                .to_owned(),
+            insertion: empty_insertion(),
+        },
+        ("google_books", "book") => MediaAddition::Book {
+            watchlist_id,
+            google_books_id: google_books::validate_id(provider_id)
+                .map_err(str::to_owned)?
+                .to_owned(),
+            insertion: empty_insertion(),
+        },
         ("comicvine", "comic" | "comic_issue") => {
             required_provider_id(provider_id)?;
             MediaAddition::Comic {
@@ -566,12 +522,22 @@ fn with_insertion(addition: MediaAddition, insertion: InsertionIntent) -> MediaA
             show_title,
             insertion,
         },
-        MediaAddition::Game { watchlist_id, .. } => MediaAddition::Game {
+        MediaAddition::Game {
             watchlist_id,
+            rawg_id,
+            ..
+        } => MediaAddition::Game {
+            watchlist_id,
+            rawg_id,
             insertion,
         },
-        MediaAddition::Book { watchlist_id, .. } => MediaAddition::Book {
+        MediaAddition::Book {
             watchlist_id,
+            google_books_id,
+            ..
+        } => MediaAddition::Book {
+            watchlist_id,
+            google_books_id,
             insertion,
         },
         MediaAddition::Comic { watchlist_id, .. } => MediaAddition::Comic {

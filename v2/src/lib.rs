@@ -7,7 +7,8 @@ mod features;
 pub mod http;
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
-use integrations::tmdb::{TmdbCatalog, TmdbClient};
+use integrations::Providers;
+use integrations::tmdb::TmdbCatalog;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
@@ -61,7 +62,7 @@ fn base_router(database_ready: bool) -> Router {
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) lists: features::watchlists::Watchlists,
-    pub(crate) catalog: Arc<dyn TmdbCatalog>,
+    pub(crate) providers: Providers,
 }
 
 impl FromRef<AppState> for features::watchlists::Watchlists {
@@ -72,7 +73,7 @@ impl FromRef<AppState> for features::watchlists::Watchlists {
 
 /// Construct the feature router only after the existing database passes validation.
 pub fn database_router(database: sea_orm::DatabaseConnection) -> Router {
-    database_router_with(database, Arc::new(TmdbClient::from_env()))
+    database_router_with_providers(database, Providers::from_env())
 }
 
 /// Same router as [`database_router`] with a caller-supplied TMDB catalog.
@@ -80,9 +81,17 @@ pub fn database_router_with(
     database: sea_orm::DatabaseConnection,
     catalog: Arc<dyn TmdbCatalog>,
 ) -> Router {
+    database_router_with_providers(database, Providers::tmdb_only(catalog))
+}
+
+/// Same router as [`database_router`] with caller-supplied provider clients.
+pub fn database_router_with_providers(
+    database: sea_orm::DatabaseConnection,
+    providers: Providers,
+) -> Router {
     let state = AppState {
         lists: features::watchlists::Watchlists(database),
-        catalog,
+        providers,
     };
     Router::new()
         .route("/v2", get(features::lineups::web::watch_now_page))
@@ -210,7 +219,7 @@ pub fn database_router_with(
                 move || {
                     Ok(features::watchlists::mcp::WatchlistMcp::new(
                         state.lists.clone(),
-                        state.catalog.clone(),
+                        state.providers.clone(),
                     ))
                 },
                 sessions(),

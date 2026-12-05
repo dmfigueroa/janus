@@ -51,6 +51,9 @@
         </span>
         <span class="search-details">
           <span class="search-title">{{ hit.title }}</span>
+          {% if hit.authors_label != "" %}
+          <span class="search-authors">{{ hit.authors_label }}</span>
+          {% endif %}
           {% if hit.year != "" %}
           <span class="search-year">{{ hit.year }}</span>
           {% endif %}

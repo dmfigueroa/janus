@@ -9,7 +9,10 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use janus_v2::Watchlists;
-use janus_v2::addition::{InsertionIntent, MediaAddition, ProviderConfig, add_provider_media};
+use janus_v2::addition::{InsertionIntent, MediaAddition, add_provider_media};
+use janus_v2::integrations::Providers;
+use janus_v2::integrations::google_books::GoogleBooksClient;
+use janus_v2::integrations::rawg::RawgClient;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -834,24 +837,22 @@ async fn media_add_other_providers_not_configured() {
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
-    let none = ProviderConfig {
-        rawg: false,
-        google_books: false,
-        comicvine: false,
-    };
+    let providers = Providers::tmdb_only(Arc::new(catalog));
     let bare = bare_insertion();
     let cases = [
         (
             MediaAddition::Game {
                 watchlist_id: 42,
+                rawg_id: "3498".into(),
                 insertion: bare.clone(),
             },
             "provider_not_configured",
-            "Game additions are unavailable because the RAWG integration is not configured.",
+            "RAWG additions are unavailable because the integration is not configured.",
         ),
         (
             MediaAddition::Book {
                 watchlist_id: 42,
+                google_books_id: "book-42".into(),
                 insertion: bare.clone(),
             },
             "provider_not_configured",
@@ -867,7 +868,7 @@ async fn media_add_other_providers_not_configured() {
         ),
     ];
     for (addition, code, message) in cases {
-        let result = add_provider_media(&lists, &catalog, &none, &addition).await;
+        let result = add_provider_media(&lists, &providers, &addition).await;
         assert_eq!(result.code(), code);
         assert_eq!(result.message(), message);
         assert_eq!(result.affected_count(), 0);
@@ -876,22 +877,34 @@ async fn media_add_other_providers_not_configured() {
 }
 
 #[tokio::test]
-async fn media_add_other_providers_unavailable_without_http() {
+async fn media_add_other_providers_unavailable() {
     let fixture = Fixture::v1();
-    let transport = FixtureTransport::new(vec![]);
+    let tmdb_transport = FixtureTransport::new(vec![]);
+    let rawg_transport = FixtureTransport::new(vec![]);
+    let books_transport = FixtureTransport::new(vec![]);
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
-    let configured = ProviderConfig {
-        rawg: true,
-        google_books: true,
-        comicvine: true,
-    };
+    let providers = Providers::new(
+        Arc::new(TmdbClient::with_key(
+            tmdb_transport.clone(),
+            Some("unused".into()),
+        )),
+        Arc::new(RawgClient::with_key(
+            rawg_transport.clone(),
+            Some("rawg-key".into()),
+        )),
+        Arc::new(GoogleBooksClient::with_key(
+            books_transport.clone(),
+            Some("books-key".into()),
+        )),
+        true,
+    );
     let bare = bare_insertion();
     let cases = [
         (
             MediaAddition::Game {
                 watchlist_id: 42,
+                rawg_id: "3498".into(),
                 insertion: bare.clone(),
             },
             "provider_unavailable",
@@ -900,6 +913,7 @@ async fn media_add_other_providers_unavailable_without_http() {
         (
             MediaAddition::Book {
                 watchlist_id: 42,
+                google_books_id: "book-42".into(),
                 insertion: bare.clone(),
             },
             "provider_unavailable",
@@ -915,12 +929,14 @@ async fn media_add_other_providers_unavailable_without_http() {
         ),
     ];
     for (addition, code, message) in cases {
-        let result = add_provider_media(&lists, &catalog, &configured, &addition).await;
+        let result = add_provider_media(&lists, &providers, &addition).await;
         assert_eq!(result.code(), code);
         assert_eq!(result.message(), message);
         assert_eq!(result.affected_count(), 0);
     }
-    assert!(transport.calls().is_empty());
+    assert_eq!(rawg_transport.calls().len(), 1);
+    assert_eq!(books_transport.calls().len(), 1);
+    assert!(tmdb_transport.calls().is_empty());
 }
 
 #[tokio::test]
@@ -930,15 +946,10 @@ async fn media_add_deprecated_unsupported() {
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
-    let none = ProviderConfig {
-        rawg: false,
-        google_books: false,
-        comicvine: false,
-    };
+    let providers = Providers::tmdb_only(Arc::new(catalog));
     let result = add_provider_media(
         &lists,
-        &catalog,
-        &none,
+        &providers,
         &MediaAddition::Deprecated {
             watchlist_id: 42,
             insertion: bare_insertion(),
@@ -961,15 +972,10 @@ async fn media_add_deprecated_custom_insertion_choice() {
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
-    let none = ProviderConfig {
-        rawg: false,
-        google_books: false,
-        comicvine: false,
-    };
+    let providers = Providers::tmdb_only(Arc::new(catalog));
     let result = add_provider_media(
         &lists,
-        &catalog,
-        &none,
+        &providers,
         &MediaAddition::Deprecated {
             watchlist_id: 41,
             insertion: bare_insertion(),
