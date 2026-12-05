@@ -1,5 +1,3 @@
-//! V2-owned SeaORM migrations. The baseline matches the post-Drizzle-0012 schema.
-
 mod m20251205_baseline;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
@@ -14,7 +12,6 @@ impl MigratorTrait for Migrator {
     }
 }
 
-/// Apply pending migrations, stamping the baseline when the live schema already matches.
 pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
     let pending = Migrator::get_pending_migrations(database).await?;

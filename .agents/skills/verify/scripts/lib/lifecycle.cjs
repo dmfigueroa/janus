@@ -39,9 +39,7 @@ async function resolvePort(options, flagName) {
   return explicit ? parsePort(explicit, flagName) : reserveFreePort();
 }
 
-function migrateAndSeed(databasePath, skipSeed) {
-  // V2 owns schema. Apply the same baseline SQL the Rust migrator ships, then
-  // optionally seed through the legacy Node seeder (tables must already exist).
+function applyBaselineAndSeed(databasePath, skipSeed) {
   const Database = require("better-sqlite3");
   const baselineSql = fs.readFileSync(
     path.join(repoRoot, "v2", "src", "database", "baseline.sql"),
@@ -164,7 +162,7 @@ async function launch(options) {
   const state = initialState(options);
   const skipSeed = booleanOption(options, "empty-db");
   try {
-    migrateAndSeed(state.databasePath, skipSeed);
+    applyBaselineAndSeed(state.databasePath, skipSeed);
     await startV2(state, options);
     await startV1(state, options, skipSeed);
     writeState(state);

@@ -1,8 +1,3 @@
-//! SeaORM models for the four application tables.
-//!
-//! These types own column names for typed row decoding. Feature code still issues
-//! parameterized SQL for windows, CTEs, bulk updates, and upserts.
-
 mod lineup_watchlists;
 mod lineups;
 mod watchlist_items;

@@ -10,14 +10,12 @@ use super::ItemOrderMode;
 use super::MediaType;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
 
-/// Stored item counts read without loading item rows.
 #[derive(Clone, Copy)]
 pub(super) struct ItemCounts {
     pub total_items: usize,
     pub watched_items: usize,
 }
 
-/// The cover and next unwatched item selected for one summary.
 pub(super) struct SelectedSummary {
     pub next_unwatched: Option<WatchlistItem>,
     pub cover_item: WatchlistItem,
@@ -56,7 +54,6 @@ pub(super) async fn stamp_last_added(
     Ok(())
 }
 
-/// Reads and decodes one watchlist row.
 pub(super) async fn watchlist<C: ConnectionTrait>(
     database: &C,
     id: i64,
@@ -72,8 +69,7 @@ pub(super) async fn watchlist<C: ConnectionTrait>(
         .transpose()
 }
 
-/// Reads and decodes every watchlist row.
-pub(super) async fn headers<C: ConnectionTrait>(
+pub(super) async fn all_watchlists<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<WatchlistRecord>, DbErr> {
     database
@@ -100,7 +96,6 @@ pub(super) async fn item_in_watchlist<C: ConnectionTrait>(
         .transpose()
 }
 
-/// Reads one watchlist's items in its stored order.
 pub(super) async fn items<C: ConnectionTrait>(
     database: &C,
     id: i64,
@@ -120,8 +115,6 @@ pub(super) async fn items<C: ConnectionTrait>(
         .collect()
 }
 
-/// Reads stored total and watched counts for the given watchlists that have
-/// items.
 pub(super) async fn counts_for<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],

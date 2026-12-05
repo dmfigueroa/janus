@@ -1,5 +1,3 @@
-//! SQLite open path: migrate, then enforce the application schema and value contracts.
-
 mod entities;
 mod migrate;
 
