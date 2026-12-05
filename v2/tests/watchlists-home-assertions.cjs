@@ -119,7 +119,7 @@ function assertClearPlacement({ clear }, label) {
   );
   assert.equal(
     clear.href,
-    "/v2/watchlists",
+    "/watchlists",
     `${label}: clear search control: measured href "${clear.href}"`,
   );
   assert.ok(clear.field, `${label}: clear search control: measured no search field to place it in`);

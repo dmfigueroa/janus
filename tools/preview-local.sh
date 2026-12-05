@@ -64,10 +64,10 @@ DATABASE_URL="$database" SEED_ON_STARTUP=true "${pinned_node[@]}" pnpm dlx tsx s
 DATABASE_URL="$database" SEED_ON_STARTUP=true "${pinned_node[@]}" pnpm dlx tsx src/db/Seed.ts
 
 cargo_profile_args=(--locked)
-v2_bin="$root/v2/target/debug/janus-v2"
+v2_bin="$root/target/debug/janus-v2"
 if [ "$release" -eq 1 ]; then
   cargo_profile_args+=(--release)
-  v2_bin="$root/v2/target/release/janus-v2"
+  v2_bin="$root/target/release/janus-v2"
 fi
 
 (cd v2 && cargo build "${cargo_profile_args[@]}")
@@ -80,8 +80,8 @@ v2_pid=$!
 DATABASE_URL="$database" "${pinned_node[@]}" pnpm run dev &
 v1_pid=$!
 
-wait_for_url "v2" "http://127.0.0.1:3001/v2/health/live" "$v2_pid"
+wait_for_url "v2" "http://127.0.0.1:3001/health/live" "$v2_pid"
 wait_for_url "v1" "http://localhost:3000" "$v1_pid"
 
-printf 'v1: http://localhost:3000\nv2: http://localhost:3001/v2\ndb: %s\npreview ready\n' "$database"
+printf 'v1: http://localhost:3000\nv2: http://localhost:3001\ndb: %s\npreview ready\n' "$database"
 wait

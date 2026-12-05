@@ -221,7 +221,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -256,7 +256,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -279,7 +279,7 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")

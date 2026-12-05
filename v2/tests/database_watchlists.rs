@@ -17,7 +17,7 @@ async fn web_create_missing_name_is_validation_error() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"name":"   "}).to_string()))
                 .unwrap(),
@@ -40,7 +40,7 @@ async fn web_create_null_description_is_validation_error() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"name":"From v2","description":null}).to_string(),
@@ -68,7 +68,7 @@ async fn web_create_json_stores_release_defaults_and_timestamps() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"name":"From v2","description":""}).to_string(),
@@ -109,7 +109,7 @@ async fn web_create_htmx_is_no_content() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -138,7 +138,7 @@ async fn web_create_htmx_validation_keeps_description() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("name=+&description=Kept&itemOrderMode=custom"))
@@ -163,7 +163,7 @@ async fn web_create_v1_reads_created_lists() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"name":"From v2","description":""}).to_string(),
@@ -178,7 +178,7 @@ async fn web_create_v1_reads_created_lists() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -204,7 +204,7 @@ async fn web_update_partial_changes_only_submitted_fields() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"name":"Renamed v2","description":"","itemOrderMode":"release"})
@@ -240,7 +240,7 @@ async fn web_update_missing_watchlist_is_not_found() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/99999")
+                .uri("/watchlists/99999")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"name":"Missing"}).to_string()))
                 .unwrap(),
@@ -265,7 +265,7 @@ async fn web_update_htmx_empty_body_is_no_content() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"name":"Renamed v2","description":"","itemOrderMode":"custom"})
@@ -280,7 +280,7 @@ async fn web_update_htmx_empty_body_is_no_content() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -308,7 +308,7 @@ async fn web_update_htmx_validation_page() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -334,7 +334,7 @@ async fn switch_item_order_mode(app: &axum::Router, mode: &str) -> axum::http::R
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"itemOrderMode": mode}).to_string()))
                 .unwrap(),
@@ -397,7 +397,7 @@ async fn switching_to_custom_order_allows_manual_reorder() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({
@@ -447,7 +447,7 @@ async fn switching_back_to_release_restores_release_ids() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({
@@ -499,7 +499,7 @@ async fn switching_to_custom_again_restores_manual_ranks() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({
@@ -826,7 +826,7 @@ async fn order_mode_reorder_in_custom() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
@@ -857,7 +857,7 @@ async fn order_mode_switch_to_release() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
@@ -896,7 +896,7 @@ async fn order_mode_v1_insert_sorts_into_release_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
@@ -940,7 +940,7 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
@@ -993,7 +993,7 @@ async fn order_mode_rejected_rank_write_rolls_back() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"itemOrderMode":"custom"}).to_string()))
                 .unwrap(),
@@ -1021,7 +1021,7 @@ async fn web_order_mode_invalid_json_is_validation_error() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"itemOrderMode":"alphabetical"}).to_string(),
@@ -1052,7 +1052,7 @@ async fn web_order_mode_invalid_htmx_rerenders_form() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("name=Keep+Name&itemOrderMode=alphabetical"))
@@ -1081,7 +1081,7 @@ async fn web_order_mode_release_page_groups_by_year_without_reorder() {
     let release_page = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
+                .uri("/watchlists/41?query=A%20Show&unwatched=true")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1114,7 +1114,7 @@ async fn web_order_mode_reorder_in_release_is_rejected() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
@@ -1141,7 +1141,7 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("name=Caf%C3%A9&itemOrderMode=custom"))
@@ -1154,7 +1154,7 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
     let custom_page = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=A%20Show&unwatched=true")
+                .uri("/watchlists/41?query=A%20Show&unwatched=true")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1191,7 +1191,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("name=Caf%C3%A9&itemOrderMode=custom"))
@@ -1206,7 +1206,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
@@ -1224,7 +1224,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
     let reordered_page = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=A%20Show&unwatched=false")
+                .uri("/watchlists/41?query=A%20Show&unwatched=false")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1249,7 +1249,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("name=Caf%C3%A9&itemOrderMode=custom"))
@@ -1263,7 +1263,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
@@ -1279,7 +1279,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"itemOrderMode":"release"}).to_string()))
                 .unwrap(),
@@ -1291,7 +1291,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
     let restored_release_page = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=A%20Show&unwatched=false")
+                .uri("/watchlists/41?query=A%20Show&unwatched=false")
                 .body(Body::empty())
                 .unwrap(),
         )

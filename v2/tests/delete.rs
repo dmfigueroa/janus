@@ -200,7 +200,7 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
         send(
             &app,
             "GET",
-            "/v2/watchlists/41",
+            "/watchlists/41",
             "text/html",
             "text/html",
             false,
@@ -213,12 +213,12 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
     assert!(detail.contains("Delete watchlist"));
     assert!(detail.contains("id=\"watchlist-delete-dialog\""));
     assert!(detail.contains("watchlist-delete-dialog.js"));
-    assert!(detail.contains("/v2/watchlists/41/delete?surface=detail"));
+    assert!(detail.contains("/watchlists/41/delete?surface=detail"));
     let home = body(
         send(
             &app,
             "GET",
-            "/v2/watchlists",
+            "/watchlists",
             "text/html",
             "text/html",
             false,
@@ -240,7 +240,7 @@ async fn delete_form_describes_the_watchlist_for_html_and_json() {
         send(
             &app,
             "GET",
-            "/v2/watchlists/41/delete?surface=browse&lineupId=",
+            "/watchlists/41/delete?surface=browse&lineupId=",
             "text/html",
             "text/html",
             true,
@@ -263,7 +263,7 @@ async fn delete_form_describes_the_watchlist_for_html_and_json() {
     let json_response = send(
         &app,
         "GET",
-        "/v2/watchlists/41/delete",
+        "/watchlists/41/delete",
         "text/html",
         "application/json",
         false,
@@ -284,7 +284,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let html = send(
         &app,
         "POST",
-        "/v2/watchlists/41/delete",
+        "/watchlists/41/delete",
         "application/x-www-form-urlencoded",
         "text/html",
         false,
@@ -292,7 +292,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     )
     .await;
     assert_eq!(html.status(), StatusCode::SEE_OTHER);
-    assert_eq!(html.headers()["location"], "/v2/watchlists");
+    assert_eq!(html.headers()["location"], "/watchlists");
     assert!(open(&fixture).await.record(41).await.unwrap().is_none());
 
     let fixture = Fixture::v1().await;
@@ -300,7 +300,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let redirected = send(
         &app,
         "POST",
-        "/v2/watchlists/41/delete",
+        "/watchlists/41/delete",
         "application/x-www-form-urlencoded",
         "text/html",
         true,
@@ -308,7 +308,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     )
     .await;
     assert_eq!(redirected.status(), StatusCode::OK);
-    assert_eq!(redirected.headers()["hx-redirect"], "/v2/watchlists");
+    assert_eq!(redirected.headers()["hx-redirect"], "/watchlists");
 
     let fixture = Fixture::v1().await;
     let app = router(&fixture).await;
@@ -323,7 +323,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let json_response = send(
         &app,
         "POST",
-        "/v2/watchlists/41/delete",
+        "/watchlists/41/delete",
         "application/json",
         "application/json",
         false,
@@ -355,7 +355,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let home = send(
         &app,
         "POST",
-        "/v2/watchlists/42/delete",
+        "/watchlists/42/delete",
         "application/x-www-form-urlencoded",
         "text/html",
         true,
@@ -371,7 +371,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let watch_now = send(
         &app,
         "POST",
-        "/v2/watchlists/999999/delete",
+        "/watchlists/999999/delete",
         "application/x-www-form-urlencoded",
         "text/html",
         true,
@@ -388,7 +388,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     let missing = send(
         &app,
         "POST",
-        "/v2/watchlists/999999/delete",
+        "/watchlists/999999/delete",
         "application/json",
         "application/json",
         false,

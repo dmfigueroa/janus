@@ -15,7 +15,7 @@ fn embedded_assets_are_versioned_by_their_bytes() {
         let version: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(asset.version, version, "{}", asset.path);
         assert_eq!(asset.etag, format!("\"{version}\""), "{}", asset.path);
-        assert_eq!(asset.url, format!("/v2/static/{}?v={version}", asset.path));
+        assert_eq!(asset.url, format!("/static/{}?v={version}", asset.path));
     }
 }
 
@@ -53,8 +53,8 @@ async fn every_asset_carries_its_revalidation_contract() {
         );
 
         for uri in [
-            format!("/v2/static/{}", asset.path),
-            format!("/v2/static/{}?v=stale", asset.path),
+            format!("/static/{}", asset.path),
+            format!("/static/{}?v=stale", asset.path),
         ] {
             let revalidated = get(&uri).await;
             assert_eq!(revalidated.status(), StatusCode::OK, "{uri}");
@@ -101,7 +101,7 @@ async fn every_asset_carries_its_revalidation_contract() {
 
 #[tokio::test]
 async fn html_pages_revalidate_before_reusing_cached_markup() {
-    let page = get("/v2").await;
+    let page = get("/").await;
     assert_eq!(page.status(), StatusCode::OK);
     assert_eq!(page.headers()[header::CACHE_CONTROL], "no-cache");
     let etag = page.headers()[header::ETAG].to_str().unwrap().to_string();
@@ -109,7 +109,7 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
     let revalidated = janus_v2::router()
         .oneshot(
             Request::builder()
-                .uri("/v2")
+                .uri("/")
                 .header(header::IF_NONE_MATCH, &etag)
                 .body(Body::empty())
                 .unwrap(),
@@ -128,7 +128,7 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
             .is_empty()
     );
 
-    let liveness = get("/v2/health/live").await;
+    let liveness = get("/health/live").await;
     assert!(
         liveness.headers().get(header::CACHE_CONTROL).is_none(),
         "non-HTML responses keep their own cache policy"
@@ -139,9 +139,9 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
 async fn smoke_is_live_but_database_readiness_is_unavailable() {
     let application = janus_v2::router();
     for (path, expected) in [
-        ("/v2", StatusCode::OK),
-        ("/v2/health/live", StatusCode::OK),
-        ("/v2/health/ready", StatusCode::SERVICE_UNAVAILABLE),
+        ("/", StatusCode::OK),
+        ("/health/live", StatusCode::OK),
+        ("/health/ready", StatusCode::SERVICE_UNAVAILABLE),
     ] {
         let response = application
             .clone()
@@ -153,9 +153,34 @@ async fn smoke_is_live_but_database_readiness_is_unavailable() {
 }
 
 #[tokio::test]
+async fn legacy_v2_prefix_redirects_to_root_paths() {
+    let application = janus_v2::router();
+    for (from, to) in [
+        ("/v2", "/"),
+        ("/v2/", "/"),
+        ("/v2/watchlists", "/watchlists"),
+        ("/v2/health/ready", "/health/ready"),
+        ("/v2/mcp", "/mcp"),
+        ("/v2/watchlists?query=star", "/watchlists?query=star"),
+    ] {
+        let response = application
+            .clone()
+            .oneshot(Request::builder().uri(from).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{from}");
+        assert_eq!(
+            response.headers()[header::LOCATION].to_str().unwrap(),
+            to,
+            "{from}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn pages_reference_the_content_addressed_assets() {
     let response = janus_v2::router()
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -171,7 +196,7 @@ async fn pages_reference_the_content_addressed_assets() {
 
 #[tokio::test]
 async fn unknown_and_private_assets_are_not_found() {
-    for path in ["/v2/static/missing.css", "/v2/static/vendor/README.md"] {
+    for path in ["/static/missing.css", "/static/vendor/README.md"] {
         let response = janus_v2::router()
             .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
             .await
@@ -183,7 +208,7 @@ async fn unknown_and_private_assets_are_not_found() {
 #[tokio::test]
 async fn mcp_initializes_in_the_web_process_without_product_tools() {
     let response = janus_v2::router().oneshot(
-        Request::builder().method("POST").uri("/v2/mcp")
+        Request::builder().method("POST").uri("/mcp")
             .header("content-type", "application/json")
             .header("host", "localhost:3001")
             .header("accept", "application/json, text/event-stream")

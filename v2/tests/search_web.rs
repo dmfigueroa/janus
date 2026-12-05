@@ -1,4 +1,4 @@
-//! `/v2/search` HTML and JSON: TMDB hits, non-calling outcomes, and watchlist adds.
+//! `/search` HTML and JSON: TMDB hits, non-calling outcomes, and watchlist adds.
 
 use axum::{
     body::Body,
@@ -146,17 +146,17 @@ async fn query(database: &DatabaseConnection, sql: &str) -> Vec<sea_orm::QueryRe
 async fn search_web_nav_shell_no_tmdb_calls() {
     let harness = Harness::new(vec![]).await;
 
-    let (status, _, lists) = send(&harness.app, "GET", "/v2/watchlists", &[], "").await;
+    let (status, _, lists) = send(&harness.app, "GET", "/watchlists", &[], "").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(lists.contains("href=\"/v2/watchlists\""));
+    assert!(lists.contains("href=\"/watchlists\""));
     assert!(lists.contains("aria-current=\"page\""));
-    assert!(lists.contains("href=\"/v2/search\""));
+    assert!(lists.contains("href=\"/search\""));
     assert!(
-        !lists.contains("href=\"/v2/search\"\n    aria-current=\"page\""),
+        !lists.contains("href=\"/search\"\n    aria-current=\"page\""),
         "search is not the current destination on the watchlist page"
     );
 
-    let (status, _, page) = send(&harness.app, "GET", "/v2/search", &[], "").await;
+    let (status, _, page) = send(&harness.app, "GET", "/search", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("Discover"));
     assert!(page.contains("Find movies, shows, games, books, and comics."));
@@ -164,15 +164,15 @@ async fn search_web_nav_shell_no_tmdb_calls() {
         "Anime and manga categories are deprecated while we revisit provider data quality."
     ));
     assert!(page.contains("Enter a search term to find media."));
-    assert!(page.contains("href=\"/v2/search\""));
+    assert!(page.contains("href=\"/search\""));
     assert!(page.contains("aria-current=\"page\""));
-    assert!(page.contains("hx-get=\"/v2/search\""));
+    assert!(page.contains("hx-get=\"/search\""));
     assert!(page.contains("hx-include=\"#search-query\""));
     assert!(page.contains("hx-target=\"#search-results\""));
     assert!(page.contains("hx-sync=\"#search-screen:replace\""));
     assert!(page.contains("Movies"));
     assert!(page.contains("aria-selected=\"true\""));
-    assert!(page.contains("/v2/static/search-dialog.js"));
+    assert!(page.contains("/static/search-dialog.js"));
     assert!(page.contains("type=\"module\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
@@ -188,7 +188,7 @@ async fn search_web_htmx_movie_page2_fragment() {
     let (status, _, fragment) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=fight%20club&type=movie&page=2",
+        "/search?query=fight%20club&type=movie&page=2",
         &[("hx-request", "true"), ("hx-target", "search-results")],
         "",
     )
@@ -205,7 +205,7 @@ async fn search_web_htmx_movie_page2_fragment() {
     assert!(fragment.contains("page=3"));
     assert!(!fragment.contains(">Previous<"));
     assert!(!fragment.contains(">Next<"));
-    assert!(fragment.contains("hx-get=\"/v2/search/detail\""));
+    assert!(fragment.contains("hx-get=\"/search/detail\""));
     assert_eq!(harness.transport.calls().len(), 1);
     assert!(harness.transport.calls()[0].url.contains("page=2"));
 }
@@ -221,7 +221,7 @@ async fn search_web_json_movie_results() {
     let (status, _, json_body) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=fight%20club&type=movie",
+        "/search?query=fight%20club&type=movie",
         &[("accept", "application/json")],
         "",
     )
@@ -249,7 +249,7 @@ async fn search_web_htmx_provider_unavailable_game() {
     let (status, _, game) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=zelda&type=game",
+        "/search?query=zelda&type=game",
         &[("hx-request", "true"), ("hx-target", "search-results")],
         "",
     )
@@ -269,7 +269,7 @@ async fn search_web_htmx_deprecated_anime_screen() {
     let (status, _, anime) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=naruto&type=anime",
+        "/search?query=naruto&type=anime",
         &[("hx-request", "true"), ("hx-target", "search-screen")],
         "",
     )
@@ -292,7 +292,7 @@ async fn search_web_json_tv_provider_unavailable() {
     let (status, _, unavailable) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=show&type=tv",
+        "/search?query=show&type=tv",
         &[("accept", "application/json")],
         "",
     )
@@ -316,7 +316,7 @@ async fn search_web_detail_sheet_tv_markup() {
     let (status, _, detail) = send(
         &harness.app,
         "GET",
-        "/v2/search/detail?provider=tmdb&providerId=1399&mediaType=tv&title=Canonical%20Show&year=2024&overview=A%20show&poster=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fshow.jpg",
+        "/search/detail?provider=tmdb&providerId=1399&mediaType=tv&title=Canonical%20Show&year=2024&overview=A%20show&poster=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fshow.jpg",
         &[("hx-request", "true")],
         "",
     )
@@ -334,7 +334,7 @@ async fn search_web_detail_sheet_tv_markup() {
     assert!(detail.contains("End"));
     assert!(detail.contains("Adding a TV show"));
     assert!(detail.contains("all available episodes"));
-    assert!(detail.contains("hx-post=\"/v2/search/add\""));
+    assert!(detail.contains("hx-post=\"/search/add\""));
     assert!(detail.contains("commandfor=\"search-dialog\""));
     assert!(detail.contains("data-watchlist-combobox"));
     assert!(detail.contains("role=\"combobox\""));
@@ -375,7 +375,7 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     let (status, _, detail) = send(
         &harness.app,
         "GET",
-        "/v2/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&year=1999",
+        "/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&year=1999",
         &[("hx-request", "true")],
         "",
     )
@@ -395,7 +395,7 @@ async fn search_web_add_json_missing_watchlist() {
     let (status, _, missing) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),
@@ -424,7 +424,7 @@ async fn search_web_add_htmx_insertion_choice() {
     let (status, _, choice) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -449,7 +449,7 @@ async fn search_web_add_htmx_success_and_db_row() {
     let (status, headers, body) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -493,7 +493,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
     let (status, _, _) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -507,7 +507,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
     let (status, _, duplicate) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),
@@ -546,7 +546,7 @@ async fn search_web_add_json_provider_unavailable_no_row() {
     let (status, _, unavailable) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),
@@ -590,7 +590,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
     }])
     .await;
 
-    let (status, _, empty_page) = send(&harness.app, "GET", "/v2/search", &[], "").await;
+    let (status, _, empty_page) = send(&harness.app, "GET", "/search", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(empty_page.contains("Create Custom Item"));
     assert!(empty_page.contains("id=\"custom-item-dialog\""));
@@ -598,7 +598,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
     let (status, _, final_results) = send(
         &harness.app,
         "GET",
-        "/v2/search?query=fight&type=movie&page=1",
+        "/search?query=fight&type=movie&page=1",
         &[("hx-request", "true"), ("hx-target", "search-results")],
         "",
     )
@@ -611,7 +611,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
     let (status, _, bad_title) = send(
         &harness.app,
         "POST",
-        "/v2/search/custom",
+        "/search/custom",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -626,7 +626,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
     let (status, _, bad_date) = send(
         &harness.app,
         "POST",
-        "/v2/search/custom",
+        "/search/custom",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -646,7 +646,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     let (status, headers, detail_html) = send(
         &harness.app,
         "POST",
-        "/v2/search/custom",
+        "/search/custom",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -679,7 +679,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     let (status, headers, _) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -698,7 +698,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     let (status, _, duplicate_json) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),
@@ -723,7 +723,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     let (status, _, tv_alert) = send(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
@@ -736,7 +736,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
         tv_alert.contains("TV shows must come from TMDB so Janus can expand them into episodes.")
     );
 
-    let (status, _, watchlist_page) = send(&harness.app, "GET", "/v2/watchlists/41", &[], "").await;
+    let (status, _, watchlist_page) = send(&harness.app, "GET", "/watchlists/41", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(watchlist_page.contains("Local Screening"));
     assert!(watchlist_page.contains("2026"));

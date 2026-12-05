@@ -378,12 +378,12 @@ async fn respond(
     }
     if format.representation() == Representation::Html {
         return match body.surface.as_str() {
-            "watch-now" => see_other("/v2"),
+            "watch-now" => see_other("/"),
             "lineup" => match parse_lineup_id(&body.lineup_id) {
-                Some(lineup_id) => see_other_owned(format!("/v2/rotations/custom/{lineup_id}")),
-                None => see_other("/v2"),
+                Some(lineup_id) => see_other_owned(format!("/rotations/custom/{lineup_id}")),
+                None => see_other("/"),
             },
-            _ => see_other("/v2/watchlists"),
+            _ => see_other("/watchlists"),
         };
     }
     json_outcome(StatusCode::OK, id, &saved)
@@ -487,7 +487,7 @@ fn undo_href(saved: &Saved) -> String {
     saved
         .receipt
         .as_ref()
-        .map(|receipt| format!("/v2/watchlists/{}/undo", receipt.watchlist_id))
+        .map(|receipt| format!("/watchlists/{}/undo", receipt.watchlist_id))
         .unwrap_or_default()
 }
 

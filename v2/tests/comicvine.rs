@@ -382,7 +382,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -416,7 +416,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -438,7 +438,7 @@ async fn tool_call(app: &axum::Router, session: &str, name: &str, arguments: Val
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -487,7 +487,7 @@ async fn web_add(app: &axum::Router, form: &str) -> (StatusCode, String) {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/search/add")
+                .uri("/search/add")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(form.to_owned()))
@@ -614,7 +614,7 @@ async fn web_search_renders_the_comic_hit() {
         Some("comic-key"),
     )
     .await;
-    let (status, body) = web(&harness.app, "/v2/search?query=Saga&type=comic").await;
+    let (status, body) = web(&harness.app, "/search?query=Saga&type=comic").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("class=\"search-hit\""));
     assert!(body.contains("value=\"comicvine\""));

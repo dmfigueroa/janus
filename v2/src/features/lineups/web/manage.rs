@@ -122,7 +122,7 @@ async fn manage_mutation_response(
     match outcome {
         Ok(()) => match client {
             ClientKind::Htmx => render_manage_list_response(lists).await,
-            ClientKind::HtmlPage => see_other("/v2/rotations"),
+            ClientKind::HtmlPage => see_other("/rotations"),
             ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
         },
         Err(LineupError::Rejected(rejection)) => rejection_response(client, rejection),

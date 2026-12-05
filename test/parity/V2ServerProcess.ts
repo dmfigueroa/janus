@@ -38,7 +38,7 @@ export async function startV2McpSession(databasePath: string): Promise<V2McpSess
   const child = spawnV2Process(binaryPath, databasePath, port, output);
 
   try {
-    await waitForHealth(`${baseUrl}/v2/health/ready`, child, output);
+    await waitForHealth(`${baseUrl}/health/ready`, child, output);
     const sessionId = await initializeMcpSession(baseUrl);
     return createSessionHandle(baseUrl, sessionId, child);
   } catch (error) {
@@ -84,7 +84,7 @@ function createSessionHandle(
       return (await response.json()) as RpcPayload;
     },
     async close() {
-      await fetch(`${baseUrl}/v2/mcp`, {
+      await fetch(`${baseUrl}/mcp`, {
         method: "DELETE",
         headers: { "mcp-session-id": sessionId },
       }).catch(() => undefined);
@@ -120,7 +120,7 @@ function postMcp(baseUrl: string, body: Record<string, unknown>, sessionId?: str
   if (sessionId) {
     headers["mcp-session-id"] = sessionId;
   }
-  return fetch(`${baseUrl}/v2/mcp`, {
+  return fetch(`${baseUrl}/mcp`, {
     method: "POST",
     headers,
     body: JSON.stringify(body),

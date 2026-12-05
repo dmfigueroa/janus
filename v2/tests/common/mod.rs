@@ -194,7 +194,7 @@ pub async fn rpc(
 ) -> axum::response::Response {
     let mut request = Request::builder()
         .method("POST")
-        .uri("/v2/mcp")
+        .uri("/mcp")
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream")
         .header("host", "localhost:3001");

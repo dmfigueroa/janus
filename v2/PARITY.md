@@ -2,6 +2,8 @@
 
 For visual work, [V1-UI-MAP.md](V1-UI-MAP.md) maps each parity-relevant v1 UI area to its v2 template and stylesheet counterpart. Use [README.md](README.md) for commands and test suites, [`../deploy/README.md`](../deploy/README.md) for container coexistence and routing, and this ledger for baseline revision, parity checklists, and outstanding acceptance.
 
+**Root cutover:** v2 now serves the public path shapes at `/` (with permanent redirects from `/v2` and `/v2/*`). Historical checklist rows below may still mention `/v2/...` paths from when those measurements were taken; current routes omit that prefix.
+
 ## V1 parity baseline
 
 - **Source baseline:** `456a15aa6c6c90b970d16e1661d027ee20986238` (2026-11-16, latest commit touching `src/`, `public/`, or `drizzle/`).
@@ -111,8 +113,8 @@ Sources: `vite.config.ts`, `src/components/PwaRegistration.ts`, `src/components/
 
 V2 replaces the generated bundle with build-time assets and keeps the same observable behavior:
 
-- [x] Manifest: `GET /v2/manifest.webmanifest` renders `Janus`, `start_url` `/v2/`, `scope` `/v2/`, standalone display, `lang` `en`, the v1 pink theme (`#d53f8c`) and dark background (`#141218`), and the v1 192 px/512 px icons at content-addressed URLs. The shared layout links it and the v1 logo as the icon.
-- [x] Service-worker registration: `v2/static/pwa.js` registers `/v2/sw.js` after load with scope `/v2/` and bypassed script caching, then checks for an update at startup. The worker only precaches this build's `?v=` static URLs, so v1 (`/`) and v2 (`/v2/`) scopes and cache names (`janus-v2-*`) cannot overlap.
+- [x] Manifest: `GET /manifest.webmanifest` renders `Janus`, `start_url` `/`, `scope` `/`, standalone display, `lang` `en`, the v1 pink theme (`#d53f8c`) and dark background (`#141218`), and the v1 192 px/512 px icons at content-addressed URLs. The shared layout links it and the v1 logo as the icon. (Previously under `/v2/` before the root cutover.)
+- [x] Service-worker registration: `v2/static/pwa.js` registers `/sw.js` after load with scope `/` and bypassed script caching, then checks for an update at startup. The worker only precaches this build's `?v=` static URLs under `/static/`; cache names stay `janus-v2-*`. Reinstall any PWA that was scoped to `/v2/`.
 - [x] Update feedback: a waiting worker with an existing controller shows a persistent `Update available` status with an `Update` action. The action posts `SKIP_WAITING`, and `controllerchange` reloads the installed app. Registration and update-check failures are logged as in v1.
 - [x] Caching: versioned static requests are cache-first from the build precache; pages, fragments, MCP, and non-GET requests stay network-only. Activation deletes only `janus-v2-*` caches. There is no navigation fallback and no offline write queue.
 - [ ] Install and update behavior on actual devices and the deployed Access route. Current evidence is headless Chromium emulation plus the CI WebKit run, not physical iOS/Android or deployed evidence.

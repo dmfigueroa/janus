@@ -6,7 +6,7 @@ const { patchCssEscape, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
 const { page } = require("./watched-browser-page.cjs");
 
 const root = path.resolve(__dirname, "..");
-const pageUrl = "/v2/watchlists/41?unwatched=false";
+const pageUrl = "/watchlists/41?unwatched=false";
 
 function whenHtmxLoaded(window) {
   return new Promise((resolve) => {

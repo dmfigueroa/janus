@@ -19,11 +19,11 @@ cargo build --locked --release
 For visual work, start from [V1-UI-MAP.md](V1-UI-MAP.md) to find the v1 reference component
 and v2 template/styles for a UI area, then record evidence in [PARITY.md](PARITY.md).
 `pnpm run preview:local` seeds a disposable database, builds and starts
-the v2 process, and starts the v1 dev server. It prints both local URLs. During `pnpm run dev`
-from the repository root, Nitro proxies `/v2` and `/v2/**` to `127.0.0.1:3001`, so the v1 dev
-server can preview the separate v2 process at `http://localhost:3000/v2`. This development
-proxy is not part of the production v1 bundle; deployment routing is handled by the reverse proxy
-in front of the separate v2 service.
+the v2 process on `http://localhost:3001`, and starts the v1 dev server on
+`http://localhost:3000`. Both surfaces now use the same path shapes (`/`,
+`/watchlists`, `/mcp`, …), so drive each port directly. Deployment routing is
+handled by the reverse proxy in front of the separate containers (v2 owns `/`,
+v1 is mounted under `/v1`).
 
 Compare the two UIs with Playwright screenshots after `preview:local`:
 
@@ -78,10 +78,10 @@ The pool has at most two connections, a five-second connect/acquire timeout and 
 SQLite busy timeout. V1 alone owns migrations. No schema-sync/migration features are enabled.
 The existing directory must be mounted, including WAL/SHM sidecars.
 
-- `/v2`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), a `Customize` link to `/v2/rotations`, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
-- `/v2/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /v2/rotations`, `GET /v2/rotations/new`, `POST /v2/rotations/enable`, `POST /v2/rotations/reorder`, `GET/POST /v2/rotations/custom/{id}/edit`, `GET/POST /v2/rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
-- `/v2/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
-- `/v2/static/*`: every embedded static file is hashed with SHA-256 at build time and
+- `/`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), a `Customize` link to `/rotations`, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
+- `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
+- `/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
+- `/static/*`: every embedded static file is hashed with SHA-256 at build time and
   exposes a generated `*_URL` constant (`APP_CSS_URL`, `APP_JS_URL`, `BROWSE_JS_URL`, ...).
   Templates reference those constants, so a URL changes exactly when its bytes do. The
   current version is served as immutable; any other version revalidates against its ETag, so
@@ -89,36 +89,36 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   left out of the binary and are not served. HTML responses are the deploy's unversioned
   entry point, so every GET page and fragment is served `Cache-Control: no-cache` with a
   content ETag and answers a matching `If-None-Match` with `304`.
-- `/v2/manifest.webmanifest` and `/v2/sw.js`: build-derived PWA install and update assets.
+- `/manifest.webmanifest` and `/sw.js`: build-derived PWA install and update assets.
   The manifest keeps v1's name, standalone display, `lang`, pink theme, dark background and
-  icons while moving `start_url` and `scope` to `/v2/`. The worker precaches only this
-  build's content-addressed `/v2/static/*` URLs under a `janus-v2-*` cache, leaves pages and
+  icons while moving `start_url` and `scope` to `/`. The worker precaches only this
+  build's content-addressed `/static/*` URLs under a `janus-v2-*` cache, leaves pages and
   fragments network-only, and never introduces offline writes. `v2/static/pwa.js` registers
-  it under the `/v2/` scope, shows a persistent `Update available` status for a waiting
+  it under the `/` scope, shows a persistent `Update available` status for a waiting
   worker, and reloads after `SKIP_WAITING`. V1 keeps `/` and its own Workbox caches.
-- `/v2/watchlists`: v1-style home grid with covers, progress, next item, paused dates,
+- `/watchlists`: v1-style home grid with covers, progress, next item, paused dates,
   lifecycle sections, Unicode name search and continuation pages. Search swaps only the grid
   through HTMX and keeps the URL in sync. Create tile and mobile button open the native dialog.
-  `POST /v2/watchlists` creates through the shared operation; HTMX swaps the refreshed grid,
+  `POST /watchlists` creates through the shared operation; HTMX swaps the refreshed grid,
   while JSON callers receive the structured result. `Merge lists` selects cards without
-  leaving the grid. `GET /v2/watchlists/merge` loads the confirmation dialog and
-  `POST /v2/watchlists/merge` runs the shared merge; HTML success exits selection and
+  leaving the grid. `GET /watchlists/merge` loads the confirmation dialog and
+  `POST /watchlists/merge` runs the shared merge; HTML success exits selection and
   refreshes the grid, while JSON callers receive the structured result.
-- `/v2/watchlists/{id}`: existing items in release/custom order, text filtering, release-year
+- `/watchlists/{id}`: existing items in release/custom order, text filtering, release-year
   grouping, expandable watched runs, stable IDs and nullable metadata. The edit dialog updates
   name, description and order mode, then refreshes the header in place.
-- `POST /v2/watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
+- `POST /watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
   semantics.
-- `/v2/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
-- `POST /v2/watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
-- `GET /v2/watchlists/{id}/delete` and `POST /v2/watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/v2/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /v2/watchlists`. HTMX from a home card answers `204`, announces `Watchlist deleted`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
-- `POST /v2/watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
-- `/v2/search`: movie and television search through TMDB, game search through RAWG, book search through Google Books, comic search through ComicVine, plus custom-item creation. ComicVine volume additions expand into issues, and a single issue can be added by ID. Anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /v2/search/custom`), and the
-  detail sheet are HTMX fragments. `POST /v2/search/add` uses the shared provider and custom addition operations.
+- `/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
+- `POST /watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
+- `GET /watchlists/{id}/delete` and `POST /watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /watchlists`. HTMX from a home card answers `204`, announces `Watchlist deleted`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
+- `POST /watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
+- `/search`: movie and television search through TMDB, game search through RAWG, book search through Google Books, comic search through ComicVine, plus custom-item creation. ComicVine volume additions expand into issues, and a single issue can be added by ID. Anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /search/custom`), and the
+  detail sheet are HTMX fragments. `POST /search/add` uses the shared provider and custom addition operations.
   HTMX success is `204` with `search-added`; JSON callers receive the write result.
-- `/v2/watchlists/{id}/items/{item_id}/remove` and `/remove-parent`: content-negotiated confirmation dialogs and atomic single-item or parent-group removal.
-- `/v2/watchlists/{id}/items/{item_id}/move` and `/move-parent`: destination search and selection, beginning or end placement for custom order, and atomic movement shared with JSON and MCP callers.
-- `/v2/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
+- `/watchlists/{id}/items/{item_id}/remove` and `/remove-parent`: content-negotiated confirmation dialogs and atomic single-item or parent-group removal.
+- `/watchlists/{id}/items/{item_id}/move` and `/move-parent`: destination search and selection, beginning or end placement for custom order, and atomic movement shared with JSON and MCP callers.
+- `/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
   `list_lineups`, `get_lineup`, `create_lineups`, `update_lineups`, `delete_lineups`,
   `set_lineup_watchlists`, `reorder_lineups`, `create_watchlists`, `update_watchlists`,
   `reorder_watchlist_items`, `edit_watchlist_items`, `set_watchlist_items_watched`,
@@ -126,8 +126,8 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   `move_watchlist_items`, `move_watchlist_parents`,
   `search_media`, `skip_watchlists`, `delete_watchlists`, `add_media_to_watchlists`,
   `add_custom_items_to_watchlists`.
-- `/v2/health/live`: HTTP liveness.
-- `/v2/health/ready`: compatibility-validated application readiness.
+- `/health/live`: HTTP liveness.
+- `/health/ready`: compatibility-validated application readiness.
 
 MCP uses the official rmcp SDK with JSON responses, legacy session headers and a fifteen-minute
 idle timeout. The adapter preserves v1's session-not-found text and successful DELETE status.
@@ -226,7 +226,7 @@ with the playwright-core default executable. Install those browsers once with
 `pnpm exec playwright-core install chromium webkit`. The Rust Tests job runs this script from
 the repository root with `PLAYWRIGHT_BROWSERS=chromium,webkit`.
 
-PWA install and update (`pwa-browser.cjs`) checks the manifest link and fields, the `/v2/`
+PWA install and update (`pwa-browser.cjs`) checks the manifest link and fields, the `/`
 worker scope, content-addressed static precaching without page caching, an emulated waiting
 update that shows the prompt and activates on `Update`, and prompt containment at `390x844`
 and `1280x800`. It runs in a secure localhost context and does not claim physical-device or
@@ -241,7 +241,7 @@ after the element is removed.
 
 Full-page layout regression (`layout-browser.cjs`) builds the v2 debug binary, creates a
 disposable v1-migrated fixture database, starts its own v2 process on a free port, and stops
-it afterwards. It renders `/v2/watchlists` at `390x844` and `1280x800` and fails with measured
+it afterwards. It renders `/watchlists` at `390x844` and `1280x800` and fails with measured
 and expected values when footer items leave one row or drift horizontally, the grid loses its
 two mobile or four desktop columns, a card exceeds the 220px cap, or the visible `Watchlists`
 section `<h2>` (under `<h1>My Lists</h1>`) regresses. Expected values come from
@@ -251,7 +251,7 @@ section `<h2>` (under `<h1>My Lists</h1>`) regresses. Expected values come from
 different v1 address). That record path launches Chromium only.
 
 Watchlists home layout (`watchlists-home-browser.cjs`, also `pnpm run test:v2:home`) boots the
-same disposable fixture database and v2 process, then renders `/v2/watchlists` at `320x568`,
+same disposable fixture database and v2 process, then renders `/watchlists` at `320x568`,
 `390x844`, `768x1024`, and `1280x800`. It fails with measured and expected values when the grid
 density per width (two phone columns and four tablet/desktop columns, with the expected rows),
 horizontal overflow, a sort control, the hidden empty-search clear control, or the populated

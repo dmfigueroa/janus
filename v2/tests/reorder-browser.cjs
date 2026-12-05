@@ -153,7 +153,7 @@ test("active drags block fragment swaps and swaps do not duplicate initializatio
 test("collapsed watched groups reject incoming drops while expanded groups accept them", () => {
   const dom = new JSDOM(
     '<watchlist-reorder class="timeline"><p id="reorder-status"></p><article data-item-id="1"></article><details><summary>Watched</summary><article data-item-id="2"></article></details><article data-item-id="3"></article></watchlist-reorder>',
-    { url: "https://janus.example/v2/watchlists/41", runScripts: "outside-only" },
+    { url: "https://janus.example/watchlists/41", runScripts: "outside-only" },
   );
   const { window } = dom;
   window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));

@@ -1,4 +1,4 @@
-//! `/v2/search` page, result fragment, detail sheet, and add form.
+//! `/search` page, result fragment, detail sheet, and add form.
 //!
 //! The sheet is the search hit the browser already has. Adding a title calls
 //! the addition operation, which finishes provider HTTP before the write.

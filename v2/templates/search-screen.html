@@ -10,9 +10,9 @@
   <form
     id="search-form"
     class="search-form"
-    action="/v2/search"
+    action="/search"
     method="get"
-    hx-get="/v2/search"
+    hx-get="/search"
     hx-target="#search-results"
     hx-select="#search-results"
     hx-swap="outerHTML"
@@ -61,8 +61,8 @@
     <a
       role="tab"
       aria-selected="{{ tab.selected }}"
-      href="/v2/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1"
-      hx-get="/v2/search?type={{ tab.value }}&amp;page=1"
+      href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1"
+      hx-get="/search?type={{ tab.value }}&amp;page=1"
       hx-include="#search-query"
       hx-target="#search-screen"
       hx-select="#search-screen"

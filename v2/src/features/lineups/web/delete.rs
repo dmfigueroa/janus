@@ -78,7 +78,7 @@ pub(crate) async fn delete_lineup_submit(
             ClientKind::Htmx => {
                 trigger_no_content(json!({ "lineup-deleted": { "id": lineup_id } }))
             }
-            ClientKind::HtmlPage => see_other("/v2/rotations"),
+            ClientKind::HtmlPage => see_other("/rotations"),
             ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
         },
         Err(LineupError::Rejected(rejection)) => match client {
@@ -105,7 +105,7 @@ fn render_delete_error(lineup_id: i64, name: String, message: String) -> Respons
     let form = LineupDeleteView {
         lineup_id,
         name,
-        action: format!("/v2/rotations/custom/{lineup_id}/delete"),
+        action: format!("/rotations/custom/{lineup_id}/delete"),
         error: Some(message),
     };
     render_htmx_fragment(

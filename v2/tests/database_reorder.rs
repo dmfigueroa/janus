@@ -36,7 +36,7 @@ async fn reorder_after_valid_reference_succeeds() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(102, 103, "after"))
                 .unwrap(),
@@ -59,7 +59,7 @@ async fn reorder_invalid_reference_keeps_existing_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(102, 103, "after"))
                 .unwrap(),
@@ -70,7 +70,7 @@ async fn reorder_invalid_reference_keeps_existing_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(102, 999, "after"))
                 .unwrap(),
@@ -94,7 +94,7 @@ async fn reorder_renumbers_the_complete_order_when_v1_ranks_have_gaps() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/43/reorder")
+                .uri("/watchlists/43/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(204, 203, "before"))
                 .unwrap(),
@@ -124,7 +124,7 @@ async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/43/reorder")
+                .uri("/watchlists/43/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(202, 201, "after"))
                 .unwrap(),
@@ -268,7 +268,7 @@ async fn successful_reorder_round_trips_through_v1() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(102, 103, "after"))
                 .unwrap(),
@@ -292,7 +292,7 @@ async fn failed_rank_write_rolls_back_to_prior_order() {
     let request = || {
         Request::builder()
             .method("POST")
-            .uri("/v2/watchlists/41/reorder")
+            .uri("/watchlists/41/reorder")
             .header("content-type", "application/json")
             .body(Body::from(
                 r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
@@ -326,7 +326,7 @@ async fn reorder_writer_contention_is_bounded() {
     let request = || {
         Request::builder()
             .method("POST")
-            .uri("/v2/watchlists/41/reorder")
+            .uri("/watchlists/41/reorder")
             .header("content-type", "application/json")
             .body(Body::from(
                 r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
@@ -356,7 +356,7 @@ async fn release_mode_rejects_reorder() {
             app.oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/v2/watchlists/41/reorder")
+                    .uri("/watchlists/41/reorder")
                     .header("content-type", "application/json")
                     .body(Body::from(
                         r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
@@ -388,7 +388,7 @@ async fn assert_web_reorder_failure(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder")
+                .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(moved, reference, position))
                 .unwrap(),
@@ -441,7 +441,7 @@ async fn htmx_reorder_returns_html_with_authoritative_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder?unwatched=false")
+                .uri("/watchlists/41/reorder?unwatched=false")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -476,7 +476,7 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder?unwatched=false")
+                .uri("/watchlists/41/reorder?unwatched=false")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -490,7 +490,7 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder?unwatched=false")
+                .uri("/watchlists/41/reorder?unwatched=false")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -521,7 +521,7 @@ async fn json_input_can_request_filtered_html_with_accept_header() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/reorder?query=nonexistent-title")
+                .uri("/watchlists/41/reorder?query=nonexistent-title")
                 .header("accept", "text/html")
                 .header("content-type", "application/json")
                 .body(json_reorder_body(102, 103, "after"))

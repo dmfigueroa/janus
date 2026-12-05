@@ -301,7 +301,7 @@ async fn set_watched_keeps_last_watched_at_strictly_increasing_across_rising_edg
 async fn rpc(app: &axum::Router, message: Json, session: Option<&str>) -> axum::response::Response {
     let mut request = Request::builder()
         .method("POST")
-        .uri("/v2/mcp")
+        .uri("/mcp")
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream")
         .header("host", "localhost:3001");
@@ -596,7 +596,7 @@ async fn detail_page_renders_watch_controls() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?unwatched=false")
+                .uri("/watchlists/41?unwatched=false")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -631,7 +631,7 @@ async fn detail_page_shares_a_timeline_queue() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?unwatched=false")
+                .uri("/watchlists/41?unwatched=false")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -654,7 +654,7 @@ async fn htmx_watch_returns_the_timeline_fragment() {
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
-            "/v2/watchlists/41/items/101/watched?unwatched=false",
+            "/watchlists/41/items/101/watched?unwatched=false",
             "application/x-www-form-urlencoded",
             true,
             "isWatched=true&updateWatchlistRecency=true".into(),
@@ -683,7 +683,7 @@ async fn htmx_watch_returns_out_of_band_progress() {
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
-            "/v2/watchlists/41/items/101/watched?unwatched=false",
+            "/watchlists/41/items/101/watched?unwatched=false",
             "application/x-www-form-urlencoded",
             true,
             "isWatched=true&updateWatchlistRecency=true".into(),
@@ -706,7 +706,7 @@ async fn json_watch_reports_watched_updated_for_a_change() {
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
-            "/v2/watchlists/41/items/101/watched",
+            "/watchlists/41/items/101/watched",
             "application/json",
             false,
             json!({"isWatched": true}).to_string(),
@@ -741,7 +741,7 @@ async fn json_watch_repeat_keeps_recency() {
     let first = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/items/101/watched",
+            "/watchlists/41/items/101/watched",
             "application/json",
             false,
             json!({"isWatched": true}).to_string(),
@@ -754,7 +754,7 @@ async fn json_watch_repeat_keeps_recency() {
 
     let second = app
         .oneshot(post(
-            "/v2/watchlists/41/items/101/watched",
+            "/watchlists/41/items/101/watched",
             "application/json",
             false,
             json!({"isWatched": true}).to_string(),
@@ -777,7 +777,7 @@ async fn htmx_quiet_watch_keeps_recency() {
     let app = janus_v2::database_router(lists.0.clone());
     let quiet = app
         .oneshot(post(
-            "/v2/watchlists/41/items/103/watched?unwatched=false",
+            "/watchlists/41/items/103/watched?unwatched=false",
             "application/x-www-form-urlencoded",
             true,
             "isWatched=true&updateWatchlistRecency=false".into(),
@@ -799,7 +799,7 @@ async fn json_watch_foreign_item_is_not_found() {
     let app = janus_v2::database_router(lists.0.clone());
     let foreign = app
         .oneshot(post(
-            "/v2/watchlists/42/items/101/watched",
+            "/watchlists/42/items/101/watched",
             "application/json",
             false,
             json!({"isWatched": true}).to_string(),
@@ -819,7 +819,7 @@ async fn json_watch_missing_item_is_not_found() {
     let lists = lists(&fixture).await;
     let missing = janus_v2::database_router(lists.0.clone())
         .oneshot(post(
-            "/v2/watchlists/41/items/999999/watched",
+            "/watchlists/41/items/999999/watched",
             "application/json",
             false,
             json!({"isWatched": false}).to_string(),

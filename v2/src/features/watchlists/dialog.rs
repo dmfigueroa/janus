@@ -30,7 +30,7 @@ impl WatchlistForm {
         Self {
             mode: "create",
             watchlist_id: None,
-            action: "/v2/watchlists".into(),
+            action: "/watchlists".into(),
             title: "Create watchlist",
             help: "Create a new watchlist to track your movies and shows.",
             submit_label: "Create watchlist",
@@ -61,7 +61,7 @@ impl WatchlistForm {
     pub fn missing(id: i64) -> Self {
         Self {
             watchlist_id: Some(id),
-            action: format!("/v2/watchlists/{id}"),
+            action: format!("/watchlists/{id}"),
             mode: "edit",
             title: "Edit watchlist",
             help: "Update your watchlist details.",
@@ -77,7 +77,7 @@ impl WatchlistForm {
         Self {
             mode: "edit",
             watchlist_id: Some(record.id),
-            action: format!("/v2/watchlists/{}", record.id),
+            action: format!("/watchlists/{}", record.id),
             title: "Edit watchlist",
             help: "Update your watchlist details.",
             submit_label: "Save changes",
@@ -260,7 +260,7 @@ fn retained_form(
         DialogTarget::Edit(record) => WatchlistForm {
             mode: "edit",
             watchlist_id: Some(record.id),
-            action: format!("/v2/watchlists/{}", record.id),
+            action: format!("/watchlists/{}", record.id),
             title: "Edit watchlist",
             help: "Update your watchlist details.",
             submit_label: "Save changes",

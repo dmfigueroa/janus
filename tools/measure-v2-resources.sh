@@ -200,17 +200,17 @@ proc_start_s() {
 }
 
 binary_existed=0
-if [[ -x "$root/v2/target/debug/janus-v2" ]]; then
+if [[ -x "$root/target/debug/janus-v2" ]]; then
   binary_existed=1
 fi
 build_start="$(now_s)"
-if ! cargo build --manifest-path "$root/v2/Cargo.toml" --locked >"$work/cargo-build.log" 2>&1; then
+if ! cargo build --manifest-path "$root/Cargo.toml" --locked >"$work/cargo-build.log" 2>&1; then
   cat "$work/cargo-build.log" >&2
   exit 1
 fi
 build_end="$(now_s)"
 build_seconds="$(awk -v a="$build_start" -v b="$build_end" 'BEGIN { printf "%.3f", b - a }')"
-binary_bytes="$(stat -c '%s' "$root/v2/target/debug/janus-v2")"
+binary_bytes="$(stat -c '%s' "$root/target/debug/janus-v2")"
 
 load_before="$(cut -d' ' -f1-3 /proc/loadavg)"
 launch_start="$(now_s)"
@@ -236,7 +236,7 @@ for attempt in $(seq 1 6000); do
   fi
   if [[ -n "$v2_pid" && -z "$v2_ready" ]]; then
     v2_body="$work/v2-ready.body"
-    v2_code="$(curl -s -o "$v2_body" -w '%{http_code}' --max-time 2 "http://127.0.0.1:${v2_port}/v2/health/ready" || true)"
+    v2_code="$(curl -s -o "$v2_body" -w '%{http_code}' --max-time 2 "http://127.0.0.1:${v2_port}/health/ready" || true)"
     if [[ "$v2_code" == "200" ]] && grep -Fq "Database compatibility validated" "$v2_body"; then
       v2_ready="$(now_s)"
       v2_ready_status=200
@@ -272,7 +272,7 @@ if [[ -f "$state_file" ]]; then
 fi
 if [[ -n "$v2_pid" && -z "$v2_ready" ]]; then
   v2_body="$work/v2-ready.body"
-  v2_code="$(curl -sS -o "$v2_body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:${v2_port}/v2/health/ready" || true)"
+  v2_code="$(curl -sS -o "$v2_body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:${v2_port}/health/ready" || true)"
   if [[ "$v2_code" == "200" ]] && grep -Fq "Database compatibility validated" "$v2_body"; then
     v2_ready="$launch_end"
     v2_ready_status=200
@@ -429,11 +429,11 @@ mcp_tools_list() {
 
 v1_cpu_a="$(tree_cpu_ticks "$v1_pid")"
 v2_cpu_a="$(tree_cpu_ticks "$v2_pid")"
-http_get v2 /v2 "Watch Now"
+http_get v2 / "Watch Now"
 http_get v1 / "Watch Now"
-http_get v2 /v2/watchlists "Marvel Cinematic Universe"
+http_get v2 /watchlists "Marvel Cinematic Universe"
 http_get v1 /watchlists "Marvel Cinematic Universe"
-mcp_tools_list v2 /v2/mcp
+mcp_tools_list v2 /mcp
 mcp_tools_list v1 /mcp
 v1_cpu_b="$(tree_cpu_ticks "$v1_pid")"
 v2_cpu_b="$(tree_cpu_ticks "$v2_pid")"
@@ -546,7 +546,7 @@ document="$(jq -n \
     startup: {
       definition: "Wall seconds from /proc starttime of the server pid to the first ready poll that matched. The poll interval is readyPollSeconds, so differences smaller than that are inside the noise.",
       v1: {pid: $v1Pid, wallSeconds: $v1Startup, readyHttpStatus: $v1ReadyStatus, readyPath: "/watchlists", readyMarker: "Marvel Cinematic Universe"},
-      v2: {pid: $v2Pid, wallSeconds: $v2Startup, readyHttpStatus: $v2ReadyStatus, readyPath: "/v2/health/ready", readyMarker: "Database compatibility validated"}
+      v2: {pid: $v2Pid, wallSeconds: $v2Startup, readyHttpStatus: $v2ReadyStatus, readyPath: "/health/ready", readyMarker: "Database compatibility validated"}
     },
     runtime: {
       idle: {
@@ -557,7 +557,7 @@ document="$(jq -n \
       },
       active: {
         definition: "Process CPU seconds during one interleaved read workload. RSS is the tree VmRSS just after that workload. rssHwmSumKib is the sum of each process VmHWM, not a simultaneous peak.",
-        order: ["v2 GET /v2", "v1 GET /", "v2 GET /v2/watchlists", "v1 GET /watchlists", "v2 MCP initialize and tools/list", "v1 MCP initialize and tools/list"],
+        order: ["v2 GET /", "v1 GET /", "v2 GET /watchlists", "v1 GET /watchlists", "v2 MCP initialize and tools/list", "v1 MCP initialize and tools/list"],
         v1: {cpuSeconds: $v1ActiveCpu, rssKibAfter: $v1ActiveRss, rssHwmSumKib: $v1Hwm, processes: $v1ActiveProcs},
         v2: {cpuSeconds: $v2ActiveCpu, rssKibAfter: $v2ActiveRss, rssHwmSumKib: $v2Hwm, processes: $v2ActiveProcs}
       }

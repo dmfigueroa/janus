@@ -11,15 +11,15 @@ Use this skill to prove user-facing behavior against a live, isolated Janus stac
 
 Janus exposes two web applications backed by one SQLite database, plus content-negotiated JSON and MCP endpoints:
 
-- **Janus v1 (primary web UI, TanStack Start / React / Chakra UI):** `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/$watchlistId` (timeline, watched toggles, item menus, edit/pause/delete), `/search` (`Discover Everything`), `/rotations` (`Manage Lineups`), and `/mcp`.
-- **Janus v2 (Rust / Axum / HTMX / Askama):** `/v2` (landing page), `/v2/watchlists` (`My Lists` with Unicode search, pagination, create dialog), `/v2/watchlists/{id}` (timeline, filter/search, edit dialog, custom-order reorder), `/v2/mcp`, `/v2/health/live`, and `/v2/health/ready`.
+- **Janus v1 (legacy TanStack Start / React / Chakra UI):** same path shapes as v2 on its own port — `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/$watchlistId`, `/search`, `/rotations`, and `/mcp`. In production it is mounted under `/v1` with StripPrefix.
+- **Janus v2 (primary Rust / Axum / HTMX / Askama):** `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/{id}`, `/search`, `/rotations`, `/mcp`, `/health/live`, and `/health/ready`. Legacy `/v2` and `/v2/*` permanently redirect to the matching root paths.
 
 Each verification run is isolated by `--run-id <id>`:
 
 - Disposable runtime directory: `/tmp/janus-verify-<id>/` (holds `janus.sqlite`, WAL/SHM sidecars, `state.json`, `v1.log`, `v2.log`).
 - Durable evidence directory: `/tmp/janus-verify-evidence/<id>/` (survives cleanup).
 - Ephemeral ports on `127.0.0.1` are allocated per run unless `--v1-port` or `--v2-port` is passed, so multiple runs can execute side by side without colliding.
-- **Dev proxy caveat:** `vite.config.ts` hardcodes the v1 `/v2` devProxy to `127.0.0.1:3001`. Always drive v2 directly via the run's `v2Url` (using `--target v2`), never through `v1Url/v2`. Never drive a developer's existing port `3000`/`3001` session.
+- **Port caveat:** v1 and v2 share path shapes. Always drive v2 via the run's `v2Url` (`--target v2`) and v1 via `v1Url`. Never drive a developer's existing port `3000`/`3001` session.
 
 ## Launch
 
@@ -41,7 +41,7 @@ Optional flags:
 
 **Readiness contract:** `launch` does not return when a TCP socket opens. It waits until:
 
-1. `v2` responds HTTP `200` on `/v2/health/ready` with `Database compatibility validated`, AND `GET /v2/watchlists` with `Accept: application/json` returns HTTP `200`.
+1. `v2` responds HTTP `200` on `/health/ready` with `Database compatibility validated`, AND `GET /watchlists` with `Accept: application/json` returns HTTP `200`.
 2. `v1` responds HTTP `200` on `/watchlists` with rendered HTML containing `Marvel Cinematic Universe` (or `My Lists` under `--empty-db`), proving Vite SSR, Drizzle, and SQLite reads work end to end.
 
 Seeded baseline watchlists (created by `src/db/Seed.ts` in ID order):
@@ -66,7 +66,7 @@ Run this read-only check before driving or whenever behavior looks stale or unex
 - `/tmp/janus-verify-demo/state.json` exists.
 - Current `git rev-parse HEAD` matches the `gitHead` recorded at launch.
 - Each launched PID is alive and `/proc/<pid>/cmdline` matches `vite` (v1) or `janus-v2` (v2).
-- `v1` `/watchlists` and `v2` `/v2/health/ready` respond HTTP `200` with expected markers.
+- `v1` `/watchlists` and `v2` `/health/ready` respond HTTP `200` with expected markers.
 - `janus.sqlite` opens read-only and reports watchlist and item counts.
 - Playwright Chromium executable exists on disk.
 
@@ -88,7 +88,7 @@ Follow the matching feature file under `features/`. All browser, HTTP, and read-
   --feature watchlists-browse-and-search \
   --evidence-name v2-desktop <<'EOF'
 [
-  { "op": "goto", "path": "/v2/watchlists" },
+  { "op": "goto", "path": "/watchlists" },
   { "op": "expectText", "text": "Marvel Cinematic Universe" },
   { "op": "fill", "target": "role=searchbox,name=Search watchlists", "value": "star" },
   { "op": "expectText", "target": "css=#watchlist-browse", "text": "Star Wars" },
@@ -122,7 +122,7 @@ Supported step `op` values:
 
 If any step fails, `drive` saves `failure.png`, `failure.aria.txt`, and `<evidence-name>.failure.json` in `<evidenceDir>/<feature>/` and exits `1`.
 
-For v1/v2 visual parity checks (which require both viewports `390x844` and `1280x800`), launch with `--v1-port 3000 --v2-port 3001` and run `bash tools/pinned-node.sh pnpm run visual:compare -- --route /watchlists --viewport 390x844` and `--viewport 1280x800`, or run `drive` against both `--target v1` and `--target v2` at both viewports.
+For v1/ visual parity checks (which require both viewports `390x844` and `1280x800`), launch with `--v1-port 3000 --v2-port 3001` and run `bash tools/pinned-node.sh pnpm run visual:compare -- --route /watchlists --viewport 390x844` and `--viewport 1280x800`, or run `drive` against both `--target v1` and `--target v2` at both viewports.
 
 ### HTTP / JSON / MCP calls (`http`)
 
@@ -132,7 +132,7 @@ For v1/v2 visual parity checks (which require both viewports `390x844` and `1280
   --target v2 \
   --header "Accept: application/json" \
   --save watchlists-browse-and-search/v2-list.json \
-  /v2/watchlists
+  /watchlists
 ```
 
 ### Read-only SQLite side-effect checks (`db`)
@@ -154,7 +154,7 @@ Proof standards:
 
 - Exercise the real user path (UI clicks, form inputs, keyboard shortcuts, or real HTTP/MCP requests). Do not mutate SQLite directly or call internal test-only setters to fake a journey.
 - Capture both the action and the resulting state: every `drive` run writes a `<name>.transcript.json` alongside `.aria.txt` snapshots and `.png` screenshots.
-- Verify persistent side effects alongside visible UI: reload the page (or view the mutation from the sibling v1/v2 surface) and confirm stored rows with `verify-janus db`.
+- Verify persistent side effects alongside visible UI: reload the page (or view the mutation from the sibling v1/ surface) and confirm stored rows with `verify-janus db`.
 - Only mock external systems where a production boundary already isolates them. External search providers (`/search` TMDB/RAWG/ComicVine/Google Books) require real API keys in `.env`; if keys are absent, report the unmet precondition honestly instead of claiming external search passed.
 - If seeded data lacks a precondition a mapped journey requires, fail the journey and document the missing precondition in that feature's `Gotchas`. Never weaken assertions to make a journey pass.
 

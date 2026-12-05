@@ -55,6 +55,6 @@ Preconditions:
 
 ## Gotchas
 
-- `Watch Now` (`/`) and `Manage Lineups` (`/rotations`) exist only in v1. On v2, the `Watch Now` bottom nav item points to `/v2` (the development landing page).
+- `Watch Now` (`/`) and `Manage Lineups` (`/rotations`) exist only in v1. On v2, the `Watch Now` bottom nav item points to `/` (the development landing page).
 - Both the `/rotations` page and the lineup creation dialog have a button labeled `Create lineup`. Target the submit button inside the dialog (or use `css=[role="dialog"] button[type="submit"]`) so Playwright does not click the background trigger.
 - A custom lineup appears on `Watch Now` only when it is enabled AND has at least one eligible watchlist with unwatched items. Creating an empty lineup or picking a completed watchlist hides it from `/`.

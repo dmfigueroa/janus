@@ -59,7 +59,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     let lists = Watchlists(database.clone());
     let app = janus_v2::database_router(database);
-    let route = "/v2/watchlists/41/items/101/move-parent";
+    let route = "/watchlists/41/items/101/move-parent";
 
     let dialog = app
         .clone()
@@ -133,7 +133,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
 
     let json_move = app
         .oneshot(
-            Request::post("/v2/watchlists/41/items/103/move")
+            Request::post("/watchlists/41/items/103/move")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"destinationWatchlistId":42}"#))
                 .unwrap(),

@@ -361,7 +361,7 @@ async fn assert_check_rep(database: &DatabaseConnection, fully_ranked_watchlists
 async fn rpc_json(app: &axum::Router, message: Value, session: Option<&str>) -> Value {
     let mut request = Request::builder()
         .method("POST")
-        .uri("/v2/mcp")
+        .uri("/mcp")
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream")
         .header("host", "localhost:3001");
@@ -384,7 +384,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -416,7 +416,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")

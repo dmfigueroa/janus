@@ -38,7 +38,7 @@ async function waitForActiveWorker(page) {
 }
 
 async function showWaitingUpdate(page, label) {
-  await page.goto(`${server.baseURL}/v2/watchlists`, {
+  await page.goto(`${server.baseURL}/watchlists`, {
     waitUntil: "networkidle",
     timeout: 60_000,
   });
@@ -46,11 +46,11 @@ async function showWaitingUpdate(page, label) {
   await page.reload({ waitUntil: "networkidle" });
   await waitForController(
     page,
-    () => navigator.serviceWorker.controller?.scriptURL.endsWith("/v2/sw.js") === true,
+    () => navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js") === true,
   );
   await page.evaluate(async (query) => {
-    await navigator.serviceWorker.register(`/v2/sw.js?emulated-update=${query}`, {
-      scope: "/v2/",
+    await navigator.serviceWorker.register(`/sw.js?emulated-update=${query}`, {
+      scope: "/",
       updateViaCache: "none",
     });
   }, label);
@@ -60,30 +60,27 @@ async function showWaitingUpdate(page, label) {
 async function checkRegistration(browser) {
   const page = await browser.newPage();
   try {
-    await page.goto(`${server.baseURL}/v2/watchlists`, {
+    await page.goto(`${server.baseURL}/watchlists`, {
       waitUntil: "networkidle",
       timeout: 60_000,
     });
-    assert.equal(
-      await page.getAttribute('link[rel="manifest"]', "href"),
-      "/v2/manifest.webmanifest",
-    );
+    assert.equal(await page.getAttribute('link[rel="manifest"]', "href"), "/manifest.webmanifest");
     const manifest = await page.evaluate(async () => {
-      const response = await fetch("/v2/manifest.webmanifest");
+      const response = await fetch("/manifest.webmanifest");
       return { type: response.headers.get("content-type"), body: await response.json() };
     });
     assert.match(manifest.type, /application\/manifest\+json/);
     assert.equal(manifest.body.name, "Janus");
-    assert.equal(manifest.body.scope, "/v2/");
-    assert.equal(manifest.body.start_url, "/v2/");
+    assert.equal(manifest.body.scope, "/");
+    assert.equal(manifest.body.start_url, "/");
 
     await waitForActiveWorker(page);
     const registration = await page.evaluate(async () => {
       const active = await navigator.serviceWorker.getRegistration();
       return { scope: active.scope, scriptURL: active.active.scriptURL };
     });
-    assert.equal(registration.scope, `${server.baseURL}/v2/`);
-    assert.equal(registration.scriptURL, `${server.baseURL}/v2/sw.js`);
+    assert.equal(registration.scope, `${server.baseURL}/`);
+    assert.equal(registration.scriptURL, `${server.baseURL}/sw.js`);
   } finally {
     await page.close();
   }
@@ -96,7 +93,7 @@ async function checkCacheScope(browser) {
       const cache = await caches.open("v1-test-cache");
       await cache.put("/v1-marker", new Response("v1"));
     });
-    await page.goto(`${server.baseURL}/v2/watchlists`, {
+    await page.goto(`${server.baseURL}/watchlists`, {
       waitUntil: "networkidle",
       timeout: 60_000,
     });
@@ -121,7 +118,7 @@ async function checkCacheScope(browser) {
       `expected ${appCss} in the precache`,
     );
     assert.ok(
-      !cached.urls.some((url) => url.endsWith("/v2/watchlists")),
+      !cached.urls.some((url) => url.endsWith("/watchlists")),
       "pages must not be cached by the service worker",
     );
   } finally {

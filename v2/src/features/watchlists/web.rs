@@ -106,7 +106,7 @@ pub async fn list(
     let view = BrowseView::build(&summaries, &filters).map_err(|error| match error {
         BrowseError::InvalidCursor => (
             StatusCode::BAD_REQUEST,
-            "Unable to load this page. Return to /v2/watchlists and try again.",
+            "Unable to load this page. Return to /watchlists and try again.",
         ),
     })?;
     let representation = format.representation();
@@ -226,7 +226,7 @@ pub async fn create(
             if htmx {
                 saved_response("Watchlist created successfully", "create")
             } else if format.representation() == Representation::Html {
-                see_other("/v2/watchlists")
+                see_other("/watchlists")
             } else {
                 json_response(
                     StatusCode::OK,
@@ -281,7 +281,7 @@ pub async fn update(
             if htmx {
                 Ok(saved_response("Changes saved successfully", "edit"))
             } else if format.representation() == Representation::Html {
-                Ok(see_other_owned(format!("/v2/watchlists/{id}")))
+                Ok(see_other_owned(format!("/watchlists/{id}")))
             } else {
                 Ok(json_response(
                     StatusCode::OK,
@@ -554,7 +554,7 @@ pub async fn edit_item(
             if htmx {
                 Ok(item_saved_response(watchlist_id, item_id))
             } else if format.representation() == Representation::Html {
-                Ok(see_other_owned(format!("/v2/watchlists/{watchlist_id}")))
+                Ok(see_other_owned(format!("/watchlists/{watchlist_id}")))
             } else {
                 Ok(json_response(
                     StatusCode::OK,

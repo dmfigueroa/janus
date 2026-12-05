@@ -38,7 +38,7 @@ function stubClientRects(window) {
 
 function openReorderPage(markup, respond, { scrollY = 0 } = {}) {
   const dom = new JSDOM(markup, {
-    url: "https://janus.example/v2/watchlists/41?query=first",
+    url: "https://janus.example/watchlists/41?query=first",
     runScripts: "outside-only",
   });
   const { window } = dom;

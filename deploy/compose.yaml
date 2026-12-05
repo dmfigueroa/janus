@@ -2,6 +2,10 @@
 # Runtime config (DATABASE_URL, provider keys, SEED_ON_STARTUP, binds) is injected
 # by Coolify or the host environment. Never bake secrets into the images.
 # For local or PR-preview source builds, use compose.build.yaml instead.
+#
+# Routing after the root cutover:
+# - v2 owns the public hostname at `/` (and legacy `/v2` redirects inside the app).
+# - v1 is available under `/v1` with StripPrefix so the Node app still sees `/`.
 services:
   v1:
     image: ghcr.io/dmfigueroa/janus:latest
@@ -29,6 +33,16 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 30s
+    labels:
+      - traefik.enable=true
+      - traefik.http.middlewares.janus-v1-strip.stripprefix.prefixes=/v1
+      - traefik.http.routers.janus-v1.rule=Host(`janus.dmfigueroa.com`) && PathPrefix(`/v1`)
+      - traefik.http.routers.janus-v1.entrypoints=https
+      - traefik.http.routers.janus-v1.tls=true
+      - traefik.http.routers.janus-v1.priority=1000
+      - traefik.http.routers.janus-v1.middlewares=janus-v1-strip
+      - traefik.http.routers.janus-v1.service=janus-v1
+      - traefik.http.services.janus-v1.loadbalancer.server.port=3000
   v2:
     image: ghcr.io/dmfigueroa/janus:next
     pull_policy: always
@@ -49,10 +63,10 @@ services:
       - "3001"
     labels:
       - traefik.enable=true
-      - traefik.http.routers.janus-v2.rule=Host(`janus.dmfigueroa.com`) && (Path(`/v2`) || PathPrefix(`/v2/`))
+      - traefik.http.routers.janus-v2.rule=Host(`janus.dmfigueroa.com`) && !PathPrefix(`/v1`)
       - traefik.http.routers.janus-v2.entrypoints=https
       - traefik.http.routers.janus-v2.tls=true
-      - traefik.http.routers.janus-v2.priority=1000
+      - traefik.http.routers.janus-v2.priority=100
       - traefik.http.routers.janus-v2.service=janus-v2
       - traefik.http.services.janus-v2.loadbalancer.server.port=3001
     # Image healthcheck proves smoke liveness, not database or feature readiness.

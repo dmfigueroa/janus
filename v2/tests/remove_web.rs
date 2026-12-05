@@ -73,7 +73,7 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -82,17 +82,17 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
     assert_eq!(response.status(), StatusCode::OK);
     let html = body_text(response).await;
     // Episode 101 has parent_id "show-1"
-    assert!(html.contains("/v2/watchlists/41/items/101/remove\""));
+    assert!(html.contains("/watchlists/41/items/101/remove\""));
     assert!(html.contains("Remove episode"));
-    assert!(html.contains("/v2/watchlists/41/items/101/remove-parent\""));
+    assert!(html.contains("/watchlists/41/items/101/remove-parent\""));
     assert!(html.contains("Remove show"));
     // Comic 109 has parent_id "vol-1"
     assert!(html.contains("Remove issue"));
     assert!(html.contains("Remove volume"));
     // Book 103 has no parent_id
-    assert!(html.contains("/v2/watchlists/41/items/103/remove\""));
+    assert!(html.contains("/watchlists/41/items/103/remove\""));
     assert!(html.contains("Remove item"));
-    assert!(!html.contains("/v2/watchlists/41/items/103/remove-parent\""));
+    assert!(!html.contains("/watchlists/41/items/103/remove-parent\""));
     assert!(html.contains("id=\"item-remove-dialog\""));
 }
 
@@ -107,7 +107,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/101/remove")
+                .uri("/watchlists/41/items/101/remove")
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -129,7 +129,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/9999/remove")
+                .uri("/watchlists/41/items/9999/remove")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -146,7 +146,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101/remove")
+                .uri("/watchlists/41/items/101/remove")
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -176,7 +176,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101/remove")
+                .uri("/watchlists/41/items/101/remove")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -193,7 +193,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/102/remove")
+                .uri("/watchlists/41/items/102/remove")
                 .header("accept", "text/html")
                 .body(Body::empty())
                 .unwrap(),
@@ -203,7 +203,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
     assert_eq!(html_submit.status(), StatusCode::SEE_OTHER);
     assert_eq!(
         html_submit.headers().get("location").unwrap(),
-        "/v2/watchlists/41"
+        "/watchlists/41"
     );
     assert!(lists.item(41, 102).await.unwrap().is_none());
 }
@@ -220,7 +220,7 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/103/remove-parent")
+                .uri("/watchlists/41/items/103/remove-parent")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -234,7 +234,7 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/101/remove-parent")
+                .uri("/watchlists/41/items/101/remove-parent")
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -253,7 +253,7 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101/remove-parent")
+                .uri("/watchlists/41/items/101/remove-parent")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("accept", "application/json")
                 .body(Body::from("parentId="))
@@ -269,7 +269,7 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101/remove-parent")
+                .uri("/watchlists/41/items/101/remove-parent")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("parentId=show-1"))
@@ -308,7 +308,7 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101/remove-parent")
+                .uri("/watchlists/41/items/101/remove-parent")
                 .header("accept", "application/json")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({ "parentId": "show-1" }).to_string()))

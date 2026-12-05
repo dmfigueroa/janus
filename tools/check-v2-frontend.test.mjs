@@ -20,10 +20,10 @@ describe("V2 frontend guardrails", () => {
   });
 
   it("rejects non-HTMX HTTP calls in V2 browser scripts", () => {
-    expect(checkScriptSource("static/sample.js", 'fetch("/v2/watchlists")')).toHaveLength(1);
-    expect(
-      checkScriptSource("static/sample.js", 'htmx.ajax("GET", "/v2/watchlists")'),
-    ).toHaveLength(1);
+    expect(checkScriptSource("static/sample.js", 'fetch("/watchlists")')).toHaveLength(1);
+    expect(checkScriptSource("static/sample.js", 'htmx.ajax("GET", "/watchlists")')).toHaveLength(
+      1,
+    );
     expect(checkScriptSource("static/sample.js", "new XMLHttpRequest()")).toHaveLength(1);
   });
 

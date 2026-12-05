@@ -7,12 +7,9 @@ import viteTsConfigPaths from "vite-tsconfig-paths";
 import { fileURLToPath, URL } from "url";
 import { nitro } from "nitro/vite";
 
-// Local preview only: the v2 Rust service is deployed separately.
-const v2DevProxy = {
-  "/v2": "http://127.0.0.1:3001",
-  "/v2/**": "http://127.0.0.1:3001",
-};
-
+// After the root cutover, v1 and v2 share the same path shapes on different
+// ports. Drive each process directly (verify-janus / preview-local); do not
+// proxy overlapping `/` routes through the v1 Vite server.
 const config = defineConfig({
   resolve: {
     alias: {
@@ -29,7 +26,7 @@ const config = defineConfig({
         port: Number(process.env.TANSTACK_DEVTOOLS_PORT ?? 42069),
       },
     }),
-    nitro({ devProxy: v2DevProxy }),
+    nitro(),
     viteTsConfigPaths({
       projects: ["./tsconfig.json"],
     }),

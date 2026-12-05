@@ -4,7 +4,7 @@
     <span class="visually-hidden">Select {{card.name}}</span>
   </label>
   <div class="card-art">
-    <a class="card-cover" href="/v2/watchlists/{{card.id}}" aria-label="{{card.name}}">
+    <a class="card-cover" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
       {% if card.cover.is_empty() %}
       <div class="cover-placeholder" aria-hidden="true"></div>
       {% else %} {% if card.cover_is_episode %}
@@ -60,8 +60,8 @@
     <div class="card-rotation">
       <form
         method="post"
-        action="/v2/watchlists/{{card.id}}/rotate"
-        hx-post="/v2/watchlists/{{card.id}}/rotate"
+        action="/watchlists/{{card.id}}/rotate"
+        hx-post="/watchlists/{{card.id}}/rotate"
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"
@@ -98,8 +98,8 @@
       </form>
       <form
         method="post"
-        action="/v2/watchlists/{{card.id}}/rotate"
-        hx-post="/v2/watchlists/{{card.id}}/rotate"
+        action="/watchlists/{{card.id}}/rotate"
+        hx-post="/watchlists/{{card.id}}/rotate"
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"
@@ -138,7 +138,7 @@
     </div>
     {% endif %}
   </div>
-  <a class="card-info" href="/v2/watchlists/{{card.id}}">
+  <a class="card-info" href="/watchlists/{{card.id}}">
     {% if card.up_next %}
     <h3 class="card-title" title="{{card.featured_title}}">{{card.featured_title}}</h3>
     {% if let Some(subtitle) = card.featured_subtitle %}
@@ -176,8 +176,8 @@
     {% if card.can_skip %}
     <form
       method="post"
-      action="/v2/watchlists/{{card.id}}/skip"
-      hx-post="/v2/watchlists/{{card.id}}/skip"
+      action="/watchlists/{{card.id}}/skip"
+      hx-post="/watchlists/{{card.id}}/skip"
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
@@ -200,8 +200,8 @@
     {% endif %} {% if card.paused %}
     <form
       method="post"
-      action="/v2/watchlists/{{card.id}}/resume"
-      hx-post="/v2/watchlists/{{card.id}}/resume"
+      action="/watchlists/{{card.id}}/resume"
+      hx-post="/watchlists/{{card.id}}/resume"
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
@@ -224,8 +224,8 @@
     {% else %}
     <form
       method="post"
-      action="/v2/watchlists/{{card.id}}/pause"
-      hx-post="/v2/watchlists/{{card.id}}/pause"
+      action="/watchlists/{{card.id}}/pause"
+      hx-post="/watchlists/{{card.id}}/pause"
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
@@ -253,7 +253,7 @@
       data-watchlist-delete-open
       popovertarget="{{card.menu_id}}"
       popovertargetaction="hide"
-      hx-get="/v2/watchlists/{{card.id}}/delete?surface={{card.surface}}&lineupId={{card.lineup_id}}"
+      hx-get="/watchlists/{{card.id}}/delete?surface={{card.surface}}&lineupId={{card.lineup_id}}"
       hx-target="#watchlist-delete-form"
       hx-select="#watchlist-delete-form"
       hx-swap="outerHTML"

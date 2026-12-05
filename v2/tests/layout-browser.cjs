@@ -197,7 +197,7 @@ if (recording) {
         test(`v2 watchlist home matches the v1 footer and grid geometry at ${label}`, async () => {
           const expected = baseline.viewports[label];
           assert.ok(expected, `No v1 baseline recorded for ${label} in ${baselinePath}.`);
-          const page = await openPage(browser, `${server.baseURL}/v2/watchlists`, viewport);
+          const page = await openPage(browser, `${server.baseURL}/watchlists`, viewport);
           try {
             const measured = await v2Layout(page);
             assertFooterMatches(measured.footer, expected.footer);

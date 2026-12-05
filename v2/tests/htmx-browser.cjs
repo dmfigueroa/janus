@@ -44,7 +44,7 @@ async function verifyReorder({ failPost, methods, status }) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dom = new JSDOM(page([1, 2]), {
-    url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41?query=first`,
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41?query=first`,
     runScripts: "outside-only",
   });
   try {
@@ -133,7 +133,7 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dom = new JSDOM(detailPageHtml("release"), {
-    url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41?unwatched=false`,
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41?unwatched=false`,
     runScripts: "outside-only",
   });
   try {

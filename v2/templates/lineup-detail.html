@@ -9,7 +9,7 @@
   <div
     id="lineup-detail-refresh"
     hidden
-    hx-get="/v2/rotations/custom/{{ view.id }}"
+    hx-get="/rotations/custom/{{ view.id }}"
     hx-trigger="lineup-saved from:body, watchlist-deleted from:body"
     hx-target="#lineup-detail-shell"
     hx-swap="outerHTML"

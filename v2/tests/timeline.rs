@@ -315,7 +315,7 @@ fn detail_page_includes_progress_filter_and_reorder_endpoint() {
     assert!(page.contains("0% Complete"), "{page}");
     assert!(page.contains("value=\"First\""), "{page}");
     assert!(
-        page.contains("hx-post=\"/v2/watchlists/1/reorder?query=First&amp;unwatched=true\""),
+        page.contains("hx-post=\"/watchlists/1/reorder?query=First&amp;unwatched=true\""),
         "{page}"
     );
 }

@@ -341,9 +341,9 @@ async fn json_does_not_load_or_render_html() {
 
 #[tokio::test]
 async fn see_other_advertises_api_vary() {
-    let response = see_other("/v2/watchlists");
+    let response = see_other("/watchlists");
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
-    assert_eq!(response.headers()[header::LOCATION], "/v2/watchlists");
+    assert_eq!(response.headers()[header::LOCATION], "/watchlists");
     assert_eq!(response.headers()[header::VARY], API_VARY);
 }
 

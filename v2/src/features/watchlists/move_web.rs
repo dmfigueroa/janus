@@ -121,7 +121,7 @@ pub(crate) async fn form<const PARENT: bool>(
         )
     };
     let form = MoveForm {
-        action: format!("/v2/watchlists/{watchlist_id}/items/{item_id}/{operation}"),
+        action: format!("/watchlists/{watchlist_id}/items/{item_id}/{operation}"),
         title,
         description,
         item_title: item.title,
@@ -220,7 +220,7 @@ pub(crate) async fn submit<const PARENT: bool>(
     } else if format.representation() == Representation::Json {
         Json(outcome).into_response()
     } else {
-        see_other_owned(format!("/v2/watchlists/{watchlist_id}"))
+        see_other_owned(format!("/watchlists/{watchlist_id}"))
     };
     vary(format, response)
 }

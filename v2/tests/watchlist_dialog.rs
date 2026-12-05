@@ -216,7 +216,7 @@ fn missing_watchlist_rejection_renders_the_edit_dialog() {
     assert_eq!(rejection.failure.code(), "not_found");
     assert_eq!(rejection.form.watchlist_id, Some(7));
     assert_eq!(rejection.form.mode, "edit");
-    assert_eq!(rejection.form.action, "/v2/watchlists/7");
+    assert_eq!(rejection.form.action, "/watchlists/7");
     assert_eq!(rejection.form.error_message(), Some("Watchlist not found."));
     assert!(!rejection.form.name_invalid());
 }

@@ -62,7 +62,7 @@ async fn merge_dialog_negotiates_html_and_json() {
 
     let html = app
         .clone()
-        .oneshot(get("/v2/watchlists/merge?ids=41&ids=42", "text/html", true))
+        .oneshot(get("/watchlists/merge?ids=41&ids=42", "text/html", true))
         .await
         .unwrap();
     let html_status = html.status();
@@ -81,7 +81,7 @@ async fn merge_dialog_negotiates_html_and_json() {
     let json = app
         .clone()
         .oneshot(get(
-            "/v2/watchlists/merge?ids=41&ids=42",
+            "/watchlists/merge?ids=41&ids=42",
             "application/json",
             false,
         ))
@@ -95,7 +95,7 @@ async fn merge_dialog_negotiates_html_and_json() {
 
     let missing = app
         .oneshot(get(
-            "/v2/watchlists/merge?ids=41&ids=999999",
+            "/watchlists/merge?ids=41&ids=999999",
             "application/json",
             false,
         ))
@@ -116,7 +116,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
     let unnamed = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/merge",
+            "/watchlists/merge",
             "application/x-www-form-urlencoded",
             "text/html",
             true,
@@ -134,7 +134,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
     let missing_target = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/merge",
+            "/watchlists/merge",
             "application/json",
             "application/json",
             false,
@@ -153,7 +153,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
     let merged = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/merge",
+            "/watchlists/merge",
             "application/json",
             "application/json",
             false,
@@ -171,7 +171,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
     let stale = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/merge",
+            "/watchlists/merge",
             "application/x-www-form-urlencoded",
             "text/html",
             true,
@@ -192,7 +192,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
 
     let created = app
         .oneshot(post(
-            "/v2/watchlists/merge",
+            "/watchlists/merge",
             "application/x-www-form-urlencoded",
             "text/html",
             true,

@@ -17,7 +17,7 @@ function searchPage() {
       </dialog>
       <dialog id="custom-item-dialog" class="dialog" closedby="any" aria-labelledby="custom-item-dialog-title" data-custom-item-dialog>
         <h2 id="custom-item-dialog-title">Add custom item</h2>
-        <form id="custom-item-form" method="post" action="/v2/search/custom" hx-post="/v2/search/custom" hx-target="#custom-item-form" hx-swap="outerHTML">
+        <form id="custom-item-form" method="post" action="/search/custom" hx-post="/search/custom" hx-target="#custom-item-form" hx-swap="outerHTML">
           <input id="custom-item-title" name="title" type="text" value="" required autofocus />
           <p id="custom-item-title-error" role="alert"></p>
           <select id="custom-item-type" name="mediaType">
@@ -42,7 +42,7 @@ function detailFragment() {
     <button type="button" class="dialog-close" commandfor="search-dialog" command="request-close" autofocus>Close</button>
     <div class="search-detail">
       <h2 id="search-dialog-title">Local Screening</h2>
-      <form class="search-add-form" hx-post="/v2/search/add">
+      <form class="search-add-form" hx-post="/search/add">
         <input type="hidden" name="provider" value="custom" />
         <input type="hidden" name="providerId" value="custom-11111111-1111-4111-8111-111111111111" />
         <input type="hidden" name="mediaType" value="movie" />
@@ -84,7 +84,7 @@ function installSearchModules(window) {
 
 function openPage() {
   const dom = new JSDOM(searchPage(), {
-    url: "https://janus.example/v2/search",
+    url: "https://janus.example/search",
     runScripts: "outside-only",
   });
   patchHtmlDialogElement(dom.window);

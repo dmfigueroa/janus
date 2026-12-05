@@ -10,7 +10,7 @@ Custom-order reordering lets a user move items up or down in a custom-ordered wa
 
 ## How to get to it (user POV)
 
-- Open `/v2/watchlists` and choose `Reading List`, or visit `/v2/watchlists/4` directly.
+- Open `/watchlists` and choose `Reading List`, or visit `/watchlists/4` directly.
 - Focus an item's reorder handle (`Move <title>. Use Alt and arrow keys to reorder`) and press `Alt+ArrowDown` or `Alt+ArrowUp` (or drag the handle with a pointer).
 - On v1, open `/watchlists/4` and drag or keyboard-reorder rows via the sortable handle.
 
@@ -30,11 +30,11 @@ Preconditions:
   .agents/skills/verify/scripts/verify-janus db --run-id reorder --save custom-order-reorder/db-before.json "SELECT id, title, custom_rank FROM watchlist_items WHERE watchlist_id = 4 ORDER BY custom_rank"
   ```
   Confirms `The Name of the Wind` has `custom_rank: 1` and `The Way of Kings` has `custom_rank: 2`.
-- **Move `The Name of the Wind` down via keyboard on v2.** Open `/v2/watchlists/4?unwatched=false` (so all four items are visible), focus `The Name of the Wind`'s reorder handle, press `Alt+ArrowDown`, wait for the HTMX status announcement, and reload. Run:
+- **Move `The Name of the Wind` down via keyboard on v2.** Open `/watchlists/4?unwatched=false` (so all four items are visible), focus `The Name of the Wind`'s reorder handle, press `Alt+ArrowDown`, wait for the HTMX status announcement, and reload. Run:
   ```bash
   .agents/skills/verify/scripts/verify-janus drive --run-id reorder --target v2 --viewport 1280x800 --feature custom-order-reorder --evidence-name v2-reorder <<'EOF'
   [
-    { "op": "goto", "path": "/v2/watchlists/4?unwatched=false" },
+    { "op": "goto", "path": "/watchlists/4?unwatched=false" },
     { "op": "expectText", "target": "role=heading,name=Reading List", "text": "Reading List" },
     { "op": "aria", "file": "v2-before-reorder.aria.txt" },
     { "op": "screenshot", "file": "v2-before-reorder.png" },
@@ -42,7 +42,7 @@ Preconditions:
     { "op": "expectText", "target": "css=#reorder-status", "text": "Moved" },
     { "op": "aria", "file": "v2-after-reorder.aria.txt" },
     { "op": "screenshot", "file": "v2-after-reorder.png" },
-    { "op": "goto", "path": "/v2/watchlists/4?unwatched=false" },
+    { "op": "goto", "path": "/watchlists/4?unwatched=false" },
     { "op": "aria", "file": "v2-after-reload.aria.txt" }
   ]
   EOF
@@ -58,4 +58,4 @@ Preconditions:
 
 - Release-order watchlists (`Marvel Cinematic Universe`, `Star Wars`, `Anime & Manga`) intentionally render `<div class="timeline">` with no `<watchlist-reorder>` element and no `.reorder-handle` buttons. Trying to reorder on id `1` fails by design.
 - While a reorder request is in flight, `<watchlist-reorder>` sets `aria-busy="true"` and disables buttons until the HTMX swap completes. Wait on `#reorder-status` text before issuing a second move or reloading.
-- Opening `/v2/watchlists/4` without `unwatched=false` collapses `Dune` (watched) inside a `<details class="watched-run">` disclosure; moving across collapsed runs behaves differently from moving within visible rows.
+- Opening `/watchlists/4` without `unwatched=false` collapses `Dune` (watched) inside a `<details class="watched-run">` disclosure; moving across collapsed runs behaves differently from moving within visible rows.

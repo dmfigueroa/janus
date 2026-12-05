@@ -16,7 +16,7 @@
   <button
     type="button"
     class="lineup-create-button"
-    hx-get="/v2/rotations/new"
+    hx-get="/rotations/new"
     hx-target="#lineup-editor-form"
     hx-swap="outerHTML"
     data-lineup-editor-open="create"
@@ -41,7 +41,7 @@
   <p id="lineup-reorder-error" class="lineup-manage-error" role="alert" hidden></p>
   <lineup-reorder
     id="lineup-reorder"
-    hx-post="/v2/rotations/reorder"
+    hx-post="/rotations/reorder"
     hx-trigger="reorder"
     hx-target="#lineup-reorder"
     hx-swap="innerHTML"
@@ -53,7 +53,7 @@
   <div
     id="lineups-refresh"
     hidden
-    hx-get="/v2/rotations"
+    hx-get="/rotations"
     hx-trigger="lineup-saved from:body, lineup-deleted from:body"
     hx-target="#lineup-reorder"
     hx-swap="innerHTML"
@@ -62,7 +62,7 @@
   <div
     id="lineups-recovery"
     hidden
-    hx-get="/v2/rotations"
+    hx-get="/rotations"
     hx-trigger="reconcile"
     hx-target="#lineup-reorder"
     hx-swap="innerHTML"

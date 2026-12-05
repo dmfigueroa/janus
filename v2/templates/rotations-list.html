@@ -43,8 +43,8 @@
       <form
         class="lineup-show-form"
         method="post"
-        action="/v2/rotations/enable"
-        hx-post="/v2/rotations/enable"
+        action="/rotations/enable"
+        hx-post="/rotations/enable"
         hx-trigger="change"
         hx-target="#lineup-reorder"
         hx-swap="innerHTML"
@@ -118,7 +118,7 @@
         <button
           type="button"
           class="lineup-edit-button"
-          hx-get="/v2/rotations/custom/{{ row.custom_id }}/edit?surface=manage"
+          hx-get="/rotations/custom/{{ row.custom_id }}/edit?surface=manage"
           hx-target="#lineup-editor-form"
           hx-swap="outerHTML"
           data-lineup-editor-open="edit-{{ row.custom_id }}"
@@ -128,7 +128,7 @@
         <button
           type="button"
           class="lineup-delete-button"
-          hx-get="/v2/rotations/custom/{{ row.custom_id }}/delete"
+          hx-get="/rotations/custom/{{ row.custom_id }}/delete"
           hx-target="#lineup-delete-form"
           hx-swap="outerHTML"
           data-lineup-delete-open="delete-{{ row.custom_id }}"

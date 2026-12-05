@@ -81,7 +81,7 @@ fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
             format!("watch-now-system-{}", system.system_key.as_str()),
         ),
         Lineup::Custom(custom) => (
-            Some(format!("/v2/rotations/custom/{}", custom.identity.id)),
+            Some(format!("/rotations/custom/{}", custom.identity.id)),
             format!("watch-now-custom-{}", custom.identity.id),
         ),
     };
