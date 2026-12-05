@@ -1,10 +1,7 @@
-function eventElement(event) {
-  const element = event.detail?.elt || event.detail?.requestConfig?.elt;
-  return element instanceof Element ? element : null;
-}
+import { requestElement } from "@janus/request-element";
 
 function openerFrom(event, openSelector) {
-  return eventElement(event)?.closest(openSelector) ?? null;
+  return requestElement(event)?.closest(openSelector) ?? null;
 }
 
 function isDialogSwapTarget(target, dialog, formId, containedSwap) {

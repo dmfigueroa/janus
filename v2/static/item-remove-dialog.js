@@ -1,9 +1,7 @@
-import {
-  expandedWatchedItemIds,
-  requestElement,
-  showItemNotification,
-} from "@janus/item-edit-fields";
+import { expandedWatchedItemIds } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
+import { showNotification } from "@janus/notification";
+import { requestElement } from "@janus/request-element";
 
 const FALLBACK_REMOVE_ERROR = "Failed to remove item";
 
@@ -91,7 +89,6 @@ function actionsTrigger(opener) {
 function connectItemRemoveDialog(dialog) {
   let candidateFocusIds = [];
   let pendingFocus = null;
-  let notificationTimeout = 0;
   const lazyDialog = connectLazyDialog({
     dialog,
     formId: "item-remove-form",
@@ -121,7 +118,7 @@ function connectItemRemoveDialog(dialog) {
         expanded: expandedWatchedItemIds(),
       };
       const message = event.detail?.message;
-      if (message) notificationTimeout = showItemNotification(message, notificationTimeout);
+      if (message) showNotification(message);
       lazyDialog.closeAfterSave();
     },
     { signal },
@@ -147,9 +144,6 @@ function connectItemRemoveDialog(dialog) {
   const onTransportError = (event) => onRemoveTransportError(dialog, event);
   document.addEventListener("htmx:responseError", onTransportError, { signal });
   document.addEventListener("htmx:sendError", onTransportError, { signal });
-  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
-    once: true,
-  });
 }
 
 const itemRemoveDialogElement = document.getElementById("item-remove-dialog");

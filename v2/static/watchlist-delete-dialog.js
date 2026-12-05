@@ -1,5 +1,6 @@
-import { requestElement, showItemNotification } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
+import { showNotification } from "@janus/notification";
+import { requestElement } from "@janus/request-element";
 
 const COPIED = "Watchlist name copied";
 const COPY_FAILED = "Could not copy the watchlist name. Please select and copy it manually.";
@@ -53,7 +54,6 @@ function errorMessage(form, xhr) {
 }
 
 function connectWatchlistDeleteDialog(dialog) {
-  let notificationTimeout = 0;
   const lazyDialog = connectLazyDialog({
     dialog,
     formId: "watchlist-delete-form",
@@ -95,7 +95,7 @@ function connectWatchlistDeleteDialog(dialog) {
     "watchlist-deleted",
     (event) => {
       const message = event.detail?.message;
-      if (message) notificationTimeout = showItemNotification(message, notificationTimeout);
+      if (message) showNotification(message);
       if (dialog.open) dialog.close();
     },
     { signal },
@@ -128,9 +128,6 @@ function connectWatchlistDeleteDialog(dialog) {
   };
   document.addEventListener("htmx:responseError", onTransportError, { signal });
   document.addEventListener("htmx:sendError", onTransportError, { signal });
-  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
-    once: true,
-  });
 }
 
 const watchlistDeleteDialog = document.getElementById("watchlist-delete-dialog");

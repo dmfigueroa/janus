@@ -1,13 +1,13 @@
 import {
   clearReleaseDate,
   expandedWatchedItemIds,
-  requestElement,
   restoreItemFocus,
   showFormError,
-  showItemNotification,
   syncPosterPreview,
 } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
+import { showNotification } from "@janus/notification";
+import { requestElement } from "@janus/request-element";
 
 const GENERIC_SAVE_ERROR = "Failed to save changes. Please try again.";
 
@@ -19,7 +19,6 @@ function actionsTrigger(opener) {
 
 function connectItemEditDialog(dialog) {
   let pendingFocus = null;
-  let notificationTimeout = 0;
   const lazyDialog = connectLazyDialog({
     dialog,
     formId: "item-edit-form",
@@ -70,10 +69,7 @@ function connectItemEditDialog(dialog) {
         itemId: detail?.watchlistItemId != null ? String(detail.watchlistItemId) : null,
         expanded: expandedWatchedItemIds(),
       };
-      notificationTimeout = showItemNotification(
-        detail?.message || "Changes saved successfully",
-        notificationTimeout,
-      );
+      showNotification(detail?.message || "Changes saved successfully");
       lazyDialog.closeAfterSave();
     },
     { signal },
@@ -85,9 +81,6 @@ function connectItemEditDialog(dialog) {
   };
   document.addEventListener("htmx:responseError", onTransportError, { signal });
   document.addEventListener("htmx:sendError", onTransportError, { signal });
-  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
-    once: true,
-  });
 }
 
 const itemEditDialogElement = document.getElementById("item-edit-dialog");
