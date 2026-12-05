@@ -236,7 +236,7 @@ for attempt in $(seq 1 6000); do
   fi
   if [[ -n "$v2_pid" && -z "$v2_ready" ]]; then
     v2_body="$work/v2-ready.body"
-    v2_code="$(curl -sS -o "$v2_body" -w '%{http_code}' --max-time 2 "http://127.0.0.1:${v2_port}/v2/health/ready" || true)"
+    v2_code="$(curl -s -o "$v2_body" -w '%{http_code}' --max-time 2 "http://127.0.0.1:${v2_port}/v2/health/ready" || true)"
     if [[ "$v2_code" == "200" ]] && grep -Fq "Database compatibility validated" "$v2_body"; then
       v2_ready="$(now_s)"
       v2_ready_status=200
@@ -244,7 +244,7 @@ for attempt in $(seq 1 6000); do
   fi
   if [[ -n "$v1_pid" && -z "$v1_ready" ]]; then
     v1_body="$work/v1-ready.body"
-    v1_code="$(curl -sS -o "$v1_body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:${v1_port}/watchlists" || true)"
+    v1_code="$(curl -s -o "$v1_body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:${v1_port}/watchlists" || true)"
     if [[ "$v1_code" == "200" ]] && grep -Fq "Marvel Cinematic Universe" "$v1_body"; then
       v1_ready="$(now_s)"
       v1_ready_status=200
