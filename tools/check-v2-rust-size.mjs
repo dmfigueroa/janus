@@ -7,7 +7,6 @@ const MAX_CODE_LINES = 300;
 
 const LEGACY_LINE_BUDGETS = {
   "features/watchlists/mcp/batched.rs": 957,
-  "features/watchlists/mcp/media.rs": 651,
   "features/watchlists/discovery/items.rs": 413,
 };
 
