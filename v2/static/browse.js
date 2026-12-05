@@ -1,20 +1,20 @@
 class WatchlistBrowser extends HTMLElement {
   pendingRequests = new Set();
+  #events = null;
 
   connectedCallback() {
-    this.addEventListener("htmx:beforeRequest", this.onBeforeRequest);
-    this.addEventListener("htmx:afterRequest", this.onAfterRequest);
-    this.addEventListener("htmx:afterSwap", this.onAfterSwap);
-    this.addEventListener("htmx:responseError", this.onRequestFailure);
-    this.addEventListener("htmx:sendError", this.onRequestFailure);
+    this.#events = new AbortController();
+    const { signal } = this.#events;
+    this.addEventListener("htmx:beforeRequest", this.onBeforeRequest, { signal });
+    this.addEventListener("htmx:afterRequest", this.onAfterRequest, { signal });
+    this.addEventListener("htmx:afterSwap", this.onAfterSwap, { signal });
+    this.addEventListener("htmx:responseError", this.onRequestFailure, { signal });
+    this.addEventListener("htmx:sendError", this.onRequestFailure, { signal });
   }
 
   disconnectedCallback() {
-    this.removeEventListener("htmx:beforeRequest", this.onBeforeRequest);
-    this.removeEventListener("htmx:afterRequest", this.onAfterRequest);
-    this.removeEventListener("htmx:afterSwap", this.onAfterSwap);
-    this.removeEventListener("htmx:responseError", this.onRequestFailure);
-    this.removeEventListener("htmx:sendError", this.onRequestFailure);
+    this.#events?.abort();
+    this.#events = null;
     this.pendingRequests.clear();
   }
 

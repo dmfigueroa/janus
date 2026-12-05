@@ -5,6 +5,29 @@ import {
   checkScriptSource,
 } from "./check-v2-frontend.mjs";
 
+const dialogTeardown = `
+  document.removeEventListener("click", this.onClick);
+  document.removeEventListener("watchlist-saved", this.onSaved);
+  document.removeEventListener("htmx:afterSwap", this.onSwap);
+  document.removeEventListener("htmx:afterSettle", this.onRefreshSettled);
+  this.dialog.removeEventListener("cancel", this.onCancel);
+  this.dialog.removeEventListener("close", this.restoreFocus);
+  window.removeEventListener("pagehide", this.disconnect);
+`;
+const reorderTeardown = `
+  this.removeEventListener("keydown", this.onKeydown);
+  document.removeEventListener("htmx:beforeRequest", this.onBeforeRequest);
+  document.removeEventListener("htmx:beforeSwap", this.onBeforeSwap);
+  document.removeEventListener("htmx:afterSwap", this.onAfterSwap);
+`;
+const browseTeardown = `
+  this.removeEventListener("htmx:beforeRequest", this.onBeforeRequest);
+  this.removeEventListener("htmx:afterRequest", this.onAfterRequest);
+  this.removeEventListener("htmx:afterSwap", this.onAfterSwap);
+  this.removeEventListener("htmx:responseError", this.onRequestFailure);
+  this.removeEventListener("htmx:sendError", this.onRequestFailure);
+`;
+
 describe("V2 frontend guardrails", () => {
   it("rejects the former Safari closedBy pointer fallback from PR #318 and PR #372", () => {
     const pastMistake = `
@@ -36,17 +59,34 @@ describe("V2 frontend guardrails", () => {
     expect(violations[0]).toContain("addEventListener");
   });
 
-  it("accepts explicit string-literal event listeners and native dialog calls", () => {
+  it("accepts explicit string-literal listeners torn down with AbortController", () => {
     const validScript = `
-      document.addEventListener("click", this.onClick);
-      document.removeEventListener("click", this.onClick);
+      const events = new AbortController();
+      const { signal } = events;
+      document.addEventListener("click", this.onClick, { signal });
       source.addEventListener(
         "htmx:afterRequest",
         this.onAfterRequest,
+        { signal },
       );
       this.dialog.showModal();
+      events.abort();
     `;
     expect(checkScriptSource("static/item-edit-dialog.js", validScript)).toEqual([]);
+  });
+
+  it("rejects mirrored removeEventListener teardown from watchlist-dialog.js, watchlist-reorder.js, and browse.js", () => {
+    for (const [filePath, source] of [
+      ["static/watchlist-dialog.js", dialogTeardown],
+      ["static/watchlist-reorder.js", reorderTeardown],
+      ["static/browse.js", browseTeardown],
+    ]) {
+      const violations = checkScriptSource(filePath, source);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("{ signal }");
+      expect(violations[0]).toContain("abort()");
+      expect(violations[0]).toContain(filePath);
+    }
   });
 
   it("rejects layout.html missing disableInheritance (PR #372 P1 root cause)", () => {
