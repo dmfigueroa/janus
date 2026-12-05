@@ -12,36 +12,35 @@ pub(super) fn parse(
     watchlist_id: i64,
     provider_id: &str,
     media_type: &str,
+    insertion: Result<InsertionIntent, String>,
 ) -> Result<MediaAddition, String> {
+    // Apply `insertion` only after the ComicVine id and parent parse, so those
+    // failures stay ahead of anchor failures.
     let id = comicvine::validate_id(provider_id)
         .map_err(str::to_owned)?
         .to_owned();
-    let insertion = InsertionIntent {
-        position: None,
-        reference_item_id: None,
-    };
     if media_type == "comic" {
         return match comic_parent(entry)? {
-            Some(parent) if parent.provider_id.is_some() => Ok(MediaAddition::ComicIssue {
+            Some(parent) if parent.provider_id.is_some() => Ok(MediaAddition::comic_issue(
                 watchlist_id,
-                issue_id: id,
-                parent: Some(parent),
-                insertion,
-            }),
-            _ => Ok(MediaAddition::ComicVolume {
+                id,
+                Some(parent),
+                insertion?,
+            )),
+            _ => Ok(MediaAddition::comic_volume(
                 watchlist_id,
-                volume_id: id,
-                title: String::new(),
-                insertion,
-            }),
+                id,
+                String::new(),
+                insertion?,
+            )),
         };
     }
-    Ok(MediaAddition::ComicIssue {
+    Ok(MediaAddition::comic_issue(
         watchlist_id,
-        issue_id: id,
-        parent: comic_parent(entry)?,
-        insertion,
-    })
+        id,
+        comic_parent(entry)?,
+        insertion?,
+    ))
 }
 
 fn comic_parent(entry: &Map<String, Value>) -> Result<Option<ComicParent>, String> {

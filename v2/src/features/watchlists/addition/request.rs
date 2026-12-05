@@ -69,6 +69,99 @@ pub struct ComicParent {
 }
 
 impl MediaAddition {
+    pub(crate) fn movie(watchlist_id: i64, tmdb_id: u64, insertion: InsertionIntent) -> Self {
+        Self::Movie {
+            watchlist_id,
+            tmdb_id,
+            insertion,
+        }
+    }
+
+    pub(crate) fn television(
+        watchlist_id: i64,
+        show_id: u64,
+        title: String,
+        insertion: InsertionIntent,
+    ) -> Self {
+        Self::Television {
+            watchlist_id,
+            show_id,
+            title,
+            insertion,
+        }
+    }
+
+    pub(crate) fn episode(
+        watchlist_id: i64,
+        episode_id: u64,
+        show_id: u64,
+        show_title: Option<String>,
+        insertion: InsertionIntent,
+    ) -> Self {
+        Self::Episode {
+            watchlist_id,
+            episode_id,
+            show_id,
+            show_title,
+            insertion,
+        }
+    }
+
+    pub(crate) fn game(watchlist_id: i64, rawg_id: String, insertion: InsertionIntent) -> Self {
+        Self::Game {
+            watchlist_id,
+            rawg_id,
+            insertion,
+        }
+    }
+
+    pub(crate) fn book(
+        watchlist_id: i64,
+        google_books_id: String,
+        insertion: InsertionIntent,
+    ) -> Self {
+        Self::Book {
+            watchlist_id,
+            google_books_id,
+            insertion,
+        }
+    }
+
+    pub(crate) fn comic_volume(
+        watchlist_id: i64,
+        volume_id: String,
+        title: String,
+        insertion: InsertionIntent,
+    ) -> Self {
+        Self::ComicVolume {
+            watchlist_id,
+            volume_id,
+            title,
+            insertion,
+        }
+    }
+
+    pub(crate) fn comic_issue(
+        watchlist_id: i64,
+        issue_id: String,
+        parent: Option<ComicParent>,
+        insertion: InsertionIntent,
+    ) -> Self {
+        Self::ComicIssue {
+            watchlist_id,
+            issue_id,
+            parent,
+            insertion,
+        }
+    }
+
+    pub(crate) fn deprecated(watchlist_id: i64, insertion: InsertionIntent) -> Self {
+        Self::Deprecated {
+            watchlist_id,
+            insertion,
+        }
+    }
+
     pub(super) fn watchlist_id(&self) -> i64 {
         match self {
             Self::Movie { watchlist_id, .. }
