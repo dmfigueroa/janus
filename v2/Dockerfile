@@ -14,21 +14,26 @@ ENV CARGO_PROFILE_RELEASE_STRIP=true
 
 # Build a stub crate first to compile and cache the full dependency graph.
 COPY v2/Cargo.toml v2/Cargo.lock v2/build.rs ./
-RUN mkdir -p src static \
+RUN mkdir -p src static/icons pwa \
   && echo 'fn main() {}' > src/main.rs \
   && echo '' > src/lib.rs \
   && echo '' > static/app.css \
+  && printf 'stub' > static/icons/icon-192.png \
+  && printf 'stub' > static/icons/icon-512.png \
+  && printf '{"icons":[{"src":"__ICON_192_URL__"},{"src":"__ICON_512_URL__"}]}' > pwa/manifest.webmanifest \
+  && printf 'const VERSION = "__PWA_VERSION__";\nconst PRECACHE_URLS = __PRECACHE_URLS__;\n' > pwa/service-worker.js \
   && cargo build --locked --release \
   && rm -rf src
 
-# Copy the real sources. Templates and static assets are embedded at compile time.
+# Copy the real sources. Templates, static assets and PWA inputs are embedded at compile time.
 COPY v2/src ./src
 COPY v2/templates ./templates
 COPY v2/static ./static
+COPY v2/pwa ./pwa
 # Cargo compares source mtimes with the stub artifacts. Git checkout files can be older
 # than the stub build, so touch the copied sources to force the application crate to
 # rebuild while keeping dependency artifacts cached.
-RUN find src templates static -type f -exec touch {} + \
+RUN find src templates static pwa -type f -exec touch {} + \
   && cargo build --locked --release \
   && test "$(stat -c %s target/release/janus-v2)" -gt 1000000
 

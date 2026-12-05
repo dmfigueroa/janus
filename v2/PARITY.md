@@ -54,7 +54,8 @@ For each later v1 commit, inspect `git diff <baseline>..<new revision> -- src pu
 
 - [ ] Navigation, theme, dialogs, notifications, and confirmations.
 - [ ] Focus/scroll/filter preservation; keyboard, touch, and failed-save recovery.
-- [ ] Clipboard, installation, service-worker updates, and caching.
+- [ ] Clipboard workflows.
+- [x] Installation, service-worker updates, and caching (`#272`): v2 serves a build-derived manifest and `/v2/`-scoped worker without a frontend build. The browser suite proves registration scope, content-addressed static precaching, page exclusion, update prompting, activation reload, and prompt containment at `390x844` and `1280x800`. Evidence is local headless Chromium plus the CI WebKit run; no physical-device or deployed install is claimed.
 - [ ] Provider mappings/configuration errors/unavailable categories, deterministic fixtures.
 - [ ] Shared v1-created SQLite round trips, schema preservation, locks, and rollback.
 - [ ] MCP schemas/envelopes/defaults/annotations/pagination/batch isolation.
@@ -106,13 +107,17 @@ Sources: `src/features/search/search/MediaSearch.server.ts`, `src/server/provide
 
 ## PWA inventory at the baseline
 
-Sources: `vite.config.ts`, `src/components/PwaRegistration.ts`, `src/components/PwaUpdatePrompt.tsx`. No v2 PWA port or PWA acceptance is claimed yet.
+Sources: `vite.config.ts`, `src/components/PwaRegistration.ts`, `src/components/PwaUpdatePrompt.tsx`, and the v1 build generated on this checkout. The v1 build emitted `.output/public/manifest.json` with `name`/`short_name` `Janus`, `start_url` `/`, `scope` `/`, `display` `standalone`, `lang` `en`, `theme_color` `#d53f8c`, `background_color` `#141218`, and 192 px/512 px PNG icons. Its Workbox worker precached 17 build entries (hashed JS, icons, and `manifest.json`, no HTML), cleaned outdated caches, and exposed `SKIP_WAITING` without `clientsClaim` or a navigation fallback.
 
-- [ ] Manifest: Janus name/icons, standalone display, root start URL, pink theme/dark background.
-- [ ] Credential-aware service-worker registration, prompt-based updates, and startup update checks.
-- [ ] Existing waiting-worker detection, persistent Update toast, reload after activation, and visible/reportable registration/update failures.
-- [ ] Existing cache behavior and absent navigation fallback; no new offline-write semantics.
-- [ ] Install and update behavior on actual devices, independently of emulated viewport checks.
+V2 replaces the generated bundle with build-time assets and keeps the same observable behavior:
+
+- [x] Manifest: `GET /v2/manifest.webmanifest` renders `Janus`, `start_url` `/v2/`, `scope` `/v2/`, standalone display, `lang` `en`, the v1 pink theme (`#d53f8c`) and dark background (`#141218`), and the v1 192 px/512 px icons at content-addressed URLs. The shared layout links it and the v1 logo as the icon.
+- [x] Service-worker registration: `v2/static/pwa.js` registers `/v2/sw.js` after load with scope `/v2/` and bypassed script caching, then checks for an update at startup. The worker only precaches this build's `?v=` static URLs, so v1 (`/`) and v2 (`/v2/`) scopes and cache names (`janus-v2-*`) cannot overlap.
+- [x] Update feedback: a waiting worker with an existing controller shows a persistent `Update available` status with an `Update` action. The action posts `SKIP_WAITING`, and `controllerchange` reloads the installed app. Registration and update-check failures are logged as in v1.
+- [x] Caching: versioned static requests are cache-first from the build precache; pages, fragments, MCP, and non-GET requests stay network-only. Activation deletes only `janus-v2-*` caches. There is no navigation fallback and no offline write queue.
+- [ ] Install and update behavior on actual devices and the deployed Access route. Current evidence is headless Chromium emulation plus the CI WebKit run, not physical iOS/Android or deployed evidence.
+
+Rust coverage is `v2/tests/pwa.rs` (manifest identity, icon delivery, revalidation, worker scope/headers, exact precache set, and layout links). Browser coverage is `v2/tests/pwa-browser.cjs` in `pnpm run test:v2:browser` (registration scope, precache contents, page exclusion, emulated waiting update, activation reload, and viewport containment). The measured update prompt is `251x64` at `390x844` (`x=69`, `y=764`) and `1280x800` (`x=514`, `y=720`), with a `77x32` action button. The v1 reference toast action was already measured at `63x32` for `Undo`; v2 reuses that notification surface rather than introducing a new one.
 
 ## Current verification & coverage summary
 
@@ -122,4 +127,4 @@ Sources: `vite.config.ts`, `src/components/PwaRegistration.ts`, `src/components/
   - `pnpm run test:v2:dom`: jsdom HTMX swaps, `#watchlist-refresh` OOB edit-dialog reconciliation, optimistic keyboard reorder, drop anchors, swap suppression and row action trigger disabling during drags/saves, failed-save reconciliation, item action menu and `#item-edit-dialog` modal/live `no-referrer` poster preview/date clear/`aria-busy`/draft preservation/focus restoration (including filtered-out fallback), filter/scroll/focus restoration, browse card sizing, watchlist dialog opening, cancel, focus restoration, validation, and pending or error states, watched clicks that send an explicit flag, swap `#watchlist-progress` out of band, and reload the timeline after a 404, custom-item dialog opening, validation focus, draft error clearing, `#search-dialog` handoff, custom-order syncing, and opener focus restoration (`v2/tests/custom-item-browser.cjs`), and merge selection that survives a browse swap, a disabled merge control under two lists, dialog reorder, pending lock, failed-draft retention, and success reconciliation (`v2/tests/watchlist-merge-browser.cjs`).
   - `pnpm run test:v2:browser` with `PLAYWRIGHT_BROWSERS=chromium,webkit`: `dialog-layout-browser.cjs` viewport containment, `layout-browser.cjs` against `v2/tests/v1-layout-baseline.json` at `390x844` and `1280x800`, `watchlists-home-browser.cjs` at `320x568`, `390x844`, `768x1024`, and `1280x800`, and `reorder-lifecycle-browser.cjs` (`<watchlist-reorder>` upgrade, inner-fragment swap, stale-listener cleanup).
 - **Explicit non-v1 additions:** the watchlist search bar on `/v2/watchlists` is a v2 addition (no v1 home equivalent) and is not claimed as v1 parity.
-- **Outstanding acceptance gates (not yet claimed):** deployed write verification, Cloudflare Access-authenticated external web/MCP client checks, real-browser pointer/touch drag parity, physical iOS/Android device checks, full PWA verification, resource measurements, and final owner acceptance.
+- **Outstanding acceptance gates (not yet claimed):** deployed write verification, Cloudflare Access-authenticated external web/MCP client checks, real-browser pointer/touch drag parity, physical iOS/Android device checks, physical-device/deployed PWA install-and-update verification, resource measurements, and final owner acceptance.

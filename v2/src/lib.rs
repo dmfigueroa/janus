@@ -1,8 +1,10 @@
 mod assets;
 mod database;
 pub mod integrations;
+mod pwa;
 pub use assets::{EmbeddedAsset, asset_url, static_assets};
 pub use database::open_database;
+pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;
 
@@ -48,6 +50,8 @@ fn base_router(database_ready: bool) -> Router {
             }),
         )
         .route("/v2/static/{*path}", get(assets::serve))
+        .route(pwa::MANIFEST_PATH, get(pwa::manifest))
+        .route(pwa::SERVICE_WORKER_PATH, get(pwa::service_worker))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
     if database_ready {
         router

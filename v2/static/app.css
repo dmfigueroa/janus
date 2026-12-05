@@ -2337,6 +2337,14 @@ watchlist-reorder[aria-busy="true"] {
   }
 }
 
+.pwa-update {
+  z-index: 61;
+}
+
+body:has(#notification:not([hidden])) .pwa-update {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0));
+}
+
 .search-page {
   display: grid;
   gap: var(--size-5);

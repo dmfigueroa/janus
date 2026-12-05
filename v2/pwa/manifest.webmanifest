@@ -1,0 +1,22 @@
+{
+  "short_name": "Janus",
+  "name": "Janus",
+  "start_url": "/v2/",
+  "scope": "/v2/",
+  "display": "standalone",
+  "theme_color": "#d53f8c",
+  "background_color": "#141218",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "__ICON_192_URL__",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "__ICON_512_URL__",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
