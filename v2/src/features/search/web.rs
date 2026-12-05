@@ -11,7 +11,7 @@ use crate::features::watchlists::addition::{
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate, WatchlistSummary};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
-use crate::integrations::{google_books, rawg};
+use crate::integrations::{comicvine, google_books, rawg};
 use crate::{AppState, features::search};
 use askama::Template;
 use axum::{
@@ -760,13 +760,18 @@ fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWriteResult> 
             google_books_id: valid_google_books_id(&form.provider_id)?,
             insertion,
         },
-        ("comicvine", "comic" | "comic_issue") => {
-            required_id(&form.provider_id)?;
-            MediaAddition::Comic {
-                watchlist_id: form.watchlist_id,
-                insertion,
-            }
-        }
+        ("comicvine", "comic") => MediaAddition::ComicVolume {
+            watchlist_id: form.watchlist_id,
+            volume_id: valid_comicvine_id(&form.provider_id)?,
+            title: form.title,
+            insertion,
+        },
+        ("comicvine", "comic_issue") => MediaAddition::ComicIssue {
+            watchlist_id: form.watchlist_id,
+            issue_id: valid_comicvine_id(&form.provider_id)?,
+            parent: None,
+            insertion,
+        },
         ("anilist", "anime" | "manga") => {
             required_id(&form.provider_id)?;
             MediaAddition::Deprecated {
@@ -814,15 +819,19 @@ fn required_id(value: &str) -> Result<(), WatchlistWriteResult> {
 }
 
 fn valid_rawg_id(value: &str) -> Result<String, WatchlistWriteResult> {
-    rawg::validate_id(value)
-        .map(str::to_owned)
-        .map_err(validation)
+    valid_provider_id(rawg::validate_id(value))
 }
 
 fn valid_google_books_id(value: &str) -> Result<String, WatchlistWriteResult> {
-    google_books::validate_id(value)
-        .map(str::to_owned)
-        .map_err(validation)
+    valid_provider_id(google_books::validate_id(value))
+}
+
+fn valid_comicvine_id(value: &str) -> Result<String, WatchlistWriteResult> {
+    valid_provider_id(comicvine::validate_id(value))
+}
+
+fn valid_provider_id(result: Result<&str, &'static str>) -> Result<String, WatchlistWriteResult> {
+    result.map(str::to_owned).map_err(validation)
 }
 
 fn validation(message: &str) -> WatchlistWriteResult {

@@ -98,6 +98,7 @@ pub enum Auth {
 pub struct LiveTransport {
     client: reqwest::Client,
     auth: Auth,
+    user_agent: Option<&'static str>,
 }
 
 impl LiveTransport {
@@ -116,11 +117,24 @@ impl LiveTransport {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .expect("provider HTTP client accepts a static timeout");
-        Self { client, auth }
+        Self {
+            client,
+            auth,
+            user_agent: None,
+        }
+    }
+
+    /// Sends a fixed `User-Agent`. ComicVine rejects requests without one.
+    pub fn user_agent(mut self, value: &'static str) -> Self {
+        self.user_agent = Some(value);
+        self
     }
 
     async fn once(&self, url: &str, api_key: &str) -> Result<Value, Attempt> {
         let mut request = self.client.get(auth_url(url, self.auth, api_key));
+        if let Some(user_agent) = self.user_agent {
+            request = request.header("user-agent", user_agent);
+        }
         if self.auth == Auth::Bearer {
             request = request.header("Authorization", format!("Bearer {api_key}"));
         }
@@ -194,12 +208,6 @@ impl ApiKey {
             .filter(|key| !key.is_empty())
             .ok_or(ProviderFailure::NotConfigured)
     }
-}
-
-pub fn env_present(name: &str) -> bool {
-    std::env::var(name)
-        .ok()
-        .is_some_and(|value| !value.is_empty())
 }
 
 /// One canned response. The first route whose substring is in the URL wins.

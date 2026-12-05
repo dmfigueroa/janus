@@ -39,6 +39,10 @@ services:
     environment:
       JANUS_V2_BIND: ${JANUS_V2_BIND:-0.0.0.0:3001}
       DATABASE_URL: /app/storage/sqlite.db
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY:-}
+      RAWG_API_KEY: ${RAWG_API_KEY:-}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
     volumes:
       - database:/app/storage
     expose:

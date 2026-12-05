@@ -4,6 +4,7 @@
 //! exposes provider-specific error codes to callers.
 
 use crate::integrations::Providers;
+use crate::integrations::comicvine::ComicvineCatalog;
 use crate::integrations::google_books::GoogleBooksCatalog;
 use crate::integrations::rawg::RawgCatalog;
 use crate::integrations::tmdb::{TmdbCatalog, TmdbKind};
@@ -41,7 +42,10 @@ pub async fn search_media(
         SearchableMediaType::Book => {
             search_books(providers.google_books.as_ref(), &query, page).await
         }
-        SearchableMediaType::Comic | SearchableMediaType::Anime | SearchableMediaType::Manga => {
+        SearchableMediaType::Comic => {
+            search_comics(providers.comicvine.as_ref(), &query, page).await
+        }
+        SearchableMediaType::Anime | SearchableMediaType::Manga => {
             MediaSearchOutcome::ProviderUnavailable { page }
         }
     }
@@ -133,6 +137,38 @@ async fn search_books(
                     backdrop: None,
                     rating: hit.rating,
                     authors: hit.authors,
+                })
+                .collect(),
+            page,
+            total_pages: total_pages(found.total_results),
+            total_results: found.total_results,
+        },
+        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
+    }
+}
+
+async fn search_comics(
+    catalog: &dyn ComicvineCatalog,
+    query: &str,
+    page: u32,
+) -> MediaSearchOutcome {
+    match catalog.search(query, page).await {
+        Ok(found) => MediaSearchOutcome::Results {
+            results: found
+                .hits
+                .into_iter()
+                .map(|hit| UnifiedMedia {
+                    provider: MediaProvider::Comicvine,
+                    id: hit.id,
+                    media_type: SearchableMediaType::Comic,
+                    title: hit.title,
+                    release_date: None,
+                    year: hit.year,
+                    overview: hit.overview,
+                    poster: hit.poster,
+                    backdrop: None,
+                    rating: None,
+                    authors: None,
                 })
                 .collect(),
             page,
