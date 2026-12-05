@@ -33,7 +33,6 @@ pub struct RawgSearchHit {
     pub overview: Option<String>,
 }
 
-/// A RAWG search page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RawgSearchPage {
     pub hits: Vec<RawgSearchHit>,

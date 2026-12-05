@@ -32,7 +32,6 @@ pub struct GoogleBooksSearchHit {
     pub authors: Option<Vec<String>>,
 }
 
-/// A Google Books search page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GoogleBooksSearchPage {
     pub hits: Vec<GoogleBooksSearchHit>,

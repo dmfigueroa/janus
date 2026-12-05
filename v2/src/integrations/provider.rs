@@ -9,7 +9,6 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// A boxed future that provider traits return.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Why a provider call did not return usable JSON.
@@ -43,9 +42,11 @@ const ATTEMPTS: u32 = 3;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const TOTAL_BUDGET: Duration = Duration::from_secs(20);
 const RETRY_STATUS: &[u16] = &[408, 429, 500, 502, 503, 504];
+const RETRY_DELAY: Duration = Duration::from_millis(300);
+const RETRY_DELAY_LIMIT: Duration = Duration::from_secs(2);
 
-/// Runs `attempt_fn` under v1's provider policy: three attempts, a 20s budget,
-/// and a 200ms times attempt delay between transient failures.
+/// Runs `attempt_fn` with three attempts and a 20s budget. Retry delays follow
+/// v1's ky policy: 300ms, then 600ms, capped at 2s.
 pub async fn with_retries<T, F, Fut>(mut attempt_fn: F) -> Result<T, ProviderFailure>
 where
     F: FnMut() -> Fut,
@@ -62,14 +63,16 @@ where
                 return Err(ProviderFailure::Unavailable);
             }
             Err(Attempt::Transient) => {
-                tokio::time::sleep(Duration::from_millis(200 * u64::from(attempt))).await;
+                let delay = RETRY_DELAY
+                    .saturating_mul(1u32 << (attempt - 1))
+                    .min(RETRY_DELAY_LIMIT);
+                tokio::time::sleep(delay).await;
             }
         }
     }
 }
 
-/// Percent-encodes a URL component, matching ECMAScript `encodeURIComponent`
-/// for the characters this crate sends.
+/// Percent-encodes everything outside RFC 3986's unreserved set.
 pub fn encode_component(value: &str) -> String {
     let mut encoded = String::new();
     for byte in value.bytes() {
@@ -193,7 +196,6 @@ impl ApiKey {
     }
 }
 
-/// True when an environment variable is present and not empty.
 pub fn env_present(name: &str) -> bool {
     std::env::var(name)
         .ok()
@@ -207,14 +209,12 @@ pub struct FixtureRoute {
     pub body: FixtureBody,
 }
 
-/// A successful JSON document or a transport failure.
 #[derive(Clone)]
 pub enum FixtureBody {
     Json(Value),
     Unavailable,
 }
 
-/// One observed request, including the key the client presented.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FixtureCall {
     pub url: String,
