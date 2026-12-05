@@ -54,8 +54,8 @@ Inject at runtime. Do not add these as `ENV`/`ARG` defaults containing secrets i
 
 Both containers mount the same SQLite storage directory at `/app/storage` (database file `/app/storage/sqlite.db`) so SQLite WAL/SHM sidecar files remain accessible to both processes:
 
-- **V1 owns migrations:** On startup, v1 runs `.output/server/migrate.mjs`, optionally runs `.output/server/seed.mjs` (no-op unless `SEED_ON_STARTUP=true`), and starts the Node server. In Compose, `v2` waits for `v1` (`depends_on: v1: condition: service_healthy`) so migrations complete before v2 validates the schema or opens connections.
-- **V2 validates compatibility without migrating:** V2 opens the existing SQLite file read-write (`create_if_missing(false)`, `read_only(false)`, `foreign_keys(true)`, `busy_timeout(5s)` in `v2/src/database/mod.rs`) and fails startup if the file is missing, fails `PRAGMA foreign_key_check`, or its schema/stored values do not match `v2/src/database/v1-schema.json`.
+- **V2 owns migrations:** On startup, v2 creates a missing database file when needed, runs `sea-orm-migration` (stamping databases that already match the baseline), then validates schema and stored values against `v2/src/database/v1-schema.json` / value checks (`foreign_keys(true)`, `busy_timeout(5s)` in `v2/src/database/mod.rs`).
+- **V1 does not migrate:** V1 starts with optional `.output/server/seed.mjs` (no-op unless `SEED_ON_STARTUP=true`) and the Node server. It must not run Drizzle migrate against the shared volume.
 - **Two-phase orphan scrub for existing databases:** Before restarting v2 on an existing production database that may contain pre-existing orphaned rows, inspect and scrub orphans with `.output/server/scrub-orphans.mjs` (idempotent; runs `PRAGMA foreign_key_check` before and after):
   - Dry run (read-only): `node .output/server/scrub-orphans.mjs --database /app/storage/sqlite.db`
   - Apply cleanup: `node .output/server/scrub-orphans.mjs --database /app/storage/sqlite.db --apply`
