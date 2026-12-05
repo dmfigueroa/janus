@@ -11,6 +11,12 @@ const JS_RULES = [
       'Use native <dialog closedby="any"> and commandfor/command="request-close" instead of JS dialog fallbacks.',
   },
   {
+    pattern:
+      /\.(?:set|remove)Attribute\(\s*["']hx-(?:get|post|put|patch|delete|trigger|target|swap)["']/,
+    message:
+      "Keep hx-get, hx-post, hx-put, hx-patch, hx-delete, hx-trigger, hx-target, and hx-swap static. HTMX captures them when it processes an element, so setAttribute/removeAttribute does not change the next request. Use a dedicated element with those attributes fixed, and pass changing values through hx-vals or form fields, which HTMX reads at request time.",
+  },
+  {
     pattern: /\bfetch\s*\(|\bhtmx\.ajax\s*\(|\bXMLHttpRequest\b/,
     message:
       "Use HTMX hx-* attributes for V2 browser HTTP requests instead of fetch, htmx.ajax, or XMLHttpRequest.",
