@@ -6,7 +6,6 @@ const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
 const MAX_CODE_LINES = 300;
 
 const LEGACY_LINE_BUDGETS = {
-  "features/watchlists/mcp/batched.rs": 957,
   "features/watchlists/discovery/items.rs": 413,
 };
 
