@@ -6,7 +6,7 @@
   hx-post="{{ form.action }}"
   hx-target="#watchlist-delete-form"
   hx-swap="outerHTML"
-  hx-disabled-elt="find input, find button"
+  hx-disabled-elt="#watchlist-delete-form input:not([disabled]), #watchlist-delete-form button:not([disabled])"
   data-watchlist-delete-form
   data-watchlist-name="{{ form.name }}"
   data-fallback-error="Failed to delete watchlist. Please try again."

@@ -7,7 +7,7 @@
   hx-post="{{ form.action }}"
   hx-target="#lineup-editor-form"
   hx-swap="outerHTML"
-  hx-disabled-elt="find input, find button"
+  hx-disabled-elt="#lineup-editor-form input:not([disabled]), #lineup-editor-form button:not([disabled])"
   data-lineup-editor-form
 >
   <header class="dialog-header lineup-dialog-header">

@@ -6,7 +6,7 @@
   hx-post="{{ form.action }}"
   hx-target="#item-remove-form"
   hx-swap="outerHTML"
-  hx-disabled-elt="find input, find button"
+  hx-disabled-elt="#item-remove-form input:not([disabled]), #item-remove-form button:not([disabled])"
   data-item-remove-form
   data-fallback-error="{{ form.fallback_error }}"
 >

@@ -13,6 +13,13 @@ const {
 const root = path.resolve(__dirname, "..");
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
+function hxDisabledElt(templateName) {
+  const html = fs.readFileSync(path.join(root, "templates", templateName), "utf8");
+  const match = html.match(/hx-disabled-elt="([^"]+)"/);
+  assert.ok(match, `${templateName} must declare hx-disabled-elt`);
+  return match[1];
+}
+
 function card(id, name) {
   return `<div class="watchlist-card"><label class="merge-toggle"><input class="merge-toggle-input" type="checkbox" value="${id}" /></label><a class="card-info" href="/watchlists/${id}">${name}</a><button type="button" class="card-menu-trigger">Menu</button></div>`;
 }
@@ -26,7 +33,7 @@ function page(cards) {
 }
 
 function dialogForm(name = "") {
-  return `<form id="watchlist-merge-form" class="dialog-form merge-form" method="post" action="/watchlists/merge" hx-post="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML" hx-disabled-elt="find button" data-merge-loaded><p data-merge-note></p><ol><li data-merge-row data-watchlist-id="41" data-watchlist-name="Alpha"><input type="hidden" name="sourceWatchlistIds" value="41" /><button type="button" data-merge-move="up" aria-label="Move Alpha up" disabled>Up</button><button type="button" data-merge-move="down" aria-label="Move Alpha down">Down</button></li><li data-merge-row data-watchlist-id="42" data-watchlist-name="Beta"><input type="hidden" name="sourceWatchlistIds" value="42" /><button type="button" data-merge-move="up" aria-label="Move Beta up">Up</button><button type="button" data-merge-move="down" aria-label="Move Beta down" disabled>Down</button></li></ol><input type="radio" name="targetMode" value="new" checked /><input id="new-watchlist-name" name="newWatchlistName" value="${name}" /><input type="radio" name="targetMode" value="existing" /><select id="merge-target-watchlist" name="targetWatchlistId"><option value="">Select target watchlist</option><option value="41">Alpha</option><option value="42">Beta</option></select><p data-merge-error role="alert" hidden></p><footer data-merge-footer><button type="button" commandfor="watchlist-merge-dialog" command="request-close">Cancel</button><button type="submit"><span class="submit-label-idle">Merge watchlists</span><span class="submit-label-busy">Merging...</span></button></footer></form>`;
+  return `<form id="watchlist-merge-form" class="dialog-form merge-form" method="post" action="/watchlists/merge" hx-post="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML" hx-disabled-elt="${hxDisabledElt("watchlist-merge-form.html")}" data-merge-loaded><button type="button" class="dialog-close" aria-label="Close dialog">Close</button><p data-merge-note></p><ol><li data-merge-row data-watchlist-id="41" data-watchlist-name="Alpha"><input type="hidden" name="sourceWatchlistIds" value="41" /><button type="button" data-merge-move="up" aria-label="Move Alpha up" disabled>Up</button><button type="button" data-merge-move="down" aria-label="Move Alpha down">Down</button></li><li data-merge-row data-watchlist-id="42" data-watchlist-name="Beta"><input type="hidden" name="sourceWatchlistIds" value="42" /><button type="button" data-merge-move="up" aria-label="Move Beta up">Up</button><button type="button" data-merge-move="down" aria-label="Move Beta down" disabled>Down</button></li></ol><input type="radio" name="targetMode" value="new" checked /><input id="new-watchlist-name" name="newWatchlistName" value="${name}" /><input type="radio" name="targetMode" value="existing" /><select id="merge-target-watchlist" name="targetWatchlistId"><option value="">Select target watchlist</option><option value="41">Alpha</option><option value="42">Beta</option></select><p data-merge-error role="alert" hidden></p><footer data-merge-footer><button type="button" commandfor="watchlist-merge-dialog" command="request-close">Cancel</button><button type="submit"><span class="submit-label-idle">Merge watchlists</span><span class="submit-label-busy">Merging...</span></button></footer></form>`;
 }
 
 const shell = `<form id="watchlist-merge-form" method="get" action="/watchlists/merge" hx-get="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML"></form><div id="notification" role="status" hx-swap-oob="outerHTML"><span class="notification-message">Watchlists merged successfully</span></div>`;
@@ -189,7 +196,13 @@ test("dialog reorders, keeps a failed draft, locks pending controls, and reconci
       await new Promise((resolve) => win.setTimeout(resolve, 20));
       assert.equal(doc.querySelector("[data-merge-footer]").getAttribute("aria-busy"), "true");
       assert.equal(dialog.getAttribute("closedby"), "none");
-      assert.equal(doc.querySelector("[data-merge-footer] button").disabled, true);
+      const pendingControls = [
+        ...doc.querySelectorAll(
+          "#watchlist-merge-form input, #watchlist-merge-form button, #watchlist-merge-form select",
+        ),
+      ];
+      assert.equal(pendingControls.length, 13);
+      assert.ok(pendingControls.every((control) => control.disabled));
       release();
       await pending;
       assert.equal(dialog.open, false);
