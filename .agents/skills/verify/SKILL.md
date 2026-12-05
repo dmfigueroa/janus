@@ -11,7 +11,7 @@ Use this skill to prove user-facing behavior against a live, isolated Janus stac
 
 Janus exposes two web applications backed by one SQLite database, plus content-negotiated JSON and MCP endpoints:
 
-- **Janus v1 (legacy TanStack Start / React / Chakra UI):** same path shapes as v2 on its own port — `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/$watchlistId`, `/search`, `/rotations`, and `/mcp`. In production it is mounted under `/v1` with StripPrefix.
+- **Janus v1 (legacy TanStack Start / React / Chakra UI):** On its own port the paths match v2. `/` is Watch Now, `/watchlists` is My Lists, then `/watchlists/$watchlistId`, `/search`, `/rotations`, and `/mcp`. Production Traefik forwards `/v1` unchanged to an image built with `JANUS_V1_PUBLIC_BASE=/v1`. Local verify drives the v1 process at `/` when that variable is unset.
 - **Janus v2 (primary Rust / Axum / HTMX / Askama):** `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/{id}`, `/search`, `/rotations`, `/mcp`, `/health/live`, and `/health/ready`. Legacy `/v2` and `/v2/*` permanently redirect to the matching root paths.
 
 Each verification run is isolated by `--run-id <id>`:

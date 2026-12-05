@@ -46,7 +46,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       {
         rel: "icon",
-        href: "/janus-logo.png",
+        href: `${import.meta.env.BASE_URL.replace(/\/$/, "")}/janus-logo.png`,
       },
       ...getManifestLinks(pwaInfo?.webManifest),
     ],
