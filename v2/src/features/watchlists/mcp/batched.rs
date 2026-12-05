@@ -3,11 +3,9 @@
 use super::{McpCallError, object_schema, output_schema};
 use crate::features::watchlists::{
     ItemOrderMode, Watchlists,
+    item_metadata::{FieldPatch, ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges},
     reorder::{Reorder, ReorderOutcome, ReorderPosition},
-    write::{
-        FieldPatch, ItemTitle, NewWatchlist, PosterPath, ReleaseDate, SetWatched,
-        SetWatchedOutcome, UpdateOutcome, WatchlistChanges, WatchlistItemChanges,
-    },
+    write::{NewWatchlist, SetWatched, SetWatchedOutcome, UpdateOutcome, WatchlistChanges},
 };
 use rmcp::model::{Tool, ToolAnnotations};
 use serde::Serialize;
