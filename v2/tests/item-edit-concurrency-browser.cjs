@@ -10,15 +10,15 @@ const { installReorderModules } = require("./reorder-browser-fixtures.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
-  return `<article data-item-id="${id}"><button type="button" class="reorder-handle">Move</button><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/v2/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
+  return `<article data-item-id="${id}"><button type="button" class="reorder-handle">Move</button><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
 }
 
 function customOrderPage(rowsHtml) {
-  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main class="watchlist"><watchlist-reorder class="timeline" hx-post="/v2/watchlists/41/reorder?query=&unwatched=true" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML" hx-vals='{"movedItemId":"101"}'><p id="reorder-status" role="status"></p>${rowsHtml}</watchlist-reorder></main><dialog id="item-edit-dialog" class="dialog" closedby="any" data-item-edit-dialog><form id="item-edit-form" class="dialog-form"></form></dialog></body></html>`;
+  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main class="watchlist"><watchlist-reorder class="timeline" hx-post="/watchlists/41/reorder?query=&unwatched=true" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML" hx-vals='{"movedItemId":"101"}'><p id="reorder-status" role="status"></p>${rowsHtml}</watchlist-reorder></main><dialog id="item-edit-dialog" class="dialog" closedby="any" data-item-edit-dialog><form id="item-edit-form" class="dialog-form"></form></dialog></body></html>`;
 }
 
 function editFormHtml(id, title) {
-  return `<form id="item-edit-form" class="dialog-form" method="post" action="/v2/watchlists/41/items/${id}" hx-post="/v2/watchlists/41/items/${id}" hx-target="#item-edit-form" hx-swap="outerHTML" data-item-id="${id}"><input id="item-edit-title" name="title" type="text" value="${title}" required autofocus /><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><button type="button" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button><button type="submit">Save</button></footer></form>`;
+  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/${id}" hx-post="/watchlists/41/items/${id}" hx-target="#item-edit-form" hx-swap="outerHTML" data-item-id="${id}"><input id="item-edit-title" name="title" type="text" value="${title}" required autofocus /><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><button type="button" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button><button type="submit">Save</button></footer></form>`;
 }
 
 function patchDom(window) {
@@ -45,7 +45,7 @@ test("custom-order watchlist-reorder container loads item edit form without inhe
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dom = new JSDOM(customOrderPage(itemRow(101, "Custom Ordered Movie")), {
-    url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41`,
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41`,
     runScripts: "outside-only",
   });
   try {
@@ -64,7 +64,7 @@ test("custom-order watchlist-reorder container loads item edit form without inhe
     window.document.querySelector('[data-item-edit-open="101"]').click();
     await settled;
 
-    assert.deepEqual(seenUrls, ["/v2/watchlists/41/items/101/edit"]);
+    assert.deepEqual(seenUrls, ["/watchlists/41/items/101/edit"]);
     assert.equal(window.document.getElementById("item-edit-dialog").open, true);
     assert.equal(window.document.getElementById("item-edit-title").value, "Custom Ordered Movie");
   } finally {
@@ -90,7 +90,7 @@ test("rapid Edit clicks replace prior in-flight GET and prevent stale responses 
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dom = new JSDOM(customOrderPage(`${itemRow(101, "Item A")}${itemRow(102, "Item B")}`), {
-    url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41`,
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41`,
     runScripts: "outside-only",
   });
   try {

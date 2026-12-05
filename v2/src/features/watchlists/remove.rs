@@ -20,10 +20,7 @@ impl ItemRemoveForm {
     pub fn for_item(item: &WatchlistItem) -> Self {
         let labels = RemovalLabels::for_media_type(item.media_type);
         Self {
-            action: format!(
-                "/v2/watchlists/{}/items/{}/remove",
-                item.watchlist_id, item.id
-            ),
+            action: format!("/watchlists/{}/items/{}/remove", item.watchlist_id, item.id),
             title: format!("{}?", labels.item),
             confirm_label: labels.item,
             item_title: Some(item.title.clone()),
@@ -52,7 +49,7 @@ impl ItemRemoveForm {
         };
         Self {
             action: format!(
-                "/v2/watchlists/{}/items/{}/remove-parent",
+                "/watchlists/{}/items/{}/remove-parent",
                 item.watchlist_id, item.id
             ),
             title: format!("{}?", labels.parent),

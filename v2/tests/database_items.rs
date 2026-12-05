@@ -17,7 +17,7 @@ async fn web_edit_item_htmx_form() {
     let edit_form = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/102/edit")
+                .uri("/watchlists/41/items/102/edit")
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -50,7 +50,7 @@ async fn web_edit_item_json_form() {
     let edit_form_json = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41/items/102/edit")
+                .uri("/watchlists/41/items/102/edit")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -80,7 +80,7 @@ async fn web_edit_item_missing_form_is_not_found() {
     let missing_form = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/42/items/101/edit")
+                .uri("/watchlists/42/items/101/edit")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -104,7 +104,7 @@ async fn web_edit_item_invalid_htmx_keeps_draft() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101")
+                .uri("/watchlists/41/items/101")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -149,7 +149,7 @@ async fn web_edit_item_json_empty_string_is_validation_error() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101")
+                .uri("/watchlists/41/items/101")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"releaseDate": ""}).to_string()))
                 .unwrap(),
@@ -187,7 +187,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101")
+                .uri("/watchlists/41/items/101")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -273,7 +273,7 @@ async fn web_edit_item_non_htmx_save_redirects() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/102")
+                .uri("/watchlists/41/items/102")
                 .header("accept", "text/html")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("title=Second&releaseDate=&posterPath="))
@@ -282,7 +282,7 @@ async fn web_edit_item_non_htmx_save_redirects() {
         .await
         .unwrap();
     assert_eq!(prg_clear.status(), StatusCode::SEE_OTHER);
-    assert_eq!(prg_clear.headers()["location"], "/v2/watchlists/41");
+    assert_eq!(prg_clear.headers()["location"], "/watchlists/41");
     assert_eq!(prg_clear.headers()["vary"], "HX-Request, Accept");
 
     let after_item_102 = lists.item(41, 102).await.unwrap().unwrap();
@@ -304,7 +304,7 @@ async fn web_edit_item_json_partial_preserves_unmodified_columns() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/103")
+                .uri("/watchlists/41/items/103")
                 .header("content-type", "application/json")
                 .body(Body::from(json!({"title": "  Renamed Book  "}).to_string()))
                 .unwrap(),
@@ -345,7 +345,7 @@ async fn web_edit_item_v1_reads_edited_items() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101")
+                .uri("/watchlists/41/items/101")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(
@@ -361,7 +361,7 @@ async fn web_edit_item_v1_reads_edited_items() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/102")
+                .uri("/watchlists/41/items/102")
                 .header("accept", "text/html")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("title=Second&releaseDate=&posterPath="))
@@ -385,7 +385,7 @@ async fn web_edit_item_database_failure_rerenders_draft() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/101")
+                .uri("/watchlists/41/items/101")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("title=Will+Abort&releaseDate=2026"))
@@ -429,7 +429,7 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/103")
+                .uri("/watchlists/41/items/103")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({
@@ -472,7 +472,7 @@ async fn release_order_edit_v1_round_trip() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/41/items/103")
+                .uri("/watchlists/41/items/103")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({

@@ -31,7 +31,7 @@ function setHeights(window, heights) {
 
 function openPage(heights) {
   const dom = new JSDOM(page(heights), {
-    url: "https://janus.example/v2/watchlists",
+    url: "https://janus.example/watchlists",
     runScripts: "outside-only",
   });
   const style = dom.window.document.createElement("style");

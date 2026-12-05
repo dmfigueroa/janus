@@ -3,7 +3,7 @@ const VERSION = "__PWA_VERSION__";
 const PRECACHE_URLS = __PRECACHE_URLS__;
 const CACHE_NAME = `janus-v2-${VERSION}`;
 const CACHE_PREFIX = "janus-v2-";
-const STATIC_PREFIX = "/v2/static/";
+const STATIC_PREFIX = "/static/";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)));

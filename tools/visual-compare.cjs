@@ -34,9 +34,7 @@ function option(name, fallback) {
 }
 
 function v2Path(route) {
-  if (route.startsWith("/v2/")) return route.slice(3);
-  if (route === "/v2") return "/";
-  return route;
+  return route.startsWith("/") ? route : `/${route}`;
 }
 
 function clickLocator(page, value) {
@@ -151,7 +149,7 @@ async function main() {
       file: v1,
       viewport: { width, height },
     });
-    await capture(browser, `http://localhost:3001/v2${v2Path(route)}`, {
+    await capture(browser, `http://localhost:3001${v2Path(route)}`, {
       clicks: clickV2,
       scroll,
       waits,

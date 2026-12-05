@@ -102,7 +102,7 @@ impl Client {
             return htmx_deleted(fields.surface.as_str());
         }
         if self.format.representation() == Representation::Html {
-            return with_api_vary(see_other("/v2/watchlists"));
+            return with_api_vary(see_other("/watchlists"));
         }
         json_response(
             StatusCode::OK,
@@ -148,7 +148,7 @@ pub(crate) async fn delete_watchlist_form(
         );
     }
     render_form(&DeleteWatchlistForm {
-        action: format!("/v2/watchlists/{watchlist_id}/delete"),
+        action: format!("/watchlists/{watchlist_id}/delete"),
         name: record.name,
         surface: surface_value(&fields.surface),
         lineup_id: fields.lineup_id,
@@ -193,7 +193,7 @@ fn htmx_deleted(surface: &str) -> Response {
         let mut response = StatusCode::OK.into_response();
         response.headers_mut().insert(
             HeaderName::from_static("hx-redirect"),
-            HeaderValue::from_static("/v2/watchlists"),
+            HeaderValue::from_static("/watchlists"),
         );
         return with_api_vary(response);
     }

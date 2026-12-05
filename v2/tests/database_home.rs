@@ -18,7 +18,7 @@ async fn existing_watchlist_escapes_titles_and_posters() {
     let html = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -40,7 +40,7 @@ async fn existing_watchlist_renders_timeline_reorder_chrome() {
     let html = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -62,13 +62,13 @@ async fn existing_watchlist_renders_timeline_reorder_chrome() {
         html.contains("data-watchlist-dialog-open=\"edit\""),
         "{html}"
     );
-    assert!(html.contains("hx-post=\"/v2/watchlists/41\""), "{html}");
+    assert!(html.contains("hx-post=\"/watchlists/41\""), "{html}");
     assert!(
         html.contains("value=\"Café 東京 &#60;collection&#62;\""),
         "{html}"
     );
     assert!(
-        html.contains("hx-post=\"/v2/watchlists/41/reorder?query=&amp;unwatched=true\""),
+        html.contains("hx-post=\"/watchlists/41/reorder?query=&amp;unwatched=true\""),
         "{html}"
     );
 }
@@ -80,7 +80,7 @@ async fn existing_watchlist_keeps_release_item_order() {
     let html = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -104,7 +104,7 @@ async fn existing_watchlist_filters_unwatched_query() {
     let filtered = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=show&unwatched=true")
+                .uri("/watchlists/41?query=show&unwatched=true")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -124,7 +124,7 @@ async fn missing_watchlist_detail_is_not_found() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/999")
+                .uri("/watchlists/999")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -142,7 +142,7 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
         app.clone()
             .oneshot(
                 Request::builder()
-                    .uri("/v2/watchlists/41")
+                    .uri("/watchlists/41")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -153,7 +153,7 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
     let _ = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41?query=show&unwatched=true")
+                .uri("/watchlists/41?query=show&unwatched=true")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -173,7 +173,7 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -192,8 +192,8 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
     );
     assert!(html.contains("2 watchlists, 3 items"), "{html}");
     assert!(html.contains("class=\"watchlist-card\""), "{html}");
-    assert!(html.contains("href=\"/v2/watchlists/41\""), "{html}");
-    assert!(html.contains("href=\"/v2/watchlists/42\""), "{html}");
+    assert!(html.contains("href=\"/watchlists/41\""), "{html}");
+    assert!(html.contains("href=\"/watchlists/42\""), "{html}");
     assert!(html.contains("1 of 3 watched"), "{html}");
     assert!(html.contains("class=\"cover-placeholder\""), "{html}");
     assert!(
@@ -208,7 +208,7 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
         "{html}"
     );
     assert!(html.contains("id=\"watchlist-dialog\""), "{html}");
-    assert!(html.contains("hx-post=\"/v2/watchlists\""), "{html}");
+    assert!(html.contains("hx-post=\"/watchlists\""), "{html}");
     assert!(html.contains("Create New List"), "{html}");
 }
 
@@ -220,7 +220,7 @@ async fn watchlist_home_honors_etag_not_modified() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -230,7 +230,7 @@ async fn watchlist_home_honors_etag_not_modified() {
     let not_modified = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .header("if-none-match", &etag)
                 .body(Body::empty())
                 .unwrap(),
@@ -247,7 +247,7 @@ async fn watchlist_home_json_search_returns_matching_cards() {
     let json_response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists?query=caf%C3%A9")
+                .uri("/watchlists?query=caf%C3%A9")
                 .header("accept", "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -267,7 +267,7 @@ async fn watchlist_detail_shares_primary_navigation() {
     let detail = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -279,7 +279,7 @@ async fn watchlist_detail_shares_primary_navigation() {
         detail.contains("aria-label=\"Primary navigation\""),
         "{detail}"
     );
-    assert!(detail.contains("href=\"/v2/watchlists\""), "{detail}");
+    assert!(detail.contains("href=\"/watchlists\""), "{detail}");
 }
 
 #[tokio::test]
@@ -290,7 +290,7 @@ async fn watchlist_home_search_matches_unicode_nfc() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists?query=CAFE%CC%81")
+                .uri("/watchlists?query=CAFE%CC%81")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -300,8 +300,8 @@ async fn watchlist_home_search_matches_unicode_nfc() {
     let html = body(response).await;
     assert!(html.contains("Search results"), "{html}");
     assert!(html.contains("1 of 62 watchlists"), "{html}");
-    assert!(html.contains("href=\"/v2/watchlists/41\""), "{html}");
-    assert!(!html.contains("href=\"/v2/watchlists/42\""), "{html}");
+    assert!(html.contains("href=\"/watchlists/41\""), "{html}");
+    assert!(!html.contains("href=\"/watchlists/42\""), "{html}");
 }
 
 #[tokio::test]
@@ -312,7 +312,7 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
     let fragment = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists?query=list")
+                .uri("/watchlists?query=list")
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -335,7 +335,7 @@ async fn watchlist_home_history_restore_returns_full_document() {
     let restored = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists?query=list")
+                .uri("/watchlists?query=list")
                 .header("hx-request", "true")
                 .header("hx-history-restore-request", "true")
                 .header("accept", "application/json")
@@ -362,7 +362,7 @@ async fn watchlist_home_empty_search_shows_clear_affordance() {
     let empty = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists?query=missing")
+                .uri("/watchlists?query=missing")
                 .body(Body::empty())
                 .unwrap(),
         )

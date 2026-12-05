@@ -35,7 +35,7 @@ fn sigterm_drains_in_flight_request() {
         .expect("write timeout");
     write!(
         held,
-        "GET /v2/health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+        "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
     )
     .expect("partial headers");
 
@@ -209,7 +209,7 @@ fn wait_until_live(port: u16, child: &mut Child, log: &Arc<Mutex<String>>) {
         }
         thread::sleep(Duration::from_millis(50));
     }
-    panic!("timed out waiting for /v2/health/live\n{}", log_text(log));
+    panic!("timed out waiting for /health/live\n{}", log_text(log));
 }
 
 fn health_is_live(port: u16) -> bool {
@@ -223,9 +223,8 @@ fn health_is_live(port: u16) -> bool {
     stream
         .set_write_timeout(Some(Duration::from_secs(2)))
         .expect("write timeout");
-    let request = format!(
-        "GET /v2/health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-    );
+    let request =
+        format!("GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }

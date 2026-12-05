@@ -137,7 +137,7 @@ async function startServer() {
     child.stdout.on("data", (chunk) => output.push(chunk.toString()));
     child.stderr.on("data", (chunk) => output.push(chunk.toString()));
     child.once("error", (error) => output.push(`${error}\n`));
-    await waitForHealth(`${baseURL}/v2/health/live`, child, output);
+    await waitForHealth(`${baseURL}/health/live`, child, output);
     return { baseURL, child, temporaryDirectory };
   } catch (error) {
     await stopServer(child);

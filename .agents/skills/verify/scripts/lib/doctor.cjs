@@ -78,7 +78,7 @@ async function doctor(options) {
     state.v2Url,
     state.v2Pid,
     "janus-v2",
-    "/v2/health/ready",
+    "/health/ready",
     "Database compatibility validated",
   );
   const database = checkDatabase(state.databasePath);

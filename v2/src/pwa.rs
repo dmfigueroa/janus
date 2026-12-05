@@ -7,9 +7,9 @@ use axum::{
 include!(concat!(env!("OUT_DIR"), "/pwa_assets.rs"));
 
 /// Stable manifest URL referenced by the shared layout.
-pub const MANIFEST_PATH: &str = "/v2/manifest.webmanifest";
-/// Stable worker URL registered under the `/v2/` scope.
-pub const SERVICE_WORKER_PATH: &str = "/v2/sw.js";
+pub const MANIFEST_PATH: &str = "/manifest.webmanifest";
+/// Stable worker URL registered under the `/` scope.
+pub const SERVICE_WORKER_PATH: &str = "/sw.js";
 
 const MANIFEST_CONTENT_TYPE: &str = "application/manifest+json";
 const SERVICE_WORKER_CONTENT_TYPE: &str = "text/javascript; charset=utf-8";
@@ -35,7 +35,7 @@ pub async fn service_worker(headers: HeaderMap) -> Response {
     );
     response.headers_mut().insert(
         header::HeaderName::from_static("service-worker-allowed"),
-        HeaderValue::from_static("/v2/"),
+        HeaderValue::from_static("/"),
     );
     response
 }

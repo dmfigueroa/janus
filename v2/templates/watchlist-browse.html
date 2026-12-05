@@ -36,14 +36,14 @@
   <div class="empty-state">
     <p role="status">{{message}}</p>
     {% if view.is_search %}
-    <a class="clear-search" href="/v2/watchlists">Clear search</a>
+    <a class="clear-search" href="/watchlists">Clear search</a>
     {% endif %}
   </div>
   {% endif %} {% if let Some(cursor) = view.next_cursor %}
   <nav class="pagination" aria-label="Watchlist pages">
     <a
-      href="/v2/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
-      hx-get="/v2/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
+      href="/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
+      hx-get="/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
       hx-target="#watchlist-browse"
       hx-select="#watchlist-browse"
       hx-swap="outerHTML"

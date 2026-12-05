@@ -36,7 +36,7 @@ function deleteFormHtml() {
 
 function boot(order) {
   const dom = new JSDOM(manageMarkup(order), {
-    url: "https://janus.example/v2/rotations",
+    url: "https://janus.example/rotations",
     runScripts: "outside-only",
   });
   patchXPathEvaluate(dom.window);

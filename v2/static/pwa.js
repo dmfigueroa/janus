@@ -49,7 +49,7 @@ function handleRegistration(registered) {
 
 function registerServiceWorker() {
   navigator.serviceWorker
-    .register("/v2/sw.js", { scope: "/v2/", updateViaCache: "none" })
+    .register("/sw.js", { scope: "/", updateViaCache: "none" })
     .then(handleRegistration)
     .catch((error) => {
       console.error("PWA worker registration failed:", error);

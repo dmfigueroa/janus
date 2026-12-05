@@ -161,14 +161,14 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
 
     let app = janus_v2::database_router(database);
     let response = app
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = text(response).await;
 
     let weekend_pos = html
-        .find("href=\"/v2/rotations/custom/20\"")
+        .find("href=\"/rotations/custom/20\"")
         .expect("custom lineup heading link");
     let movies_pos = html
         .find("<h2 class=\"lineup-heading\">Movies</h2>")
@@ -218,7 +218,7 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/custom/20")
+                .uri("/rotations/custom/20")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -236,7 +236,7 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/custom/21")
+                .uri("/rotations/custom/21")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -249,7 +249,7 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/custom/22")
+                .uri("/rotations/custom/22")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -263,11 +263,11 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
     );
 
     for bad_path in [
-        "/v2/rotations/custom/1",
-        "/v2/rotations/custom/0",
-        "/v2/rotations/custom/-5",
-        "/v2/rotations/custom/abc",
-        "/v2/rotations/custom/99999",
+        "/rotations/custom/1",
+        "/rotations/custom/0",
+        "/rotations/custom/-5",
+        "/rotations/custom/abc",
+        "/rotations/custom/99999",
     ] {
         let missing = app
             .clone()
@@ -296,7 +296,7 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/1/rotate")
+                .uri("/watchlists/1/rotate")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(
@@ -319,7 +319,7 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/watchlists/2/pause")
+                .uri("/watchlists/2/pause")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("accept", "text/html")
                 .body(Body::from("surface=lineup&lineupId=20"))
@@ -328,7 +328,7 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
         .await
         .unwrap();
     assert_eq!(redirect.status(), StatusCode::SEE_OTHER);
-    assert_eq!(redirect.headers()["location"], "/v2/rotations/custom/20");
+    assert_eq!(redirect.headers()["location"], "/rotations/custom/20");
 }
 
 #[tokio::test]
@@ -341,20 +341,20 @@ async fn watch_now_links_to_manage_lineups_and_custom_detail_offers_edit_lineup(
 
     let watch_now = app
         .clone()
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(watch_now.status(), StatusCode::OK);
     let watch_now_html = text(watch_now).await;
     assert!(
-        watch_now_html.contains("href=\"/v2/rotations\"") && watch_now_html.contains("Customize"),
+        watch_now_html.contains("href=\"/rotations\"") && watch_now_html.contains("Customize"),
         "{watch_now_html}"
     );
 
     let detail = app
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/custom/20")
+                .uri("/rotations/custom/20")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -364,7 +364,7 @@ async fn watch_now_links_to_manage_lineups_and_custom_detail_offers_edit_lineup(
     let detail_html = text(detail).await;
     assert!(
         detail_html.contains("Edit lineup")
-            && detail_html.contains("/v2/rotations/custom/20/edit?surface=detail"),
+            && detail_html.contains("/rotations/custom/20/edit?surface=detail"),
         "{detail_html}"
     );
 }
@@ -381,7 +381,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations")
+                .uri("/rotations")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -401,7 +401,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/new")
+                .uri("/rotations/new")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -417,7 +417,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/rotations")
+                .uri("/rotations")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(
@@ -438,7 +438,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/rotations")
+                .uri("/rotations")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(
@@ -458,7 +458,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/v2/rotations/custom/1/edit")
+                .uri("/rotations/custom/1/edit")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -471,7 +471,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .uri(format!("/rotations/custom/{created_id}"))
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(
@@ -487,7 +487,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .uri(format!("/rotations/custom/{created_id}"))
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -505,7 +505,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/rotations/enable")
+                .uri("/rotations/enable")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from("reference=system:movie&enabled=false"))
@@ -516,7 +516,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     assert_eq!(toggled.status(), StatusCode::OK);
     let watch_now_after_disable = app
         .clone()
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let watch_now_html = text(watch_now_after_disable).await;
@@ -528,7 +528,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/rotations/reorder")
+                .uri("/rotations/reorder")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(format!("references=custom:{created_id}")))
@@ -547,7 +547,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/rotations/reorder")
+                .uri("/rotations/reorder")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
                 .body(Body::from(format!(
@@ -566,7 +566,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
 
     let watch_now_reordered = app
         .clone()
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let watch_now_reordered_html = text(watch_now_reordered).await;
@@ -579,7 +579,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/v2/rotations/custom/{created_id}/delete"))
+                .uri(format!("/rotations/custom/{created_id}/delete"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -593,7 +593,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/v2/rotations/custom/{created_id}/delete"))
+                .uri(format!("/rotations/custom/{created_id}/delete"))
                 .header("hx-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -611,7 +611,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     let gone = app
         .oneshot(
             Request::builder()
-                .uri(format!("/v2/rotations/custom/{created_id}"))
+                .uri(format!("/rotations/custom/{created_id}"))
                 .body(Body::empty())
                 .unwrap(),
         )

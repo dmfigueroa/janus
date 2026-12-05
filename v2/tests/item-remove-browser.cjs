@@ -11,9 +11,9 @@ const root = path.resolve(__dirname, "..");
 function itemRow(id, title, parent) {
   const removeLabel = parent ? "Remove episode" : "Remove item";
   const parentButton = parent
-    ? `<button type="button" class="item-action-button" data-item-remove-open="parent" data-item-remove-id="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/v2/watchlists/41/items/${id}/remove-parent" hx-target="#item-remove-form" hx-select="#item-remove-form" hx-swap="outerHTML" hx-sync="#item-remove-dialog:replace" hx-vals="unset">Remove show</button>`
+    ? `<button type="button" class="item-action-button" data-item-remove-open="parent" data-item-remove-id="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/remove-parent" hx-target="#item-remove-form" hx-select="#item-remove-form" hx-swap="outerHTML" hx-sync="#item-remove-dialog:replace" hx-vals="unset">Remove show</button>`
     : "";
-  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-remove-open="item" data-item-remove-id="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/v2/watchlists/41/items/${id}/remove" hx-target="#item-remove-form" hx-select="#item-remove-form" hx-swap="outerHTML" hx-sync="#item-remove-dialog:replace" hx-vals="unset">${removeLabel}</button>${parentButton}</div></div></div></article>`;
+  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-remove-open="item" data-item-remove-id="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/remove" hx-target="#item-remove-form" hx-select="#item-remove-form" hx-swap="outerHTML" hx-sync="#item-remove-dialog:replace" hx-vals="unset">${removeLabel}</button>${parentButton}</div></div></div></article>`;
 }
 
 function pageDocument(rowsHtml, query = "") {
@@ -76,14 +76,14 @@ async function withHtmxPage(routes, urlPath, run) {
 }
 
 const ITEM_FORM = removeFormHtml(
-  "/v2/watchlists/41/items/101/remove",
+  "/watchlists/41/items/101/remove",
   "Remove episode?",
   "This will remove <strong>Episode 1</strong> from this watchlist.",
   "Remove episode",
   "Failed to remove item",
 );
 const PARENT_FORM = removeFormHtml(
-  "/v2/watchlists/41/items/101/remove-parent",
+  "/watchlists/41/items/101/remove-parent",
   "Remove show?",
   "This will remove 2 items from A Show, including 1 watched.",
   "Remove show",
@@ -97,15 +97,15 @@ test("item removal focuses Cancel, recovers from failed save, retries, and focus
   let detailLoads = 0;
   await withHtmxPage(
     {
-      "GET /v2/watchlists/41?query=ep": (_req, res) => {
+      "GET /watchlists/41?query=ep": (_req, res) => {
         detailLoads += 1;
         const rows = removed
           ? itemRow(103, "Episode 3", true)
           : `${itemRow(101, "Episode 1", true)}${itemRow(103, "Episode 3", true)}`;
         sendHtml(res, pageDocument(rows, "ep"));
       },
-      "GET /v2/watchlists/41/items/101/remove": (_req, res) => sendHtml(res, ITEM_FORM),
-      "POST /v2/watchlists/41/items/101/remove": (_req, res) => {
+      "GET /watchlists/41/items/101/remove": (_req, res) => sendHtml(res, ITEM_FORM),
+      "POST /watchlists/41/items/101/remove": (_req, res) => {
         if (failOnce) {
           failOnce = false;
           return res
@@ -121,7 +121,7 @@ test("item removal focuses Cancel, recovers from failed save, retries, and focus
         });
       },
     },
-    "/v2/watchlists/41?query=ep",
+    "/watchlists/41?query=ep",
     async (win, doc) => {
       const dialogReady = settled(doc);
       doc.querySelector('[data-item-remove-open="item"][data-item-remove-id="101"]').click();
@@ -162,13 +162,13 @@ test("parent removal sends parentId, preserves expanded watched run, and blocks 
   const watchedRun = `<details class="watched-run"><summary>1 watched</summary>${itemRow(105, "Watched Keep", false)}</details>`;
   await withHtmxPage(
     {
-      "GET /v2/watchlists/41": (_req, res) =>
+      "GET /watchlists/41": (_req, res) =>
         sendHtml(
           res,
           pageDocument(parentRemoved ? watchedRun : `${itemRow(101, "Pilot", true)}${watchedRun}`),
         ),
-      "GET /v2/watchlists/41/items/101/remove-parent": (_req, res) => sendHtml(res, PARENT_FORM),
-      "POST /v2/watchlists/41/items/101/remove-parent": async (req, res) => {
+      "GET /watchlists/41/items/101/remove-parent": (_req, res) => sendHtml(res, PARENT_FORM),
+      "POST /watchlists/41/items/101/remove-parent": async (req, res) => {
         bodies.push(await readBody(req));
         parentRemoved = true;
         sendRemoved(res, {
@@ -180,7 +180,7 @@ test("parent removal sends parentId, preserves expanded watched run, and blocks 
         });
       },
     },
-    "/v2/watchlists/41",
+    "/watchlists/41",
     async (win, doc) => {
       doc.querySelector("details.watched-run").open = true;
       const dialogReady = settled(doc);

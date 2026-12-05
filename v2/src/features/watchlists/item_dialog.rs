@@ -44,7 +44,7 @@ impl ItemEditForm {
         Self {
             watchlist_id: item.watchlist_id,
             item_id: item.id,
-            action: format!("/v2/watchlists/{}/items/{}", item.watchlist_id, item.id),
+            action: format!("/watchlists/{}/items/{}", item.watchlist_id, item.id),
             item_title: item.title.clone(),
             title: item.title.clone(),
             release_date: item.release_date.clone().unwrap_or_default(),
@@ -59,7 +59,7 @@ impl ItemEditForm {
         Self {
             watchlist_id,
             item_id,
-            action: format!("/v2/watchlists/{watchlist_id}/items/{item_id}"),
+            action: format!("/watchlists/{watchlist_id}/items/{item_id}"),
             item_title: String::new(),
             title: String::new(),
             release_date: String::new(),
@@ -222,7 +222,7 @@ fn retained_form(
     ItemEditForm {
         watchlist_id: item.watchlist_id,
         item_id: item.id,
-        action: format!("/v2/watchlists/{}/items/{}", item.watchlist_id, item.id),
+        action: format!("/watchlists/{}/items/{}", item.watchlist_id, item.id),
         item_title: item.title.clone(),
         title,
         release_date,

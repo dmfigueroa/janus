@@ -1,8 +1,8 @@
 {
   "short_name": "Janus",
   "name": "Janus",
-  "start_url": "/v2/",
-  "scope": "/v2/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "theme_color": "#d53f8c",
   "background_color": "#141218",

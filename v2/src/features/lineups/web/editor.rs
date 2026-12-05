@@ -148,9 +148,9 @@ async fn save_lineup_submit(
                 }
             })),
             ClientKind::HtmlPage => see_other_owned(if surface == LineupEditorSurface::Detail {
-                format!("/v2/rotations/custom/{saved_id}")
+                format!("/rotations/custom/{saved_id}")
             } else {
-                "/v2/rotations".to_owned()
+                "/rotations".to_owned()
             }),
             ClientKind::JsonApi => {
                 json_response(StatusCode::OK, json!({ "success": true, "id": saved_id }))

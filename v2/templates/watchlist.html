@@ -62,7 +62,7 @@
             data-watchlist-delete-open
             popovertarget="watchlist-actions-menu"
             popovertargetaction="hide"
-            hx-get="/v2/watchlists/{{view.id}}/delete?surface=detail"
+            hx-get="/watchlists/{{view.id}}/delete?surface=detail"
             hx-target="#watchlist-delete-form"
             hx-select="#watchlist-delete-form"
             hx-swap="outerHTML"
@@ -101,7 +101,7 @@
     class="watchlist-toolbar"
     method="get"
     role="search"
-    hx-get="/v2/watchlists/{{view.id}}"
+    hx-get="/watchlists/{{view.id}}"
     hx-trigger="submit, input changed delay:300ms from:#query"
     hx-target=".timeline"
     hx-select=".timeline"
@@ -147,7 +147,7 @@
         class="filter-button{% if !view.unwatched %} is-active{% endif %}"
         data-unwatched="false"
         aria-pressed="{% if !view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/v2/watchlists/{{view.id}}"
+        hx-get="/watchlists/{{view.id}}"
         hx-include="#query"
         hx-vals='{"unwatched":"false"}'
         hx-target=".timeline"
@@ -163,7 +163,7 @@
         class="filter-button{% if view.unwatched %} is-active{% endif %}"
         data-unwatched="true"
         aria-pressed="{% if view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/v2/watchlists/{{view.id}}"
+        hx-get="/watchlists/{{view.id}}"
         hx-include="#query"
         hx-vals='{"unwatched":"true"}'
         hx-target=".timeline"

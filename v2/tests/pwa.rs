@@ -31,8 +31,8 @@ async fn manifest_installs_the_v2_shell_with_v1_identity() {
     assert_eq!(manifest["theme_color"], "#d53f8c");
     assert_eq!(manifest["background_color"], "#141218");
     assert_eq!(manifest["lang"], "en");
-    assert_eq!(manifest["start_url"], "/v2/");
-    assert_eq!(manifest["scope"], "/v2/");
+    assert_eq!(manifest["start_url"], "/");
+    assert_eq!(manifest["scope"], "/");
 
     let icons = manifest["icons"].as_array().expect("manifest icons");
     assert_eq!(icons.len(), 2);
@@ -40,7 +40,7 @@ async fn manifest_installs_the_v2_shell_with_v1_identity() {
         assert_eq!(icon["sizes"], size);
         assert_eq!(icon["type"], "image/png");
         let src = icon["src"].as_str().expect("icon source");
-        assert!(src.starts_with("/v2/static/icons/icon-"), "{src}");
+        assert!(src.starts_with("/static/icons/icon-"), "{src}");
         assert!(src.contains("?v="), "{src} must be content-addressed");
         let response = get(src).await;
         assert_eq!(response.status(), StatusCode::OK, "{src}");
@@ -79,7 +79,7 @@ async fn service_worker_keeps_to_the_v2_scope_and_revalidates() {
         "text/javascript; charset=utf-8"
     );
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(response.headers()["service-worker-allowed"], "/v2/");
+    assert_eq!(response.headers()["service-worker-allowed"], "/");
     let etag = response.headers()[header::ETAG]
         .to_str()
         .unwrap()
@@ -90,7 +90,7 @@ async fn service_worker_keeps_to_the_v2_scope_and_revalidates() {
         "worker must carry the build version"
     );
     assert!(worker.contains("const CACHE_PREFIX = \"janus-v2-\";"));
-    assert!(worker.contains("const STATIC_PREFIX = \"/v2/static/\";"));
+    assert!(worker.contains("const STATIC_PREFIX = \"/static/\";"));
     assert!(worker.contains("cache.addAll(PRECACHE_URLS)"));
     assert!(worker.contains("if (!url.pathname.startsWith(STATIC_PREFIX)) return;"));
     assert!(worker.contains("caches.delete(name)"));
@@ -120,7 +120,7 @@ async fn service_worker_precaches_exactly_this_builds_static_assets() {
         );
     }
     assert!(
-        !worker.contains("/v2/watchlists"),
+        !worker.contains("/watchlists"),
         "pages must stay out of the service worker cache"
     );
 }
@@ -132,14 +132,14 @@ async fn shared_layout_links_the_manifest_and_update_prompt() {
     let response = janus_v2::database_router(database)
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
     let layout = body(response).await;
-    assert!(layout.contains(r#"<link rel="manifest" href="/v2/manifest.webmanifest" />"#));
+    assert!(layout.contains(r#"<link rel="manifest" href="/manifest.webmanifest" />"#));
     assert!(layout.contains(janus_v2::asset_url("janus-logo.png").unwrap()));
     assert!(layout.contains(janus_v2::asset_url("pwa.js").unwrap()));
     assert!(layout.contains(r#"id="pwa-update""#));

@@ -112,7 +112,7 @@ for (const browserName of browserNames) {
         const page = await browser.newPage({ viewport });
         let stage = "empty";
         try {
-          await page.goto(`${server.baseURL}/v2/watchlists`, {
+          await page.goto(`${server.baseURL}/watchlists`, {
             waitUntil: "networkidle",
             timeout: 60_000,
           });

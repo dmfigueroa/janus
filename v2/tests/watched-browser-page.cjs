@@ -1,4 +1,4 @@
-const postUrl = "/v2/watchlists/41/items/101/watched?unwatched=false";
+const postUrl = "/watchlists/41/items/101/watched?unwatched=false";
 const requestAttributes = `hx-post="${postUrl}" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML" hx-sync="closest .timeline:queue"`;
 
 const states = {

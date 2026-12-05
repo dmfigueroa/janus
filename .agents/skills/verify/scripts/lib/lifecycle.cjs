@@ -76,9 +76,9 @@ async function fetchText(url, headers) {
 }
 
 async function checkV2Ready(baseUrl) {
-  const ready = await fetchText(`${baseUrl}/v2/health/ready`, {});
+  const ready = await fetchText(`${baseUrl}/health/ready`, {});
   if (!ready.ok || !ready.body.includes("Database compatibility validated")) return false;
-  const list = await fetchText(`${baseUrl}/v2/watchlists`, { Accept: "application/json" });
+  const list = await fetchText(`${baseUrl}/watchlists`, { Accept: "application/json" });
   return list.ok;
 }
 

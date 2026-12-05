@@ -1,10 +1,10 @@
 # Janus MCP
 
-Janus v1 exposes its production MCP server at `https://<janus-hostname>/mcp` from the same service as the web application. During the v2 transition, Rust v2 also exposes its ported MCP subset at `https://<janus-hostname>/v2/mcp` (see [`v2/README.md`](../v2/README.md) and [`v2/PARITY.md`](../v2/PARITY.md)); existing MCP clients stay on v1 `/mcp` until cutover. Neither surface introduces a second identity system or separate auth deployment.
+After the root cutover, Rust v2 exposes the production MCP server at `https://<janus-hostname>/mcp` from the same service as the public web UI. Legacy Node v1 MCP remains reachable at `https://<janus-hostname>/v1/mcp` when Traefik strips `/v1` before the v1 container (see [`deploy/README.md`](../deploy/README.md)). Old `/v2/mcp` URLs permanently redirect to `/mcp`. Neither surface introduces a second identity system or separate auth deployment.
 
 ## Cloudflare Access setup
 
-The existing hostname-wide Cloudflare Access self-hosted application must continue to cover the Janus hostname, including `/mcp` and `/v2/mcp`.
+The existing hostname-wide Cloudflare Access self-hosted application must continue to cover the Janus hostname, including `/mcp`, `/v1/mcp`, and legacy `/v2/mcp` redirects.
 
 1. In Cloudflare Zero Trust, open **Access controls → Applications**.
 2. Edit the existing self-hosted application that matches the Janus hostname.

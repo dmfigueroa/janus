@@ -190,7 +190,7 @@ pub async fn compatibility(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    let mcp = request.uri().path() == "/v2/mcp";
+    let mcp = request.uri().path() == "/mcp";
     let deleting = request.method() == axum::http::Method::DELETE;
     let posting = request.method() == axum::http::Method::POST;
     let mut response = next.run(request).await;

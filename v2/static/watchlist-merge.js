@@ -219,8 +219,8 @@ class WatchlistMerge extends HTMLElement {
       form.append(input);
     });
     form.method = "get";
-    form.setAttribute("action", "/v2/watchlists/merge");
-    form.setAttribute("hx-get", "/v2/watchlists/merge");
+    form.setAttribute("action", "/watchlists/merge");
+    form.setAttribute("hx-get", "/watchlists/merge");
     form.removeAttribute("hx-post");
     form.requestSubmit();
   }

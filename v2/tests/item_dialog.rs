@@ -64,7 +64,7 @@ fn internal_rejection() -> ItemEditRejection {
 fn for_item_posts_to_the_item_path() {
     assert_eq!(
         ItemEditForm::for_item(&stored_item()).action,
-        "/v2/watchlists/41/items/101"
+        "/watchlists/41/items/101"
     );
 }
 

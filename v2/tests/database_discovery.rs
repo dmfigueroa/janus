@@ -406,7 +406,7 @@ async fn mcp_deleting_session_makes_later_list_not_found() {
         .oneshot(
             Request::builder()
                 .method("DELETE")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("mcp-session-id", &session)
                 .header("host", "localhost:3001")
                 .body(Body::empty())
@@ -1278,7 +1278,7 @@ async fn web_discovery_invalid_cursor_is_bad_request() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists?cursor=invalid")
+                .uri("/watchlists?cursor=invalid")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1296,7 +1296,7 @@ async fn web_discovery_closed_pool_is_internal_error_without_pool_details() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )

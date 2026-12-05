@@ -9,7 +9,7 @@ const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfill
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
-  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/v2/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
+  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
 }
 
 function detailHtml(rowsHtml, query = "") {
@@ -17,7 +17,7 @@ function detailHtml(rowsHtml, query = "") {
 }
 
 function editFormHtml() {
-  return `<form id="item-edit-form" class="dialog-form" method="post" action="/v2/watchlists/41/items/101" hx-post="/v2/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" placeholder="YYYY-MM-DD or YYYY" /><button type="button" data-clear-release-date>Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" /><div data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/current.jpg" alt="Poster preview for Movie" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button><button type="submit">Save</button></footer></form>`;
+  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/101" hx-post="/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" placeholder="YYYY-MM-DD or YYYY" /><button type="button" data-clear-release-date>Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" /><div data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/current.jpg" alt="Poster preview for Movie" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button><button type="submit">Save</button></footer></form>`;
 }
 
 function patchDom(window) {
@@ -37,7 +37,7 @@ function installItemEditModules(window) {
 
 function openStandalone(markup) {
   const dom = new JSDOM(markup, {
-    url: "https://janus.example/v2/watchlists/41",
+    url: "https://janus.example/watchlists/41",
     runScripts: "outside-only",
   });
   patchDom(dom.window);
@@ -146,7 +146,7 @@ async function runHtmxEdit({ refreshedRows, query, expectedFocusId }) {
   const server = createEditServer(refreshedRows, query);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dom = new JSDOM(detailHtml(itemRow(101, "Movie"), query), {
-    url: `http://127.0.0.1:${server.address().port}/v2/watchlists/41?query=${query}`,
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41?query=${query}`,
     runScripts: "outside-only",
   });
   try {

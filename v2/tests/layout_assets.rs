@@ -25,7 +25,7 @@ async fn shared_layout_references_every_versioned_entry_asset() {
     let response = janus_v2::database_router(database)
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -45,7 +45,7 @@ async fn shared_layout_uses_importmap_and_module_scripts() {
     let response = janus_v2::database_router(database)
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -63,7 +63,7 @@ async fn shared_layout_does_not_reference_unversioned_app_css() {
     let response = janus_v2::database_router(database)
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )

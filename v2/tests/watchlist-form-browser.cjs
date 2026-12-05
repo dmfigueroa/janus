@@ -13,7 +13,7 @@ function dialogPage() {
     <p id="notification" role="status" aria-live="polite" hidden></p>
     <dialog id="watchlist-dialog" closedby="any" aria-labelledby="watchlist-dialog-title" data-watchlist-dialog>
       <header><h2 id="watchlist-dialog-title">Create watchlist</h2></header>
-      <form id="watchlist-form" hx-post="/v2/watchlists" hx-target="#watchlist-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-dialog button" hx-indicator="#watchlist-form-pending">
+      <form id="watchlist-form" hx-post="/watchlists" hx-target="#watchlist-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-dialog button" hx-indicator="#watchlist-form-pending">
         <label for="watchlist-name">Name</label>
         <input id="watchlist-name" name="name" value="" autofocus />
         <textarea id="watchlist-description" name="description"></textarea>
@@ -27,7 +27,7 @@ function dialogPage() {
 
 function openPage() {
   const dom = new JSDOM(dialogPage(), {
-    url: "https://janus.example/v2/watchlists",
+    url: "https://janus.example/watchlists",
     runScripts: "outside-only",
   });
   const { window } = dom;

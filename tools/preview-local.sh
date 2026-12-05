@@ -80,8 +80,8 @@ v2_pid=$!
 DATABASE_URL="$database" "${pinned_node[@]}" pnpm run dev &
 v1_pid=$!
 
-wait_for_url "v2" "http://127.0.0.1:3001/v2/health/live" "$v2_pid"
+wait_for_url "v2" "http://127.0.0.1:3001/health/live" "$v2_pid"
 wait_for_url "v1" "http://localhost:3000" "$v1_pid"
 
-printf 'v1: http://localhost:3000\nv2: http://localhost:3001/v2\ndb: %s\npreview ready\n' "$database"
+printf 'v1: http://localhost:3000\nv2: http://localhost:3001\ndb: %s\npreview ready\n' "$database"
 wait

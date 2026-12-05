@@ -484,7 +484,7 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
     let paused = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/pause",
+            "/watchlists/41/pause",
             "application/json",
             false,
             "{}".into(),
@@ -503,7 +503,7 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
     let skipped = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/skip",
+            "/watchlists/41/skip",
             "application/json",
             false,
             "{}".into(),
@@ -525,7 +525,7 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
     let missing = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/999999/resume",
+            "/watchlists/999999/resume",
             "application/json",
             false,
             "{}".into(),
@@ -536,7 +536,7 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
 
     let resumed = app
         .oneshot(post(
-            "/v2/watchlists/41/resume",
+            "/watchlists/41/resume",
             "application/json",
             false,
             "{}".into(),
@@ -559,7 +559,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
     let response = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/pause",
+            "/watchlists/41/pause",
             "application/x-www-form-urlencoded",
             true,
             "surface=browse".into(),
@@ -576,7 +576,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
     let watch_now = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/pause",
+            "/watchlists/41/pause",
             "application/x-www-form-urlencoded",
             true,
             "surface=watch-now".into(),
@@ -592,7 +592,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
 
     let rejected = app
         .oneshot(post(
-            "/v2/watchlists/41/skip",
+            "/watchlists/41/skip",
             "application/x-www-form-urlencoded",
             true,
             "surface=watch-now".into(),
@@ -614,7 +614,7 @@ async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
     let rotated = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/rotate",
+            "/watchlists/41/rotate",
             "application/json",
             false,
             json!({"itemId": 101, "action": "watched"}).to_string(),
@@ -634,7 +634,7 @@ async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
 
     let undone = app
         .oneshot(post(
-            "/v2/watchlists/41/undo",
+            "/watchlists/41/undo",
             "application/json",
             false,
             json!({
@@ -658,7 +658,7 @@ async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
-            "/v2/watchlists/41/rotate",
+            "/watchlists/41/rotate",
             "application/x-www-form-urlencoded",
             true,
             "surface=watch-now&itemId=101&action=skip".into(),
@@ -682,7 +682,7 @@ async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
     let rotated = app
         .clone()
         .oneshot(post(
-            "/v2/watchlists/41/rotate",
+            "/watchlists/41/rotate",
             "application/x-www-form-urlencoded",
             true,
             "surface=browse&query=collection&cursor=&itemId=101&action=skip".into(),
@@ -709,7 +709,7 @@ async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
 
     let undone = app
         .oneshot(post(
-            "/v2/watchlists/41/undo",
+            "/watchlists/41/undo",
             "application/x-www-form-urlencoded",
             true,
             format!(
@@ -741,7 +741,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
     let app = janus_v2::database_router(lists.0.clone());
     let watch_now = app
         .clone()
-        .oneshot(Request::builder().uri("/v2").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(watch_now.status(), axum::http::StatusCode::OK);
@@ -765,7 +765,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
     let browse = app
         .oneshot(
             Request::builder()
-                .uri("/v2/watchlists")
+                .uri("/watchlists")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -775,7 +775,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
     assert!(browse.contains("Pause watchlist"), "{browse}");
     assert!(browse.contains("Watchlist actions for"), "{browse}");
     assert!(
-        browse.contains("hx-post=\"/v2/watchlists/41/rotate\""),
+        browse.contains("hx-post=\"/watchlists/41/rotate\""),
         "{browse}"
     );
 }

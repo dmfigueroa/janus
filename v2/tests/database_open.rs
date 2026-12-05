@@ -51,7 +51,7 @@ async fn existing_wal_database_remains_readable() {
     assert_eq!(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap()
         )
@@ -82,7 +82,7 @@ async fn reads_refresh_progress_after_v1_mutate_without_restart() {
     let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
     let read = || {
         Request::builder()
-            .uri("/v2/watchlists/41")
+            .uri("/watchlists/41")
             .body(Body::empty())
             .unwrap()
     };
@@ -107,7 +107,7 @@ async fn reads_refresh_release_order_and_year_headings_after_v1_write() {
     let released = body(
         app.oneshot(
             Request::builder()
-                .uri("/v2/watchlists/41")
+                .uri("/watchlists/41")
                 .body(Body::empty())
                 .unwrap(),
         )

@@ -4,7 +4,7 @@ Creating and editing a watchlist lets a user add a new list with a name, optiona
 
 ## Sub-features
 
-- `create-v2-desktop` opens the native create dialog from the `Create New List` tile on `/v2/watchlists`, saves via HTMX, and refreshes the grid.
+- `create-v2-desktop` opens the native create dialog from the `Create New List` tile on `/watchlists`, saves via HTMX, and refreshes the grid.
 - `create-v2-mobile` opens the same create dialog from the floating `Create watchlist` button at `390x844`.
 - `create-v1-desktop` opens the Chakra create dialog from `Create New List` on `/watchlists` and saves a new list.
 - `create-cancel` closes the create dialog without inserting a watchlist row.
@@ -13,9 +13,9 @@ Creating and editing a watchlist lets a user add a new list with a name, optiona
 
 ## How to get to it (user POV)
 
-- Desktop (`1280x800`): choose the `Create New List` tile on `/watchlists` (v1) or `/v2/watchlists` (v2).
-- Mobile (`390x844`): choose the floating `Create watchlist` button on `/watchlists` (v1) or `/v2/watchlists` (v2).
-- Edit on v2: open `/v2/watchlists/{id}`, choose `Watchlist actions`, then choose `Edit watchlist`.
+- Desktop (`1280x800`): choose the `Create New List` tile on `/watchlists` (v1) or `/watchlists` (v2).
+- Mobile (`390x844`): choose the floating `Create watchlist` button on `/watchlists` (v1) or `/watchlists` (v2).
+- Edit on v2: open `/watchlists/{id}`, choose `Watchlist actions`, then choose `Edit watchlist`.
 - Edit on v1: open `/watchlists/{id}`, choose `Watchlist actions`, then choose `Edit watchlist`.
 
 ## Driving it with verify-janus
@@ -29,7 +29,7 @@ Preconditions:
   ```bash
   .agents/skills/verify/scripts/verify-janus drive --run-id crud --target v2 --viewport 1280x800 --feature create-and-edit-watchlist --evidence-name v2-cancel <<'EOF'
   [
-    { "op": "goto", "path": "/v2/watchlists" },
+    { "op": "goto", "path": "/watchlists" },
     { "op": "click", "target": "role=button,name=Create New List" },
     { "op": "wait", "target": "css=#watchlist-dialog", "state": "visible" },
     { "op": "fill", "target": "label=Name", "value": "Discard Draft" },
@@ -45,7 +45,7 @@ Preconditions:
   ```bash
   .agents/skills/verify/scripts/verify-janus drive --run-id crud --target v2 --viewport 1280x800 --feature create-and-edit-watchlist --evidence-name v2-create <<'EOF'
   [
-    { "op": "goto", "path": "/v2/watchlists" },
+    { "op": "goto", "path": "/watchlists" },
     { "op": "click", "target": "role=button,name=Create New List" },
     { "op": "wait", "target": "css=#watchlist-dialog", "state": "visible" },
     { "op": "fill", "target": "label=Name", "value": "Sci-Fi Classics" },
@@ -55,7 +55,7 @@ Preconditions:
     { "op": "click", "target": "role=button,name=Create watchlist" },
     { "op": "wait", "target": "css=#watchlist-dialog", "state": "hidden" },
     { "op": "expectText", "target": "css=#watchlist-browse", "text": "Sci-Fi Classics" },
-    { "op": "goto", "path": "/v2/watchlists" },
+    { "op": "goto", "path": "/watchlists" },
     { "op": "expectText", "target": "css=#watchlist-browse", "text": "Sci-Fi Classics" },
     { "op": "aria", "file": "v2-after-create.aria.txt" },
     { "op": "screenshot", "file": "v2-after-create.png" }
@@ -63,11 +63,11 @@ Preconditions:
   EOF
   ```
   The dialog closes, the grid refreshes via HTMX, and `Sci-Fi Classics` survives a full reload (in the collapsible `Empty` section or visible grid).
-- **Edit the new watchlist on v2.** Open `/v2/watchlists/5`, open `Watchlist actions`, choose `Edit watchlist`, rename to `Sci-Fi Essentials`, switch description, and save. Run:
+- **Edit the new watchlist on v2.** Open `/watchlists/5`, open `Watchlist actions`, choose `Edit watchlist`, rename to `Sci-Fi Essentials`, switch description, and save. Run:
   ```bash
   .agents/skills/verify/scripts/verify-janus drive --run-id crud --target v2 --viewport 1280x800 --feature create-and-edit-watchlist --evidence-name v2-edit <<'EOF'
   [
-    { "op": "goto", "path": "/v2/watchlists/5" },
+    { "op": "goto", "path": "/watchlists/5" },
     { "op": "expectText", "target": "role=heading,name=Sci-Fi Classics", "text": "Sci-Fi Classics" },
     { "op": "click", "target": "role=button,name=Watchlist actions" },
     { "op": "click", "target": "role=button,name=Edit watchlist" },
@@ -101,7 +101,7 @@ Preconditions:
 
 ## Gotchas
 
-- Newly created watchlists have 0 items, so on both v1 and v2 home screens they appear inside the collapsible `Empty` `<details>` section (`summary` text `Empty (1)`). The text still exists in `#watchlist-browse`, but clicking the card visually requires expanding `Empty` first or navigating to `/v2/watchlists/5`.
+- Newly created watchlists have 0 items, so on both v1 and v2 home screens they appear inside the collapsible `Empty` `<details>` section (`summary` text `Empty (1)`). The text still exists in `#watchlist-browse`, but clicking the card visually requires expanding `Empty` first or navigating to `/watchlists/5`.
 - On mobile (`390x844`), use `role=button,name=Create watchlist` instead of `role=button,name=Create New List` because the create tile is hidden below the `md` breakpoint.
 - Submitting an empty description on edit stores `NULL` in SQLite (matching v1 semantics); assert `description === null`, not `""`.
 - v2 does not yet implement delete or pause actions; test those on v1 (`Watchlist actions` menu on `/watchlists/{id}`).

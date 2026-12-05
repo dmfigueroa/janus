@@ -11,8 +11,8 @@ The watchlist detail timeline lets a user view items in release or custom order,
 
 ## How to get to it (user POV)
 
-- Open `/watchlists` (v1) or `/v2/watchlists` (v2) and choose a watchlist card such as `Marvel Cinematic Universe`.
-- Visit `/watchlists/1` (v1) or `/v2/watchlists/1` (v2) directly.
+- Open `/watchlists` (v1) or `/watchlists` (v2) and choose a watchlist card such as `Marvel Cinematic Universe`.
+- Visit `/watchlists/1` (v1) or `/watchlists/1` (v2) directly.
 
 ## Driving it with verify-janus
 
@@ -43,11 +43,11 @@ Preconditions:
   EOF
   ```
   Progress updates from `6/9 Watched` to `7/9 Watched` (`78% Complete`) and the button flips to `Mark Black Panther unwatched`.
-- **Confirm persistence on v2 and filter v2 timeline.** Open `/v2/watchlists/1`, verify `7/9 Watched`, then choose `All` to show watched runs inline. Run:
+- **Confirm persistence on v2 and filter v2 timeline.** Open `/watchlists/1`, verify `7/9 Watched`, then choose `All` to show watched runs inline. Run:
   ```bash
   .agents/skills/verify/scripts/verify-janus drive --run-id timeline --target v2 --viewport 1280x800 --feature watchlist-timeline-and-progress --evidence-name v2-timeline <<'EOF'
   [
-    { "op": "goto", "path": "/v2/watchlists/1" },
+    { "op": "goto", "path": "/watchlists/1" },
     { "op": "expectText", "text": "7/9 Watched" },
     { "op": "click", "target": "role=button,name=All" },
     { "op": "expectUrl", "contains": "unwatched=false" },
@@ -67,6 +67,6 @@ Preconditions:
 
 ## Gotchas
 
-- v2 status buttons and the quiet-watch item post an explicit `isWatched` flag to `/v2/watchlists/{id}/items/{item_id}/watched`. Quiet watch sends `updateWatchlistRecency=false` and leaves `last_watched_at` unchanged. A non-success response reloads the timeline through `#reorder-recovery`. Remove, move, and Watch Now stay on v1.
+- v2 status buttons and the quiet-watch item post an explicit `isWatched` flag to `/watchlists/{id}/items/{item_id}/watched`. Quiet watch sends `updateWatchlistRecency=false` and leaves `last_watched_at` unchanged. A non-success response reloads the timeline through `#reorder-recovery`. Remove, move, and Watch Now stay on v1.
 - v2 detail filters use the same `All` / `Unwatched` segmented control as v1. Search and filter requests swap only `.timeline` (so `#query` stays live) after a short input delay; filter buttons apply immediately.
 - Both versions default to `Unwatched`, which collapses consecutive watched runs (`N watched items hidden`). Choosing `All` shows watched rows inline.

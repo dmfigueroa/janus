@@ -113,7 +113,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -147,7 +147,7 @@ async fn init_session(app: &axum::Router) -> String {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -169,7 +169,7 @@ async fn tool_call(app: &axum::Router, session: &str, name: &str, arguments: Val
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v2/mcp")
+                .uri("/mcp")
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
@@ -329,7 +329,7 @@ async fn web_search_shows_authors_only_for_books() {
     let (status, book) = web(
         &harness.app,
         "GET",
-        "/v2/search?query=Dune&type=book",
+        "/search?query=Dune&type=book",
         &[("hx-request", "true")],
         "",
     )
@@ -341,7 +341,7 @@ async fn web_search_shows_authors_only_for_books() {
     let (status, game) = web(
         &harness.app,
         "GET",
-        "/v2/search?query=Hades&type=game",
+        "/search?query=Hades&type=game",
         &[("hx-request", "true")],
         "",
     )
@@ -464,7 +464,7 @@ async fn web_add_game_reports_durable_row() {
     let (status, body) = web(
         &harness.app,
         "POST",
-        "/v2/search/add",
+        "/search/add",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),

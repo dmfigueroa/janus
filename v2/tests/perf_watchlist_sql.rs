@@ -77,7 +77,7 @@ async fn timed_reorder(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/v2/watchlists/{watchlist_id}/reorder"))
+                .uri(format!("/watchlists/{watchlist_id}/reorder"))
                 .header("content-type", "application/json")
                 .body(json_reorder_body(moved, reference, "before"))
                 .unwrap(),

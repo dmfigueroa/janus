@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 /// A static file embedded with the URL version derived from its bytes.
 pub struct EmbeddedAsset {
-    /// Path below `/v2/static`, using `/` as the separator.
+    /// Path below `/static`, using `/` as the separator.
     pub path: &'static str,
     /// Content version of [`Self::bytes`].
     pub version: &'static str,

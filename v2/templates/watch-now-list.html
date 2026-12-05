@@ -4,7 +4,7 @@
     <p class="lineup-empty" role="status">
       No lineups have eligible watchlists. Customize your lineups or add items to your lists.
     </p>
-    <a class="lineup-empty-action" href="/v2/watchlists">View My Lists</a>
+    <a class="lineup-empty-action" href="/watchlists">View My Lists</a>
   </div>
   {% else %}
   <div class="watch-now-lineups">
@@ -40,7 +40,7 @@
         <p class="lineup-upcoming-label">Coming up after these</p>
         <div class="lineup-chips">
           {% for chip in lineup.upcoming %}
-          <a class="lineup-chip" href="/v2/watchlists/{{chip.watchlist_id}}">
+          <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}">
             <span class="lineup-chip-label">{{chip.label}}</span>
           </a>
           {% endfor %}

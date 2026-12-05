@@ -32,7 +32,7 @@ struct Asset {
 
 impl Asset {
     fn url(&self) -> String {
-        format!("/v2/static/{}?v={}", self.path, self.version)
+        format!("/static/{}?v={}", self.path, self.version)
     }
 }
 

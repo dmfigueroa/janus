@@ -52,7 +52,7 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
                 format!("custom-{}", custom.identity.id),
                 true,
                 custom.identity.id,
-                Some(format!("/v2/rotations/custom/{}", custom.identity.id)),
+                Some(format!("/rotations/custom/{}", custom.identity.id)),
                 format!("Custom · {configured} {list_word} · {eligible} available now"),
             )
         }
@@ -203,8 +203,8 @@ impl LineupEditorView {
         let selected_count = choices.iter().filter(|choice| choice.checked).count();
         let has_visible_choices = choices.iter().any(|choice| choice.visible);
         let action = match lineup_id {
-            Some(id) => format!("/v2/rotations/custom/{id}"),
-            None => "/v2/rotations".to_owned(),
+            Some(id) => format!("/rotations/custom/{id}"),
+            None => "/rotations".to_owned(),
         };
         Self {
             is_edit,
@@ -247,7 +247,7 @@ impl LineupDeleteView {
         Self {
             lineup_id: lineup.identity.id,
             name: lineup.identity.name.clone(),
-            action: format!("/v2/rotations/custom/{}/delete", lineup.identity.id),
+            action: format!("/rotations/custom/{}/delete", lineup.identity.id),
             error,
         }
     }

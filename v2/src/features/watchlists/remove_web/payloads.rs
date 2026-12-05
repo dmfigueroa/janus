@@ -152,7 +152,7 @@ impl Client {
         }
         if self.format.representation() == Representation::Html {
             return with_api_vary(see_other_owned(format!(
-                "/v2/watchlists/{}",
+                "/watchlists/{}",
                 event.watchlist_id
             )));
         }
