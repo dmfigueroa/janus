@@ -175,7 +175,7 @@ validation. Web and MCP build an operation-specific discovery request
 typed operation and project the typed `ItemPage` / `SummaryPage` result themselves. Legacy
 MCP coercion, unknown-field filtering and JSON envelopes stay in `mcp.rs`.
 
-The browse home is separate from MCP discovery. `browse.rs` turns one typed summary snapshot
+The browse home is separate from MCP discovery. `browse/` turns one typed summary snapshot
 into v1-style cards: stored recency ordering, NFC-plus-lowercase name matching, bound
 continuation cursors, lifecycle sections, cover selection, progress, next-item labels and
 paused dates. A Light DOM `<watchlist-browser>` owns search, continuation, busy state, status
@@ -185,7 +185,7 @@ an older page request instead of allowing stale results to win. The server-rende
 still replaces the current result page and remains bound to the normalized query.
 `snapshot.rs` reads the home summaries in one transaction with grouped counts
 and mode-specific ranked selections instead of loading every item or issuing per-list
-queries. `web.rs` chooses the full page or the grid fragment;
+queries. `web/` chooses the full page or the grid fragment;
 HTMX search and pagination swap only `#watchlist-browse` and push the new URL. A
 shared layout provides the v1 bottom navigation on the home and detail pages. Delete is
 on the detail header menu and the shared card menu. Merge selection stays in `<watchlist-merge>` while
