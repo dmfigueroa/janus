@@ -89,6 +89,13 @@ The existing directory must be mounted, including WAL/SHM sidecars.
   left out of the binary and are not served. HTML responses are the deploy's unversioned
   entry point, so every GET page and fragment is served `Cache-Control: no-cache` with a
   content ETag and answers a matching `If-None-Match` with `304`.
+- `/v2/manifest.webmanifest` and `/v2/sw.js`: build-derived PWA install and update assets.
+  The manifest keeps v1's name, standalone display, `lang`, pink theme, dark background and
+  icons while moving `start_url` and `scope` to `/v2/`. The worker precaches only this
+  build's content-addressed `/v2/static/*` URLs under a `janus-v2-*` cache, leaves pages and
+  fragments network-only, and never introduces offline writes. `v2/static/pwa.js` registers
+  it under the `/v2/` scope, shows a persistent `Update available` status for a waiting
+  worker, and reloads after `SKIP_WAITING`. V1 keeps `/` and its own Workbox caches.
 - `/v2/watchlists`: v1-style home grid with covers, progress, next item, paused dates,
   lifecycle sections, Unicode name search and continuation pages. Search swaps only the grid
   through HTMX and keeps the URL in sync. Create tile and mobile button open the native dialog.
@@ -209,14 +216,21 @@ request runs the same command in the V2 DOM Tests job, so a failing DOM regressi
 check.
 
 V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
-`v2/tests/layout-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`, and
-`v2/tests/reorder-lifecycle-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
+`v2/tests/layout-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
+`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/search-layout-browser.cjs`, and
+`v2/tests/pwa-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
 to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
 `PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
 the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch
 with the playwright-core default executable. Install those browsers once with
 `pnpm exec playwright-core install chromium webkit`. The Rust Tests job runs this script from
 the repository root with `PLAYWRIGHT_BROWSERS=chromium,webkit`.
+
+PWA install and update (`pwa-browser.cjs`) checks the manifest link and fields, the `/v2/`
+worker scope, content-addressed static precaching without page caching, an emulated waiting
+update that shows the prompt and activates on `Update`, and prompt containment at `390x844`
+and `1280x800`. It runs in a secure localhost context and does not claim physical-device or
+deployed install evidence.
 
 Dialog viewport layout (`dialog-layout-browser.cjs`) checks that the dialog stays inside the
 viewport at `1280x900` and `390x844` after the page scrolls.

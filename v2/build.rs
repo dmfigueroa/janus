@@ -11,13 +11,16 @@ use std::{
 
 fn main() {
     let static_dir = Path::new("static");
+    let pwa_dir = Path::new("pwa");
     println!("cargo:rerun-if-changed={}", static_dir.display());
+    println!("cargo:rerun-if-changed={}", pwa_dir.display());
 
     let assets = embedded_assets(static_dir);
-    let manifest = render_manifest(&assets);
-    let output =
-        PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR")).join("static_assets.rs");
-    fs::write(output, manifest).expect("static asset manifest must be writable");
+    let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    fs::write(output.join("static_assets.rs"), render_manifest(&assets))
+        .expect("static asset manifest must be writable");
+    fs::write(output.join("pwa_assets.rs"), render_pwa(&assets, pwa_dir))
+        .expect("PWA manifest must be writable");
 }
 
 struct Asset {
@@ -118,6 +121,9 @@ fn render_manifest(assets: &[Asset]) -> String {
 
     let mut names = HashMap::new();
     for asset in assets {
+        if asset.path.starts_with("icons/") {
+            continue;
+        }
         let name = constant_name(&asset.path);
         if let Some(previous) = names.insert(name.clone(), asset.path.clone()) {
             panic!(
@@ -152,10 +158,79 @@ fn constant_name(path: &str) -> String {
 
 /// Lowercase hexadecimal SHA-256 digest of `bytes`.
 fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
+    let mut version = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(version, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    version
+}
+
+/// Generated PWA sources and the cache version derived from every browser asset.
+fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> String {
+    let manifest_template = read_template(pwa_dir, "manifest.webmanifest");
+    let worker_template = read_template(pwa_dir, "service-worker.js");
+    let version = pwa_version(assets, &manifest_template, &worker_template);
+    let precache_urls = assets
+        .iter()
+        .map(|asset| format!("  {:?},", asset.url()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let manifest = manifest_template
+        .replace("__ICON_192_URL__", &asset_url(assets, "icons/icon-192.png"))
+        .replace("__ICON_512_URL__", &asset_url(assets, "icons/icon-512.png"));
+    let worker = worker_template
+        .replace("__PWA_VERSION__", &version)
+        .replace("__PRECACHE_URLS__", &format!("[\n{precache_urls}\n]"));
+
+    let mut code = String::new();
+    writeln!(code, "pub const PWA_VERSION: &str = {version:?};")
+        .expect("writing to a String cannot fail");
+    push_generated_constant(&mut code, "MANIFEST_BODY", &manifest);
+    push_generated_constant(&mut code, "SERVICE_WORKER_BODY", &worker);
+    code
+}
+
+fn read_template(directory: &Path, name: &str) -> String {
+    fs::read_to_string(directory.join(name))
+        .unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
+}
+
+fn asset_url(assets: &[Asset], path: &str) -> String {
+    assets
+        .iter()
+        .find(|asset| asset.path == path)
+        .map(Asset::url)
+        .unwrap_or_else(|| panic!("PWA asset {path} must be embedded"))
+}
+
+fn pwa_version(assets: &[Asset], manifest: &str, worker: &str) -> String {
+    let mut hasher = Sha256::new();
+    for asset in assets {
+        hasher.update(asset.path.as_bytes());
+        hasher.update([0]);
+        hasher.update(asset.version.as_bytes());
+        hasher.update(b"\n");
+    }
+    hasher.update(manifest.as_bytes());
+    hasher.update(worker.as_bytes());
+    let digest = hasher.finalize();
     let mut version = String::with_capacity(digest.len() * 2);
     for byte in digest {
         write!(version, "{byte:02x}").expect("writing to a String cannot fail");
     }
     version
+}
+
+fn push_generated_constant(code: &mut String, name: &str, content: &str) {
+    let version = sha256_hex(content.as_bytes());
+    let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"))
+        .join(format!("{}.{name}", version));
+    fs::write(&path, content).expect("generated PWA file must be writable");
+    writeln!(
+        code,
+        "pub const {name}: &str = include_str!({:?});\npub const {name}_ETAG: &str = {etag:?};",
+        path.to_str().expect("generated paths must be UTF-8"),
+        etag = format!("\"{version}\""),
+    )
+    .expect("writing to a String cannot fail");
 }
