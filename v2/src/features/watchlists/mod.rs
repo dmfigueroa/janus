@@ -4,7 +4,14 @@ use sea_orm::DatabaseConnection;
 pub struct Watchlists(pub DatabaseConnection);
 
 pub use delete::DeleteOutcome;
+pub use item_metadata::{
+    FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges,
+};
 pub use item_order::ItemOrderMode;
+pub use lifecycle::{
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoCard,
+    UndoOutcome,
+};
 pub use media_type::MediaType;
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::all_summaries_in;
@@ -13,11 +20,7 @@ pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
     compare_recency, progress, stats_from_items,
 };
-pub use write::{
-    CardAction, CardReceipt, FieldPatch, ItemMetadataError, ItemTitle, LifecycleOutcome,
-    PosterPath, ReleaseDate, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome, SkipOutcome,
-    UndoCard, UndoOutcome, WatchlistItemChanges,
-};
+pub use write::{SetWatched, SetWatchedOutcome};
 
 mod delete;
 mod item_order;
@@ -55,4 +58,6 @@ pub mod reorder;
 mod timeline;
 pub use timeline::{TimelineFilters, TimelineView};
 
+mod item_metadata;
+mod lifecycle;
 mod write;
