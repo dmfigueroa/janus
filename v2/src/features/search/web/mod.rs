@@ -1,8 +1,3 @@
-//! `/search` page, result fragment, detail sheet, and add form.
-//!
-//! The sheet is the search hit the browser already has. Adding a title calls
-//! the addition operation, which finishes provider HTTP before the write.
-
 mod form;
 mod json;
 mod respond;
@@ -79,7 +74,6 @@ pub(crate) struct CustomItemFormInput {
     overview: String,
 }
 
-/// Full search document, a screen or results fragment, or the JSON envelope.
 pub(crate) async fn search(
     State(state): State<AppState>,
     format: ResponseFormat,
@@ -120,7 +114,6 @@ pub(crate) async fn search(
     }
 }
 
-/// Detail sheet for one search hit. The hit fields are the sheet; TMDB is not called again.
 pub(crate) async fn detail(
     State(state): State<AppState>,
     format: ResponseFormat,
@@ -271,7 +264,6 @@ pub(crate) async fn prepare_custom_item(
     response
 }
 
-/// HTMX success is `204` plus `search-added`; failures swap an alert.
 pub(crate) async fn add(
     State(state): State<AppState>,
     format: ResponseFormat,
