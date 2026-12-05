@@ -1,86 +1,17 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const http = require("node:http");
 const path = require("node:path");
-const { JSDOM } = require("jsdom");
-const { patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
-
-const root = path.resolve(__dirname, "..");
-const htmxSource = fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8");
-const syncAttribute = 'hx-sync="#list-requests:queue all"';
-
-function button(id, url, synced) {
-  const sync = synced ? ` ${syncAttribute}` : "";
-  return `<button id="${id}" hx-post="${url}" hx-target="#list" hx-swap="outerHTML"${sync}>${id}</button>`;
-}
-
-function page({ synced, outside = false }) {
-  const trailing = outside ? button("outside", "/outside", synced) : "";
-  const list = `${button("first", "/first", synced)}${button("second", "/second", synced)}`;
-  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><div id="list-requests"><div id="list">${list}</div>${trailing}</div></body></html>`;
-}
-
-function hold(gates, url) {
-  let release = () => {};
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  gates.set(url, gate);
-  return release;
-}
-
-async function waitFor(predicate) {
-  const deadline = Date.now() + 1000;
-  while (!predicate()) {
-    if (Date.now() > deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  return true;
-}
-
-async function open(markup) {
-  const gates = new Map();
-  const seen = [];
-  const connectedSwaps = [];
-  const server = http.createServer(async (request, response) => {
-    seen.push(request.url);
-    const gate = gates.get(request.url);
-    if (gate) await gate;
-    response.writeHead(200, { "content-type": "text/html" });
-    response.end(`<div id="list" data-gen="${request.url}">${request.url}</div>`);
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  const dom = new JSDOM(markup, {
-    url: `http://127.0.0.1:${port}/`,
-    runScripts: "outside-only",
-  });
-  patchXPathEvaluate(dom.window);
-  dom.window.document.addEventListener("htmx:beforeSwap", (event) => {
-    connectedSwaps.push(event.detail.target?.isConnected === true);
-  });
-  dom.window.eval(htmxSource);
-  return {
-    dom,
-    seen,
-    gates,
-    connectedSwaps,
-    close: async () => {
-      dom.window.close();
-      await new Promise((resolve) => server.close(resolve));
-    },
-  };
-}
-
-function liveGen(window) {
-  return window.document.getElementById("list")?.dataset.gen ?? "";
-}
-
-async function click(window, id) {
-  window.document.getElementById(id).click();
-  await new Promise((resolve) => window.setTimeout(resolve, 20));
-}
+const {
+  click,
+  hold,
+  liveGen,
+  mixedPage,
+  open,
+  page,
+  root,
+  waitFor,
+} = require("./list-sync-session.cjs");
 
 test("overlapping list swaps without hx-sync apply the slower response to a detached list", async () => {
   const session = await open(page({ synced: false }));
@@ -136,6 +67,50 @@ test("a trigger outside the list queues on the same host and then updates the li
     assert.equal(session.connectedSwaps.every(Boolean), true);
   } finally {
     release();
+    await session.close();
+  }
+});
+
+test("a detached in-list trigger does not stall the next queued request", async () => {
+  const session = await open(mixedPage("/search-a"));
+  const release = hold(session.gates, "/search-a");
+  try {
+    await click(session.dom.window, "search-a");
+    assert.equal(await waitFor(() => session.seen.includes("/search-a")), true);
+    await click(session.dom.window, "card");
+    await click(session.dom.window, "search-b");
+    assert.deepEqual(session.seen, ["/search-a"]);
+    release();
+    assert.equal(await waitFor(() => liveGen(session.dom.window) === "/search-b"), true);
+    assert.deepEqual(session.seen, ["/search-a", "/search-b"]);
+    assert.equal(session.connectedSwaps.every(Boolean), true);
+  } finally {
+    release();
+    await session.close();
+  }
+});
+
+test("a queued in-list trigger still runs when the list stays connected", async () => {
+  const session = await open(mixedPage("/noop"));
+  const releaseNoop = hold(session.gates, "/noop");
+  const releaseCard = hold(session.gates, "/card");
+  try {
+    await click(session.dom.window, "search-a");
+    assert.equal(await waitFor(() => session.seen.includes("/noop")), true);
+    await click(session.dom.window, "card");
+    await click(session.dom.window, "search-b");
+    assert.deepEqual(session.seen, ["/noop"]);
+    releaseNoop();
+    assert.equal(await waitFor(() => session.seen.includes("/card")), true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(session.seen, ["/noop", "/card"]);
+    releaseCard();
+    assert.equal(await waitFor(() => liveGen(session.dom.window) === "/search-b"), true);
+    assert.deepEqual(session.seen, ["/noop", "/card", "/search-b"]);
+    assert.equal(session.connectedSwaps.every(Boolean), true);
+  } finally {
+    releaseNoop();
+    releaseCard();
     await session.close();
   }
 });
