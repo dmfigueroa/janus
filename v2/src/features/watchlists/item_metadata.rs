@@ -1,5 +1,6 @@
 use super::Watchlists;
 use super::write::UpdateOutcome;
+use chrono::NaiveDate;
 use sea_orm::{ConnectionTrait, DbErr};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,10 +86,16 @@ impl ReleaseDate {
             && bytes[5..7].iter().all(u8::is_ascii_digit)
             && bytes[8..10].iter().all(u8::is_ascii_digit)
         {
-            let year = parse_decimal(&value[0..4])?;
-            let month = parse_decimal(&value[5..7])?;
-            let day = parse_decimal(&value[8..10])?;
-            if is_valid_civil_date(year, month, day) {
+            let year = value[0..4]
+                .parse::<i32>()
+                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
+            let month = value[5..7]
+                .parse::<u32>()
+                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
+            let day = value[8..10]
+                .parse::<u32>()
+                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
+            if NaiveDate::from_ymd_opt(year, month, day).is_some() {
                 return Ok(Self(value.to_owned()));
             }
             return Err(ItemMetadataError::ReleaseDateInvalid);
@@ -103,30 +110,6 @@ impl ReleaseDate {
     pub fn into_inner(self) -> String {
         self.0
     }
-}
-
-fn parse_decimal(slice: &str) -> Result<u32, ItemMetadataError> {
-    slice
-        .parse::<u32>()
-        .map_err(|_| ItemMetadataError::ReleaseDateFormat)
-}
-
-fn is_valid_civil_date(year: u32, month: u32, day: u32) -> bool {
-    if !(1..=12).contains(&month) || day == 0 {
-        return false;
-    }
-    let max_day = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if is_leap_year(year) => 29,
-        2 => 28,
-        _ => return false,
-    };
-    day <= max_day
-}
-
-fn is_leap_year(year: u32) -> bool {
-    (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
