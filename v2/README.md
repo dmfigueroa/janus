@@ -168,7 +168,7 @@ ordering; fixture-backed tests cover empty, partial and completed progress, null
 metadata, order-token bytes, reorder semantics and reads after v1 writes.
 
 Discovery is split the same way. `discovery/summary.rs` owns watchlist ordering, Unicode
-name search and summary pages; `discovery/items.rs` owns item selectors, grouped titles and
+name search and summary pages; `discovery/items/` owns item selectors, grouped titles and
 item pages; private discovery code owns page windows, cursor binding and shared input
 validation. Web and MCP build an operation-specific discovery request
 (`SummaryDiscoveryRequest`, `GetDiscoveryRequest`, or `FindDiscoveryRequest`), call the

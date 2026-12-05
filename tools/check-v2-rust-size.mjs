@@ -6,15 +6,10 @@ const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
 const MAX_CODE_LINES = 300;
 
 const LEGACY_LINE_BUDGETS = {
-  "features/watchlists/mcp/batched.rs": 957,
-  "features/watchlists/mcp/media.rs": 651,
   "features/watchlists/write.rs": 696,
   "features/watchlists/web.rs": 642,
   "features/watchlists/lifecycle_http.rs": 535,
-  "features/watchlists/mcp/paged.rs": 463,
-  "features/watchlists/discovery/items.rs": 413,
   "features/watchlists/browse.rs": 376,
-  "features/watchlists/timeline.rs": 301,
 };
 
 export function countRustCodeLines(source) {
