@@ -1,10 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
-const fs = require("node:fs");
-const path = require("node:path");
 const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
-const root = path.resolve(__dirname, "..");
+const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
 
 function dialogPage() {
   return `
@@ -32,7 +30,7 @@ function openPage() {
   });
   const { window } = dom;
   patchHtmlDialogElement(window);
-  window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
+  evalDialogEntry(window, "static/watchlist-dialog.js");
   const click = (element) =>
     element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
   const emit = (type, detail) =>
@@ -55,6 +53,16 @@ test("create dialog opens with native autofocus and restores the trigger on canc
   dom.window.close();
 });
 
+function captureDismiss(window) {
+  const scheduled = [];
+  window.setTimeout = (callback, delay) => {
+    scheduled.push({ callback, delay });
+    return scheduled.length;
+  };
+  window.clearTimeout = () => {};
+  return scheduled;
+}
+
 test("saving closes the dialog and announces the v1 success message", () => {
   const { dom, window, click, emit } = openPage();
   const opener = window.document.getElementById("opener");
@@ -69,6 +77,32 @@ test("saving closes the dialog and announces the v1 success message", () => {
   assert.equal(notification.hasAttribute("hidden"), false);
   assert.equal(notification.textContent, "Watchlist created successfully");
   assert.equal(window.document.activeElement.id, "opener");
+  dom.window.close();
+});
+
+test("a saved watchlist toast hides after the shared dismiss delay", () => {
+  const { dom, window, emit } = openPage();
+  const scheduled = captureDismiss(window);
+  emit("watchlist-saved", { mode: "create", message: "Watchlist created successfully" });
+  const notification = window.document.getElementById("notification");
+  assert.equal(notification.hidden, false);
+  assert.equal(scheduled.at(-1).delay, 5000);
+  scheduled.at(-1).callback();
+  assert.equal(notification.hidden, true);
+  dom.window.close();
+});
+
+test("a swapped notice dismisses on its data-dismiss-ms delay", () => {
+  const { dom, window } = openPage();
+  const scheduled = captureDismiss(window);
+  const swapped = window.document.createElement("div");
+  swapped.id = "notification";
+  swapped.dataset.dismissMs = "8000";
+  window.document.getElementById("notification").replaceWith(swapped);
+  swapped.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
+  assert.equal(scheduled.at(-1).delay, 8000);
+  scheduled.at(-1).callback();
+  assert.equal(swapped.hidden, true);
   dom.window.close();
 });
 

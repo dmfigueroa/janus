@@ -1,4 +1,5 @@
 import { bindWatchlistComboboxes } from "@janus/search-watchlist-combobox";
+import { showNotification } from "@janus/notification";
 
 const GENERIC_CUSTOM_ERROR = "Unable to create custom item. Please try again.";
 let returnFocus = null;
@@ -168,13 +169,11 @@ function prefersReducedMotion() {
 function onAdded(event) {
   const dialog = searchDialog();
   if (dialog?.open) dialog.close();
-  const notification = document.querySelector("#notification");
-  if (!(notification instanceof HTMLElement)) return;
   const message = event.detail?.message;
-  notification.textContent =
-    typeof message === "string" && message.length > 0 ? message : "Added to watchlist";
-  notification.hidden = false;
-  if (prefersReducedMotion() || typeof notification.animate !== "function") return;
+  const notification = showNotification(
+    typeof message === "string" && message.length > 0 ? message : "Added to watchlist",
+  );
+  if (!notification || prefersReducedMotion() || typeof notification.animate !== "function") return;
   notification.animate(
     [
       { opacity: 0, transform: "translateY(100%)" },

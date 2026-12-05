@@ -1,7 +1,8 @@
+import { showNotification } from "@janus/notification";
+
 class WatchlistDialog {
   returnFocus = null;
   pendingFocus = null;
-  notificationTimeout = 0;
 
   constructor(dialog) {
     this.dialog = dialog;
@@ -24,7 +25,6 @@ class WatchlistDialog {
     document.removeEventListener("htmx:afterSettle", this.onRefreshSettled);
     this.dialog.removeEventListener("cancel", this.onCancel);
     this.dialog.removeEventListener("close", this.restoreFocus);
-    window.clearTimeout(this.notificationTimeout);
     window.removeEventListener("pagehide", this.disconnect);
   };
 
@@ -45,7 +45,7 @@ class WatchlistDialog {
       trigger: this.returnFocus?.dataset.watchlistDialogTrigger || null,
     };
     if (this.dialog.open) this.dialog.close();
-    this.showNotification(detail?.message || "Changes saved.");
+    showNotification(detail?.message || "Changes saved.");
   };
 
   onSwap = (event) => {
@@ -98,17 +98,6 @@ class WatchlistDialog {
 
   isRefreshTarget(target) {
     return target?.id === "watchlist-browse" || target?.matches?.(".watchlist");
-  }
-
-  showNotification(message) {
-    const notification = document.getElementById("notification");
-    if (!notification) return;
-    notification.textContent = message;
-    notification.removeAttribute("hidden");
-    window.clearTimeout(this.notificationTimeout);
-    this.notificationTimeout = window.setTimeout(() => {
-      notification.setAttribute("hidden", "");
-    }, 4000);
   }
 }
 

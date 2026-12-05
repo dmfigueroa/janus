@@ -15,6 +15,7 @@ const {
   timeline,
   whenReorderSettled,
 } = require("./reorder-browser-fixtures.cjs");
+const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function whenHtmxLoaded(window) {
@@ -143,7 +144,7 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
     patchHtmlDialogElement(window);
     const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/watchlist-dialog.js"), "utf8"));
+    evalDialogEntry(window, "static/watchlist-dialog.js");
     await htmxReady;
     const menuItem = window.document.querySelector('[data-watchlist-dialog-open="edit"]');
     menuItem.focus();

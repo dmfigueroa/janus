@@ -10,10 +10,22 @@ function source(rel) {
     .replaceAll(/^import [\s\S]*?;\n/gm, "");
 }
 
-function dialogModules(...rels) {
-  const lazyDialog = source("static/lazy-dialog.js");
-  const rest = rels.map(source).join("\n");
-  return `const connectLazyDialog = (() => {\n${lazyDialog}\nreturn connectLazyDialog;\n})();\n${rest}`;
+function bind(name, rel) {
+  const body = source(rel);
+  return `const ${name} = (() => {\n${body}\nreturn ${name};\n})();`;
 }
 
-module.exports = { dialogModules };
+function dialogModules(...rels) {
+  const shared = [
+    bind("requestElement", "static/request-element.js"),
+    bind("showNotification", "static/notification.js"),
+    bind("connectLazyDialog", "static/lazy-dialog.js"),
+  ].join("\n");
+  return `${shared}\n${rels.map(source).join("\n")}`;
+}
+
+function evalDialogEntry(window, rel) {
+  window.eval(`${bind("showNotification", "static/notification.js")}\n${source(rel)}`);
+}
+
+module.exports = { dialogModules, evalDialogEntry, source };
