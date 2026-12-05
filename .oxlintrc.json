@@ -187,7 +187,6 @@
     },
     {
       "files": [
-        "v2/static/item-edit-dialog.js",
         "v2/static/item-edit-fields.js",
         "v2/static/search-dialog.js",
         "v2/static/search-watchlist-combobox.js",

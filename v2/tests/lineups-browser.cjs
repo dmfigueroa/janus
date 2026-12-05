@@ -4,6 +4,7 @@ const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
 const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const { dialogModules } = require("./dialog-browser-modules.cjs");
 
 const root = path.resolve(__dirname, "..");
 
@@ -43,7 +44,7 @@ function boot(order) {
   patchHtmlDialogElement(dom.window);
   const manage = fs.readFileSync(path.join(root, "static/lineups-manage.js"), "utf8");
   const enable = fs.readFileSync(path.join(root, "static/lineup-enable.js"), "utf8");
-  const editor = fs.readFileSync(path.join(root, "static/lineup-editor.js"), "utf8");
+  const editor = dialogModules("static/lineup-editor.js");
   const filter = fs.readFileSync(path.join(root, "static/lineup-watchlist-filter.js"), "utf8");
   dom.window.eval(
     `(() => { ${manage} })();\n(() => { ${enable} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`,
