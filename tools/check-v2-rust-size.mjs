@@ -5,9 +5,7 @@ import { fileURLToPath } from "node:url";
 const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
 const MAX_CODE_LINES = 300;
 
-const LEGACY_LINE_BUDGETS = {
-  "features/watchlists/discovery/items.rs": 413,
-};
+const LEGACY_LINE_BUDGETS = {};
 
 export function countRustCodeLines(source) {
   return source.split(/\r?\n/).filter((line) => {
