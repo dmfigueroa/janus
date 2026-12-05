@@ -3,6 +3,7 @@ import {
   requestElement,
   showItemNotification,
 } from "@janus/item-edit-fields";
+import { connectLazyDialog } from "@janus/lazy-dialog";
 
 const FALLBACK_REMOVE_ERROR = "Failed to remove item";
 
@@ -55,162 +56,100 @@ function formErrorMessage(form, xhr) {
   );
 }
 
-function isDialogTarget(dialog, target) {
-  return target instanceof Element && (target.id === "item-remove-form" || dialog.contains(target));
-}
-
-function clearOpenState(state, token) {
-  if (state.activeOpenRequest && state.activeOpenRequest !== token) return;
-  state.opening = false;
-  state.activeOpenRequest = null;
-}
-
-function handleClick(state, event) {
-  const opener =
-    event.target instanceof Element ? event.target.closest("[data-item-remove-open]") : null;
-  if (!opener) return;
-  state.returnFocus =
-    opener.closest("[data-item-actions]")?.querySelector("[data-item-actions-trigger]") || null;
-  state.candidateFocusIds = neighborItemIds(opener.dataset.itemRemoveId || "");
-  state.opening = true;
-  state.activeOpenRequest = null;
-}
-
-function handleBeforeRequest(state, event) {
-  const opener = openerFrom(event);
-  if (opener) {
-    state.activeOpenRequest = event.detail?.xhr || opener;
-    return;
-  }
-  const form = formFrom(event);
-  if (!form) return;
-  setInlineError(form, "");
-  setFooterBusy(form, true);
-}
-
-function handleBeforeSwap(state, event) {
-  const opener = openerFrom(event);
-  if (!opener) return;
-  const token = event.detail?.xhr || opener;
-  if (state.opening && (!state.activeOpenRequest || state.activeOpenRequest === token)) return;
-  if (event.detail) event.detail.shouldSwap = false;
-  event.preventDefault();
-}
-
-function handleAfterSwap(dialog, state, event) {
-  if (!isDialogTarget(dialog, event.detail?.target)) return;
-  if (state.opening && !dialog.open) {
-    clearOpenState(state, state.activeOpenRequest);
-    dialog.showModal();
-  }
-  if (dialog.open) dialog.querySelector("[autofocus]")?.focus();
-}
-
-function handleOpenerError(state, opener, xhr) {
-  clearOpenState(state, xhr || opener);
-  if (xhr?.status !== 404) return;
+function hideRequestError() {
   document.getElementById("request-error")?.setAttribute("hidden", "");
+}
+
+function recoverMissingItem(xhr) {
+  if (xhr?.status !== 404) return;
+  hideRequestError();
   document.body.dispatchEvent(new CustomEvent("watchlist-item-removed", { bubbles: true }));
 }
 
-function handleTransportError(dialog, state, event) {
-  const opener = openerFrom(event);
-  if (opener) {
-    handleOpenerError(state, opener, event.detail?.xhr);
-    return;
-  }
-  const form = formFrom(event);
+function showRemoveFailure(dialog, form, xhr) {
   if (!form || !dialog.open) return;
   setFooterBusy(form, false);
-  document.getElementById("request-error")?.setAttribute("hidden", "");
-  setInlineError(form, formErrorMessage(form, event.detail?.xhr));
+  hideRequestError();
+  setInlineError(form, formErrorMessage(form, xhr));
 }
 
-function handleRemoved(dialog, state, event) {
-  state.pendingFocus = {
-    candidates: state.candidateFocusIds,
-    expanded: expandedWatchedItemIds(),
-  };
-  if (dialog.open) dialog.close();
-  const message = event.detail?.message;
-  if (message) {
-    state.notificationTimeout = showItemNotification(message, state.notificationTimeout);
-  }
-}
-
-function handleRefreshSettled(state, event) {
-  if (!state.pendingFocus || !event.detail?.target?.matches?.(".watchlist")) return;
-  const { candidates, expanded } = state.pendingFocus;
-  state.pendingFocus = null;
-  restoreAfterRemoval(candidates, expanded);
-}
-
-function handleAfterRequest(event) {
-  const form = formFrom(event);
-  if (form) setFooterBusy(form, false);
-}
-
-function handleAbort(state, event) {
+function onRemoveTransportError(dialog, event) {
   const opener = openerFrom(event);
-  if (opener) clearOpenState(state, event.detail?.xhr || opener);
+  if (opener) {
+    recoverMissingItem(event.detail?.xhr);
+    return;
+  }
+  showRemoveFailure(dialog, formFrom(event), event.detail?.xhr);
 }
 
-function handleClose(state) {
-  if (!state.pendingFocus && state.returnFocus?.isConnected) state.returnFocus.focus();
-  state.returnFocus = null;
+function actionsTrigger(opener) {
+  return (
+    opener.closest("[data-item-actions]")?.querySelector("[data-item-actions-trigger]") ?? null
+  );
 }
 
 function connectItemRemoveDialog(dialog) {
-  const events = new AbortController();
-  const { signal } = events;
-  const state = {
-    returnFocus: null,
-    candidateFocusIds: [],
-    pendingFocus: null,
-    opening: false,
-    activeOpenRequest: null,
-    notificationTimeout: 0,
-  };
-  const onTransportError = (event) => handleTransportError(dialog, state, event);
+  let candidateFocusIds = [];
+  let pendingFocus = null;
+  let notificationTimeout = 0;
+  const lazyDialog = connectLazyDialog({
+    dialog,
+    formId: "item-remove-form",
+    openSelector: "[data-item-remove-open]",
+    guardStaleSwap: true,
+    clearOnAbort: true,
+    focusFromOpener: actionsTrigger,
+    onOpen(opener) {
+      candidateFocusIds = neighborItemIds(opener.dataset.itemRemoveId || "");
+    },
+    isRefreshTarget: (target) => Boolean(target?.matches?.(".watchlist")),
+    onRefresh() {
+      if (!pendingFocus) return;
+      const saved = pendingFocus;
+      pendingFocus = null;
+      restoreAfterRemoval(saved.candidates, saved.expanded);
+    },
+  });
+  if (!lazyDialog) return;
+  const { signal } = lazyDialog;
 
-  document.addEventListener("click", (event) => handleClick(state, event), { signal });
   document.addEventListener(
     "watchlist-item-removed",
-    (event) => handleRemoved(dialog, state, event),
+    (event) => {
+      pendingFocus = {
+        candidates: candidateFocusIds,
+        expanded: expandedWatchedItemIds(),
+      };
+      const message = event.detail?.message;
+      if (message) notificationTimeout = showItemNotification(message, notificationTimeout);
+      lazyDialog.closeAfterSave();
+    },
     { signal },
   );
-  document.addEventListener("htmx:beforeRequest", (event) => handleBeforeRequest(state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:beforeSwap", (event) => handleBeforeSwap(state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:afterSwap", (event) => handleAfterSwap(dialog, state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:afterRequest", handleAfterRequest, { signal });
-  document.addEventListener("htmx:afterSettle", (event) => handleRefreshSettled(state, event), {
-    signal,
-  });
+  document.addEventListener(
+    "htmx:beforeRequest",
+    (event) => {
+      const form = formFrom(event);
+      if (!form || openerFrom(event)) return;
+      setInlineError(form, "");
+      setFooterBusy(form, true);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "htmx:afterRequest",
+    (event) => {
+      const form = formFrom(event);
+      if (form) setFooterBusy(form, false);
+    },
+    { signal },
+  );
+  const onTransportError = (event) => onRemoveTransportError(dialog, event);
   document.addEventListener("htmx:responseError", onTransportError, { signal });
   document.addEventListener("htmx:sendError", onTransportError, { signal });
-  document.addEventListener("htmx:abort", (event) => handleAbort(state, event), { signal });
-  dialog.addEventListener(
-    "cancel",
-    (event) => {
-      if (dialog.querySelector(".htmx-request")) event.preventDefault();
-    },
-    { signal },
-  );
-  dialog.addEventListener("close", () => handleClose(state), { signal });
-  window.addEventListener(
-    "pagehide",
-    () => {
-      window.clearTimeout(state.notificationTimeout);
-      events.abort();
-    },
-    { once: true },
-  );
+  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
+    once: true,
+  });
 }
 
 const itemRemoveDialogElement = document.getElementById("item-remove-dialog");

@@ -6,6 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const { dialogModules } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title, parent) {
@@ -64,9 +65,7 @@ async function withHtmxPage(routes, urlPath, run) {
     patchXPathEvaluate(dom.window);
     patchHtmlDialogElement(dom.window);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
-    const fields = readStatic("static/item-edit-fields.js").replaceAll(/^export /gm, "");
-    const dialog = readStatic("static/item-remove-dialog.js").replace(/^import [\s\S]*?;\n/m, "");
-    dom.window.eval(`${fields}\n${dialog}`);
+    dom.window.eval(dialogModules("static/item-edit-fields.js", "static/item-remove-dialog.js"));
     await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
     await run(dom.window, dom.window.document);
   } finally {

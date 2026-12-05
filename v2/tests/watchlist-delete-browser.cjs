@@ -6,6 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const { dialogModules } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 const NAME = "Café 東京 <collection>";
@@ -55,12 +56,9 @@ async function withPage(routes, run) {
     patchHtmlDialogElement(dom.window);
     installCommand(dom.window, dom.window.document);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
-    const fields = readStatic("static/item-edit-fields.js").replaceAll(/^export /gm, "");
-    const dialog = readStatic("static/watchlist-delete-dialog.js").replace(
-      /^import [\s\S]*?;\n/m,
-      "",
+    dom.window.eval(
+      dialogModules("static/item-edit-fields.js", "static/watchlist-delete-dialog.js"),
     );
-    dom.window.eval(`${fields}\n${dialog}`);
     await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
     await run(dom.window, dom.window.document);
   } finally {

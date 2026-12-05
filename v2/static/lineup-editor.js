@@ -1,3 +1,5 @@
+import { connectLazyDialog } from "@janus/lazy-dialog";
+
 const GENERIC_LINEUP_ERROR = "Could not save lineup changes. Please try again.";
 const REFRESH_TARGET_IDS = new Set(["lineup-reorder", "lineups-list", "lineup-detail-shell"]);
 
@@ -53,99 +55,47 @@ function showDialogTransportError(form, xhr) {
   errorEl.hidden = false;
 }
 
-function isDialogSwapTarget(dialog, formId, target) {
-  return target instanceof Element && (target.id === formId || dialog.contains(target));
-}
-
 function connectLineupDialog({ dialog, formId, openSelector, resolveFocusSelector, validateName }) {
-  if (!(dialog instanceof HTMLDialogElement)) return null;
-  const events = new AbortController();
-  const { signal } = events;
-  let returnFocus = null;
   let candidateFocusSelector = null;
   let savedFocusSelector = null;
-  let opening = false;
-
-  document.addEventListener(
-    "click",
-    (event) => {
-      const opener = event.target instanceof Element ? event.target.closest(openSelector) : null;
-      if (!opener) return;
-      returnFocus = opener;
+  const lazyDialog = connectLazyDialog({
+    dialog,
+    formId,
+    openSelector,
+    onOpen(opener) {
       candidateFocusSelector = resolveFocusSelector(opener);
-      opening = true;
     },
-    { signal },
-  );
-
-  document.addEventListener(
-    "htmx:afterSwap",
-    (event) => {
-      if (!isDialogSwapTarget(dialog, formId, event.detail?.target)) return;
-      if (opening && !dialog.open) {
-        opening = false;
-        dialog.showModal();
-      }
-      if (dialog.open) dialog.querySelector("[autofocus]")?.focus();
+    isRefreshTarget: (target) => target instanceof Element && REFRESH_TARGET_IDS.has(target.id),
+    onRefresh() {
+      if (!savedFocusSelector) return;
+      const selector = savedFocusSelector;
+      savedFocusSelector = null;
+      const next = document.querySelector(selector);
+      if (next instanceof HTMLElement) next.focus();
     },
-    { signal },
-  );
-
+    validate: validateName ? attachEditorValidation : undefined,
+  });
+  if (!lazyDialog) return null;
   document.addEventListener(
     "htmx:afterRequest",
     (event) => {
-      const elt = event.detail?.elt;
-      if (elt instanceof HTMLFormElement && elt.id === formId && !event.detail?.successful) {
-        showDialogTransportError(elt, event.detail?.xhr);
-      }
+      const element = event.detail?.elt;
+      const failedSave = element instanceof HTMLFormElement && element.id === formId;
+      if (failedSave && !event.detail?.successful)
+        showDialogTransportError(element, event.detail?.xhr);
     },
-    { signal },
+    { signal: lazyDialog.signal },
   );
-
-  document.addEventListener(
-    "htmx:afterSettle",
-    (event) => {
-      const target = event.detail?.target;
-      if (!savedFocusSelector || !(target instanceof Element)) return;
-      if (!REFRESH_TARGET_IDS.has(target.id)) return;
-      const next = document.querySelector(savedFocusSelector);
-      savedFocusSelector = null;
-      if (next instanceof HTMLElement) next.focus();
-    },
-    { signal },
-  );
-
-  dialog.addEventListener(
-    "cancel",
-    (event) => {
-      if (dialog.querySelector(".htmx-request")) event.preventDefault();
-    },
-    { signal },
-  );
-
-  dialog.addEventListener(
-    "close",
-    () => {
-      if (!savedFocusSelector && returnFocus?.isConnected) returnFocus.focus();
-      returnFocus = null;
-      candidateFocusSelector = null;
-    },
-    { signal },
-  );
-
-  if (validateName) attachEditorValidation(dialog, signal);
-  window.addEventListener("pagehide", () => events.abort(), { once: true });
-
   return {
-    signal,
-    closeAfterSave: () => {
+    signal: lazyDialog.signal,
+    closeAfterSave() {
       savedFocusSelector = candidateFocusSelector;
-      if (dialog.open) dialog.close();
+      lazyDialog.closeAfterSave();
     },
   };
 }
 
-const editorController = connectLineupDialog({
+const editorDialog = connectLineupDialog({
   dialog: document.getElementById("lineup-editor-dialog"),
   formId: "lineup-editor-form",
   openSelector: "[data-lineup-editor-open]",
@@ -153,20 +103,20 @@ const editorController = connectLineupDialog({
     `[data-lineup-editor-open="${opener.dataset.lineupEditorOpen}"]`,
   validateName: true,
 });
-if (editorController) {
-  document.addEventListener("lineup-saved", editorController.closeAfterSave, {
-    signal: editorController.signal,
+if (editorDialog) {
+  document.addEventListener("lineup-saved", editorDialog.closeAfterSave, {
+    signal: editorDialog.signal,
   });
 }
 
-const deleteController = connectLineupDialog({
+const deleteDialog = connectLineupDialog({
   dialog: document.getElementById("lineup-delete-dialog"),
   formId: "lineup-delete-form",
   openSelector: "[data-lineup-delete-open]",
   resolveFocusSelector: () => '[data-lineup-editor-open="create"]',
 });
-if (deleteController) {
-  document.addEventListener("lineup-deleted", deleteController.closeAfterSave, {
-    signal: deleteController.signal,
+if (deleteDialog) {
+  document.addEventListener("lineup-deleted", deleteDialog.closeAfterSave, {
+    signal: deleteDialog.signal,
   });
 }
