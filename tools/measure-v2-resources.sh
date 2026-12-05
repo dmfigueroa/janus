@@ -8,6 +8,7 @@ verify="$root/.agents/skills/verify/scripts/verify-janus"
 run_id="issue273-resources"
 v1_port="3910"
 v2_port="3911"
+devtools_port="${TANSTACK_DEVTOOLS_PORT:-42169}"
 out=""
 
 usage() {
@@ -56,13 +57,18 @@ launch_log="$work/launch.log"
 requests="$work/requests.jsonl"
 : >"$requests"
 cleanup_done=0
+owns_stack=0
 
 cleanup_run() {
   if [[ "$cleanup_done" -eq 1 ]]; then
     return
   fi
   cleanup_done=1
-  "$verify" cleanup --run-id "$run_id" >/dev/null 2>&1 || true
+  # Only stop a verify stack this invocation launched. A preflight exit must not
+  # destroy another measurement that still holds the same run id and ports.
+  if [[ "$owns_stack" -eq 1 ]]; then
+    "$verify" cleanup --run-id "$run_id" >/dev/null 2>&1 || true
+  fi
   rm -rf "$work"
 }
 trap cleanup_run EXIT
@@ -71,8 +77,8 @@ port_busy() {
   timeout 0.3 bash -c "echo >/dev/tcp/127.0.0.1/$1" >/dev/null 2>&1
 }
 
-if port_busy "$v1_port" || port_busy "$v2_port"; then
-  printf 'Port %s or %s is already in use.\n' "$v1_port" "$v2_port" >&2
+if port_busy "$v1_port" || port_busy "$v2_port" || port_busy "$devtools_port"; then
+  printf 'Port %s, %s, or %s is already in use.\n' "$v1_port" "$v2_port" "$devtools_port" >&2
   exit 1
 fi
 
@@ -172,10 +178,11 @@ find_v1_pid() {
   local pid
   local pids
   local args
-  pids="$(pgrep -x node || true)"
+  # Node names this process MainThread, so match the vite.js argument, not comm.
+  pids="$(pgrep -f 'vite\.js' || true)"
   for pid in $pids; do
     args="$(tr '\0' '\n' <"/proc/${pid}/cmdline" 2>/dev/null || true)"
-    printf '%s\n' "$args" | grep -Fq 'vite' || continue
+    printf '%s\n' "$args" | grep -Fq 'vite.js' || continue
     printf '%s\n' "$args" | grep -Fxq -- '--port' || continue
     printf '%s\n' "$args" | grep -Fxq -- "$v1_port" || continue
     printf '%s\n' "$pid"
@@ -207,8 +214,12 @@ binary_bytes="$(stat -c '%s' "$root/v2/target/debug/janus-v2")"
 
 load_before="$(cut -d' ' -f1-3 /proc/loadavg)"
 launch_start="$(now_s)"
+# The environment Vite already binds TanStack devtools on 42069. A second dev server
+# must take a different port or it exits with EADDRINUSE before it can serve.
+export TANSTACK_DEVTOOLS_PORT="$devtools_port"
 "$verify" launch --run-id "$run_id" --no-build --v1-port "$v1_port" --v2-port "$v2_port" >"$launch_log" 2>&1 &
 launch_pid=$!
+owns_stack=1
 v1_pid=""
 v2_pid=""
 v1_ready=""
@@ -253,6 +264,28 @@ for attempt in $(seq 1 6000); do
   sleep 0.1
 done
 launch_end="$(now_s)"
+
+state_file="/tmp/janus-verify-${run_id}/state.json"
+if [[ -f "$state_file" ]]; then
+  [[ -z "$v1_pid" ]] && v1_pid="$(jq -r '.v1Pid // empty' "$state_file")"
+  [[ -z "$v2_pid" ]] && v2_pid="$(jq -r '.v2Pid // empty' "$state_file")"
+fi
+if [[ -n "$v2_pid" && -z "$v2_ready" ]]; then
+  v2_body="$work/v2-ready.body"
+  v2_code="$(curl -sS -o "$v2_body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:${v2_port}/v2/health/ready" || true)"
+  if [[ "$v2_code" == "200" ]] && grep -Fq "Database compatibility validated" "$v2_body"; then
+    v2_ready="$launch_end"
+    v2_ready_status=200
+  fi
+fi
+if [[ -n "$v1_pid" && -z "$v1_ready" ]]; then
+  v1_body="$work/v1-ready.body"
+  v1_code="$(curl -sS -o "$v1_body" -w '%{http_code}' --max-time 20 "http://127.0.0.1:${v1_port}/watchlists" || true)"
+  if [[ "$v1_code" == "200" ]] && grep -Fq "Marvel Cinematic Universe" "$v1_body"; then
+    v1_ready="$launch_end"
+    v1_ready_status=200
+  fi
+fi
 
 if [[ -z "$v1_ready" || -z "$v2_ready" ]]; then
   kill "$launch_pid" 2>/dev/null || true
@@ -448,6 +481,7 @@ document="$(jq -n \
   --arg loadAfter "$load_after" \
   --argjson nproc "$(nproc)" \
   --argjson clkTck "$clk_tck" \
+  --argjson devtoolsPort "$devtools_port" \
   --argjson binaryExistedBefore "$([[ $binary_existed -eq 1 ]] && printf true || printf false)" \
   --argjson binaryBytes "$binary_bytes" \
   --argjson buildSeconds "$build_seconds" \
@@ -491,7 +525,7 @@ document="$(jq -n \
     productionComparison: "INCONCLUSIVE",
     verdictReason: "v1 is the Vite dev server and v2 is an unstripped debug binary on the seeded demo SQLite. Image size and a cold release build were not measured. The figures describe this one verify launch.",
     limiter: "The v1 number includes the Vite dev process tree. The v2 number is the debug janus-v2 tree. A gap between them can be the build profile.",
-    machine: {nproc: $nproc, clkTck: $clkTck, loadAverageBefore: $loadBefore, loadAverageAfter: $loadAfter},
+    machine: {nproc: $nproc, clkTck: $clkTck, loadAverageBefore: $loadBefore, loadAverageAfter: $loadAfter, tanstackDevtoolsPort: $devtoolsPort},
     dataset: {runId: $runId, watchlists: $watchlists, items: $items, databaseBytes: $dbBytes, walBytes: $walBytes, shmBytes: $shmBytes},
     build: {
       v2Debug: {
