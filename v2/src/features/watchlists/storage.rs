@@ -1,4 +1,7 @@
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
+use sea_orm::{
+    ConnectionTrait, DbBackend, DbErr, QueryResult, SqliteTransactionMode, Statement,
+    TransactionOptions,
+};
 use std::collections::HashMap;
 
 use super::ItemOrderMode;
@@ -21,6 +24,20 @@ pub(super) struct SelectedSummary {
 pub(super) fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
 }
+
+pub(super) fn immediate() -> TransactionOptions {
+    TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    }
+}
+
+// v1 binds new watchlists to the back of the global rotation with the same
+// millisecond-monotonic timestamp expression used for watched/skipped lists.
+pub(super) const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', MAX(\
+  julianday('now'),\
+  COALESCE((SELECT MAX(julianday(last_watched_at)) FROM watchlists), 0) + 1.0 / 86400000\
+))";
 
 pub(super) async fn stamp_last_added(
     transaction: &impl ConnectionTrait,

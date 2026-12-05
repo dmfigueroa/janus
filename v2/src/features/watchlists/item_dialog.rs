@@ -1,6 +1,6 @@
 use super::WatchlistItem;
-pub use super::write::WatchlistItemChanges;
-use super::write::{FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate};
+pub use super::item_metadata::WatchlistItemChanges;
+use super::item_metadata::{FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {

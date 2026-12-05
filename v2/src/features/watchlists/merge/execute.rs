@@ -1,6 +1,6 @@
 use super::items::{self, Participant};
 use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
-use crate::features::watchlists::write::NEXT_ROTATION_POSITION;
+use crate::features::watchlists::storage::NEXT_ROTATION_POSITION;
 use sea_orm::{ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions};
 
 pub(super) fn immediate() -> TransactionOptions {
