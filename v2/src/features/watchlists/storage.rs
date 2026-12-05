@@ -1,8 +1,10 @@
 use sea_orm::{
-    ConnectionTrait, DbBackend, DbErr, QueryResult, SqliteTransactionMode, Statement,
-    TransactionOptions,
+    ConnectionTrait, DbBackend, DbErr, FromQueryResult, QueryResult, SqliteTransactionMode,
+    Statement, TransactionOptions,
 };
 use std::collections::HashMap;
+
+use crate::database::{Watchlist as WatchlistRow, WatchlistItem as WatchlistItemRow};
 
 use super::ItemOrderMode;
 use super::MediaType;
@@ -52,10 +54,6 @@ pub(super) async fn stamp_last_added(
         ))
         .await?;
     Ok(())
-}
-
-fn text(row: &QueryResult, column: &str) -> Result<Option<String>, DbErr> {
-    row.try_get("", column)
 }
 
 /// Reads and decodes one watchlist row.
@@ -215,46 +213,46 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
 }
 
 pub(super) fn record(row: &QueryResult) -> Result<WatchlistRecord, DbErr> {
+    let stored = WatchlistRow::from_query_result(row, "")?;
     Ok(WatchlistRecord {
-        id: row.try_get("", "id")?,
-        name: row.try_get("", "name")?,
-        description: text(row, "description")?,
-        item_order_mode: ItemOrderMode::from_stored(
-            &row.try_get::<String>("", "item_order_mode")?,
-        )?,
-        created_at: row.try_get("", "created_at")?,
-        updated_at: text(row, "updated_at")?,
-        last_watched_at: text(row, "last_watched_at")?,
-        last_item_added_at: text(row, "last_item_added_at")?,
-        paused_at: text(row, "paused_at")?,
+        id: stored.id,
+        name: stored.name,
+        description: stored.description,
+        item_order_mode: ItemOrderMode::from_stored(&stored.item_order_mode)?,
+        created_at: stored.created_at,
+        updated_at: stored.updated_at,
+        last_watched_at: stored.last_watched_at,
+        last_item_added_at: stored.last_item_added_at,
+        paused_at: stored.paused_at,
     })
 }
 
 fn item(row: &QueryResult) -> Result<WatchlistItem, DbErr> {
-    let authors = match text(row, "authors")? {
+    let stored = WatchlistItemRow::from_query_result(row, "")?;
+    let authors = match stored.authors {
         Some(value) => {
             Some(serde_json::from_str(&value).map_err(|error| DbErr::Custom(error.to_string()))?)
         }
         None => None,
     };
     Ok(WatchlistItem {
-        id: row.try_get("", "id")?,
-        watchlist_id: row.try_get("", "watchlist_id")?,
-        tmdb_id: row.try_get("", "tmdb_id")?,
-        source: row.try_get("", "source")?,
-        media_type: MediaType::from_stored(&row.try_get::<String>("", "media_type")?)?,
-        title: row.try_get("", "title")?,
-        parent_id: text(row, "parent_id")?,
-        parent_title: text(row, "parent_title")?,
-        season: row.try_get("", "season")?,
-        episode: text(row, "episode")?,
-        poster_path: text(row, "poster_path")?,
-        release_date: text(row, "release_date")?,
-        vote_average: row.try_get("", "vote_average")?,
-        runtime: row.try_get("", "runtime")?,
-        custom_rank: row.try_get("", "custom_rank")?,
-        is_watched: row.try_get("", "is_watched")?,
+        id: stored.id,
+        watchlist_id: stored.watchlist_id,
+        tmdb_id: stored.tmdb_id,
+        source: stored.source,
+        media_type: MediaType::from_stored(&stored.media_type)?,
+        title: stored.title,
+        parent_id: stored.parent_id,
+        parent_title: stored.parent_title,
+        season: stored.season,
+        episode: stored.episode,
+        poster_path: stored.poster_path,
+        release_date: stored.release_date,
+        vote_average: stored.vote_average,
+        runtime: stored.runtime,
+        custom_rank: stored.custom_rank,
+        is_watched: stored.is_watched,
         authors,
-        added_at: row.try_get("", "added_at")?,
+        added_at: stored.added_at,
     })
 }

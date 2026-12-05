@@ -1,7 +1,18 @@
 // Shared seed + DELETE-mode template publish for OnceLock copies in Rust tests.
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
-const { runSqliteMigrations } = require("../../src/db/SqliteConnection.server.ts");
+
+function ensureBaselineSchema(database) {
+  const hasWatchlists = database
+    .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'watchlists'")
+    .get();
+  if (hasWatchlists) {
+    return;
+  }
+  const baselineSql = fs.readFileSync(path.join(__dirname, "../src/database/baseline.sql"), "utf8");
+  database.exec(baselineSql);
+}
 
 function seedBaseline(database) {
   database
@@ -66,7 +77,7 @@ function seedBaseline(database) {
 }
 
 function publishTemplate(database) {
-  runSqliteMigrations(database, path.resolve(__dirname, "../../drizzle"));
+  ensureBaselineSchema(database);
   seedBaseline(database);
   database.pragma("wal_checkpoint(TRUNCATE)");
   const mode = database.pragma("journal_mode = DELETE", { simple: true });

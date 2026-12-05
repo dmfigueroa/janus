@@ -67,5 +67,5 @@ RUN mkdir -p /app/storage
 
 EXPOSE 3000
 
-# Run migrations, then seed (no-op unless SEED_ON_STARTUP=true), then start server
-CMD ["sh", "-c", "node .output/server/migrate.mjs && node .output/server/seed.mjs && node .output/server/index.mjs"]
+# Schema migrations are owned by v2. V1 only seeds (no-op unless SEED_ON_STARTUP=true) then serves.
+CMD ["sh", "-c", "node .output/server/seed.mjs && node .output/server/index.mjs"]

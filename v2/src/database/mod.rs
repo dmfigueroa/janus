@@ -1,15 +1,23 @@
+//! SQLite open path: migrate, then enforce the application schema and value contracts.
+
+mod entities;
+mod migrate;
+
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr, QueryResult};
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
-/// V1 owns the schema. V2 opens only existing files and never migrates them.
+pub use entities::{Lineup, LineupWatchlist, Watchlist, WatchlistItem};
+
+/// Open `path`, applying v2 migrations when needed.
+///
+/// Missing files are created empty, then baselined. Existing databases that already
+/// match the baseline are stamped without re-running `CREATE` statements.
 pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
-    let path = path.canonicalize().map_err(|error| {
-        DbErr::Custom(format!("Existing DATABASE_URL file is required: {error}"))
-    })?;
-    if !path.is_file() {
-        return Err(DbErr::Custom("DATABASE_URL must be a file".into()));
-    }
+    prepare_database_file(path)?;
+    let absolute = path
+        .canonicalize()
+        .map_err(|error| DbErr::Custom(format!("DATABASE_URL file is not reachable: {error}")))?;
     let mut options = ConnectOptions::new("sqlite::memory:");
     options
         .max_connections(2)
@@ -19,42 +27,37 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
         .sqlx_logging(false)
         .map_sqlx_sqlite_opts(move |options| {
             options
-                .filename(&path)
+                .filename(&absolute)
                 .in_memory(false)
-                .create_if_missing(false)
+                .create_if_missing(true)
                 .read_only(false)
                 .foreign_keys(true)
                 .busy_timeout(Duration::from_secs(5))
         });
     let database = Database::connect(options).await?;
-    // Explicit projections reject absent/renamed columns without synchronizing anything.
-    database
-        .query_all_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            "SELECT id,name,description,item_order_mode,created_at,updated_at,last_watched_at,last_item_added_at,paused_at FROM watchlists LIMIT 0".to_owned(),
-        ))
-        .await?;
-    database
-        .query_all_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            "SELECT id,watchlist_id,tmdb_id,source,media_type,title,parent_id,parent_title,season,episode,poster_path,release_date,vote_average,runtime,custom_rank,is_watched,authors,added_at FROM watchlist_items LIMIT 0".to_owned(),
-        ))
-        .await?;
-    database
-        .query_all_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            "SELECT id,kind,system_key,name,enabled,rank FROM lineups LIMIT 0".to_owned(),
-        ))
-        .await?;
-    database
-        .query_all_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            "SELECT lineup_id,watchlist_id FROM lineup_watchlists LIMIT 0".to_owned(),
-        ))
-        .await?;
+    migrate::run(&database).await?;
     validate_schema(&database).await?;
     validate_values(&database).await?;
     Ok(database)
+}
+
+fn prepare_database_file(path: &Path) -> Result<(), DbErr> {
+    if path.is_file() {
+        return Ok(());
+    }
+    if path.exists() {
+        return Err(DbErr::Custom("DATABASE_URL must be a file".into()));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            DbErr::Custom(format!("Failed to create DATABASE_URL directory: {error}"))
+        })?;
+    }
+    std::fs::File::create(path)
+        .map_err(|error| DbErr::Custom(format!("Failed to create DATABASE_URL file: {error}")))?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,7 +111,7 @@ struct IndexColumnContract {
 
 type SchemaBaseline = BTreeMap<String, TableContract>;
 
-async fn validate_schema(database: &DatabaseConnection) -> Result<(), DbErr> {
+pub(super) async fn validate_schema(database: &DatabaseConnection) -> Result<(), DbErr> {
     let baseline: SchemaBaseline = serde_json::from_str(include_str!("v1-schema.json"))
         .map_err(|error| DbErr::Custom(error.to_string()))?;
     for (table, contract) in &baseline {

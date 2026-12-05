@@ -8,11 +8,12 @@ use common::{Fixture, SqliteLock, body, change_v1};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn missing_database_is_rejected_without_creating_it() {
+async fn missing_database_is_created_and_baselined() {
     let fixture = Fixture::empty();
     assert!(!fixture.0.exists());
-    assert!(janus_v2::open_database(&fixture.0).await.is_err());
-    assert!(!fixture.0.exists());
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    assert!(fixture.0.is_file());
+    database.close().await.unwrap();
 }
 
 #[tokio::test]
@@ -64,16 +65,15 @@ async fn existing_wal_database_remains_readable() {
 }
 
 #[tokio::test]
-async fn missing_database_path_reports_required_file_signal() {
+async fn missing_database_path_is_created_before_migrate() {
     let fixture = Fixture::empty();
-    let error = janus_v2::open_database(&fixture.0)
-        .await
-        .expect_err("missing path must fail open");
-    let message = error.to_string();
-    assert!(
-        message.contains("Existing DATABASE_URL file is required"),
-        "missing path must keep the require-file signal: {message}"
-    );
+    let parent = fixture.0.parent().unwrap().join("janus-missing-parent");
+    let path = parent.join("nested.sqlite");
+    assert!(!parent.exists());
+    let database = janus_v2::open_database(&path).await.unwrap();
+    assert!(path.is_file());
+    database.close().await.unwrap();
+    let _ = std::fs::remove_dir_all(parent);
 }
 
 #[tokio::test]

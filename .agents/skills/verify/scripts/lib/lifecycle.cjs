@@ -40,14 +40,23 @@ async function resolvePort(options, flagName) {
 }
 
 function migrateAndSeed(databasePath, skipSeed) {
-  const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
-  const environment = { ...process.env, DATABASE_URL: databasePath, SEED_ON_STARTUP: "true" };
-  execFileSync(tsxBinary, ["src/db/Migrate.ts"], {
-    cwd: repoRoot,
-    env: environment,
-    stdio: "pipe",
-  });
+  // V2 owns schema. Apply the same baseline SQL the Rust migrator ships, then
+  // optionally seed through the legacy Node seeder (tables must already exist).
+  const Database = require("better-sqlite3");
+  const baselineSql = fs.readFileSync(
+    path.join(repoRoot, "v2", "src", "database", "baseline.sql"),
+    "utf8",
+  );
+  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  const sqlite = new Database(databasePath);
+  try {
+    sqlite.exec(baselineSql);
+  } finally {
+    sqlite.close();
+  }
   if (!skipSeed) {
+    const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
+    const environment = { ...process.env, DATABASE_URL: databasePath, SEED_ON_STARTUP: "true" };
     execFileSync(tsxBinary, ["src/db/Seed.ts"], { cwd: repoRoot, env: environment, stdio: "pipe" });
   }
 }
