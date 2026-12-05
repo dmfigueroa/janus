@@ -136,7 +136,9 @@ pub(crate) async fn skip(
     FormOrJson(body): FormOrJson<LifecycleBody>,
 ) -> Response {
     let saved = match lists.skip_watchlist(id).await {
-        Ok(super::lifecycle::SkipOutcome::Skipped) => Saved::plain("skipped", "Watchlist skipped.", ""),
+        Ok(super::lifecycle::SkipOutcome::Skipped) => {
+            Saved::plain("skipped", "Watchlist skipped.", "")
+        }
         Ok(super::lifecycle::SkipOutcome::NotFound) => {
             return reject(Rejection::NotFound, &body, &headers, format);
         }
