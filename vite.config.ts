@@ -24,7 +24,11 @@ const config = defineConfig({
     sourcemap: true,
   },
   plugins: [
-    devtools(),
+    devtools({
+      eventBusConfig: {
+        port: Number(process.env.TANSTACK_DEVTOOLS_PORT ?? 42069),
+      },
+    }),
     nitro({ devProxy: v2DevProxy }),
     viteTsConfigPaths({
       projects: ["./tsconfig.json"],
