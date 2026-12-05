@@ -1,5 +1,3 @@
-//! MCP page contracts: tools whose results are paginated envelopes.
-
 mod envelopes;
 mod schema;
 

@@ -1,7 +1,6 @@
 use super::super::{DiscoveryError, Page, invalid, positive_id, trimmed_text};
 use crate::features::watchlists::MediaType;
 
-/// Get-watchlist arguments after adapter-owned transport normalization.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GetDiscoveryRequest {
     pub watchlist_id: Option<i64>,
@@ -10,7 +9,6 @@ pub struct GetDiscoveryRequest {
     pub result_view: Option<String>,
 }
 
-/// Find-items arguments after adapter-owned transport normalization.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FindDiscoveryRequest {
     pub watchlist_id: Option<i64>,
@@ -24,21 +22,17 @@ pub struct FindDiscoveryRequest {
     pub result_view: Option<String>,
 }
 
-/// A validated item request, after transport-level normalization.
 pub enum ItemQuery {
     Get(GetQuery),
     Find(FindQuery),
 }
 
-/// A whole-watchlist read. Every item participates and the page window applies.
 pub struct GetQuery {
     pub watchlist_id: i64,
     pub(super) view: ResultView,
     pub(super) page: Page,
 }
 
-/// A selector read. Exact selectors return every match without a page window;
-/// text selectors filter and paginate.
 pub enum FindQuery {
     Exact {
         selector: ExactSelector,
@@ -59,7 +53,6 @@ pub enum ExactSelector {
     Provider(ProviderIdentity),
 }
 
-/// The three fields that together identify an item's provider entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderIdentity {
     pub provider: String,
@@ -68,8 +61,6 @@ pub struct ProviderIdentity {
 }
 
 impl ProviderIdentity {
-    /// Returns `None` only when no provider field is present. A partial
-    /// selection is invalid, so the incomplete case never reaches selection.
     fn parse(
         provider: Option<String>,
         provider_id: Option<String>,

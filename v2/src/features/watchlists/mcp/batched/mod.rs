@@ -1,5 +1,3 @@
-//! MCP batch contracts: tools whose results are ordered per-entry outcomes.
-
 mod envelopes;
 mod fields;
 mod parse;

@@ -1,7 +1,6 @@
 use serde::Serialize;
 use serde_json::{Number, Value};
 
-/// Created watchlist payload returned by `create_watchlists`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedWatchlist {
@@ -11,7 +10,6 @@ pub struct CreatedWatchlist {
     pub item_order_mode: &'static str,
 }
 
-/// One ordered batch-tool outcome. Serialized with camelCase optional identity fields.
 #[derive(Debug)]
 pub struct BatchEntry {
     success: bool,
@@ -118,7 +116,6 @@ pub fn render(entries: Vec<BatchEntry>) -> Value {
             .map(|(index, entry)| entry.into_row(index))
             .collect(),
     };
-    // BatchResultRow only holds JSON-safe scalars and CreatedWatchlist.
     serde_json::to_value(response).expect("batch response serializes")
 }
 

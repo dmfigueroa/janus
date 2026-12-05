@@ -1,5 +1,3 @@
-//! MCP adapters for provider search and watchlist addition.
-//!
 //! `search_media` is page-shaped, but its envelope is an offset page with a
 //! status, not the cursor page the watchlist read tools return.
 //! `add_media_to_watchlists` follows the batch envelope: ordered per-entry
