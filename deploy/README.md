@@ -21,6 +21,8 @@ docker build -f Dockerfile -t ghcr.io/dmfigueroa/janus:latest .
 docker build -f v2/Dockerfile -t ghcr.io/dmfigueroa/janus:next .
 ```
 
+The v1 image sets `JANUS_V1_PUBLIC_BASE` to `/v1` for `pnpm run build`. An unset value and `/` build the app at `/`. `/v1` sets the Vite base to `/v1/` and the TanStack router basepath to `/v1`. Any other value fails the build. The runner image does not read the variable.
+
 Keep `v2/`, `test/`, and `tools/` in the context. Keep `v2/target` ignored.
 
 ## Pull-to-deploy
@@ -58,7 +60,7 @@ Both containers mount the same SQLite storage directory at `/app/storage` (datab
   - Dry run (read-only): `node .output/server/scrub-orphans.mjs --database /app/storage/sqlite.db`
   - Apply cleanup: `node .output/server/scrub-orphans.mjs --database /app/storage/sqlite.db --apply`
 - **Health checks:** v2 `/health/live` checks process liveness; `/health/ready` reports startup schema and compatibility validation. The app also permanently redirects legacy `/v2` and `/v2/*` bookmarks to the matching root paths.
-- **Reverse proxy routing:** Route the public hostname to v2 on port `3001` for every path except `/v1` and `/v1/*`. Route `/v1` to v1 on port `3000` with `StripPrefix(/v1)` so the Node app still sees `/`, `/watchlists`, `/mcp`, and so on. `deploy/compose.yaml` encodes these Traefik labels for `janus.dmfigueroa.com`.
+- **Reverse proxy routing:** Route the public hostname to v2 on port `3001` for every path except `/v1` and `/v1/*`. Forward `/v1` and `/v1/*` to v1 on port `3000` and leave the prefix in place. The v1 image is built with `JANUS_V1_PUBLIC_BASE=/v1`, so the Node app serves `/v1`, `/v1/watchlists`, and `/v1/mcp`. `deploy/compose.yaml` encodes these Traefik labels for `janus.dmfigueroa.com`.
 - **Authentication:** Janus expects an external authentication proxy (such as Cloudflare Access) in front of both web and MCP endpoints rather than managing application user accounts. See [`../docs/mcp.md`](../docs/mcp.md) for Managed OAuth setup.
 
 `deploy/compose.yaml` mounts the production external volume `h8gsos0k40kk8s8oo8o4ko0w-DB` and configures Traefik labels for the root cutover on `janus.dmfigueroa.com`. Mount the full database directory and configure external volumes so a missing volume fails rather than silently initializing an empty database.
@@ -94,14 +96,10 @@ These cannot be applied from the repo alone. David (or whoever operates Coolify)
 2. **GHCR authentication.** If the packages are private, add a GHCR pull credential (PAT or deploy token with `read:packages`) on Coolify or the host so pulls succeed. Public packages need no auth for pull.
 3. **Keep runtime env.** Confirm `DATABASE_URL`, provider API keys, and optional `SEED_ON_STARTUP` and `JANUS_V2_BIND` remain set on the Coolify service environment, not in the image.
 4. **Preserve coexistence.** Do not change the external volume name `h8gsos0k40kk8s8oo8o4ko0w-DB` unless you are intentionally migrating hosts.
-5. **Root cutover Traefik (required once this compose lands).** Confirm Coolify is not also attaching a catch-all Host router that still sends `/` to v1. After deploy, the compose labels should make v2 the default Host target (`!PathPrefix(/v1)`) and v1 available only under `/v1` with StripPrefix. If Coolify UI domain settings fight the labels, disable the conflicting UI domain assignment and rely on the compose routers, or recreate the same rules in Coolify's proxy UI.
-6. **MCP and PWA after cutover.** Point MCP clients at `/mcp` (v2). Use `/v1/mcp` only when you intentionally need the legacy Node MCP behind StripPrefix. Reinstall any installed PWA: v2 now owns `/` scope; old `/v2/`-scoped installs will not update in place.
+5. **Root cutover Traefik (required once this compose lands).** Confirm Coolify is not also attaching a catch-all Host router that still sends `/` to v1. After deploy, the compose labels should make v2 the default Host target (`!PathPrefix(/v1)`) and forward `/v1` to v1 unchanged. If Coolify UI domain settings fight the labels, disable the conflicting UI domain assignment and rely on the compose routers, or recreate the same rules in Coolify's proxy UI.
+6. **MCP and PWA after cutover.** Point MCP clients at `/mcp` (v2). Use `/v1/mcp` when you need the legacy Node MCP. Reinstall any installed PWA. v2 owns the `/` scope, and old `/v2/`-scoped installs will not update in place.
 7. **PR previews.** Leave preview applications on Dockerfile source-build mode. Use `compose.build.yaml` or Coolify build-from-PR. Give each preview its own disposable storage volume and set `SEED_ON_STARTUP=true` only there.
 8. **Cutting a SemVer release.** Tag and push `v1/1.x.y` or `v2/2.x.y` on `main` after the path-filtered publish commit. Generate the GitHub Release body with `bash tools/release-notes.sh` (see below). The matching workflow pushes SemVer image tags (`1.x.y` or `2.x.y-beta`) alongside the channel tag. Re-run `workflow_dispatch` on the publish workflow if a tag push needs a manual retry.
-
-### v1 under `/v1` caveat
-
-StripPrefix makes v1's Node server see root paths, but absolute links and asset URLs rendered by the TanStack app still point at `/…` on the public hostname. Those requests hit v2 unless you keep a separate legacy hostname for v1. Prefer `/v1` for emergency MCP/API access and migrations; use a dedicated `v1.` hostname in Coolify if you need a fully working v1 UI after cutover.
 
 ## Cutting releases
 

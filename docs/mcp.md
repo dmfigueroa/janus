@@ -1,6 +1,6 @@
 # Janus MCP
 
-After the root cutover, Rust v2 exposes the production MCP server at `https://<janus-hostname>/mcp` from the same service as the public web UI. Legacy Node v1 MCP remains reachable at `https://<janus-hostname>/v1/mcp` when Traefik strips `/v1` before the v1 container (see [`deploy/README.md`](../deploy/README.md)). Old `/v2/mcp` URLs permanently redirect to `/mcp`. Neither surface introduces a second identity system or separate auth deployment.
+After the root cutover, Rust v2 exposes the production MCP server at `https://<janus-hostname>/mcp` from the same service as the public web UI. Legacy Node v1 MCP remains at `https://<janus-hostname>/v1/mcp`. Traefik forwards `/v1` unchanged, and the v1 image serves that prefix (see [`deploy/README.md`](../deploy/README.md)). Old `/v2/mcp` URLs permanently redirect to `/mcp`. Neither surface introduces a second identity system or separate auth deployment.
 
 ## Cloudflare Access setup
 
