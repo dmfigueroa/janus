@@ -17,6 +17,7 @@ use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
+mod media_comic;
 mod search_json;
 
 const SEARCH_FIELDS: &[&str] = &["query", "mediaType", "page"];
@@ -461,11 +462,7 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
             insertion: empty_insertion(),
         },
         ("comicvine", "comic" | "comic_issue") => {
-            required_provider_id(provider_id)?;
-            MediaAddition::Comic {
-                watchlist_id,
-                insertion: empty_insertion(),
-            }
+            media_comic::parse(entry, watchlist_id, provider_id, media_type)?
         }
         ("anilist", "anime" | "manga") => {
             required_provider_id(provider_id)?;
@@ -540,8 +537,26 @@ fn with_insertion(addition: MediaAddition, insertion: InsertionIntent) -> MediaA
             google_books_id,
             insertion,
         },
-        MediaAddition::Comic { watchlist_id, .. } => MediaAddition::Comic {
+        MediaAddition::ComicVolume {
             watchlist_id,
+            volume_id,
+            title,
+            ..
+        } => MediaAddition::ComicVolume {
+            watchlist_id,
+            volume_id,
+            title,
+            insertion,
+        },
+        MediaAddition::ComicIssue {
+            watchlist_id,
+            issue_id,
+            parent,
+            ..
+        } => MediaAddition::ComicIssue {
+            watchlist_id,
+            issue_id,
+            parent,
             insertion,
         },
         MediaAddition::Deprecated { watchlist_id, .. } => MediaAddition::Deprecated {

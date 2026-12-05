@@ -11,6 +11,7 @@ use http_body_util::BodyExt;
 use janus_v2::Watchlists;
 use janus_v2::addition::{InsertionIntent, MediaAddition, add_provider_media};
 use janus_v2::integrations::Providers;
+use janus_v2::integrations::comicvine::{ComicvineClient, FixtureTransport as ComicTransport};
 use janus_v2::integrations::google_books::GoogleBooksClient;
 use janus_v2::integrations::rawg::RawgClient;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
@@ -859,8 +860,10 @@ async fn media_add_other_providers_not_configured() {
             "Google Books additions are unavailable because the integration is not configured.",
         ),
         (
-            MediaAddition::Comic {
+            MediaAddition::ComicVolume {
                 watchlist_id: 42,
+                volume_id: "4050".into(),
+                title: String::new(),
                 insertion: bare.clone(),
             },
             "provider_not_configured",
@@ -897,7 +900,10 @@ async fn media_add_other_providers_unavailable() {
             books_transport.clone(),
             Some("books-key".into()),
         )),
-        true,
+        Arc::new(ComicvineClient::with_key(
+            ComicTransport::new(vec![]),
+            Some("comic-key".into()),
+        )),
     );
     let bare = bare_insertion();
     let cases = [
@@ -920,8 +926,10 @@ async fn media_add_other_providers_unavailable() {
             "Google Books is temporarily unavailable. Please try again later.",
         ),
         (
-            MediaAddition::Comic {
+            MediaAddition::ComicVolume {
                 watchlist_id: 42,
+                volume_id: "4050".into(),
+                title: "Saga".into(),
                 insertion: bare.clone(),
             },
             "provider_unavailable",

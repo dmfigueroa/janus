@@ -1,0 +1,177 @@
+//! ComicVine volume expansion and single-issue addition.
+//!
+//! The existing-issue read, the volume title fetch, and the issue pages all
+//! finish before [`super::persist::persist_items`] opens its write transaction.
+
+use std::collections::HashSet;
+
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
+
+use crate::integrations::comicvine::{ComicIssue, ComicvineCatalog};
+
+use super::super::MediaType;
+use super::persist::{self, NewItem, PersistResult};
+use super::request::{ComicParent, InsertionIntent};
+use super::{
+    Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, comicvine_failure, internal_error,
+};
+
+pub(super) async fn add_volume(
+    lists: &Watchlists,
+    catalog: &dyn ComicvineCatalog,
+    watchlist_id: i64,
+    volume_id: &str,
+    title: &str,
+    insertion: &InsertionIntent,
+) -> WatchlistWriteResult {
+    let existing = match existing_issue_ids(lists, watchlist_id, volume_id).await {
+        Ok(existing) => existing,
+        Err(error) => return internal_error(error),
+    };
+    let title = if title.is_empty() {
+        match catalog.volume(volume_id).await {
+            Ok(volume) => volume.title,
+            Err(failure) => return comicvine_failure(failure),
+        }
+    } else {
+        title.to_owned()
+    };
+    let issues = match catalog.issues(volume_id).await {
+        Ok(issues) => issues,
+        Err(failure) => return comicvine_failure(failure),
+    };
+    let parent_id = format!("comicvine:{volume_id}");
+    let items = new_issues(issues, &existing, &parent_id, &title);
+    persist_issues(lists, watchlist_id, &items, insertion, existing.len()).await
+}
+
+pub(super) async fn add_issue(
+    lists: &Watchlists,
+    catalog: &dyn ComicvineCatalog,
+    watchlist_id: i64,
+    issue_id: &str,
+    parent: Option<&ComicParent>,
+    insertion: &InsertionIntent,
+) -> WatchlistWriteResult {
+    let detail = match catalog.issue(issue_id).await {
+        Ok(detail) => detail,
+        Err(failure) => return comicvine_failure(failure),
+    };
+    let parent_title = nonempty(detail.parent_title.as_deref())
+        .or_else(|| parent.and_then(|parent| nonempty(parent.title.as_deref())))
+        .unwrap_or("Unknown Volume")
+        .to_owned();
+    let parent_id = if detail.parent_id.is_empty() {
+        parent
+            .and_then(|parent| parent.provider_id.as_deref())
+            .unwrap_or_default()
+            .to_owned()
+    } else {
+        detail.parent_id.clone()
+    };
+    let item = item(detail.issue, format!("comicvine:{parent_id}"), parent_title);
+    match persist::persist_items(lists, watchlist_id, &[item], insertion).await {
+        Ok(PersistResult::Inserted(count)) => WatchlistWriteResult::from_count(
+            count,
+            "Added 1 issue to watchlist",
+            Unchanged::Duplicate("Already in watchlist".into()),
+        ),
+        Ok(PersistResult::Destination(failure)) => super::from_destination(failure),
+        Ok(PersistResult::InvalidReference { reference_item_id }) => WatchlistWriteResult::failed(
+            WriteFailure::InvalidReference,
+            persist::invalid_reference_message(reference_item_id),
+        ),
+        Err(error) => internal_error(error),
+    }
+}
+
+fn new_issues(
+    issues: Vec<ComicIssue>,
+    existing: &HashSet<String>,
+    parent_id: &str,
+    parent_title: &str,
+) -> Vec<NewItem> {
+    issues
+        .into_iter()
+        .filter(|issue| !existing.contains(&issue.id))
+        .map(|issue| item(issue, parent_id.to_owned(), parent_title.to_owned()))
+        .collect()
+}
+
+fn item(issue: ComicIssue, parent_id: String, parent_title: String) -> NewItem {
+    NewItem {
+        tmdb_id: issue.id,
+        source: "comicvine",
+        media_type: MediaType::Comic,
+        title: issue.title,
+        parent_id: Some(parent_id),
+        parent_title: Some(parent_title),
+        season: None,
+        episode: issue.issue_number,
+        poster_path: issue.poster,
+        release_date: issue.cover_date,
+        vote_average: Some(0.0),
+        runtime: 0,
+        authors: None,
+    }
+}
+
+async fn persist_issues(
+    lists: &Watchlists,
+    watchlist_id: i64,
+    items: &[NewItem],
+    insertion: &InsertionIntent,
+    existing_count: usize,
+) -> WatchlistWriteResult {
+    match persist::persist_items(lists, watchlist_id, items, insertion).await {
+        Ok(PersistResult::Inserted(count)) => WatchlistWriteResult::from_count(
+            count,
+            added_message(count, existing_count),
+            Unchanged::NoNewItems(no_new_message(existing_count).into()),
+        ),
+        Ok(PersistResult::Destination(failure)) => super::from_destination(failure),
+        Ok(PersistResult::InvalidReference { reference_item_id }) => WatchlistWriteResult::failed(
+            WriteFailure::InvalidReference,
+            persist::invalid_reference_message(reference_item_id),
+        ),
+        Err(error) => internal_error(error),
+    }
+}
+
+fn added_message(count: u32, existing_count: usize) -> String {
+    let prefix = if existing_count > 0 { "new " } else { "" };
+    let label = if count == 1 { "issue" } else { "issues" };
+    format!("Added {count} {prefix}{label} to watchlist")
+}
+
+fn no_new_message(existing_count: usize) -> &'static str {
+    if existing_count > 0 {
+        "No new issues found for this volume"
+    } else {
+        "No issues found for this volume"
+    }
+}
+
+fn nonempty(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.is_empty())
+}
+
+async fn existing_issue_ids(
+    lists: &Watchlists,
+    watchlist_id: i64,
+    volume_id: &str,
+) -> Result<HashSet<String>, DbErr> {
+    let parent_id = format!("comicvine:{volume_id}");
+    lists
+        .0
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT tmdb_id FROM watchlist_items \
+             WHERE watchlist_id = ? AND media_type = 'comic' AND source = 'comicvine' AND parent_id = ?",
+            vec![watchlist_id.into(), parent_id.into()],
+        ))
+        .await?
+        .iter()
+        .map(|row| row.try_get::<String>("", "tmdb_id"))
+        .collect()
+}

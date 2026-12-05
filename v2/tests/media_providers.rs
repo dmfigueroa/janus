@@ -8,6 +8,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use janus_v2::integrations::Providers;
+use janus_v2::integrations::comicvine::ComicvineClient;
 use janus_v2::integrations::google_books::{
     FixtureRoute as BookRoute, FixtureTransport as BookTransport, GoogleBooksClient,
 };
@@ -88,7 +89,10 @@ impl Harness {
                 books.clone(),
                 Some("books-key".into()),
             )),
-            false,
+            Arc::new(ComicvineClient::with_key(
+                janus_v2::integrations::comicvine::LiveTransport::query("api_key"),
+                None,
+            )),
         );
         let app = janus_v2::database_router_with_providers(database.clone(), providers);
         let session = init_session(&app).await;

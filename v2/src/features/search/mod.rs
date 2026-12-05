@@ -2,8 +2,8 @@
 //!
 //! Query and page normalization, deprecated categories, and the four outcome
 //! statuses live here. Provider HTTP stays in `integrations`. Movies and TV call
-//! TMDB, games call RAWG, and books call Google Books. Comics stay unavailable
-//! until their provider is ported.
+//! TMDB, games call RAWG, books call Google Books, and comics call ComicVine.
+//! Anime and manga stay unavailable.
 
 pub mod web;
 

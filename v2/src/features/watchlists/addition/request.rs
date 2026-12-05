@@ -43,14 +43,29 @@ pub enum MediaAddition {
         google_books_id: String,
         insertion: InsertionIntent,
     },
-    Comic {
+    ComicVolume {
         watchlist_id: i64,
+        volume_id: String,
+        title: String,
+        insertion: InsertionIntent,
+    },
+    ComicIssue {
+        watchlist_id: i64,
+        issue_id: String,
+        parent: Option<ComicParent>,
         insertion: InsertionIntent,
     },
     Deprecated {
         watchlist_id: i64,
         insertion: InsertionIntent,
     },
+}
+
+/// Optional parent context supplied with a single issue addition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComicParent {
+    pub provider_id: Option<String>,
+    pub title: Option<String>,
 }
 
 impl MediaAddition {
@@ -61,7 +76,8 @@ impl MediaAddition {
             | Self::Episode { watchlist_id, .. }
             | Self::Game { watchlist_id, .. }
             | Self::Book { watchlist_id, .. }
-            | Self::Comic { watchlist_id, .. }
+            | Self::ComicVolume { watchlist_id, .. }
+            | Self::ComicIssue { watchlist_id, .. }
             | Self::Deprecated { watchlist_id, .. } => *watchlist_id,
         }
     }
@@ -73,7 +89,8 @@ impl MediaAddition {
             | Self::Episode { insertion, .. }
             | Self::Game { insertion, .. }
             | Self::Book { insertion, .. }
-            | Self::Comic { insertion, .. }
+            | Self::ComicVolume { insertion, .. }
+            | Self::ComicIssue { insertion, .. }
             | Self::Deprecated { insertion, .. } => insertion,
         }
     }

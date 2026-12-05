@@ -196,12 +196,6 @@ impl ApiKey {
     }
 }
 
-pub fn env_present(name: &str) -> bool {
-    std::env::var(name)
-        .ok()
-        .is_some_and(|value| !value.is_empty())
-}
-
 /// One canned response. The first route whose substring is in the URL wins.
 #[derive(Clone)]
 pub struct FixtureRoute {
