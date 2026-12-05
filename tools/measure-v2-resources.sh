@@ -200,17 +200,17 @@ proc_start_s() {
 }
 
 binary_existed=0
-if [[ -x "$root/target/debug/janus-v2" ]]; then
+if [[ -x "$root/v2/target/debug/janus-v2" ]]; then
   binary_existed=1
 fi
 build_start="$(now_s)"
-if ! cargo build --manifest-path "$root/Cargo.toml" --locked >"$work/cargo-build.log" 2>&1; then
+if ! cargo build --manifest-path "$root/v2/Cargo.toml" --locked >"$work/cargo-build.log" 2>&1; then
   cat "$work/cargo-build.log" >&2
   exit 1
 fi
 build_end="$(now_s)"
 build_seconds="$(awk -v a="$build_start" -v b="$build_end" 'BEGIN { printf "%.3f", b - a }')"
-binary_bytes="$(stat -c '%s' "$root/target/debug/janus-v2")"
+binary_bytes="$(stat -c '%s' "$root/v2/target/debug/janus-v2")"
 
 load_before="$(cut -d' ' -f1-3 /proc/loadavg)"
 launch_start="$(now_s)"

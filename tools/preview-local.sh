@@ -64,10 +64,10 @@ DATABASE_URL="$database" SEED_ON_STARTUP=true "${pinned_node[@]}" pnpm dlx tsx s
 DATABASE_URL="$database" SEED_ON_STARTUP=true "${pinned_node[@]}" pnpm dlx tsx src/db/Seed.ts
 
 cargo_profile_args=(--locked)
-v2_bin="$root/target/debug/janus-v2"
+v2_bin="$root/v2/target/debug/janus-v2"
 if [ "$release" -eq 1 ]; then
   cargo_profile_args+=(--release)
-  v2_bin="$root/target/release/janus-v2"
+  v2_bin="$root/v2/target/release/janus-v2"
 fi
 
 (cd v2 && cargo build "${cargo_profile_args[@]}")
