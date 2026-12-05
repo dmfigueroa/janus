@@ -1,4 +1,5 @@
 import { requestElement, showItemNotification } from "@janus/item-edit-fields";
+import { connectDialogSession } from "@janus/dialog-session";
 
 const COPIED = "Watchlist name copied";
 const COPY_FAILED = "Could not copy the watchlist name. Please select and copy it manually.";
@@ -45,147 +46,91 @@ async function copyName(form) {
   }
 }
 
-function handleClick(state, event) {
-  const target = event.target instanceof Element ? event.target : null;
-  const copyButton = target?.closest("[data-watchlist-delete-copy]");
-  if (copyButton) {
-    const form = copyButton.closest("#watchlist-delete-form");
-    if (form) void copyName(form);
-    return;
-  }
-  const opener = target?.closest("[data-watchlist-delete-open]");
-  if (!opener) return;
-  state.returnFocus = opener;
-  state.opening = true;
-  state.activeOpenRequest = null;
-}
-
-function handleInput(event) {
-  const form =
-    event.target instanceof Element ? event.target.closest("#watchlist-delete-form") : null;
-  if (form) syncSubmit(form);
-}
-
-function handleBeforeRequest(state, event) {
-  const opener = openerFrom(event);
-  if (opener) {
-    state.activeOpenRequest = event.detail?.xhr || opener;
-    return;
-  }
-  const form = formFrom(event);
-  if (!form) return;
-  setError(form, "");
-  setBusy(form, true);
-}
-
-function handleBeforeSwap(state, event) {
-  const opener = openerFrom(event);
-  if (!opener) return;
-  const token = event.detail?.xhr || opener;
-  if (state.opening && (!state.activeOpenRequest || state.activeOpenRequest === token)) return;
-  if (event.detail) event.detail.shouldSwap = false;
-  event.preventDefault();
-}
-
-function isDialogTarget(dialog, target) {
-  return (
-    target instanceof Element && (target.id === "watchlist-delete-form" || dialog.contains(target))
-  );
-}
-
-function handleAfterSwap(dialog, state, event) {
-  if (!isDialogTarget(dialog, event.detail?.target)) return;
-  const form = dialog.querySelector("#watchlist-delete-form");
-  if (form) syncSubmit(form);
-  if (state.opening && !dialog.open) {
-    state.opening = false;
-    state.activeOpenRequest = null;
-    dialog.showModal();
-  }
-  if (dialog.open) dialog.querySelector("[autofocus]")?.focus();
-}
-
 function errorMessage(form, xhr) {
   return (
     xhr?.getResponseHeader?.("x-janus-message") || form.dataset.fallbackError || FALLBACK_ERROR
   );
 }
 
-function handleResponseError(dialog, state, event) {
-  const opener = openerFrom(event);
-  if (opener) {
-    state.opening = false;
-    state.activeOpenRequest = null;
-    return;
-  }
-  const form = formFrom(event);
-  if (!form || !dialog.open) return;
-  setBusy(form, false);
-  document.getElementById("request-error")?.setAttribute("hidden", "");
-  setError(form, errorMessage(form, event.detail?.xhr));
-}
-
-function handleAfterRequest(event) {
-  const form = formFrom(event);
-  if (form) setBusy(form, false);
-}
-
-function handleDeleted(dialog, state, event) {
-  if (dialog.open) dialog.close();
-  const message = event.detail?.message;
-  if (!message) return;
-  state.notificationTimeout = showItemNotification(message, state.notificationTimeout);
-}
-
-function handleClose(state) {
-  if (state.returnFocus?.isConnected) state.returnFocus.focus();
-  state.returnFocus = null;
-}
-
 function connectWatchlistDeleteDialog(dialog) {
-  const events = new AbortController();
-  const { signal } = events;
-  const state = {
-    returnFocus: null,
-    opening: false,
-    activeOpenRequest: null,
-    notificationTimeout: 0,
-  };
-  const onTransportError = (event) => handleResponseError(dialog, state, event);
+  let notificationTimeout = 0;
+  const session = connectDialogSession({
+    dialog,
+    formId: "watchlist-delete-form",
+    openSelector: "[data-watchlist-delete-open]",
+    guardStaleSwap: true,
+    openerError: "any",
+  });
+  if (!session) return;
+  const { signal } = session;
 
-  document.addEventListener("click", (event) => handleClick(state, event), { signal });
-  document.addEventListener("input", handleInput, { signal });
-  document.addEventListener("watchlist-deleted", (event) => handleDeleted(dialog, state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:beforeRequest", (event) => handleBeforeRequest(state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:beforeSwap", (event) => handleBeforeSwap(state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:afterSwap", (event) => handleAfterSwap(dialog, state, event), {
-    signal,
-  });
-  document.addEventListener("htmx:afterRequest", handleAfterRequest, { signal });
-  document.addEventListener("htmx:responseError", onTransportError, { signal });
-  document.addEventListener("htmx:sendError", onTransportError, { signal });
-  dialog.addEventListener(
-    "cancel",
+  document.addEventListener(
+    "click",
     (event) => {
-      if (dialog.querySelector(".htmx-request")) event.preventDefault();
+      const target = event.target instanceof Element ? event.target : null;
+      const copyButton = target?.closest("[data-watchlist-delete-copy]");
+      const form = copyButton?.closest("#watchlist-delete-form");
+      if (form) void copyName(form);
     },
     { signal },
   );
-  dialog.addEventListener("close", () => handleClose(state), { signal });
-  window.addEventListener(
-    "pagehide",
-    () => {
-      window.clearTimeout(state.notificationTimeout);
-      events.abort();
+  document.addEventListener(
+    "input",
+    (event) => {
+      const form =
+        event.target instanceof Element ? event.target.closest("#watchlist-delete-form") : null;
+      if (form) syncSubmit(form);
     },
-    { once: true },
+    { signal },
   );
+  document.addEventListener(
+    "htmx:afterSwap",
+    () => {
+      const form = dialog.querySelector("#watchlist-delete-form");
+      if (form) syncSubmit(form);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "watchlist-deleted",
+    (event) => {
+      const message = event.detail?.message;
+      if (message) notificationTimeout = showItemNotification(message, notificationTimeout);
+      if (dialog.open) dialog.close();
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "htmx:beforeRequest",
+    (event) => {
+      const form = formFrom(event);
+      if (!form || openerFrom(event)) return;
+      setError(form, "");
+      setBusy(form, true);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "htmx:afterRequest",
+    (event) => {
+      const form = formFrom(event);
+      if (form) setBusy(form, false);
+    },
+    { signal },
+  );
+  const onTransportError = (event) => {
+    if (openerFrom(event)) return;
+    const form = formFrom(event);
+    if (!form || !dialog.open) return;
+    setBusy(form, false);
+    document.getElementById("request-error")?.setAttribute("hidden", "");
+    setError(form, errorMessage(form, event.detail?.xhr));
+  };
+  document.addEventListener("htmx:responseError", onTransportError, { signal });
+  document.addEventListener("htmx:sendError", onTransportError, { signal });
+  window.addEventListener("pagehide", () => window.clearTimeout(notificationTimeout), {
+    once: true,
+  });
 }
 
 const watchlistDeleteDialog = document.getElementById("watchlist-delete-dialog");

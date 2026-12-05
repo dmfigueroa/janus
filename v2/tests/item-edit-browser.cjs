@@ -6,6 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const { dialogModules } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
@@ -26,13 +27,7 @@ function patchDom(window) {
 }
 
 function installItemEditModules(window) {
-  const fields = fs
-    .readFileSync(path.join(root, "static/item-edit-fields.js"), "utf8")
-    .replaceAll(/^export /gm, "");
-  const dialog = fs
-    .readFileSync(path.join(root, "static/item-edit-dialog.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
-  window.eval(`${fields}\n${dialog}`);
+  window.eval(dialogModules("static/item-edit-fields.js", "static/item-edit-dialog.js"));
 }
 
 function openStandalone(markup) {
