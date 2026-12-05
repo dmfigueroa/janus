@@ -98,7 +98,7 @@ impl ComicvineClient<LiveTransport> {
     /// Live client. The API key is read from the environment on every call.
     pub fn from_env() -> Self {
         Self {
-            transport: LiveTransport::query("api_key"),
+            transport: LiveTransport::query("api_key").user_agent("JanusApp/1.0"),
             api_key: ApiKey::Environment("COMICVINE_API_KEY"),
         }
     }

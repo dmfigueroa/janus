@@ -40,10 +40,10 @@ Inject at runtime. Do not add these as `ENV`/`ARG` defaults containing secrets i
 | Variable               | Service | Notes                                                                   |
 | ---------------------- | ------- | ----------------------------------------------------------------------- |
 | `DATABASE_URL`         | v1, v2  | Filesystem path to SQLite; Compose sets `/app/storage/sqlite.db`        |
-| `TMDB_API_KEY`         | v1      | Provider key                                                            |
-| `COMICVINE_API_KEY`    | v1      | Provider key                                                            |
-| `RAWG_API_KEY`         | v1      | Provider key                                                            |
-| `GOOGLE_BOOKS_API_KEY` | v1      | Provider key                                                            |
+| `TMDB_API_KEY`         | v1, v2  | Provider key (v2 search and additions)                                  |
+| `COMICVINE_API_KEY`    | v1, v2  | Provider key (v2 search and additions; requests send `JanusApp/1.0`)    |
+| `RAWG_API_KEY`         | v1, v2  | Provider key (v2 search and additions)                                  |
+| `GOOGLE_BOOKS_API_KEY` | v1, v2  | Provider key (v2 search and additions)                                  |
 | `SEED_ON_STARTUP`      | v1      | `true` only on disposable preview/demo volumes                          |
 | `JANUS_V2_BIND`        | v2      | Defaults to `0.0.0.0:3001` in image; override if needed                 |
 | `PORT`                 | v1      | Node listen port if the host overrides (image defaults to Nitro/`3000`) |
