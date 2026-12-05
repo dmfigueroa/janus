@@ -18,11 +18,11 @@ must be read from the component source and then measured in the browser.
 
 ## Shared shell and bottom navigation
 
-| What                            | V1 reference                                                | V2 target                                                                                                                                                             |
-| ------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document shell, page bodies     | `src/routes/__root.tsx`                                     | `v2/templates/layout.html`                                                                                                                                            |
-| Bottom navigation and its items | `src/components/BottomNav.tsx`                              | `v2/templates/bottom-nav.html`, `v2/static/app.css` `.bottom-nav`, `.nav-item`                                                                                        |
-| Toast/notification surfaces     | `src/app/Toaster.tsx`, `src/components/PwaUpdatePrompt.tsx` | `v2/templates/layout.html` `#notification`, `#pwa-update`, `#request-error`, `v2/static/pwa.js`, `v2/static/app.css` `.notification`, `.pwa-update`, `.request-error` |
+| What                            | V1 reference                                                | V2 target                                                                                                                                                                                          |
+| ------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document shell, page bodies     | `src/routes/__root.tsx`                                     | `v2/templates/layout.html`                                                                                                                                                                         |
+| Bottom navigation and its items | `src/components/BottomNav.tsx`                              | `v2/templates/bottom-nav.html`, `v2/static/app.css` `.bottom-nav`, `.nav-item`                                                                                                                     |
+| Toast/notification surfaces     | `src/app/Toaster.tsx`, `src/components/PwaUpdatePrompt.tsx` | `v2/templates/layout.html` `#notification`, `#pwa-update`, `#request-error`, `v2/static/notification.js`, `v2/static/pwa.js`, `v2/static/app.css` `.notification`, `.pwa-update`, `.request-error` |
 
 The v2 shell is server-rendered: templates own markup, `v2/static/app.js` owns request and
 notification behavior, and class names in `v2/static/app.css` are the styling layer.

@@ -4,6 +4,7 @@ const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
 const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
+const { source } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function searchPage() {
@@ -76,10 +77,9 @@ function installSearchModules(window) {
   const combobox = fs
     .readFileSync(path.join(root, "static/search-watchlist-combobox.js"), "utf8")
     .replaceAll(/^export /gm, "");
-  const dialog = fs
-    .readFileSync(path.join(root, "static/search-dialog.js"), "utf8")
-    .replace(/^import [\s\S]*?;\n/m, "");
-  window.eval(`${combobox}\n${dialog}`);
+  const dialog = source("static/search-dialog.js");
+  const notification = `const showNotification = (() => {\n${source("static/notification.js")}\nreturn showNotification;\n})();`;
+  window.eval(`${notification}\n${combobox}\n${dialog}`);
 }
 
 function openPage() {
