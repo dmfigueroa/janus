@@ -2,10 +2,6 @@
 # Runtime config (DATABASE_URL, provider keys, SEED_ON_STARTUP, binds) is injected
 # by Coolify or the host environment. Never bake secrets into the images.
 # For local or PR-preview source builds, use compose.build.yaml instead.
-#
-# Routing after the root cutover:
-# - v2 owns the public hostname at `/` (and legacy `/v2` redirects inside the app).
-# - v1 is available under `/v1`. Traefik forwards that prefix unchanged.
 services:
   v1:
     image: ghcr.io/dmfigueroa/janus:latest
