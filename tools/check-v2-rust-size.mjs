@@ -10,7 +10,6 @@ const LEGACY_LINE_BUDGETS = {
   "features/search/web.rs": 862,
   "features/watchlists/mcp/media.rs": 769,
   "features/watchlists/write.rs": 696,
-  "features/watchlists/web.rs": 642,
   "features/watchlists/mcp/paged.rs": 463,
   "features/watchlists/discovery/items.rs": 413,
   "features/watchlists/browse.rs": 376,
