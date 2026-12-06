@@ -5,6 +5,7 @@ const root = path.resolve(__dirname, "..");
 const styles = [
   fs.readFileSync(path.join(root, "static/vendor/open-props.min.css"), "utf8"),
   fs.readFileSync(path.join(root, "static/app.css"), "utf8"),
+  fs.readFileSync(path.join(root, "static/search.css"), "utf8"),
 ].join("\n");
 
 const backdrop =

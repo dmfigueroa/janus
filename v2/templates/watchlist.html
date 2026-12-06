@@ -1,4 +1,6 @@
-{% extends "layout.html" %} {% block title %}{{view.name}} · Janus{% endblock %} {% block content %}
+{% extends "layout.html" %} {% block title %}{{view.name}} · Janus{% endblock %} {% block styles %}
+<link rel="stylesheet" href="{{ crate::assets::WATCHLIST_DETAIL_CSS_URL }}" />
+{% endblock %} {% block content %}
 <main class="watchlist">
   <header class="watchlist-header">
     <div class="watchlist-title">

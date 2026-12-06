@@ -86,26 +86,76 @@ async fn page_scripts_follow_the_markup_they_control() {
     );
 }
 
+#[tokio::test]
+async fn route_stylesheets_follow_the_pages_they_style() {
+    let lists = page_html("/watchlists").await;
+    let detail = page_html("/watchlists/41").await;
+    let search = page_html("/search").await;
+    let watch_now = page_html("/").await;
+    let rotations = page_html("/rotations").await;
+
+    let detail_css = janus_v2::asset_url("watchlist-detail.css").unwrap();
+    let search_css = janus_v2::asset_url("search.css").unwrap();
+    let lineups_css = janus_v2::asset_url("lineups.css").unwrap();
+
+    assert!(
+        !lists.contains(detail_css),
+        "{detail_css} loaded on /watchlists"
+    );
+    assert!(
+        !lists.contains(search_css),
+        "{search_css} loaded on /watchlists"
+    );
+    assert!(
+        !lists.contains(lineups_css),
+        "{lineups_css} loaded on /watchlists"
+    );
+
+    assert!(
+        detail.contains(detail_css),
+        "{detail_css} missing from /watchlists/41"
+    );
+    assert!(
+        !detail.contains(search_css),
+        "{search_css} loaded on /watchlists/41"
+    );
+    assert!(
+        !detail.contains(lineups_css),
+        "{lineups_css} loaded on /watchlists/41"
+    );
+
+    assert!(
+        search.contains(search_css),
+        "{search_css} missing from /search"
+    );
+    assert!(
+        !search.contains(detail_css),
+        "{detail_css} loaded on /search"
+    );
+    assert!(
+        !search.contains(lineups_css),
+        "{lineups_css} loaded on /search"
+    );
+
+    assert!(
+        watch_now.contains(lineups_css),
+        "{lineups_css} missing from /"
+    );
+    assert!(
+        rotations.contains(lineups_css),
+        "{lineups_css} missing from /rotations"
+    );
+}
+
 #[test]
-fn first_party_css_is_minified_at_build_time() {
+fn embedded_css_preserves_original_source_bytes() {
     let embedded = janus_v2::static_assets()
         .iter()
         .find(|asset| asset.path == "app.css")
         .expect("app.css must be embedded");
-    let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"))
+    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"))
         .expect("source app.css");
-    let served = std::str::from_utf8(embedded.bytes).expect("minified app.css must be UTF-8");
-    assert!(
-        served.len() < source.len(),
-        "expected minified app.css ({}) to be smaller than source ({})",
-        served.len(),
-        source.len()
-    );
-    assert!(
-        !served.contains("/*"),
-        "comments should be stripped from minified CSS"
-    );
-    assert!(served.contains("color:var(--accent-fg)"));
+    assert_eq!(embedded.bytes, source.as_slice());
 }
 
 async fn page_html(uri: &str) -> String {

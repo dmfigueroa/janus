@@ -15,8 +15,8 @@ fn main() {
     println!("cargo:rerun-if-changed={}", static_dir.display());
     println!("cargo:rerun-if-changed={}", pwa_dir.display());
 
+    let assets = embedded_assets(static_dir);
     let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    let assets = embedded_assets(static_dir, &output);
     fs::write(output.join("static_assets.rs"), render_manifest(&assets))
         .expect("static asset manifest must be writable");
     fs::write(output.join("pwa_assets.rs"), render_pwa(&assets, pwa_dir))
@@ -37,133 +37,22 @@ impl Asset {
 }
 
 /// Static files with a known browser content type, keyed by their URL path.
-fn embedded_assets(root: &Path, output: &Path) -> Vec<Asset> {
+fn embedded_assets(root: &Path) -> Vec<Asset> {
     let mut sources = BTreeMap::new();
     collect_sources(root, root, &mut sources);
     sources
         .into_iter()
         .filter_map(|(path, source)| {
             let content_type = content_type(&path)?;
-            let raw = fs::read(&source).expect("static asset must be readable");
-            let (bytes, embedded_source) = if should_minify_css(&path) {
-                let text =
-                    String::from_utf8(raw).expect("first-party CSS static asset must be UTF-8");
-                let minified = minify_css(&text).into_bytes();
-                let minified_path = output.join("minified").join(&path);
-                if let Some(parent) = minified_path.parent() {
-                    fs::create_dir_all(parent).expect("minified CSS directory must be writable");
-                }
-                fs::write(&minified_path, &minified).expect("minified CSS must be writable");
-                (minified, minified_path)
-            } else {
-                (raw, source)
-            };
+            let bytes = fs::read(&source).expect("static asset must be readable");
             Some(Asset {
                 version: sha256_hex(&bytes),
                 path,
                 content_type,
-                source: embedded_source,
+                source,
             })
         })
         .collect()
-}
-
-fn should_minify_css(path: &str) -> bool {
-    path.ends_with(".css") && !path.ends_with(".min.css")
-}
-
-/// Strips comments and redundant whitespace while keeping selector descendant
-/// spaces before `:`, string literals, and `calc()` operator spacing intact.
-fn minify_css(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut output = String::with_capacity(input.len());
-    let mut index = 0;
-    let mut quote: Option<u8> = None;
-    let mut pending_space = false;
-    let mut suppress_space = true;
-
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if let Some(delimiter) = quote {
-            let character = input[index..]
-                .chars()
-                .next()
-                .expect("index is on a UTF-8 character boundary");
-            output.push(character);
-            index += character.len_utf8();
-            if byte == b'\\' && index < bytes.len() {
-                let escaped = input[index..]
-                    .chars()
-                    .next()
-                    .expect("index is on a UTF-8 character boundary");
-                output.push(escaped);
-                index += escaped.len_utf8();
-            } else if byte == delimiter {
-                quote = None;
-            }
-            continue;
-        }
-        if byte == b'/' && bytes.get(index + 1) == Some(&b'*') {
-            index += 2;
-            while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
-                index += 1;
-            }
-            index = (index + 2).min(bytes.len());
-            pending_space = true;
-            continue;
-        }
-        if byte.is_ascii_whitespace() {
-            pending_space = true;
-            index += 1;
-            continue;
-        }
-        match byte {
-            b'"' | b'\'' => {
-                if pending_space && !suppress_space {
-                    output.push(' ');
-                }
-                quote = Some(byte);
-                output.push(byte as char);
-                pending_space = false;
-                suppress_space = false;
-                index += 1;
-            }
-            b'{' | b'}' | b';' | b',' => {
-                if byte == b'}' && output.ends_with(';') {
-                    output.pop();
-                } else if byte == b';' && output.ends_with(':') {
-                    output.push(' ');
-                }
-                output.push(byte as char);
-                pending_space = false;
-                suppress_space = true;
-                index += 1;
-            }
-            b':' => {
-                if pending_space && !suppress_space {
-                    output.push(' ');
-                }
-                output.push(':');
-                pending_space = false;
-                suppress_space = true;
-                index += 1;
-            }
-            _ => {
-                if pending_space && !suppress_space {
-                    output.push(' ');
-                }
-                let character = input[index..]
-                    .chars()
-                    .next()
-                    .expect("index is on a UTF-8 character boundary");
-                output.push(character);
-                pending_space = false;
-                suppress_space = false;
-                index += character.len_utf8();
-            }
-        }
-    }
-    output
 }
 
 fn collect_sources(root: &Path, directory: &Path, sources: &mut BTreeMap<String, PathBuf>) {

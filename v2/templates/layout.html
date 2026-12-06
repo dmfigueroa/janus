@@ -19,6 +19,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="{{ crate::assets::VENDOR_OPEN_PROPS_MIN_CSS_URL }}" />
     <link rel="stylesheet" href="{{ crate::assets::APP_CSS_URL }}" />
+    {% block styles %}{% endblock %}
     <script defer src="{{ crate::assets::VENDOR_HTMX_MIN_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::APP_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::NOTIFICATION_JS_URL }}"></script>

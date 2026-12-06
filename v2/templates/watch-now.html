@@ -1,4 +1,6 @@
-{% extends "layout.html" %} {% block title %}Watch Now · Janus{% endblock %} {% block content %}
+{% extends "layout.html" %} {% block title %}Watch Now · Janus{% endblock %} {% block styles %}
+<link rel="stylesheet" href="{{ crate::assets::LINEUPS_CSS_URL }}" />
+{% endblock %} {% block content %}
 <main id="list-requests" class="home">
   <header class="home-header watch-now-header">
     <h1 class="home-title">Watch Now</h1>
