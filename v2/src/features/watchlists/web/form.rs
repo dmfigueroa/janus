@@ -14,36 +14,6 @@ use axum::{
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
-use serde::{Deserialize, Deserializer};
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-pub struct WatchlistFields {
-    #[serde(deserialize_with = "nullable_field")]
-    name: Option<Option<String>>,
-    #[serde(deserialize_with = "nullable_field")]
-    description: Option<Option<String>>,
-    #[serde(deserialize_with = "nullable_field")]
-    item_order_mode: Option<Option<String>>,
-}
-
-impl From<WatchlistFields> for WatchlistDialogInput {
-    fn from(fields: WatchlistFields) -> Self {
-        Self {
-            name: fields.name,
-            description: fields.description,
-            item_order_mode: fields.item_order_mode,
-        }
-    }
-}
-
-fn nullable_field<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    Option::<String>::deserialize(deserializer).map(Some)
-}
-
 #[derive(Template)]
 #[template(path = "watchlist-form.html")]
 struct FormFragment<'a> {
@@ -95,10 +65,9 @@ pub async fn create(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
     headers: HeaderMap,
-    FormOrJson(fields): FormOrJson<WatchlistFields>,
+    FormOrJson(input): FormOrJson<WatchlistDialogInput>,
 ) -> Response {
     let htmx = is_htmx_request(&headers);
-    let input = WatchlistDialogInput::from(fields);
     let new_watchlist = match dialog::submit_create(&input) {
         Ok(new_watchlist) => new_watchlist,
         Err(rejection) => return rejection_response(htmx, format, rejection),
@@ -142,10 +111,9 @@ pub async fn update(
     Path(id): Path<i64>,
     format: ResponseFormat,
     headers: HeaderMap,
-    FormOrJson(fields): FormOrJson<WatchlistFields>,
+    FormOrJson(input): FormOrJson<WatchlistDialogInput>,
 ) -> Result<Response, super::Failure> {
     let htmx = is_htmx_request(&headers);
-    let input = WatchlistDialogInput::from(fields);
     let Some(record) = lists.record(id).await.map_err(failure)? else {
         return Ok(rejection_response(
             htmx,

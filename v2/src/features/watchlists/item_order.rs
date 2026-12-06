@@ -17,13 +17,8 @@ impl ItemOrderMode {
     ///
     /// Returns [`DbErr`] when the stored text is neither `release` nor `custom`.
     pub fn from_stored(value: &str) -> Result<Self, DbErr> {
-        match value {
-            "release" => Ok(Self::Release),
-            "custom" => Ok(Self::Custom),
-            unknown => Err(DbErr::Custom(format!(
-                "Unsupported watchlist item order mode: {unknown}"
-            ))),
-        }
+        Self::parse(value)
+            .ok_or_else(|| DbErr::Custom(format!("Unsupported watchlist item order mode: {value}")))
     }
 
     /// Parses an order mode supplied by a web or MCP caller.

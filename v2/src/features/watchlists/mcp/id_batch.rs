@@ -7,57 +7,24 @@ use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Number, Value, json};
 use std::sync::Arc;
 
-pub(super) enum DeleteAttempt {
-    Ready(i64),
-    Invalid {
-        watchlist_id: Option<Number>,
-        message: &'static str,
-    },
-}
-
-/// Classifies one `watchlistIds` entry.
-///
-/// Messages match Zod `z.number().int().positive()` so a bad id stays in its own
-/// `validation_error` row and the rest of the batch still runs.
-pub(super) fn parse_delete(entry: &Value) -> DeleteAttempt {
-    let Some(number) = entry.as_number() else {
-        return DeleteAttempt::Invalid {
-            watchlist_id: None,
-            message: expected_number(entry),
-        };
-    };
-    let Some(watchlist_id) = integer(number) else {
-        return DeleteAttempt::Invalid {
-            watchlist_id: Some(number.clone()),
-            message: "Expected integer, received float",
-        };
-    };
+pub(super) fn parse_delete(entry: &Value) -> Result<i64, (Option<Number>, &'static str)> {
+    let number = entry
+        .as_number()
+        .ok_or_else(|| (None, expected_number(entry)))?;
+    let invalid = |message| (Some(number.clone()), message);
+    let watchlist_id =
+        integer(number).ok_or_else(|| invalid("Expected integer, received float"))?;
     if watchlist_id <= 0 {
-        return DeleteAttempt::Invalid {
-            watchlist_id: Some(number.clone()),
-            message: "Number must be greater than 0",
-        };
+        return Err(invalid("Number must be greater than 0"));
     }
-    DeleteAttempt::Ready(watchlist_id)
+    Ok(watchlist_id)
 }
 
 pub(super) async fn delete_entry(
     lists: &Watchlists,
-    attempt: DeleteAttempt,
+    watchlist_id: i64,
     index: usize,
 ) -> BatchEntry {
-    let watchlist_id = match attempt {
-        DeleteAttempt::Ready(watchlist_id) => watchlist_id,
-        DeleteAttempt::Invalid {
-            watchlist_id,
-            message,
-        } => {
-            return identified(
-                BatchEntry::failed("validation_error", message),
-                watchlist_id,
-            );
-        }
-    };
     match lists.delete_watchlist(watchlist_id).await {
         Ok(DeleteOutcome::Deleted) => {
             BatchEntry::done("deleted", "Watchlist deleted.").with_watchlist_id(watchlist_id)
@@ -135,13 +102,6 @@ fn integer(number: &Number) -> Option<i64> {
         (value.fract() == 0.0 && value >= i64::MIN as f64 && value < i64::MAX as f64)
             .then_some(value as i64)
     })
-}
-
-fn identified(outcome: BatchEntry, watchlist_id: Option<Number>) -> BatchEntry {
-    match watchlist_id {
-        Some(watchlist_id) => outcome.with_watchlist_id(watchlist_id),
-        None => outcome,
-    }
 }
 
 fn expected_number(entry: &Value) -> &'static str {

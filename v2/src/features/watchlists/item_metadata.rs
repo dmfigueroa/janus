@@ -1,22 +1,8 @@
-use super::Watchlists;
 use super::format::MAX_ITEM_TITLE_CHARS;
 use super::write::UpdateOutcome;
+use super::{FieldPatch, Watchlists};
 use chrono::NaiveDate;
 use sea_orm::{ConnectionTrait, DbErr};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FieldPatch<T> {
-    Keep,
-    Clear,
-    Replace(T),
-}
-
-impl<T> FieldPatch<T> {
-    pub fn is_keep(&self) -> bool {
-        matches!(self, Self::Keep)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemMetadataError {
     TitleRequired,
@@ -259,26 +245,23 @@ impl Watchlists {
             assignments.push("title=?");
             values.push(title.into_inner().into());
         }
-        match changes.release_date {
-            FieldPatch::Keep => {}
-            FieldPatch::Clear => {
-                assignments.push("release_date=?");
-                values.push(Option::<String>::None.into());
-            }
-            FieldPatch::Replace(release_date) => {
-                assignments.push("release_date=?");
-                values.push(Some(release_date.into_inner()).into());
-            }
-        }
-        match changes.poster_path {
-            FieldPatch::Keep => {}
-            FieldPatch::Clear => {
-                assignments.push("poster_path=?");
-                values.push(Option::<String>::None.into());
-            }
-            FieldPatch::Replace(poster_path) => {
-                assignments.push("poster_path=?");
-                values.push(Some(poster_path.into_inner()).into());
+        for (assignment, value) in [
+            (
+                "release_date=?",
+                changes
+                    .release_date
+                    .into_sql_value(|date| Some(date.into_inner())),
+            ),
+            (
+                "poster_path=?",
+                changes
+                    .poster_path
+                    .into_sql_value(|path| Some(path.into_inner())),
+            ),
+        ] {
+            if let Some(value) = value {
+                assignments.push(assignment);
+                values.push(value);
             }
         }
         values.push(changes.item_id.into());

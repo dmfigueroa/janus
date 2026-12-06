@@ -5,7 +5,7 @@
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
 use super::storage::{NEXT_ROTATION_POSITION, immediate};
-use super::{ItemOrderMode, WatchlistRecord, Watchlists};
+use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 
 /// A validated new watchlist. Omitted optional values keep v1's insert defaults.
@@ -16,13 +16,12 @@ pub struct NewWatchlist {
     pub item_order_mode: Option<ItemOrderMode>,
 }
 
-/// A validated partial update. An absent field is unchanged; a present
-/// description may be cleared with `None`.
+/// A validated partial update.
 #[derive(Debug)]
 pub struct WatchlistChanges {
     pub watchlist_id: i64,
     pub name: Option<String>,
-    pub description: Option<Option<String>>,
+    pub description: FieldPatch<String>,
     pub item_order_mode: Option<ItemOrderMode>,
 }
 
@@ -130,13 +129,12 @@ impl Watchlists {
             assignments.push("name=?");
             values.push(name.into());
         }
-        if let Some(description) = changes.description {
+        if let Some(value) = changes
+            .description
+            .into_sql_value(|value| (!value.is_empty()).then_some(value))
+        {
             assignments.push("description=?");
-            values.push(
-                description
-                    .filter(|description| !description.is_empty())
-                    .into(),
-            );
+            values.push(value);
         }
         if let Some(mode) = changes.item_order_mode {
             assignments.push("item_order_mode=?");

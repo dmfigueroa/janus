@@ -58,9 +58,7 @@ enum Route {
     Paged(&'static paged::Contract),
     Lineups(&'static lineups::Contract),
     Batched(&'static batched::Contract),
-    Search,
-    Add,
-    AddCustom,
+    Media(media::MediaTool, &'static Tool),
 }
 
 pub(super) fn object_schema(properties: Value, required: Value) -> Map<String, Value> {
@@ -82,36 +80,32 @@ pub(super) fn output_schema(properties: Value, required: Option<Value>) -> Arc<M
     Arc::new(schema)
 }
 
-fn tools() -> Vec<Tool> {
-    paged::tools()
-        .into_iter()
-        .chain(lineups::tools())
-        .chain(media::tools())
-        .chain(batched::tools())
-        .collect()
+impl Route {
+    fn tool(&self) -> &'static Tool {
+        match self {
+            Self::Paged(contract) => &contract.tool,
+            Self::Lineups(contract) => &contract.tool,
+            Self::Media(_, tool) => tool,
+            Self::Batched(contract) => &contract.tool,
+        }
+    }
 }
 
-fn tool(name: &str) -> Option<Tool> {
-    paged::tool(name)
-        .or_else(|| lineups::tool(name))
-        .or_else(|| media::tool(name))
-        .or_else(|| batched::tool(name))
+fn routes() -> impl Iterator<Item = Route> {
+    paged::contracts()
+        .iter()
+        .map(Route::Paged)
+        .chain(lineups::contracts().iter().map(Route::Lineups))
+        .chain(
+            media::tools()
+                .iter()
+                .map(|(operation, tool)| Route::Media(*operation, tool)),
+        )
+        .chain(batched::contracts().iter().map(Route::Batched))
 }
 
 fn route(name: &str) -> Option<Route> {
-    if media::is_search(name) {
-        return Some(Route::Search);
-    }
-    if media::is_add(name) {
-        return Some(Route::Add);
-    }
-    if media::is_add_custom(name) {
-        return Some(Route::AddCustom);
-    }
-    paged::contract(name)
-        .map(Route::Paged)
-        .or_else(|| lineups::contract(name).map(Route::Lineups))
-        .or_else(|| batched::contract(name).map(Route::Batched))
+    routes().find(|route| route.tool().name == name)
 }
 
 /// Renders a tool call into the protocol envelope v1 exposed.
@@ -142,7 +136,7 @@ impl ServerHandler for WatchlistMcp {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let mut all = tools();
+        let mut all: Vec<_> = routes().map(|route| route.tool().clone()).collect();
         all.extend(self.router.list_all());
         Ok(ListToolsResult {
             tools: all,
@@ -151,7 +145,10 @@ impl ServerHandler for WatchlistMcp {
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        self.router.get(name).cloned().or_else(|| tool(name))
+        self.router
+            .get(name)
+            .cloned()
+            .or_else(|| route(name).map(|route| route.tool().clone()))
     }
 
     async fn call_tool(
@@ -177,9 +174,15 @@ impl ServerHandler for WatchlistMcp {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
             Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
-            Route::Search => media::call_search(&self.providers, arguments).await,
-            Route::Add => media::call_add(&self.lists, &self.providers, arguments).await,
-            Route::AddCustom => media::call_add_custom(&self.lists, arguments).await,
+            Route::Media(media::MediaTool::Search, _) => {
+                media::call_search(&self.providers, arguments).await
+            }
+            Route::Media(media::MediaTool::Add, _) => {
+                media::call_add(&self.lists, &self.providers, arguments).await
+            }
+            Route::Media(media::MediaTool::AddCustom, _) => {
+                media::call_add_custom(&self.lists, arguments).await
+            }
         };
         envelope(called)
     }

@@ -4,9 +4,11 @@
 //! normalization and message vocabulary because its externally observable
 //! contract is intentionally distinct.
 
+use super::FieldPatch;
 use super::format::{MAX_WATCHLIST_DESCRIPTION_CHARS, MAX_WATCHLIST_NAME_CHARS};
 pub use super::write::{NewWatchlist, WatchlistChanges};
 use super::{ItemOrderMode, WatchlistRecord};
+use serde::Deserialize;
 
 const NAME_REQUIRED: &str = "Name is required";
 const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
@@ -101,15 +103,12 @@ pub enum DialogTarget<'a> {
     Edit(&'a WatchlistRecord),
 }
 
-/// Raw dialog values retained from a form or JSON body.
-///
-/// An absent field is `None`; a present field is `Some`, and `Some(None)` means
-/// the field was sent as `null`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct WatchlistDialogInput {
-    pub name: Option<Option<String>>,
-    pub description: Option<Option<String>>,
-    pub item_order_mode: Option<Option<String>>,
+    pub name: FieldPatch<String>,
+    pub description: FieldPatch<String>,
+    pub item_order_mode: FieldPatch<String>,
 }
 
 /// Why a dialog submission was rejected.
@@ -196,16 +195,16 @@ pub fn rejected(
 }
 
 fn create_mutation(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogFailure> {
-    let name = match input.name.as_ref() {
-        Some(Some(name)) if !name.trim().is_empty() => validate_name_len(name)?,
+    let name = match &input.name {
+        FieldPatch::Replace(name) if !name.trim().is_empty() => validate_name_len(name)?,
         _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
     };
-    let description = match input.description.clone() {
-        None => None,
-        Some(Some(description)) => Some(validate_description_len(description)?),
-        Some(None) => return Err(DialogFailure::Validation("Invalid description.")),
+    let description = match &input.description {
+        FieldPatch::Keep => None,
+        FieldPatch::Replace(description) => Some(validate_description_len(description)?),
+        FieldPatch::Clear => return Err(DialogFailure::Validation("Invalid description.")),
     };
-    let item_order_mode = parse_mode(input.item_order_mode.as_ref().and_then(Option::as_deref))?;
+    let item_order_mode = parse_mode(input.item_order_mode.value().map(String::as_str))?;
     Ok(NewWatchlist {
         name,
         description,
@@ -217,23 +216,22 @@ fn update_mutation(
     record: &WatchlistRecord,
     input: &WatchlistDialogInput,
 ) -> Result<WatchlistChanges, DialogFailure> {
-    if input.name.is_none() && input.description.is_none() && input.item_order_mode.is_none() {
+    if input.name.is_keep() && input.description.is_keep() && input.item_order_mode.is_keep() {
         return Err(DialogFailure::Validation("No fields to update."));
     }
-    let name = match input.name.as_ref() {
-        None => None,
-        Some(Some(name)) if !name.trim().is_empty() => Some(validate_name_len(name)?),
-        Some(_) => return Err(DialogFailure::Validation(NAME_REQUIRED)),
+    let name = match &input.name {
+        FieldPatch::Keep => None,
+        FieldPatch::Replace(name) if !name.trim().is_empty() => Some(validate_name_len(name)?),
+        _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
     };
-    let description = match input.description.clone() {
-        None => None,
-        Some(None) => Some(None),
-        Some(Some(description)) => Some(Some(validate_description_len(description)?)),
-    };
-    if matches!(input.item_order_mode, Some(None)) {
+    let description = input
+        .description
+        .as_ref()
+        .try_map(|value| validate_description_len(value))?;
+    if matches!(input.item_order_mode, FieldPatch::Clear) {
         return Err(DialogFailure::Validation("Invalid order mode."));
     }
-    let item_order_mode = parse_mode(input.item_order_mode.as_ref().and_then(Option::as_deref))?;
+    let item_order_mode = parse_mode(input.item_order_mode.value().map(String::as_str))?;
     Ok(WatchlistChanges {
         watchlist_id: record.id,
         name,
@@ -249,11 +247,11 @@ fn validate_name_len(name: &str) -> Result<String, DialogFailure> {
     Ok(name.to_owned())
 }
 
-fn validate_description_len(description: String) -> Result<String, DialogFailure> {
+fn validate_description_len(description: &str) -> Result<String, DialogFailure> {
     if description.chars().count() > MAX_WATCHLIST_DESCRIPTION_CHARS {
         return Err(DialogFailure::Validation(DESCRIPTION_TOO_LONG));
     }
-    Ok(description)
+    Ok(description.to_owned())
 }
 
 fn parse_mode(value: Option<&str>) -> Result<Option<ItemOrderMode>, DialogFailure> {
@@ -269,41 +267,21 @@ fn retained_form(
     input: &WatchlistDialogInput,
     failure: DialogFailure,
 ) -> WatchlistForm {
-    match target {
-        DialogTarget::Create => WatchlistForm {
-            name: input.name.clone().flatten().unwrap_or_default(),
-            description: input.description.clone().flatten().unwrap_or_default(),
-            item_order_mode: input
-                .item_order_mode
-                .clone()
-                .flatten()
-                .unwrap_or_else(|| "release".into()),
-            failure: Some(failure),
-            ..WatchlistForm::create()
-        },
-        DialogTarget::Edit(record) => WatchlistForm {
-            mode: "edit",
-            watchlist_id: Some(record.id),
-            action: format!("/watchlists/{}", record.id),
-            title: "Edit watchlist",
-            help: "Update your watchlist details.",
-            submit_label: "Save changes",
-            name: input
-                .name
-                .clone()
-                .flatten()
-                .unwrap_or_else(|| record.name.clone()),
-            description: input
-                .description
-                .clone()
-                .flatten()
-                .unwrap_or_else(|| record.description.clone().unwrap_or_default()),
-            item_order_mode: input
-                .item_order_mode
-                .clone()
-                .flatten()
-                .unwrap_or_else(|| record.item_order_mode.as_str().into()),
-            failure: Some(failure),
-        },
-    }
+    let mut form = match target {
+        DialogTarget::Create => WatchlistForm::create(),
+        DialogTarget::Edit(record) => WatchlistForm::edit(record),
+    };
+    form.name = input.name.value().cloned().unwrap_or(form.name);
+    form.description = input
+        .description
+        .value()
+        .cloned()
+        .unwrap_or(form.description);
+    form.item_order_mode = input
+        .item_order_mode
+        .value()
+        .cloned()
+        .unwrap_or(form.item_order_mode);
+    form.failure = Some(failure);
+    form
 }

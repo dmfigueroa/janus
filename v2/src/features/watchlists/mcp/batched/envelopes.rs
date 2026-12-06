@@ -10,35 +10,29 @@ pub struct CreatedWatchlist {
     pub item_order_mode: &'static str,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BatchEntry {
     success: bool,
     code: &'static str,
     message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     watchlist_id: Option<Number>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     watchlist_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     moved_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     reference_item_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     watchlist: Option<CreatedWatchlist>,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct BatchResultRow {
     index: usize,
-    success: bool,
-    code: &'static str,
-    message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    watchlist_id: Option<Number>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    watchlist_item_id: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    moved_item_id: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reference_item_id: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    watchlist: Option<CreatedWatchlist>,
+    #[serde(flatten)]
+    entry: BatchEntry,
 }
 
 #[derive(Serialize)]
@@ -68,23 +62,30 @@ impl BatchEntry {
         Self::blank(false, code, message)
     }
 
-    pub fn with_watchlist_id(mut self, watchlist_id: impl Into<Number>) -> Self {
-        self.watchlist_id = Some(watchlist_id.into());
+    pub fn with_watchlist_id(self, watchlist_id: impl Into<Option<i64>>) -> Self {
+        self.with_raw_watchlist_id(watchlist_id.into().map(Number::from))
+    }
+
+    pub(in crate::features::watchlists::mcp) fn with_raw_watchlist_id(
+        mut self,
+        watchlist_id: Option<Number>,
+    ) -> Self {
+        self.watchlist_id = watchlist_id;
         self
     }
 
-    pub fn with_watchlist_item_id(mut self, watchlist_item_id: i64) -> Self {
-        self.watchlist_item_id = Some(watchlist_item_id);
+    pub fn with_watchlist_item_id(mut self, watchlist_item_id: impl Into<Option<i64>>) -> Self {
+        self.watchlist_item_id = watchlist_item_id.into();
         self
     }
 
-    pub fn with_moved_item_id(mut self, moved_item_id: i64) -> Self {
-        self.moved_item_id = Some(moved_item_id);
+    pub fn with_moved_item_id(mut self, moved_item_id: impl Into<Option<i64>>) -> Self {
+        self.moved_item_id = moved_item_id.into();
         self
     }
 
-    pub fn with_reference_item_id(mut self, reference_item_id: i64) -> Self {
-        self.reference_item_id = Some(reference_item_id);
+    pub fn with_reference_item_id(mut self, reference_item_id: impl Into<Option<i64>>) -> Self {
+        self.reference_item_id = reference_item_id.into();
         self
     }
 
@@ -92,31 +93,15 @@ impl BatchEntry {
         self.watchlist = Some(watchlist);
         self
     }
-
-    fn into_row(self, index: usize) -> BatchResultRow {
-        BatchResultRow {
-            index,
-            success: self.success,
-            code: self.code,
-            message: self.message,
-            watchlist_id: self.watchlist_id,
-            watchlist_item_id: self.watchlist_item_id,
-            moved_item_id: self.moved_item_id,
-            reference_item_id: self.reference_item_id,
-            watchlist: self.watchlist,
-        }
-    }
 }
 
 pub fn render(entries: Vec<BatchEntry>) -> Value {
-    let response = BatchResponse {
-        results: entries
-            .into_iter()
-            .enumerate()
-            .map(|(index, entry)| entry.into_row(index))
-            .collect(),
-    };
-    serde_json::to_value(response).expect("batch response serializes")
+    let results = entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| BatchResultRow { index, entry })
+        .collect();
+    serde_json::to_value(BatchResponse { results }).expect("batch response serializes")
 }
 
 pub fn internal_error() -> BatchEntry {

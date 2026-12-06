@@ -1,8 +1,9 @@
+use janus_v2::FieldPatch;
 use janus_v2::MediaType;
 use janus_v2::WatchlistItem;
 use janus_v2::item_dialog::{
     ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
-    ItemInvalidField, RawField, WatchlistItemChanges, rejected, submit,
+    ItemInvalidField, WatchlistItemChanges, rejected, submit,
 };
 
 fn stored_item() -> WatchlistItem {
@@ -28,8 +29,8 @@ fn stored_item() -> WatchlistItem {
     }
 }
 
-fn text(value: &str) -> RawField {
-    RawField::Value(value.to_owned())
+fn text(value: &str) -> FieldPatch<String> {
+    FieldPatch::Replace(value.to_owned())
 }
 
 fn submit_edit(input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditRejection> {
@@ -52,7 +53,7 @@ fn internal_rejection() -> ItemEditRejection {
         &item,
         &ItemEditInput {
             title: text("Edited"),
-            release_date: RawField::Null,
+            release_date: FieldPatch::Clear,
             poster_path: text("/replacement.jpg"),
             encoding: ItemEditEncoding::Form,
         },
@@ -114,9 +115,9 @@ fn form_encoding_accepts_a_trimmed_title_and_empty_optional_fields() {
 #[test]
 fn json_encoding_rejects_an_empty_release_date() {
     let rejection = submit_edit(&ItemEditInput {
-        title: RawField::Omitted,
+        title: FieldPatch::Keep,
         release_date: text(""),
-        poster_path: RawField::Omitted,
+        poster_path: FieldPatch::Keep,
         encoding: ItemEditEncoding::Json,
     })
     .unwrap_err();
@@ -133,8 +134,8 @@ fn json_encoding_rejects_an_empty_release_date() {
 #[test]
 fn json_encoding_rejects_an_empty_poster_path() {
     let rejection = submit_edit(&ItemEditInput {
-        title: RawField::Omitted,
-        release_date: RawField::Omitted,
+        title: FieldPatch::Keep,
+        release_date: FieldPatch::Keep,
         poster_path: text(""),
         encoding: ItemEditEncoding::Json,
     })
@@ -153,9 +154,9 @@ fn json_encoding_rejects_an_empty_poster_path() {
 fn json_encoding_accepts_null_release_date_and_poster() {
     assert!(
         submit_edit(&ItemEditInput {
-            title: RawField::Omitted,
-            release_date: RawField::Null,
-            poster_path: RawField::Null,
+            title: FieldPatch::Keep,
+            release_date: FieldPatch::Clear,
+            poster_path: FieldPatch::Clear,
             encoding: ItemEditEncoding::Json,
         })
         .is_ok()
@@ -190,9 +191,9 @@ fn unsafe_poster_rejection_omits_the_preview() {
 #[test]
 fn rejects_an_empty_patch() {
     let rejection = submit_edit(&ItemEditInput {
-        title: RawField::Omitted,
-        release_date: RawField::Omitted,
-        poster_path: RawField::Omitted,
+        title: FieldPatch::Keep,
+        release_date: FieldPatch::Keep,
+        poster_path: FieldPatch::Keep,
         encoding: ItemEditEncoding::Json,
     })
     .unwrap_err();
@@ -206,13 +207,13 @@ fn rejects_an_empty_patch() {
 fn rejects_blank_and_null_titles() {
     let cases = [
         ("blank", text("   "), ItemEditEncoding::Form, "   "),
-        ("null", RawField::Null, ItemEditEncoding::Json, ""),
+        ("null", FieldPatch::Clear, ItemEditEncoding::Json, ""),
     ];
     for (label, title, encoding, retained) in cases {
         let rejection = submit_edit(&ItemEditInput {
             title,
-            release_date: RawField::Omitted,
-            poster_path: RawField::Omitted,
+            release_date: FieldPatch::Keep,
+            poster_path: FieldPatch::Keep,
             encoding,
         })
         .unwrap_err();
