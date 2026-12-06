@@ -4,8 +4,9 @@ use sea_orm::DatabaseConnection;
 pub struct Watchlists(pub DatabaseConnection);
 
 pub use delete::DeleteOutcome;
+pub use field_patch::FieldPatch;
 pub use item_metadata::{
-    FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges,
+    ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges,
 };
 pub use item_order::ItemOrderMode;
 pub use lifecycle::{
@@ -23,6 +24,7 @@ pub use summary::{
 pub use write::{SetWatched, SetWatchedOutcome};
 
 mod delete;
+mod field_patch;
 mod item_order;
 mod media_type;
 pub mod merge;

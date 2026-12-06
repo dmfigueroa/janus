@@ -17,52 +17,39 @@ use crate::integrations::Providers;
 use envelopes::{custom_identity, custom_result_json, identity, result_json, validation_error};
 pub use payloads::{parse_addition, parse_custom_addition};
 use rmcp::model::Tool;
-use schema::{AddContract, SearchContract};
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
-const SEARCH_FIELDS: &[&str] = &["query", "mediaType", "page"];
-const ADD_FIELDS: &[&str] = &["additions"];
-const CUSTOM_FIELDS: &[&str] = &["items"];
+#[derive(Clone, Copy)]
+pub(super) enum MediaTool {
+    Search,
+    Add,
+    AddCustom,
+}
 
-static SEARCH: LazyLock<SearchContract> = LazyLock::new(schema::search_contract);
-static ADD: LazyLock<AddContract> = LazyLock::new(schema::add_contract);
-static ADD_CUSTOM: LazyLock<AddContract> = LazyLock::new(schema::custom_contract);
-
-pub(super) fn tools() -> Vec<Tool> {
-    vec![
-        SEARCH.tool.clone(),
-        ADD.tool.clone(),
-        ADD_CUSTOM.tool.clone(),
+static TOOLS: LazyLock<[(MediaTool, Tool); 3]> = LazyLock::new(|| {
+    [
+        (MediaTool::Search, schema::search_tool()),
+        (MediaTool::Add, schema::add_tool()),
+        (MediaTool::AddCustom, schema::custom_tool()),
     ]
+});
+
+pub(super) fn tools() -> &'static [(MediaTool, Tool)] {
+    &*TOOLS
 }
 
 pub fn tool(name: &str) -> Option<Tool> {
-    match name {
-        "search_media" => Some(SEARCH.tool.clone()),
-        "add_media_to_watchlists" => Some(ADD.tool.clone()),
-        "add_custom_items_to_watchlists" => Some(ADD_CUSTOM.tool.clone()),
-        _ => None,
-    }
-}
-
-pub(super) fn is_search(name: &str) -> bool {
-    name == "search_media"
-}
-
-pub(super) fn is_add(name: &str) -> bool {
-    name == "add_media_to_watchlists"
-}
-
-pub(super) fn is_add_custom(name: &str) -> bool {
-    name == "add_custom_items_to_watchlists"
+    tools()
+        .iter()
+        .find(|(_, tool)| tool.name == name)
+        .map(|(_, tool)| tool.clone())
 }
 
 pub(super) async fn call_search(
     providers: &Providers,
-    mut arguments: Map<String, Value>,
+    arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    arguments.retain(|key, _| SEARCH_FIELDS.contains(&key.as_str()));
     let (query, media_type, page) = parse_search(&arguments).map_err(McpCallError::Failure)?;
     Ok(search_json::outcome_json(
         search_media(providers, &query, media_type, page).await,
@@ -96,9 +83,8 @@ fn parse_search(
 pub(super) async fn call_add(
     lists: &Watchlists,
     providers: &Providers,
-    mut arguments: Map<String, Value>,
+    arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    arguments.retain(|key, _| ADD_FIELDS.contains(&key.as_str()));
     let additions = arguments
         .get("additions")
         .and_then(Value::as_array)
@@ -128,9 +114,8 @@ pub(super) async fn call_add(
 
 pub(super) async fn call_add_custom(
     lists: &Watchlists,
-    mut arguments: Map<String, Value>,
+    arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    arguments.retain(|key, _| CUSTOM_FIELDS.contains(&key.as_str()));
     let items = arguments
         .get("items")
         .and_then(Value::as_array)

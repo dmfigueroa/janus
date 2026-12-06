@@ -1,9 +1,8 @@
-use super::super::Watchlists;
 use super::super::item_dialog::{
     self, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
-    RawField,
 };
 use super::super::write::UpdateOutcome;
+use super::super::{FieldPatch, Watchlists};
 use super::{failure, json_response};
 use crate::http::{
     FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other_owned, with_api_vary,
@@ -14,27 +13,14 @@ use axum::{
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ItemEditFields {
-    #[serde(deserialize_with = "raw_field")]
-    title: RawField,
-    #[serde(deserialize_with = "raw_field")]
-    release_date: RawField,
-    #[serde(deserialize_with = "raw_field")]
-    poster_path: RawField,
-}
-
-fn raw_field<'de, D>(deserializer: D) -> Result<RawField, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    Ok(match Option::<String>::deserialize(deserializer)? {
-        None => RawField::Null,
-        Some(value) => RawField::Value(value),
-    })
+    title: FieldPatch<String>,
+    release_date: FieldPatch<String>,
+    poster_path: FieldPatch<String>,
 }
 
 #[derive(Template)]

@@ -84,17 +84,6 @@ fn deserialize_present_bool<'de, D: Deserializer<'de>>(
 
 static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(schema::build_contracts);
 
-pub(in crate::features::watchlists::mcp) fn tools() -> Vec<Tool> {
-    CONTRACTS
-        .iter()
-        .map(|contract| contract.tool.clone())
-        .collect()
-}
-
-pub(in crate::features::watchlists::mcp) fn tool(name: &str) -> Option<Tool> {
-    contract(name).map(|contract| contract.tool.clone())
-}
-
 pub fn contract(name: &str) -> Option<&'static Contract> {
     CONTRACTS.iter().find(|contract| contract.name == name)
 }

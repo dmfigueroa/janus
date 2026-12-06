@@ -2,15 +2,7 @@ use crate::features::watchlists::mcp::{object_schema, output_schema};
 use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::json;
 
-pub(super) struct SearchContract {
-    pub(super) tool: Tool,
-}
-
-pub(super) struct AddContract {
-    pub(super) tool: Tool,
-}
-
-pub(super) fn search_contract() -> SearchContract {
+pub(super) fn search_tool() -> Tool {
     let media_type = json!({
         "type": "string",
         "enum": ["movie", "tv", "game", "book", "comic", "anime", "manga"]
@@ -59,10 +51,10 @@ pub(super) fn search_contract() -> SearchContract {
         Some(json!(["success"])),
     ));
     tool.annotations = Some(ToolAnnotations::new().read_only(true).destructive(false));
-    SearchContract { tool }
+    tool
 }
 
-pub(super) fn add_contract() -> AddContract {
+pub(super) fn add_tool() -> Tool {
     // Match v1 Zod → JSON Schema: watchlistId is `z.number()` (type number);
     // referenceItemId is `z.number().int().positive()` (integer, minimum 1).
     let entry = json!({
@@ -133,10 +125,10 @@ pub(super) fn add_contract() -> AddContract {
             .destructive(false)
             .idempotent(false),
     );
-    AddContract { tool }
+    tool
 }
 
-pub(super) fn custom_contract() -> AddContract {
+pub(super) fn custom_tool() -> Tool {
     let media_type = json!({
         "type": "string",
         "enum": ["movie", "tv", "episode", "book", "game", "comic"]
@@ -201,5 +193,5 @@ pub(super) fn custom_contract() -> AddContract {
             .destructive(false)
             .idempotent(false),
     );
-    AddContract { tool }
+    tool
 }

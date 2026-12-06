@@ -26,18 +26,6 @@ pub struct Contract {
 
 static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(schema::build_contracts);
 
-/// Declarations for every page-shaped tool, in protocol listing order.
-pub(super) fn tools() -> Vec<Tool> {
-    CONTRACTS
-        .iter()
-        .map(|contract| contract.tool.clone())
-        .collect()
-}
-
-pub(super) fn tool(name: &str) -> Option<Tool> {
-    contract(name).map(|contract| contract.tool.clone())
-}
-
 pub fn contract(name: &str) -> Option<&'static Contract> {
     CONTRACTS.iter().find(|contract| contract.name == name)
 }
