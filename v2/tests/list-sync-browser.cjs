@@ -119,7 +119,11 @@ test("card, undo, search, refresh, and pagination share #list-requests", () => {
   const read = (name) => fs.readFileSync(path.join(root, "templates", name), "utf8");
   assert.equal(
     (read("watchlist-card.html").match(/hx-sync="#list-requests:queue all"/g) ?? []).length,
-    5,
+    2,
+  );
+  assert.equal(
+    (read("watchlist-card-menu.html").match(/hx-sync="#list-requests:queue all"/g) ?? []).length,
+    3,
   );
   for (const name of [
     "notification-oob.html",

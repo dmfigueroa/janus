@@ -14,8 +14,8 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
     "item-edit-fields.js",
     "search-watchlist-combobox.js",
     "vendor/htmx.min.js",
-    "vendor/Sortable.min.js",
     "vendor/open-props.min.css",
+    "favicon.png",
 ];
 
 #[tokio::test]
@@ -41,12 +41,27 @@ async fn shared_layout_does_not_reference_unversioned_app_css() {
 }
 
 #[tokio::test]
+async fn shared_layout_includes_meta_description_and_icon_sprite() {
+    let layout = page_html("/watchlists").await;
+    assert!(
+        layout.contains("<meta\n      name=\"description\"")
+            || layout.contains("name=\"description\"")
+    );
+    assert!(layout.contains("id=\"janus-icon-card-menu\""));
+    assert!(layout.contains("id=\"janus-icon-card-watch\""));
+    assert!(layout.contains("id=\"janus-icon-card-skip\""));
+    assert!(layout.contains("id=\"janus-icon-card-trash\""));
+}
+
+#[tokio::test]
 async fn page_scripts_follow_the_markup_they_control() {
     let lists = page_html("/watchlists").await;
     let detail = page_html("/watchlists/41").await;
+    let rotations = page_html("/rotations").await;
     let dialog = janus_v2::asset_url("watchlist-dialog.js").unwrap();
     let edit = janus_v2::asset_url("item-edit-dialog.js").unwrap();
     let reorder = janus_v2::asset_url("watchlist-reorder.js").unwrap();
+    let sortable = janus_v2::asset_url("vendor/Sortable.min.js").unwrap();
 
     assert!(lists.contains(dialog), "{dialog} missing from {lists}");
     assert!(!lists.contains(edit), "{edit} loaded on the lists page");
@@ -54,9 +69,93 @@ async fn page_scripts_follow_the_markup_they_control() {
         !lists.contains(reorder),
         "{reorder} loaded on the lists page"
     );
+    assert!(
+        !lists.contains(sortable),
+        "{sortable} loaded on the lists page"
+    );
     assert!(detail.contains(dialog), "{dialog} missing from {detail}");
     assert!(detail.contains(edit), "{edit} missing from {detail}");
     assert!(detail.contains(reorder), "{reorder} missing from {detail}");
+    assert!(
+        detail.contains(sortable),
+        "{sortable} missing from {detail}"
+    );
+    assert!(
+        rotations.contains(sortable),
+        "{sortable} missing from {rotations}"
+    );
+}
+
+#[tokio::test]
+async fn route_stylesheets_follow_the_pages_they_style() {
+    let lists = page_html("/watchlists").await;
+    let detail = page_html("/watchlists/41").await;
+    let search = page_html("/search").await;
+    let watch_now = page_html("/").await;
+    let rotations = page_html("/rotations").await;
+
+    let detail_css = janus_v2::asset_url("watchlist-detail.css").unwrap();
+    let search_css = janus_v2::asset_url("search.css").unwrap();
+    let lineups_css = janus_v2::asset_url("lineups.css").unwrap();
+
+    assert!(
+        !lists.contains(detail_css),
+        "{detail_css} loaded on /watchlists"
+    );
+    assert!(
+        !lists.contains(search_css),
+        "{search_css} loaded on /watchlists"
+    );
+    assert!(
+        !lists.contains(lineups_css),
+        "{lineups_css} loaded on /watchlists"
+    );
+
+    assert!(
+        detail.contains(detail_css),
+        "{detail_css} missing from /watchlists/41"
+    );
+    assert!(
+        !detail.contains(search_css),
+        "{search_css} loaded on /watchlists/41"
+    );
+    assert!(
+        !detail.contains(lineups_css),
+        "{lineups_css} loaded on /watchlists/41"
+    );
+
+    assert!(
+        search.contains(search_css),
+        "{search_css} missing from /search"
+    );
+    assert!(
+        !search.contains(detail_css),
+        "{detail_css} loaded on /search"
+    );
+    assert!(
+        !search.contains(lineups_css),
+        "{lineups_css} loaded on /search"
+    );
+
+    assert!(
+        watch_now.contains(lineups_css),
+        "{lineups_css} missing from /"
+    );
+    assert!(
+        rotations.contains(lineups_css),
+        "{lineups_css} missing from /rotations"
+    );
+}
+
+#[test]
+fn embedded_css_preserves_original_source_bytes() {
+    let embedded = janus_v2::static_assets()
+        .iter()
+        .find(|asset| asset.path == "app.css")
+        .expect("app.css must be embedded");
+    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"))
+        .expect("source app.css");
+    assert_eq!(embedded.bytes, source.as_slice());
 }
 
 async fn page_html(uri: &str) -> String {

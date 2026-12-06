@@ -1,13 +1,8 @@
-//! Watchlist home and search presentation.
-//!
-//! One feature-owned transformation turns typed summaries into the home grid:
-//! ordering, Unicode name search, continuation cursors, lifecycle sections and
-//! the card labels v1 showed. Web responses only choose the full page or the
-//! search fragment; they do not re-implement these rules.
-
 mod card;
 
-pub(crate) use card::{lineup_card, next_item_label, next_item_with_parent_label};
+pub(crate) use card::{
+    lineup_card, mark_priority_covers, next_item_label, next_item_with_parent_label,
+};
 
 use super::discovery::folded;
 use super::format::format_count;
@@ -18,14 +13,12 @@ use serde::{Deserialize, Serialize};
 
 const PAGE_SIZE: usize = 50;
 
-/// Normalized home inputs shared by the full page and search fragment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
     pub query: String,
     pub cursor: Option<String>,
 }
 
-/// A rejected browse continuation.
 #[derive(Debug)]
 pub enum BrowseError {
     InvalidCursor,
@@ -39,16 +32,16 @@ impl std::fmt::Display for BrowseError {
 
 impl std::error::Error for BrowseError {}
 
-/// One rendered section of the home grid.
 #[derive(Debug, Serialize)]
 pub struct BrowseSection {
     pub title: Option<&'static str>,
+    #[serde(skip_serializing)]
+    pub key: &'static str,
     pub collapsible: bool,
     pub create_tile: bool,
     pub cards: Vec<BrowseCard>,
 }
 
-/// One watchlist summary card with v1 display labels.
 #[derive(Debug, Serialize)]
 pub struct BrowseCard {
     pub id: i64,
@@ -60,6 +53,8 @@ pub struct BrowseCard {
     pub show_progress: bool,
     pub cover: String,
     pub cover_is_episode: bool,
+    #[serde(skip_serializing)]
+    pub priority_cover: bool,
     pub next_label: Option<String>,
     pub paused_since: Option<String>,
     #[serde(skip_serializing)]
@@ -80,7 +75,6 @@ pub struct BrowseCard {
     pub featured_subtitle: Option<String>,
 }
 
-/// A complete home or search result, ready for the template.
 #[derive(Debug, Serialize)]
 pub struct BrowseView {
     pub query: String,
@@ -146,11 +140,14 @@ impl BrowseView {
         let next_cursor = (offset.saturating_add(page_size) < total_matches)
             .then(|| encode(offset.saturating_add(page_size), &search))
             .transpose()?;
-        let sections = if search.is_some() {
+        let mut sections = if search.is_some() {
             single_section(cards.into_iter().map(|(_, card)| card).collect())
         } else {
             lifecycle_sections(cards)
         };
+        if let Some(primary) = sections.iter_mut().find(|section| !section.collapsible) {
+            mark_priority_covers(&mut primary.cards);
+        }
         Ok(Self {
             summary: summary_line(&query, total_matches, summaries.len()),
             totals: totals_line(summaries),
@@ -170,15 +167,41 @@ impl BrowseView {
             is_search: search.is_some(),
         })
     }
-}
 
-impl BrowseCard {
-    pub fn watched_label(&self) -> String {
-        format_count(self.watched)
-    }
-
-    pub fn total_label(&self) -> String {
-        format_count(self.total)
+    pub fn section_cards(
+        summaries: &[WatchlistSummary],
+        section_key: &str,
+    ) -> Option<Vec<BrowseCard>> {
+        let lifecycle = match section_key {
+            "completed" => WatchlistLifecycle::Completed,
+            "empty" => WatchlistLifecycle::Empty,
+            "paused" => WatchlistLifecycle::Paused,
+            _ => return None,
+        };
+        let mut ordered = summaries
+            .iter()
+            .filter(|summary| summary.lifecycle() == lifecycle)
+            .collect::<Vec<_>>();
+        ordered.sort_by(|left, right| compare_recency(left, right));
+        Some(
+            ordered
+                .into_iter()
+                .map(|summary| {
+                    card(
+                        summary,
+                        CardContext {
+                            surface: "browse",
+                            target: "#watchlist-browse",
+                            menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
+                            lineup_id: "",
+                            query: "",
+                            cursor: "",
+                            up_next: false,
+                        },
+                    )
+                })
+                .collect(),
+        )
     }
 }
 
@@ -219,6 +242,7 @@ fn single_section(cards: Vec<BrowseCard>) -> Vec<BrowseSection> {
     (!cards.is_empty())
         .then_some(BrowseSection {
             title: None,
+            key: "",
             collapsible: false,
             create_tile: true,
             cards,
@@ -241,20 +265,23 @@ fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<Brows
         },
     );
     let groups = [
-        ("Watchlists", false, true, rotation),
-        ("Completed", true, false, completed),
-        ("Empty", true, false, empty),
-        ("Paused", true, false, paused),
+        ("Watchlists", "", false, true, rotation),
+        ("Completed", "completed", true, false, completed),
+        ("Empty", "empty", true, false, empty),
+        ("Paused", "paused", true, false, paused),
     ];
     groups
         .into_iter()
-        .filter(|(_, _, create_tile, cards)| *create_tile || !cards.is_empty())
-        .map(|(title, collapsible, create_tile, cards)| BrowseSection {
-            title: Some(title),
-            collapsible,
-            create_tile,
-            cards,
-        })
+        .filter(|(_, _, _, create_tile, cards)| *create_tile || !cards.is_empty())
+        .map(
+            |(title, key, collapsible, create_tile, cards)| BrowseSection {
+                title: Some(title),
+                key,
+                collapsible,
+                create_tile,
+                cards,
+            },
+        )
         .collect()
 }
 

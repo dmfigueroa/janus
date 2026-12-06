@@ -7,7 +7,15 @@
   </div>
 
   {% for section in view.sections %} {% if section.collapsible %}
-  <details class="watchlist-section">
+  <details
+    class="watchlist-section"
+    id="watchlist-section-{{section.key}}"
+    hx-get="/watchlists/sections/{{section.key}}"
+    hx-trigger="toggle[this.open] once"
+    hx-target="#watchlist-section-body-{{section.key}}"
+    hx-swap="innerHTML"
+    hx-sync="#list-requests:queue all"
+  >
     <summary>
       <h3>{{section.title.unwrap_or_default()}} ({{section.count_label()}})</h3>
       <svg
@@ -23,8 +31,8 @@
         <path d="m6 9 6 6 6-6"></path>
       </svg>
     </summary>
-    <div class="watchlist-grid">
-      {% for card in section.cards %} {% include "watchlist-card.html" %} {% endfor %}
+    <div id="watchlist-section-body-{{section.key}}" class="watchlist-grid">
+      <p class="section-loading" role="status">Loading…</p>
     </div>
   </details>
   {% else %}

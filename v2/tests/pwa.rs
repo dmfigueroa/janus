@@ -152,7 +152,8 @@ async fn shared_layout_links_the_manifest_and_update_prompt() {
         r##"<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />"##
     ));
     assert!(layout.contains(r#"<link rel="manifest" href="/manifest.webmanifest" />"#));
-    assert!(layout.contains(janus_v2::asset_url("janus-logo.png").unwrap()));
+    assert!(layout.contains(janus_v2::asset_url("favicon.png").unwrap()));
+    assert!(janus_v2::asset_url("janus-logo.png").is_none());
     assert!(layout.contains(janus_v2::asset_url("pwa.js").unwrap()));
     assert!(layout.contains(r#"id="pwa-update""#));
     assert!(layout.contains(r#"data-pwa-update"#));

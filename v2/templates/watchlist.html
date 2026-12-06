@@ -1,4 +1,6 @@
-{% extends "layout.html" %} {% block title %}{{view.name}} · Janus{% endblock %} {% block content %}
+{% extends "layout.html" %} {% block title %}{{view.name}} · Janus{% endblock %} {% block styles %}
+<link rel="stylesheet" href="{{ crate::assets::WATCHLIST_DETAIL_CSS_URL }}" />
+{% endblock %} {% block content %}
 <main class="watchlist">
   <header class="watchlist-header">
     <div class="watchlist-title">
@@ -213,6 +215,7 @@
 {% include "watchlist-dialog.html" %} {% include "item-edit-dialog.html" %}
 {% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %}
 {% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
+<script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>

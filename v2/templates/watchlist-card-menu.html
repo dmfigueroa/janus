@@ -1,0 +1,94 @@
+{% if card.can_skip %}
+<form
+  method="post"
+  action="/watchlists/{{card.id}}/skip"
+  hx-post="/watchlists/{{card.id}}/skip"
+  hx-target="{{card.target}}"
+  hx-select="{{card.target}}"
+  hx-swap="outerHTML"
+  hx-sync="#list-requests:queue all"
+  hx-disabled-elt="#list-requests button, #list-requests input"
+  hx-indicator="closest .watchlist-card"
+>
+  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+  <input type="hidden" name="query" value="{{card.query}}" />
+  <input type="hidden" name="cursor" value="{{card.cursor}}" />
+  <button
+    type="submit"
+    class="watchlist-action-button"
+    popovertarget="{{card.menu_id}}"
+    popovertargetaction="hide"
+  >
+    Move to back of rotation
+  </button>
+</form>
+{% endif %} {% if card.paused %}
+<form
+  method="post"
+  action="/watchlists/{{card.id}}/resume"
+  hx-post="/watchlists/{{card.id}}/resume"
+  hx-target="{{card.target}}"
+  hx-select="{{card.target}}"
+  hx-swap="outerHTML"
+  hx-sync="#list-requests:queue all"
+  hx-disabled-elt="#list-requests button, #list-requests input"
+  hx-indicator="closest .watchlist-card"
+>
+  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+  <input type="hidden" name="query" value="{{card.query}}" />
+  <input type="hidden" name="cursor" value="{{card.cursor}}" />
+  <button
+    type="submit"
+    class="watchlist-action-button"
+    popovertarget="{{card.menu_id}}"
+    popovertargetaction="hide"
+  >
+    Resume watchlist
+  </button>
+</form>
+{% else %}
+<form
+  method="post"
+  action="/watchlists/{{card.id}}/pause"
+  hx-post="/watchlists/{{card.id}}/pause"
+  hx-target="{{card.target}}"
+  hx-select="{{card.target}}"
+  hx-swap="outerHTML"
+  hx-sync="#list-requests:queue all"
+  hx-disabled-elt="#list-requests button, #list-requests input"
+  hx-indicator="closest .watchlist-card"
+>
+  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+  <input type="hidden" name="query" value="{{card.query}}" />
+  <input type="hidden" name="cursor" value="{{card.cursor}}" />
+  <button
+    type="submit"
+    class="watchlist-action-button"
+    popovertarget="{{card.menu_id}}"
+    popovertargetaction="hide"
+  >
+    Pause watchlist
+  </button>
+</form>
+{% endif %}
+<hr class="menu-separator" />
+<button
+  type="button"
+  class="watchlist-action-button watchlist-action-danger"
+  data-watchlist-delete-open
+  popovertarget="{{card.menu_id}}"
+  popovertargetaction="hide"
+  hx-get="/watchlists/{{card.id}}/delete?surface={{card.surface}}&lineupId={{card.lineup_id}}"
+  hx-target="#watchlist-delete-form"
+  hx-select="#watchlist-delete-form"
+  hx-swap="outerHTML"
+  hx-sync="#watchlist-delete-dialog:replace"
+>
+  <svg aria-hidden="true" width="16" height="16">
+    <use href="#janus-icon-card-trash"></use>
+  </svg>
+  Delete watchlist
+</button>

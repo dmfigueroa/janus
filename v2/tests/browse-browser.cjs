@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
+const mergeHarness = require("./watchlist-merge-harness.cjs");
 const root = path.resolve(__dirname, "..");
 
 function page(cardHeights) {
@@ -114,4 +115,41 @@ test("search status and continuation lifecycle stay inside the Watchlist browser
     "Unable to load watchlists. Please try again.",
   );
   dom.window.close();
+});
+
+test("merge selection restores on cards lazy-loaded inside a collapsed section", async () => {
+  await mergeHarness.withPage(
+    (request, response) => {
+      const url = new URL(request.url, "http://127.0.0.1");
+      if (url.pathname === "/watchlists/sections/completed") {
+        response
+          .writeHead(200, { "content-type": "text/html" })
+          .end(mergeHarness.card(41, "Alpha"));
+        return;
+      }
+      const section = `<details id="watchlist-section-completed" hx-get="/watchlists/sections/completed" hx-trigger="toggle[this.open] once" hx-target="#watchlist-section-body-completed" hx-swap="innerHTML"><summary>Completed (1)</summary><div id="watchlist-section-body-completed"></div></details>`;
+      response
+        .writeHead(200, { "content-type": "text/html" })
+        .end(
+          mergeHarness.page(
+            `${mergeHarness.card(41, "Alpha")}${mergeHarness.card(42, "Beta")}${section}`,
+          ),
+        );
+    },
+    async (win, doc) => {
+      mergeHarness.selectBoth(doc);
+      const swapped = mergeHarness.settled(
+        doc,
+        (target) => target?.id === "watchlist-section-body-completed",
+      );
+      const details = doc.getElementById("watchlist-section-completed");
+      details.open = true;
+      details.dispatchEvent(new win.Event("toggle"));
+      await swapped;
+      const loaded = doc.querySelector(
+        '#watchlist-section-body-completed .merge-toggle-input[value="41"]',
+      );
+      assert.equal(loaded?.checked, true);
+    },
+  );
 });
