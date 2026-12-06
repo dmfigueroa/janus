@@ -124,6 +124,12 @@ async function checkTouchInputsAndDragHandles(browser, browserName) {
     const page = await openTouchPage(browser, browserName, route);
     try {
       assertNoZoomInputs(await measureInputs(page), route);
+      if (route === "/search") {
+        const tabsHeight = await page
+          .locator(".search-tabs")
+          .evaluate((el) => el.getBoundingClientRect().height);
+        assert.ok(tabsHeight <= 64, `/search tabs stretched to ${tabsHeight}px`);
+      }
     } finally {
       await page.close();
     }

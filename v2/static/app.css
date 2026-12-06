@@ -2756,6 +2756,7 @@ body:has(#notification:not([hidden])) .pwa-update {
 
 .search-page {
   display: grid;
+  align-content: start;
   gap: var(--size-5);
   width: min(var(--measure-page), 100%);
   min-height: 100dvh;
