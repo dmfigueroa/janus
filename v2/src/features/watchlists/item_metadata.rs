@@ -1,4 +1,5 @@
 use super::Watchlists;
+use super::format::MAX_ITEM_TITLE_CHARS;
 use super::write::UpdateOutcome;
 use chrono::NaiveDate;
 use sea_orm::{ConnectionTrait, DbErr};
@@ -19,6 +20,7 @@ impl<T> FieldPatch<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemMetadataError {
     TitleRequired,
+    TitleTooLong,
     ReleaseDateFormat,
     ReleaseDateInvalid,
     PosterPathScheme,
@@ -30,6 +32,7 @@ impl ItemMetadataError {
     pub fn message(self) -> &'static str {
         match self {
             Self::TitleRequired => "Title is required.",
+            Self::TitleTooLong => "Title must be 250 characters or fewer.",
             Self::ReleaseDateFormat => "Release date must be YYYY or YYYY-MM-DD.",
             Self::ReleaseDateInvalid => "Release date must be a valid calendar date.",
             Self::PosterPathScheme => {
@@ -57,6 +60,9 @@ impl ItemTitle {
         let trimmed = value.trim();
         if trimmed.is_empty() {
             return Err(ItemMetadataError::TitleRequired);
+        }
+        if trimmed.chars().count() > MAX_ITEM_TITLE_CHARS {
+            return Err(ItemMetadataError::TitleTooLong);
         }
         Ok(Self(trimmed.to_owned()))
     }

@@ -1,5 +1,6 @@
 //! Rendered merge confirmation and the JSON envelope for the same inputs.
 
+use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
 use super::super::{ItemOrderMode, WatchlistSummary};
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
 use crate::http::{Representation, ResponseFormat, with_api_vary};
@@ -12,6 +13,7 @@ use axum::{
 use serde::Serialize;
 
 pub(super) const NAME_MESSAGE: &str = "Please enter a name for the new watchlist";
+const NAME_TOO_LONG_MESSAGE: &str = "Watchlist name must be 120 characters or fewer";
 pub(super) const TARGET_MESSAGE: &str = "Please select a target watchlist";
 pub(super) const SOURCES_MESSAGE: &str = "At least one source watchlist must be selected";
 pub(super) const FAILED_MESSAGE: &str = "Failed to merge watchlists";
@@ -26,6 +28,7 @@ pub(super) struct MergeRow {
     name: String,
     order_mode: &'static str,
     order_label: &'static str,
+    item_count_label: String,
 }
 
 struct MergeForm {
@@ -113,6 +116,9 @@ impl Draft {
         if self.mode_new && self.new_name.trim().is_empty() {
             return Some(NAME_MESSAGE);
         }
+        if self.mode_new && self.new_name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS {
+            return Some(NAME_TOO_LONG_MESSAGE);
+        }
         if !self.mode_new && self.target_id <= 0 {
             return Some(TARGET_MESSAGE);
         }
@@ -134,6 +140,7 @@ impl Draft {
 
 pub(super) fn row_from(summary: &WatchlistSummary) -> MergeRow {
     let custom = summary.watchlist.item_order_mode == ItemOrderMode::Custom;
+    let total = summary.stats.total_items;
     MergeRow {
         id: summary.watchlist.id,
         name: summary.watchlist.name.clone(),
@@ -143,6 +150,11 @@ pub(super) fn row_from(summary: &WatchlistSummary) -> MergeRow {
         } else {
             "Release order"
         },
+        item_count_label: format!(
+            "{} item{}",
+            format_count(total),
+            if total == 1 { "" } else { "s" }
+        ),
     }
 }
 

@@ -81,10 +81,6 @@ impl ItemEditForm {
     pub fn poster_invalid(&self) -> bool {
         self.invalid_field == Some(ItemInvalidField::PosterPath)
     }
-
-    pub fn poster_preview_src(&self) -> &str {
-        self.poster_preview_url.as_deref().unwrap_or("")
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

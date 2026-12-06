@@ -259,6 +259,38 @@ fn card_paused_since_formats_the_paused_date() {
 }
 
 #[test]
+fn card_paused_since_normalizes_timezone_and_ignores_unix_epoch() {
+    let mut offset_list = summary(1, "Offset", "2020-01-01", None, true, 2, 1);
+    offset_list.watchlist.paused_at = Some("2025-12-31T23:30:00-08:00".into());
+    let mut epoch_list = summary(2, "Epoch", "2020-01-01", None, true, 2, 1);
+    epoch_list.watchlist.paused_at = Some("1970-01-01T00:00:00.000Z".into());
+    let summaries = vec![offset_list, epoch_list];
+    assert_eq!(
+        card_for(1, &summaries).paused_since.as_deref(),
+        Some("January 1, 2026")
+    );
+    assert_eq!(card_for(2, &summaries).paused_since, None);
+}
+
+#[test]
+fn totals_and_card_counts_format_with_thousands_separators() {
+    let summaries = vec![summary(
+        1,
+        "Archive",
+        "2020-01-01",
+        None,
+        false,
+        1_284,
+        1_024,
+    )];
+    let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    assert_eq!(view.totals, "1 watchlist, 1,284 items");
+    let card = &view.sections[0].cards[0];
+    assert_eq!(card.watched_label(), "1,024");
+    assert_eq!(card.total_label(), "1,284");
+}
+
+#[test]
 fn card_cover_resolves_provider_poster_paths() {
     let summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
     let card = card_for(1, &summaries);

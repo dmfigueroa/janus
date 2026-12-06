@@ -9,7 +9,7 @@
   {% for section in view.sections %} {% if section.collapsible %}
   <details class="watchlist-section">
     <summary>
-      <h3>{{section.title.unwrap_or_default()}} ({{section.cards.len()}})</h3>
+      <h3>{{section.title.unwrap_or_default()}} ({{section.count_label()}})</h3>
       <svg
         class="chevron"
         aria-hidden="true"

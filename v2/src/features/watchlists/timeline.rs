@@ -5,6 +5,10 @@
 //! database dependency, so behavior is exercised directly from snapshots.
 
 use super::dialog::WatchlistForm;
+use super::format::{
+    display_year, format_authors, format_count, format_release_date, format_runtime,
+    format_u64_count,
+};
 use super::{ItemOrderMode, MediaType, RemovalLabels, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
@@ -45,6 +49,7 @@ pub struct TimelineView {
     id: i64,
     name: String,
     description: String,
+    description_expandable: bool,
     custom: bool,
     progress: u64,
     watched: u64,
@@ -57,12 +62,23 @@ pub struct TimelineView {
 }
 
 impl TimelineView {
+    pub fn watched_label(&self) -> String {
+        format_u64_count(self.watched)
+    }
+
+    pub fn total_label(&self) -> String {
+        format_u64_count(self.total)
+    }
+
     /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
         let list = &detail.watchlist.watchlist;
         let stats = &detail.watchlist.stats;
         let query = filters.normalized_query();
         let custom = list.item_order_mode == ItemOrderMode::Custom;
+        let description = list.description.clone().unwrap_or_default();
+        let description_expandable =
+            description.chars().count() > 220 || description.lines().count() > 3;
         let rows: Vec<Row> = detail
             .items
             .iter()
@@ -72,7 +88,8 @@ impl TimelineView {
         Self {
             id: list.id,
             name: list.name.clone(),
-            description: list.description.clone().unwrap_or_default(),
+            description,
+            description_expandable,
             custom,
             progress: stats.progress,
             watched: stats.watched_items as u64,
@@ -139,6 +156,7 @@ struct Row {
     title: String,
     parent: String,
     authors: String,
+    authors_full: String,
     sequence: String,
     date: String,
     runtime: String,
@@ -155,11 +173,20 @@ struct Row {
 impl Row {
     fn from_item(item: &WatchlistItem, custom_order: bool) -> Self {
         let raw_date = item.release_date.clone().unwrap_or_default();
+        let (authors, authors_full) = if item.media_type == MediaType::Book {
+            item.authors
+                .as_deref()
+                .map(format_authors)
+                .unwrap_or_default()
+        } else {
+            (String::new(), String::new())
+        };
         Self {
             id: item.id,
             title: item.title.clone(),
             parent: item.parent_title.clone().unwrap_or_default(),
-            authors: authors_label(item),
+            authors,
+            authors_full,
             sequence: sequence_label(item),
             year: display_year(&raw_date),
             date: format_release_date(&raw_date, custom_order),
@@ -183,84 +210,10 @@ struct Run {
     rows: Vec<Row>,
 }
 
-fn display_year(date: &str) -> String {
-    if date.is_empty() {
-        "TBA".into()
-    } else {
-        date.split_once('-').map_or(date, |(year, _)| year).into()
+impl Run {
+    fn count_label(&self) -> String {
+        format_count(self.rows.len())
     }
-}
-
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-/// Formats a stored release date the way v1 `formatReleaseDate` does.
-fn format_release_date(date: &str, include_year: bool) -> String {
-    if date.is_empty() {
-        return String::new();
-    }
-    if let Some((year, month, day)) = parse_ymd(date) {
-        let month_name = MONTHS[month as usize - 1];
-        let day = day.trim_start_matches('0');
-        return if include_year {
-            format!("{month_name} {day}, {year}")
-        } else {
-            format!("{month_name} {day}")
-        };
-    }
-    if let Some((year, month)) = parse_ym(date) {
-        let month_name = MONTHS[month as usize - 1];
-        return if include_year {
-            format!("{month_name} {year}")
-        } else {
-            month_name.into()
-        };
-    }
-    if date.chars().count() == 4 && date.chars().all(|character| character.is_ascii_digit()) {
-        return date.into();
-    }
-    String::new()
-}
-
-fn parse_month(year: &str, month: &str) -> Option<u8> {
-    if year.len() != 4 || month.len() != 2 {
-        return None;
-    }
-    month.parse::<u8>().ok().filter(|m| (1..=12).contains(m))
-}
-
-fn parse_ymd(date: &str) -> Option<(&str, u8, &str)> {
-    let (year, rest) = date.split_once('-')?;
-    let (month, day) = rest.split_once('-')?;
-    (day.len() == 2).then(|| parse_month(year, month).map(|m| (year, m, day)))?
-}
-
-fn parse_ym(date: &str) -> Option<(&str, u8)> {
-    let (year, month) = date.split_once('-')?;
-    (!month.contains('-')).then(|| parse_month(year, month).map(|m| (year, m)))?
-}
-
-fn authors_label(item: &WatchlistItem) -> String {
-    if item.media_type != MediaType::Book {
-        return String::new();
-    }
-    item.authors
-        .as_ref()
-        .filter(|authors| !authors.is_empty())
-        .map(|authors| authors.join(", "))
-        .unwrap_or_default()
 }
 
 fn sequence_label(item: &WatchlistItem) -> String {
@@ -277,19 +230,6 @@ fn sequence_label(item: &WatchlistItem) -> String {
     match item.season {
         Some(season) => format!("S{season} E{episode}"),
         None => String::new(),
-    }
-}
-
-fn format_runtime(minutes: Option<i64>) -> String {
-    let Some(minutes) = minutes.filter(|&minutes| minutes > 0) else {
-        return String::new();
-    };
-    let hours = minutes / 60;
-    let remainder = minutes % 60;
-    if hours > 0 {
-        format!("{hours}h {remainder}m")
-    } else {
-        format!("{remainder}m")
     }
 }
 

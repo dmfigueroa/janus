@@ -142,14 +142,14 @@
   </div>
   <a class="card-info" href="/watchlists/{{card.id}}">
     {% if card.up_next %}
-    <h3 class="card-title" title="{{card.featured_title}}">{{card.featured_title}}</h3>
+    <h3 class="card-title" dir="auto" title="{{card.featured_title}}">{{card.featured_title}}</h3>
     {% if let Some(subtitle) = card.featured_subtitle %}
-    <p class="card-next" title="{{subtitle}}">{{subtitle}}</p>
+    <p class="card-next" dir="auto" title="{{subtitle}}">{{subtitle}}</p>
     {% endif %} {% else %}
-    <h3 class="card-title" title="{{card.name}}">{{card.name}}</h3>
+    <h3 class="card-title" dir="auto" title="{{card.name}}">{{card.name}}</h3>
     <div class="card-meta">
-      <span>{{card.watched}} of {{card.total}} watched</span>
-      <span aria-hidden="true">•</span>
+      <span class="card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
+      <span class="card-meta-sep" aria-hidden="true">•</span>
       <span class="card-progress-value {% if card.complete %}complete{% endif %}"
         >{{card.progress}}%</span
       >
@@ -169,9 +169,12 @@
       ></div>
     </div>
     {% endif %} {% if let Some(label) = card.next_label %}
-    <p class="card-next" title="Next: {{label}}">Next: {{label}}</p>
+    <p class="card-next" dir="auto" title="Next: {{label}}">Next: {{label}}</p>
     {% endif %} {% if let Some(paused) = card.paused_since %}
-    <p class="card-paused">Paused since {{paused}}</p>
+    <p class="card-paused">
+      Paused since
+      {% if let Some(iso) = card.paused_at_iso %}<time datetime="{{iso}}">{{paused}}</time>{% else %}{{paused}}{% endif %}
+    </p>
     {% endif %} {% endif %}
   </a>
   <div id="{{card.menu_id}}" class="card-menu" popover="auto">

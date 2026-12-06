@@ -10,6 +10,7 @@ mod card;
 pub(crate) use card::{lineup_card, next_item_label, next_item_with_parent_label};
 
 use super::discovery::folded;
+use super::format::format_count;
 use super::{WatchlistLifecycle, WatchlistSummary, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use card::{CardContext, card};
@@ -61,6 +62,8 @@ pub struct BrowseCard {
     pub cover_is_episode: bool,
     pub next_label: Option<String>,
     pub paused_since: Option<String>,
+    #[serde(skip_serializing)]
+    pub paused_at_iso: Option<String>,
     pub surface: &'static str,
     pub target: &'static str,
     pub menu_id: String,
@@ -169,12 +172,30 @@ impl BrowseView {
     }
 }
 
+impl BrowseCard {
+    pub fn watched_label(&self) -> String {
+        format_count(self.watched)
+    }
+
+    pub fn total_label(&self) -> String {
+        format_count(self.total)
+    }
+}
+
+impl BrowseSection {
+    pub fn count_label(&self) -> String {
+        format_count(self.cards.len())
+    }
+}
+
 fn summary_line(query: &str, matches: usize, total: usize) -> String {
     if query.is_empty() {
         return String::new();
     }
     format!(
-        "{matches} of {total} watchlist{}",
+        "{} of {} watchlist{}",
+        format_count(matches),
+        format_count(total),
         if total == 1 { "" } else { "s" }
     )
 }
@@ -186,8 +207,10 @@ fn totals_line(summaries: &[WatchlistSummary]) -> String {
         .map(|summary| summary.stats.total_items)
         .sum::<usize>();
     format!(
-        "{watchlists} watchlist{}, {items} item{}",
+        "{} watchlist{}, {} item{}",
+        format_count(watchlists),
         if watchlists == 1 { "" } else { "s" },
+        format_count(items),
         if items == 1 { "" } else { "s" }
     )
 }

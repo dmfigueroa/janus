@@ -1,3 +1,4 @@
+use super::super::format::format_paused_date;
 use super::super::{MediaType, WatchlistItem, WatchlistSummary};
 use super::BrowseCard;
 
@@ -52,7 +53,12 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
         cover: poster(cover),
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
         next_label: next_item.map(next_label),
-        paused_since: summary.watchlist.paused_at.as_deref().map(paused_date),
+        paused_since: summary
+            .watchlist
+            .paused_at
+            .as_deref()
+            .and_then(format_paused_date),
+        paused_at_iso: summary.watchlist.paused_at.clone(),
         surface: context.surface,
         target: context.target,
         menu_id: context.menu_id.to_owned(),
@@ -127,35 +133,6 @@ fn next_label(item: &WatchlistItem) -> String {
         (_, None) => format!("E{episode}"),
     };
     format!("{marker} • {}", item.title)
-}
-
-fn paused_date(value: &str) -> String {
-    const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    let date = value.split(['T', ' ']).next().unwrap_or(value);
-    let mut parts = date.split('-');
-    let (Some(year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
-        return value.to_owned();
-    };
-    let (Ok(month), Ok(day)) = (month.parse::<usize>(), day.parse::<u32>()) else {
-        return value.to_owned();
-    };
-    let Some(name) = month.checked_sub(1).and_then(|month| MONTHS.get(month)) else {
-        return value.to_owned();
-    };
-    format!("{name} {day}, {year}")
 }
 
 fn poster(path: &str) -> String {

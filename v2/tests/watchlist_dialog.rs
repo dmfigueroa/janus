@@ -249,3 +249,26 @@ fn name_invalid_ignores_an_internal_failure() {
     );
     assert!(!rejection.form.name_invalid());
 }
+
+#[test]
+fn create_rejects_overlong_name_and_description() {
+    let long_name = "a".repeat(121);
+    let name_rejection = submit_create(&input(Some(Some(&long_name)), None, None)).unwrap_err();
+    assert_eq!(
+        name_rejection.failure,
+        DialogFailure::Validation("Name must be 120 characters or fewer")
+    );
+    assert!(name_rejection.form.name_invalid());
+
+    let long_description = "d".repeat(2001);
+    let desc_rejection = submit_create(&input(
+        Some(Some("Valid")),
+        Some(Some(&long_description)),
+        None,
+    ))
+    .unwrap_err();
+    assert_eq!(
+        desc_rejection.failure,
+        DialogFailure::Validation("Description must be 2,000 characters or fewer")
+    );
+}

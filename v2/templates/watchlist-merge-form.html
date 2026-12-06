@@ -52,8 +52,8 @@
         data-order-mode="{{row.order_mode}}"
       >
         <input type="hidden" name="sourceWatchlistIds" value="{{row.id}}" />
-        <span class="merge-order-name">{{row.name}}</span>
-        <span class="merge-order-mode">{{row.order_label}}</span>
+        <span class="merge-order-name" dir="auto">{{row.name}}</span>
+        <span class="merge-order-mode">{{row.order_label}} · {{row.item_count_label}}</span>
         <span class="merge-order-moves">
           <button
             type="button"
@@ -89,6 +89,7 @@
         name="newWatchlistName"
         type="text"
         value="{{form.new_name}}"
+        maxlength="120"
         placeholder="New Watchlist Name"
         {% if form.mode_new %}autofocus{% endif %}
       />
@@ -108,7 +109,7 @@
         <option value="">Select target watchlist</option>
         {% for row in form.rows %}
         <option value="{{row.id}}" {% if form.target_id == row.id %}selected{% endif %}>
-          {{row.name}}
+          {{row.name}} ({{row.item_count_label}} · {{row.order_label}})
         </option>
         {% endfor %}
       </select>

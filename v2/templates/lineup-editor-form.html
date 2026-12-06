@@ -23,6 +23,7 @@
         name="name"
         type="text"
         value="{{ form.name }}"
+        maxlength="120"
         placeholder="e.g., Weeknights"
         autocomplete="off"
         required
@@ -83,7 +84,10 @@
             {% if choice.checked %}checked{% endif %}
             data-lineup-choice-input
           />
-          <span class="lineup-choice-label">{{ choice.name }}</span>
+          <span class="lineup-choice-text">
+            <span class="lineup-choice-label" dir="auto">{{ choice.name }}</span>
+            <small class="lineup-choice-meta">{{ choice.item_count_label }}</small>
+          </span>
         </label>
         {% endfor %}
       </div>

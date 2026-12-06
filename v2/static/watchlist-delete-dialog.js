@@ -28,7 +28,7 @@ function syncSubmit(form) {
   const input = form.querySelector("[data-watchlist-delete-confirm]");
   const submit = form.querySelector("[data-watchlist-delete-submit]");
   if (!input || !submit) return;
-  submit.disabled = input.value.trim() !== (form.dataset.watchlistName || "");
+  submit.disabled = input.value.trim() !== (form.dataset.watchlistName || "").trim();
 }
 
 function setCopyStatus(form, message, copied) {
