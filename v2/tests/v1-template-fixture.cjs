@@ -83,4 +83,4 @@ function publishTemplate(database) {
   assert.equal(mode, "delete");
 }
 
-module.exports = { seedBaseline, publishTemplate };
+module.exports = { ensureBaselineSchema, seedBaseline, publishTemplate };

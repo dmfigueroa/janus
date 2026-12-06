@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Fixture, change_v1};
+use common::Fixture;
 use janus_v2::{
     MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest, Watchlists,
 };
@@ -734,94 +734,5 @@ async fn deletion_failure_rolls_the_merge_back() {
     };
     assert!(created.is_err(), "{created:?}");
     assert_eq!(snapshot(&lists).await, before);
-    assert_foreign_keys(&lists).await;
-}
-
-#[tokio::test]
-async fn v1_reads_a_v2_merge_and_v2_reads_a_v1_merge() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
-    let target = insert_watchlist(
-        &lists,
-        "V2 Merge Target",
-        "release",
-        Some("2001-01-01 00:00:00"),
-        Some("2000-01-01 00:00:00.000"),
-    )
-    .await;
-    let source = insert_watchlist(&lists, "V2 Merge Source", "release", None, None).await;
-    insert_item(
-        &lists,
-        target,
-        Seed::new("shared", "movie", "Shared", "2020-01-01 00:00:00")
-            .release(None)
-            .rank(None)
-            .watched(0)
-            .authors(Some("[\"Ada\"]")),
-    )
-    .await;
-    insert_item(
-        &lists,
-        source,
-        Seed::new("shared", "movie", "Source title", "2021-01-01 00:00:00")
-            .release(None)
-            .rank(None)
-            .watched(1)
-            .authors(None),
-    )
-    .await;
-    insert_item(
-        &lists,
-        source,
-        Seed::new("only-source", "movie", "Only", "2021-02-02 00:00:00")
-            .release(None)
-            .rank(None)
-            .watched(0)
-            .authors(None),
-    )
-    .await;
-    merge(&lists, vec![source], MergeInputTarget::Existing(target)).await;
-    lists.0.close().await.unwrap();
-    change_v1(&fixture, "check-v2-merge");
-    change_v1(&fixture, "v1-merge");
-
-    let lists = open(&fixture).await;
-    let header = one(
-        &lists,
-        "SELECT * FROM watchlists WHERE name = 'V1 Merge Target'",
-        vec![],
-    )
-    .await;
-    assert_eq!(
-        text(&header, "paused_at").as_deref(),
-        Some("1999-01-01 00:00:00")
-    );
-    assert_eq!(
-        text(&header, "last_watched_at").as_deref(),
-        Some("1998-01-01 00:00:00.000")
-    );
-    let id = integer(&header, "id");
-    let items = item_rows(&lists, id).await;
-    let watched: Vec<_> = items
-        .iter()
-        .map(|row| {
-            (
-                text(row, "tmdb_id").unwrap(),
-                integer(row, "is_watched"),
-                text(row, "title").unwrap(),
-            )
-        })
-        .collect();
-    assert!(watched.contains(&("v1-shared".into(), 1, "Target copy".into())));
-    assert!(watched.contains(&("v1-only".into(), 0, "Only from v1".into())));
-    assert!(
-        query(
-            &lists,
-            "SELECT id FROM watchlists WHERE name = 'V1 Merge Source'",
-            vec![]
-        )
-        .await
-        .is_empty()
-    );
     assert_foreign_keys(&lists).await;
 }

@@ -169,20 +169,11 @@
         "drizzle.config.ts",
         "vite.config.ts",
         "vitest.config.ts",
-        "vitest.parity.config.ts",
         "src/routeTree.gen.ts",
         "src/router.tsx"
       ],
       "rules": {
         "unicorn/filename-case": "off"
-      }
-    },
-    {
-      "files": ["tools/bench/**"],
-      "rules": {
-        "complexity": "off",
-        "max-lines": "off",
-        "max-lines-per-function": "off"
       }
     },
     {
