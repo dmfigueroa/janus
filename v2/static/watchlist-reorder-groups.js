@@ -14,6 +14,7 @@ export class WatchlistReorderGroups {
         draggable: "article",
         handle: ".reorder-handle",
         animation: watchlist.dragDuration(),
+        easing: "cubic-bezier(0.23, 1, 0.32, 1)",
         delay: 180,
         delayOnTouchOnly: true,
         touchStartThreshold: 5,

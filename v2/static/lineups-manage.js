@@ -31,6 +31,7 @@ function createSortable(list, onDrop) {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   return window.Sortable.create(list, {
     animation: reduced ? 0 : 150,
+    easing: "cubic-bezier(0.23, 1, 0.32, 1)",
     handle: ".lineup-drag-handle",
     draggable: "li[data-lineup-ref]",
     delay: 180,
