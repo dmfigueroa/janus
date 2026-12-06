@@ -1,6 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  checkContainedSwapSync,
+  dynamicSwapTargetsFromSource,
+} from "./check-v2-contained-sync.mjs";
+
+export { checkContainedSwapSync, dynamicSwapTargetsFromSource };
 
 const v2Directory = fileURLToPath(new URL("../v2/", import.meta.url));
 
@@ -139,8 +145,23 @@ async function runChecks() {
   const refreshViolations = Array.from(templatesByName.keys()).flatMap((templateName) =>
     checkRefreshOobCoverage(templateName, templatesByName),
   );
+  const rustFiles = (await listFiles(join(v2Directory, "src"))).filter((filePath) =>
+    filePath.endsWith(".rs"),
+  );
+  const rustSource = (
+    await Promise.all(rustFiles.map((filePath) => readFile(filePath, "utf8")))
+  ).join("\n");
+  const syncViolations = checkContainedSwapSync(
+    templatesByName,
+    dynamicSwapTargetsFromSource(rustSource),
+  );
 
-  const violations = [...scriptViolations, ...layoutViolations, ...refreshViolations];
+  const violations = [
+    ...scriptViolations,
+    ...layoutViolations,
+    ...refreshViolations,
+    ...syncViolations,
+  ];
   if (violations.length > 0) {
     console.error(violations.join("\n"));
     process.exitCode = 1;

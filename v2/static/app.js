@@ -40,6 +40,24 @@ function clearCardBusy(event) {
   card.removeAttribute("aria-busy");
 }
 
+const htmxInternalData = "htmx-internal-data";
+
+// HTMX drains one queued callback after htmx:afterRequest, and a callback whose
+// trigger left the document returns before the rest of that queue runs.
+function continueDetachedListQueue() {
+  const state = document.getElementById("list-requests")?.[htmxInternalData];
+  const queuedRequests = state?.queuedRequests;
+  if (!queuedRequests) return;
+  while (!state.xhr && queuedRequests.length > 0) {
+    const nextRequest = queuedRequests.shift();
+    nextRequest();
+  }
+}
+
+function scheduleDetachedListQueue() {
+  queueMicrotask(continueDetachedListQueue);
+}
+
 function syncWatchlistFilterToggle(unwatched) {
   const value = unwatched ? "true" : "false";
   document.querySelectorAll(".filter-toggle .filter-button[data-unwatched]").forEach((button) => {
@@ -64,3 +82,4 @@ document.addEventListener("htmx:sendError", showSendError);
 document.addEventListener("htmx:beforeRequest", markCardBusy);
 document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
+document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue);
