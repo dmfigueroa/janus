@@ -205,21 +205,17 @@ class WatchlistMerge extends HTMLElement {
 
   open() {
     if (this.selectedIds.length < 2) return;
-    const form = document.getElementById("watchlist-merge-form");
-    if (!form) return;
-    form.replaceChildren();
+    const loader = document.getElementById("watchlist-merge-loader");
+    if (!loader) return;
+    loader.replaceChildren();
     this.selectedIds.forEach((id) => {
       const input = document.createElement("input");
       input.type = "hidden";
       input.name = "ids";
       input.value = id;
-      form.append(input);
+      loader.append(input);
     });
-    form.method = "get";
-    form.setAttribute("action", "/watchlists/merge");
-    form.setAttribute("hx-get", "/watchlists/merge");
-    form.removeAttribute("hx-post");
-    form.requestSubmit();
+    loader.requestSubmit();
   }
 }
 

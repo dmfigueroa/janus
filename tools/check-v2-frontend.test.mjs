@@ -129,6 +129,52 @@ describe("V2 frontend guardrails", () => {
   });
 });
 
+describe("processed HTMX attribute mutations", () => {
+  it("rejects mutating processed HTMX verbs from the merge dialog in PR #453", () => {
+    const pastMistake = `
+      form.method = "get";
+      form.setAttribute("action", "/watchlists/merge");
+      form.setAttribute("hx-get", "/watchlists/merge");
+      form.removeAttribute("hx-post");
+      form.requestSubmit();
+    `;
+    const violations = checkScriptSource("static/watchlist-merge.js", pastMistake);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("dedicated element");
+    expect(violations[0]).toContain("request time");
+  });
+
+  it("rejects setAttribute and removeAttribute for every captured hx-* name", () => {
+    for (const name of [
+      "hx-get",
+      "hx-post",
+      "hx-put",
+      "hx-patch",
+      "hx-delete",
+      "hx-trigger",
+      "hx-target",
+      "hx-swap",
+    ]) {
+      expect(
+        checkScriptSource("static/sample.js", `el.setAttribute("${name}", "/x")`),
+      ).toHaveLength(1);
+      expect(checkScriptSource("static/sample.js", `el.removeAttribute('${name}')`)).toHaveLength(
+        1,
+      );
+    }
+    const multiline = `el.setAttribute(\n  "hx-target",\n  "#watchlist-merge-form",\n);`;
+    expect(checkScriptSource("static/sample.js", multiline)).toHaveLength(1);
+  });
+
+  it("accepts hx-vals updates that HTMX reads at request time", () => {
+    const script = `
+      if (values) source.setAttribute("hx-vals", JSON.stringify(values));
+      if (values) source.removeAttribute("hx-vals");
+    `;
+    expect(checkScriptSource("static/watchlist-reorder.js", script)).toEqual([]);
+  });
+});
+
 describe("hx-disabled-elt find selectors", () => {
   it("rejects hx-disabled-elt find selectors from PR #455 (htmx querySelector)", () => {
     const pastMistake = `<form id="watchlist-delete-form" hx-disabled-elt="find input, find button"></form>`;
