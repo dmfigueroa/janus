@@ -218,8 +218,8 @@ check.
 
 V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
 `v2/tests/layout-browser.cjs`, `v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
-`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/search-layout-browser.cjs`, and
-`v2/tests/pwa-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
+`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/search-layout-browser.cjs`, `v2/tests/pwa-browser.cjs`,
+and `v2/tests/mobile-native-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
 to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
 `PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
 the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch

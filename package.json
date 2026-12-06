@@ -11,7 +11,7 @@
     "test:parity": "vitest run --config vitest.parity.config.ts",
     "test:v2": "bash tools/pinned-node.sh cargo test --manifest-path v2/Cargo.toml --locked",
     "test:v2:dom": "node --test v2/tests/htmx-browser.cjs v2/tests/reorder-browser.cjs v2/tests/item-edit-browser.cjs v2/tests/item-edit-concurrency-browser.cjs v2/tests/item-remove-browser.cjs v2/tests/browse-browser.cjs v2/tests/watchlist-form-browser.cjs v2/tests/watched-browser.cjs v2/tests/custom-item-browser.cjs v2/tests/lineups-browser.cjs v2/tests/watchlist-delete-browser.cjs v2/tests/watchlist-merge-browser.cjs v2/tests/list-sync-browser.cjs",
-    "test:v2:browser": "node --test v2/tests/dialog-layout-browser.cjs v2/tests/layout-browser.cjs v2/tests/layout-shift-browser.cjs v2/tests/watchlists-home-browser.cjs v2/tests/reorder-lifecycle-browser.cjs v2/tests/search-layout-browser.cjs v2/tests/pwa-browser.cjs",
+    "test:v2:browser": "node --test v2/tests/dialog-layout-browser.cjs v2/tests/layout-browser.cjs v2/tests/layout-shift-browser.cjs v2/tests/watchlists-home-browser.cjs v2/tests/reorder-lifecycle-browser.cjs v2/tests/search-layout-browser.cjs v2/tests/pwa-browser.cjs v2/tests/mobile-native-browser.cjs",
     "test:v2:home": "node --test v2/tests/watchlists-home-browser.cjs",
     "test:lint-plugin": "vitest run tools/oxlint/",
     "lint": "oxlint . && pnpm run lint:css && pnpm run check:agents && pnpm run check:v2-modules && pnpm run check:v2-frontend && pnpm run check:v2-css-tokens && pnpm run check:v2-rust-size && pnpm run check:v2-ui-map && pnpm run check:v1-schema",

@@ -86,7 +86,13 @@ export function WatchlistDetailScreen({ watchlistId }: WatchlistDetailScreenProp
   const watchedItems = latestWatchlist.stats.watchedItems;
 
   return (
-    <Container maxW="3xl" minH="100vh" px={{ base: 4, md: 8 }} pt={6} pb={32}>
+    <Container
+      maxW="3xl"
+      minH="100dvh"
+      px={{ base: 4, md: 8 }}
+      pt="calc(1.5rem + env(safe-area-inset-top, 0px))"
+      pb="calc(8rem + env(safe-area-inset-bottom, 0px))"
+    >
       <WatchlistHeader
         watchlist={latestWatchlist}
         totalItems={totalItems}

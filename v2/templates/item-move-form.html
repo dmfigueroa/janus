@@ -31,7 +31,14 @@
         <p class="item-move-empty">No other watchlists available</p>
         {% else %}
         <label for="item-move-query">Select destination</label>
-        <input id="item-move-query" type="search" placeholder="Search watchlists..." autofocus />
+        <input
+          id="item-move-query"
+          type="search"
+          placeholder="Search watchlists..."
+          autocomplete="off"
+          enterkeyhint="search"
+          autofocus
+        />
         <div class="item-move-options" role="group" aria-label="Destination watchlists">
           {% for destination in destinations %}
           <label data-move-destination="{{ destination.name }}">
