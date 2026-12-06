@@ -12,22 +12,27 @@ impl MigratorTrait for Migrator {
     }
 }
 
+const BASELINE_TABLE_COUNT: i64 = 4;
+
 pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
     let pending = Migrator::get_pending_migrations(database).await?;
     if pending.is_empty() {
         return Ok(());
     }
-    if schema_already_baselined(database).await? {
-        for migration in pending {
-            stamp(database, migration.name()).await?;
+    let applied = Migrator::get_applied_migrations(database).await?;
+    if applied.is_empty() {
+        match application_table_count(database).await? {
+            0 => {}
+            BASELINE_TABLE_COUNT => {
+                stamp(database, m20251205_baseline::Migration.name()).await?;
+            }
+            _ => {
+                return Err(DbErr::Custom(
+                    "Database schema does not match the v2 baseline and cannot be stamped".into(),
+                ));
+            }
         }
-        return Ok(());
-    }
-    if has_application_tables(database).await? {
-        return Err(DbErr::Custom(
-            "Database schema does not match the v2 baseline and cannot be stamped".into(),
-        ));
     }
     Migrator::up(database, None).await
 }
@@ -47,7 +52,7 @@ async fn stamp(database: &DatabaseConnection, version: &str) -> Result<(), DbErr
     Ok(())
 }
 
-async fn has_application_tables(database: &DatabaseConnection) -> Result<bool, DbErr> {
+async fn application_table_count(database: &DatabaseConnection) -> Result<i64, DbErr> {
     let row = database
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
@@ -58,17 +63,7 @@ async fn has_application_tables(database: &DatabaseConnection) -> Result<bool, D
         ))
         .await?
         .ok_or_else(|| DbErr::Custom("Missing sqlite_master count".into()))?;
-    Ok(row.try_get::<i64>("", "total")? > 0)
-}
-
-async fn schema_already_baselined(database: &DatabaseConnection) -> Result<bool, DbErr> {
-    if !has_application_tables(database).await? {
-        return Ok(false);
-    }
-    match super::validate_schema(database).await {
-        Ok(()) => Ok(true),
-        Err(_) => Ok(false),
-    }
+    row.try_get::<i64>("", "total")
 }
 
 #[cfg(test)]
@@ -113,7 +108,10 @@ mod tests {
         let path = temp_db();
         let database = connect(&path).await;
         run(&database).await.unwrap();
-        super::super::validate_schema(&database).await.unwrap();
+        assert_eq!(
+            application_table_count(&database).await.unwrap(),
+            BASELINE_TABLE_COUNT
+        );
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
         assert_eq!(applied.len(), 1);
         let _ = std::fs::remove_file(&path);

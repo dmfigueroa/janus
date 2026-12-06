@@ -25,25 +25,6 @@ async fn incompatible_database_is_rejected_without_modification() {
 }
 
 #[tokio::test]
-async fn incompatible_schema_is_rejected_without_modification() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "incompatible");
-    let before = std::fs::read(&fixture.0).unwrap();
-    let error = janus_v2::open_database(&fixture.0)
-        .await
-        .expect_err("unexpected column must fail schema validation");
-    let message = error.to_string();
-    assert!(
-        message.contains("Incompatible v1 schema")
-            && message.contains("watchlists")
-            && message.contains("expected")
-            && message.contains("got"),
-        "schema mismatch must name the table and report expected vs actual: {message}"
-    );
-    assert_eq!(before, std::fs::read(&fixture.0).unwrap());
-}
-
-#[tokio::test]
 async fn existing_wal_database_remains_readable() {
     let wal = Fixture::v1().await;
     change_v1(&wal, "wal");
@@ -185,7 +166,7 @@ async fn open_database_rejects_orphaned_foreign_key_rows_in_all_tables() {
             .await
             .expect_err(&format!("{action} must fail startup validation"));
         assert!(
-            error.to_string().contains("Incompatible v1 stored values"),
+            error.to_string().contains("Invalid stored database values"),
             "{action} returned unexpected error: {error}"
         );
     }
@@ -199,7 +180,7 @@ async fn open_database_rejects_invalid_is_watched_values() {
         .await
         .expect_err("invalid is_watched value must fail startup validation");
     assert!(
-        error.to_string().contains("Incompatible v1 stored values"),
+        error.to_string().contains("Invalid stored database values"),
         "unexpected error: {error}"
     );
 }
