@@ -46,8 +46,8 @@ function WatchlistsHomeLayout({ initialData }: WatchlistsHomeRouteContentProps) 
   const mergeSelection = useWatchlistMergeSelectionContext();
 
   return (
-    <Box minH="100vh" pb={24}>
-      <Container position="relative" minH="100vh" maxW="7xl">
+    <Box minH="100dvh" pb="calc(6rem + env(safe-area-inset-bottom, 0px))">
+      <Container position="relative" minH="100dvh" maxW="7xl">
         <HomeHeader totals={initialData.totals} />
 
         <AllWatchlistsSection {...initialData} />

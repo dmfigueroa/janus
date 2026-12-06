@@ -3,13 +3,20 @@ import { dialogAnatomy, toastAnatomy } from "@chakra-ui/react/anatomy";
 
 const janusConfig = defineConfig({
   preflight: true,
+  conditions: {
+    hover: [
+      "@media (hover: hover) and (pointer: fine)",
+      "&:is(:hover, [data-hover]):not(:disabled, [data-disabled])",
+    ],
+  },
   globalCss: {
     ".chakra-dialog__content": {
-      maxHeight: "calc(100dvh - 2rem)",
+      maxHeight:
+        "calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))",
       display: "flex",
       flexDirection: "column",
       "& > form": { display: "flex", flexDirection: "column", minHeight: 0 },
-      "& .chakra-dialog__body": { overflowY: "auto", minHeight: 0 },
+      "& .chakra-dialog__body": { overflowY: "auto", overscrollBehavior: "contain", minHeight: 0 },
       "& .chakra-dialog__header, & .chakra-dialog__footer": { flexShrink: 0 },
       "& .chakra-dialog__footer": { flexDirection: { base: "column-reverse", sm: "row" } },
       "& button": { minHeight: "44px" },
@@ -17,14 +24,34 @@ const janusConfig = defineConfig({
       "& .chakra-dialog__close-trigger": { minWidth: "44px" },
       "& button:active:not(:disabled)": { transform: "scale(0.97)" },
     },
+    html: {
+      WebkitTapHighlightColor: "transparent",
+      textSizeAdjust: "100%",
+      overscrollBehavior: "none",
+      scrollPaddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))",
+    },
     "html, body": {
       minHeight: "100%",
     },
     body: {
+      overscrollBehavior: "none",
       background: "bg.canvas",
       color: "fg.default",
       fontFamily: "body",
       textRendering: "optimizeLegibility",
+    },
+    "a, button, [role='button'], summary": {
+      touchAction: "manipulation",
+    },
+    "button, [role='button'], summary, nav a": {
+      userSelect: "none",
+      WebkitUserSelect: "none",
+      WebkitTouchCallout: "none",
+    },
+    "input:not([type='checkbox'], [type='radio']), textarea, select": {
+      "@media (pointer: coarse)": {
+        fontSize: "1rem !important",
+      },
     },
     "::selection": {
       background: "colorPalette.solid",

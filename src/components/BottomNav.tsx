@@ -16,6 +16,8 @@ export function BottomNav() {
       bg="bg.canvas/90"
       backdropFilter="blur(12px)"
       pb="env(safe-area-inset-bottom)"
+      pl="env(safe-area-inset-left)"
+      pr="env(safe-area-inset-right)"
     >
       <HStack maxW="md" w="full" mx="auto" px={6} h={16} justify="space-around">
         <BottomNavItem item={{ icon: Play, label: "Watch Now", to: "/" }} />
@@ -44,7 +46,9 @@ function BottomNavItem({ item }: { item: NavItem }) {
           py={2}
           rounded="lg"
           _hover={{ color: "fg.default", bg: "bg.subtle" }}
-          transition="color 0.3s ease-out, background-color 0.3s ease-out"
+          _active={{ bg: "bg.subtle", transform: "scale(0.97)" }}
+          _motionReduce={{ _active: { transform: "none" } }}
+          transition="transform 120ms ease-out, color 0.3s ease-out, background-color 0.3s ease-out"
         >
           <item.icon size={24} aria-hidden="true" />
           <Text fontSize="xs" fontWeight="medium" letterSpacing="wide">

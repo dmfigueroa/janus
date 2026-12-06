@@ -139,6 +139,18 @@ async fn shared_layout_links_the_manifest_and_update_prompt() {
         .await
         .unwrap();
     let layout = body(response).await;
+    assert!(layout.contains(
+        r#"content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content""#
+    ));
+    assert!(!layout.contains("user-scalable=no"));
+    assert!(!layout.contains("maximum-scale"));
+    assert!(layout.contains(r#"<meta name="color-scheme" content="light dark" />"#));
+    assert!(layout.contains(
+        r##"<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />"##
+    ));
+    assert!(layout.contains(
+        r##"<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />"##
+    ));
     assert!(layout.contains(r#"<link rel="manifest" href="/manifest.webmanifest" />"#));
     assert!(layout.contains(janus_v2::asset_url("janus-logo.png").unwrap()));
     assert!(layout.contains(janus_v2::asset_url("pwa.js").unwrap()));

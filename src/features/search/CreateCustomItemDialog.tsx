@@ -145,7 +145,13 @@ function CustomItemForm({
             </Field.Root>
             <Field.Root flex={1} invalid={Boolean(yearError)}>
               <Field.Label htmlFor={yearId}>Year (Optional)</Field.Label>
-              <Input id={yearId} name="year" placeholder="YYYY" onChange={onClearError} />
+              <Input
+                id={yearId}
+                name="year"
+                inputMode="numeric"
+                placeholder="YYYY"
+                onChange={onClearError}
+              />
               <FieldErrorMessage message={yearError} />
             </Field.Root>
           </Stack>
