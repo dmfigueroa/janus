@@ -1,4 +1,5 @@
 use super::{LineupReference, matches_reference, storage};
+use crate::features::watchlists::format::MAX_LINEUP_NAME_CHARS;
 use sea_orm::{ConnectionTrait, DbErr};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -154,6 +155,11 @@ pub(super) fn validate_custom_name<'a>(
     if trimmed.is_empty() {
         return Err(LineupRejection::name_validation(
             "Enter a name for this lineup.",
+        ));
+    }
+    if trimmed.chars().count() > MAX_LINEUP_NAME_CHARS {
+        return Err(LineupRejection::name_validation(
+            "Lineup name must be 120 characters or fewer.",
         ));
     }
     let normalized = unicode_case_fold(trimmed);

@@ -13,7 +13,7 @@
       {% if let Some(href) = lineup.custom_href %}
       <h2 class="lineup-heading">
         <a class="lineup-heading-link" href="{{href}}">
-          <span>{{lineup.name}}</span>
+          <span dir="auto">{{lineup.name}}</span>
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
@@ -40,8 +40,8 @@
         <p class="lineup-upcoming-label">Coming up after these</p>
         <div class="lineup-chips">
           {% for chip in lineup.upcoming %}
-          <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}">
-            <span class="lineup-chip-label">{{chip.label}}</span>
+          <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}">
+            <span class="lineup-chip-label" dir="auto">{{chip.label}}</span>
           </a>
           {% endfor %}
         </div>

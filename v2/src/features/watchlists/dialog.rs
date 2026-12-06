@@ -4,11 +4,13 @@
 //! normalization and message vocabulary because its externally observable
 //! contract is intentionally distinct.
 
-use super::ItemOrderMode;
-use super::WatchlistRecord;
+use super::format::{MAX_WATCHLIST_DESCRIPTION_CHARS, MAX_WATCHLIST_NAME_CHARS};
 pub use super::write::{NewWatchlist, WatchlistChanges};
+use super::{ItemOrderMode, WatchlistRecord};
 
 const NAME_REQUIRED: &str = "Name is required";
+const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
+const DESCRIPTION_TOO_LONG: &str = "Description must be 2,000 characters or fewer";
 
 /// Display values for the create/edit dialog form.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +44,10 @@ impl WatchlistForm {
     }
 
     pub fn name_invalid(&self) -> bool {
-        matches!(self.failure, Some(DialogFailure::Validation(NAME_REQUIRED)))
+        matches!(
+            self.failure,
+            Some(DialogFailure::Validation(NAME_REQUIRED | NAME_TOO_LONG))
+        )
     }
 
     pub fn error_message(&self) -> Option<&'static str> {
@@ -192,12 +197,12 @@ pub fn rejected(
 
 fn create_mutation(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogFailure> {
     let name = match input.name.as_ref() {
-        Some(Some(name)) if !name.trim().is_empty() => name.clone(),
+        Some(Some(name)) if !name.trim().is_empty() => validate_name_len(name)?,
         _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
     };
     let description = match input.description.clone() {
         None => None,
-        Some(Some(description)) => Some(description),
+        Some(Some(description)) => Some(validate_description_len(description)?),
         Some(None) => return Err(DialogFailure::Validation("Invalid description.")),
     };
     let item_order_mode = parse_mode(input.item_order_mode.as_ref().and_then(Option::as_deref))?;
@@ -217,8 +222,13 @@ fn update_mutation(
     }
     let name = match input.name.as_ref() {
         None => None,
-        Some(Some(name)) if !name.trim().is_empty() => Some(name.clone()),
+        Some(Some(name)) if !name.trim().is_empty() => Some(validate_name_len(name)?),
         Some(_) => return Err(DialogFailure::Validation(NAME_REQUIRED)),
+    };
+    let description = match input.description.clone() {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(description)) => Some(Some(validate_description_len(description)?)),
     };
     if matches!(input.item_order_mode, Some(None)) {
         return Err(DialogFailure::Validation("Invalid order mode."));
@@ -227,9 +237,23 @@ fn update_mutation(
     Ok(WatchlistChanges {
         watchlist_id: record.id,
         name,
-        description: input.description.clone(),
+        description,
         item_order_mode,
     })
+}
+
+fn validate_name_len(name: &str) -> Result<String, DialogFailure> {
+    if name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS {
+        return Err(DialogFailure::Validation(NAME_TOO_LONG));
+    }
+    Ok(name.to_owned())
+}
+
+fn validate_description_len(description: String) -> Result<String, DialogFailure> {
+    if description.chars().count() > MAX_WATCHLIST_DESCRIPTION_CHARS {
+        return Err(DialogFailure::Validation(DESCRIPTION_TOO_LONG));
+    }
+    Ok(description)
 }
 
 fn parse_mode(value: Option<&str>) -> Result<Option<ItemOrderMode>, DialogFailure> {

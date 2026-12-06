@@ -77,6 +77,41 @@ document.addEventListener("click", (event) => {
   syncWatchlistFilterToggle(button.dataset.unwatched === "true");
 });
 
+function markImageBroken(image) {
+  const episodeCover = image.closest(".cover-episode");
+  if (episodeCover) {
+    episodeCover.hidden = true;
+    return;
+  }
+  const previewWrap = image.closest("[data-poster-preview-wrap]");
+  if (previewWrap) {
+    previewWrap.hidden = true;
+    return;
+  }
+  if (image.matches(".cover-image, .poster, .item-move-preview img")) {
+    image.hidden = true;
+    image
+      .closest(".poster-frame, .card-cover, .item-move-preview")
+      ?.classList.add("is-broken-image");
+  }
+}
+
+function handleBrokenImage(event) {
+  if (event.target instanceof HTMLImageElement) {
+    markImageBroken(event.target);
+  }
+}
+
+function sweepBrokenImages() {
+  document.querySelectorAll("img").forEach((image) => {
+    if (image.getAttribute("src") && image.complete && image.naturalWidth === 0) {
+      markImageBroken(image);
+    }
+  });
+}
+
+sweepBrokenImages();
+document.addEventListener("error", handleBrokenImage, true);
 document.addEventListener("htmx:responseError", showResponseError);
 document.addEventListener("htmx:sendError", showSendError);
 document.addEventListener("htmx:beforeRequest", markCardBusy);

@@ -19,10 +19,10 @@
       <path d="m9 18 6-6-6-6"></path>
     </svg>
     <span class="watched-run-label is-collapsed"
-      >{% if run.rows.len() == 1 %}1 watched item hidden{% else %}{{run.rows.len()}} watched items hidden{% endif %}</span
+      >{% if run.rows.len() == 1 %}1 watched item hidden{% else %}{{run.count_label()}} watched items hidden{% endif %}</span
     >
     <span class="watched-run-label is-expanded"
-      >{% if run.rows.len() == 1 %}1 watched item — collapse{% else %}{{run.rows.len()}} watched items — collapse{% endif %}</span
+      >{% if run.rows.len() == 1 %}1 watched item — collapse{% else %}{{run.count_label()}} watched items — collapse{% endif %}</span
     >
   </summary>
   {% endif %} {% for row in run.rows %}
@@ -155,15 +155,15 @@
       {% if !row.parent.is_empty() %}
       <p class="item-parent">{{row.parent}}</p>
       {% endif %}
-      <h3>{{row.title}}</h3>
+      <h3 dir="auto">{{row.title}}</h3>
       {% if !row.authors.is_empty() %}
-      <p class="item-authors">{{row.authors}}</p>
+      <p class="item-authors" title="{{row.authors_full}}">{{row.authors}}</p>
       {% endif %} {% if !row.sequence.is_empty() || !row.date.is_empty() || !row.runtime.is_empty()
       %}
       <p class="item-meta">
         {% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if
         !row.date.is_empty() %}<span>{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty()
-        %}<span>• {{row.runtime}}</span>{% endif %}
+        %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}
       </p>
       {% endif %}
     </div>

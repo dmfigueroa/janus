@@ -1,5 +1,5 @@
 use super::{CustomLineup, Lineup};
-use crate::features::watchlists::WatchlistSummary;
+use crate::features::watchlists::{WatchlistSummary, format::format_count};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +53,11 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
                 true,
                 custom.identity.id,
                 Some(format!("/rotations/custom/{}", custom.identity.id)),
-                format!("Custom · {configured} {list_word} · {eligible} available now"),
+                format!(
+                    "Custom · {} {list_word} · {} available now",
+                    format_count(configured),
+                    format_count(eligible)
+                ),
             )
         }
     };
@@ -97,6 +101,7 @@ impl LineupEditorSurface {
 pub struct LineupWatchlistChoice {
     pub id: i64,
     pub name: String,
+    pub item_count_label: String,
     pub checked: bool,
     pub visible: bool,
 }
@@ -192,9 +197,15 @@ impl LineupEditorView {
                         .name
                         .to_lowercase()
                         .contains(&search_lower);
+                let total = summary.stats.total_items;
                 LineupWatchlistChoice {
                     id,
                     name: summary.watchlist.name.clone(),
+                    item_count_label: format!(
+                        "{} item{}",
+                        format_count(total),
+                        if total == 1 { "" } else { "s" }
+                    ),
                     checked,
                     visible: matches_search && (!draft.selected_only || checked),
                 }

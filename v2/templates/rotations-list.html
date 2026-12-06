@@ -34,9 +34,9 @@
       </button>
       <div class="lineup-row-info">
         {% if let Some(href) = row.custom_href %}
-        <a class="lineup-row-link" href="{{ href }}">{{ row.name }}</a>
+        <a class="lineup-row-link" dir="auto" href="{{ href }}">{{ row.name }}</a>
         {% else %}
-        <p class="lineup-row-name">{{ row.name }}</p>
+        <p class="lineup-row-name" dir="auto">{{ row.name }}</p>
         {% endif %}
         <p class="lineup-row-meta">{{ row.description }}</p>
       </div>

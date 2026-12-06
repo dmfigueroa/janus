@@ -1,6 +1,7 @@
 use super::{
     ItemOrderMode, MediaType, Watchlists,
     addition::{InsertionIntent, InsertionPosition},
+    format::format_count,
     movement::MoveSource,
     poster::poster_url,
 };
@@ -23,6 +24,12 @@ struct Destination {
     name: String,
     total_items: usize,
     custom: bool,
+}
+
+impl Destination {
+    fn total_items_label(&self) -> String {
+        format_count(self.total_items)
+    }
 }
 
 #[derive(Template, Serialize)]

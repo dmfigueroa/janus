@@ -226,7 +226,7 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = text(response).await;
-    assert!(html.contains("<h1 class=\"home-title\">Weekend Binge</h1>"));
+    assert!(html.contains("<h1 class=\"home-title\" dir=\"auto\">Weekend Binge</h1>"));
     assert!(html.contains("Feature 1"));
     assert!(html.contains("Feature 7"));
     assert!(!html.contains("Paused Feature"));

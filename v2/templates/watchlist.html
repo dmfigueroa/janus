@@ -2,7 +2,7 @@
 <main class="watchlist">
   <header class="watchlist-header">
     <div class="watchlist-title">
-      <h1 tabindex="-1">{{view.name}}</h1>
+      <h1 dir="auto" tabindex="-1">{{view.name}}</h1>
       {% if view.paused %}<span class="badge" role="status">Paused</span>{% endif %}
       <div class="watchlist-actions" data-watchlist-actions>
         <button
@@ -91,7 +91,18 @@
       </div>
     </div>
     {% if !view.description.is_empty() %}
-    <p class="watchlist-description">{{view.description}}</p>
+    {% if view.description_expandable %}
+    <details class="watchlist-description-disclosure">
+      <summary class="watchlist-description-summary">
+        <p class="watchlist-description is-clamped" dir="auto">{{view.description}}</p>
+        <span class="watchlist-description-toggle is-more">Show more</span>
+        <span class="watchlist-description-toggle is-less">Show less</span>
+      </summary>
+      <p class="watchlist-description is-expanded" dir="auto">{{view.description}}</p>
+    </details>
+    {% else %}
+    <p class="watchlist-description" dir="auto">{{view.description}}</p>
+    {% endif %}
     {% endif %}
     <div id="watchlist-progress" class="watchlist-progress">
       {% include "watchlist-progress.html" %}

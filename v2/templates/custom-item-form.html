@@ -19,6 +19,7 @@
         name="title"
         type="text"
         value="{{ custom_form.title }}"
+        maxlength="250"
         placeholder="e.g. My Favorite obscure movie"
         autocomplete="off"
         required
@@ -71,6 +72,7 @@
       <textarea
         id="custom-item-overview"
         name="overview"
+        maxlength="2000"
         placeholder="Brief description..."
         rows="3"
       >{{- custom_form.overview -}}</textarea>

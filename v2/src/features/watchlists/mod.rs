@@ -47,6 +47,7 @@ pub mod discovery;
 
 pub mod browse;
 
+pub(crate) mod format;
 mod poster;
 
 pub mod dialog;

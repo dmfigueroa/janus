@@ -271,13 +271,71 @@ fn runtimes_render_in_item_meta() {
     let mut book = item(3, "Third", None, false);
     book.media_type = MediaType::Book;
     book.runtime = Some(45);
+    let mut exact_hour = item(4, "Fourth", None, false);
+    exact_hour.runtime = Some(60);
+    let mut marathon = item(5, "Fifth", None, false);
+    marathon.runtime = Some(77_040);
     let html = fragment(&view(
         ItemOrderMode::Custom,
-        vec![movie, book],
+        vec![movie, book, exact_hour, marathon],
         &TimelineFilters::default(),
     ));
-    assert!(html.contains("<span>• 2h 6m</span>"), "{html}");
-    assert!(html.contains("<span>• 45m</span>"), "{html}");
+    assert!(
+        html.contains("<span class=\"item-meta-runtime\">2h 6m</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"item-meta-runtime\">45m</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"item-meta-runtime\">1h</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"item-meta-runtime\">1,284h</span>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn many_book_authors_collapse_with_full_title_tooltip() {
+    let mut book = item(2, "Anthology", None, false);
+    book.media_type = MediaType::Book;
+    book.authors = Some(vec![
+        "Author One".into(),
+        "Author Two".into(),
+        "Author Three".into(),
+        "Author Four".into(),
+        "Author Five".into(),
+    ]);
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![book],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("Author One, Author Two, Author Three +2 more"),
+        "{html}"
+    );
+    assert!(
+        html.contains("title=\"Author One, Author Two, Author Three, Author Four, Author Five\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn long_watchlist_description_renders_expandable_disclosure() {
+    let mut snapshot = detail(
+        ItemOrderMode::Release,
+        vec![item(1, "First", Some("2025-01-01"), false)],
+    );
+    snapshot.watchlist.watchlist.description = Some("A ".repeat(150));
+    let page = TimelineView::new(&snapshot, &TimelineFilters::default())
+        .render_page()
+        .unwrap();
+    assert!(page.contains("watchlist-description-disclosure"), "{page}");
+    assert!(page.contains("Show more"), "{page}");
 }
 
 #[test]
