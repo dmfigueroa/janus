@@ -5,6 +5,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{Fixture, body, change_v1};
+use sea_orm::ConnectionTrait;
 use tower::ServiceExt;
 
 async fn detail_app(fixture: &Fixture) -> axum::Router {
@@ -193,9 +194,12 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
     assert!(html.contains("2 watchlists, 3 items"), "{html}");
     assert!(html.contains("class=\"watchlist-card\""), "{html}");
     assert!(html.contains("href=\"/watchlists/41\""), "{html}");
-    assert!(html.contains("href=\"/watchlists/42\""), "{html}");
+    assert!(html.contains("Empty (1)"), "{html}");
+    assert!(
+        html.contains("hx-get=\"/watchlists/sections/empty\""),
+        "{html}"
+    );
     assert!(html.contains("1 of 3 watched"), "{html}");
-    assert!(html.contains("class=\"cover-placeholder\""), "{html}");
     assert!(
         html.contains("Next: E1 • Opening &#60;script&#62;"),
         "{html}"
@@ -375,4 +379,76 @@ async fn watchlist_home_empty_search_shows_clear_affordance() {
         "{empty}"
     );
     assert!(empty.contains("Clear search"), "{empty}");
+}
+
+#[tokio::test]
+async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_covers() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    database
+        .execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101")
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(database);
+    let html = body(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        !html.contains("aria-label=\"Select watchlists to merge\""),
+        "Merge lists button must not override its visible text with a mismatched aria-label"
+    );
+    assert!(html.contains("fetchpriority=\"high\""), "{html}");
+    assert!(
+        !html.contains("fetchpriority=\"high\" loading=\"lazy\""),
+        "LCP priority cover must not combine fetchpriority=high with loading=lazy"
+    );
+    assert!(
+        html.contains("hx-get=\"/watchlists/sections/empty\""),
+        "{html}"
+    );
+    assert!(
+        !html.contains("href=\"/watchlists/42\""),
+        "Collapsed Empty section cards must not be rendered inline on initial load"
+    );
+
+    let empty_section = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/sections/empty")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(empty_section.status(), StatusCode::OK);
+    let empty_html = body(empty_section).await;
+    assert!(
+        empty_html.contains("href=\"/watchlists/42\""),
+        "{empty_html}"
+    );
+    assert!(
+        empty_html.contains("class=\"cover-placeholder\""),
+        "{empty_html}"
+    );
+
+    let missing = app
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/sections/invalid")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }

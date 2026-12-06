@@ -14,8 +14,8 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
     "item-edit-fields.js",
     "search-watchlist-combobox.js",
     "vendor/htmx.min.js",
-    "vendor/Sortable.min.js",
     "vendor/open-props.min.css",
+    "favicon.png",
 ];
 
 #[tokio::test]
@@ -41,12 +41,27 @@ async fn shared_layout_does_not_reference_unversioned_app_css() {
 }
 
 #[tokio::test]
+async fn shared_layout_includes_meta_description_and_icon_sprite() {
+    let layout = page_html("/watchlists").await;
+    assert!(
+        layout.contains("<meta\n      name=\"description\"")
+            || layout.contains("name=\"description\"")
+    );
+    assert!(layout.contains("id=\"janus-icon-card-menu\""));
+    assert!(layout.contains("id=\"janus-icon-card-watch\""));
+    assert!(layout.contains("id=\"janus-icon-card-skip\""));
+    assert!(layout.contains("id=\"janus-icon-card-trash\""));
+}
+
+#[tokio::test]
 async fn page_scripts_follow_the_markup_they_control() {
     let lists = page_html("/watchlists").await;
     let detail = page_html("/watchlists/41").await;
+    let rotations = page_html("/rotations").await;
     let dialog = janus_v2::asset_url("watchlist-dialog.js").unwrap();
     let edit = janus_v2::asset_url("item-edit-dialog.js").unwrap();
     let reorder = janus_v2::asset_url("watchlist-reorder.js").unwrap();
+    let sortable = janus_v2::asset_url("vendor/Sortable.min.js").unwrap();
 
     assert!(lists.contains(dialog), "{dialog} missing from {lists}");
     assert!(!lists.contains(edit), "{edit} loaded on the lists page");
@@ -54,9 +69,43 @@ async fn page_scripts_follow_the_markup_they_control() {
         !lists.contains(reorder),
         "{reorder} loaded on the lists page"
     );
+    assert!(
+        !lists.contains(sortable),
+        "{sortable} loaded on the lists page"
+    );
     assert!(detail.contains(dialog), "{dialog} missing from {detail}");
     assert!(detail.contains(edit), "{edit} missing from {detail}");
     assert!(detail.contains(reorder), "{reorder} missing from {detail}");
+    assert!(
+        detail.contains(sortable),
+        "{sortable} missing from {detail}"
+    );
+    assert!(
+        rotations.contains(sortable),
+        "{sortable} missing from {rotations}"
+    );
+}
+
+#[test]
+fn first_party_css_is_minified_at_build_time() {
+    let embedded = janus_v2::static_assets()
+        .iter()
+        .find(|asset| asset.path == "app.css")
+        .expect("app.css must be embedded");
+    let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"))
+        .expect("source app.css");
+    let served = std::str::from_utf8(embedded.bytes).expect("minified app.css must be UTF-8");
+    assert!(
+        served.len() < source.len(),
+        "expected minified app.css ({}) to be smaller than source ({})",
+        served.len(),
+        source.len()
+    );
+    assert!(
+        !served.contains("/*"),
+        "comments should be stripped from minified CSS"
+    );
+    assert!(served.contains("color:var(--accent-fg)"));
 }
 
 async fn page_html(uri: &str) -> String {

@@ -1,8 +1,47 @@
-use super::super::format::format_paused_date;
+use super::super::format::{format_count, format_paused_date};
 use super::super::{MediaType, WatchlistItem, WatchlistSummary};
 use super::BrowseCard;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
+const PRIORITY_COVER_LIMIT: usize = 2;
+
+pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
+    for card in cards
+        .iter_mut()
+        .take(4)
+        .filter(|card| !card.cover.is_empty())
+        .take(PRIORITY_COVER_LIMIT)
+    {
+        card.priority_cover = true;
+    }
+}
+
+impl BrowseCard {
+    pub fn watched_label(&self) -> String {
+        format_count(self.watched)
+    }
+
+    pub fn total_label(&self) -> String {
+        format_count(self.total)
+    }
+
+    pub fn menu_url(&self) -> String {
+        let mut params = form_urlencoded::Serializer::new(String::new());
+        params
+            .append_pair("surface", self.surface)
+            .append_pair("menuId", &self.menu_id);
+        if !self.lineup_id.is_empty() {
+            params.append_pair("lineupId", &self.lineup_id);
+        }
+        if !self.query.is_empty() {
+            params.append_pair("query", &self.query);
+        }
+        if !self.cursor.is_empty() {
+            params.append_pair("cursor", &self.cursor);
+        }
+        format!("/watchlists/{}/menu?{}", self.id, params.finish())
+    }
+}
 
 pub(super) struct CardContext<'a> {
     pub(super) surface: &'static str,
@@ -52,6 +91,7 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
         show_progress: stats.watched_items > 0,
         cover: poster(cover),
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
+        priority_cover: false,
         next_label: next_item.map(next_label),
         paused_since: summary
             .watchlist

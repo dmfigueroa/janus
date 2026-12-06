@@ -751,7 +751,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         "{watch_now}"
     );
     assert!(
-        watch_now.contains("Move to back of rotation"),
+        watch_now.contains("/watchlists/41/menu?surface=watch-now"),
         "{watch_now}"
     );
     assert!(watch_now.contains("Mark "), "{watch_now}");
@@ -762,7 +762,27 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         "{watch_now}"
     );
 
+    let watch_now_menu = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(
+                    "/watchlists/41/menu?surface=watch-now&menuId=card-menu-41-watch-now-system-tv",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(watch_now_menu.status(), axum::http::StatusCode::OK);
+    let watch_now_menu = text(watch_now_menu).await;
+    assert!(
+        watch_now_menu.contains("Move to back of rotation"),
+        "{watch_now_menu}"
+    );
+
     let browse = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/watchlists")
@@ -772,10 +792,42 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         .await
         .unwrap();
     let browse = text(browse).await;
-    assert!(browse.contains("Pause watchlist"), "{browse}");
     assert!(browse.contains("Watchlist actions for"), "{browse}");
+    assert!(
+        browse.contains("/watchlists/41/menu?surface=browse"),
+        "{browse}"
+    );
     assert!(
         browse.contains("hx-post=\"/watchlists/41/rotate\""),
         "{browse}"
+    );
+
+    let browse_menu = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/menu?surface=browse&menuId=card-menu-41-browse")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(browse_menu.status(), axum::http::StatusCode::OK);
+    let browse_menu = text(browse_menu).await;
+    assert!(browse_menu.contains("Pause watchlist"), "{browse_menu}");
+    assert!(browse_menu.contains("Delete watchlist"), "{browse_menu}");
+
+    let invalid_surface = app
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/menu?surface=unknown")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        invalid_surface.status(),
+        axum::http::StatusCode::BAD_REQUEST
     );
 }

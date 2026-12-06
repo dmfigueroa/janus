@@ -299,6 +299,43 @@ fn card_cover_resolves_provider_poster_paths() {
 }
 
 #[test]
+fn primary_section_marks_only_first_two_cards_as_priority_covers() {
+    let summaries = vec![
+        summary(1, "First", "2020-01-04", None, false, 2, 1),
+        summary(2, "Second", "2020-01-03", None, false, 2, 1),
+        summary(3, "Third", "2020-01-02", None, false, 2, 1),
+        summary(4, "Done", "2020-01-05", None, false, 2, 2),
+    ];
+    let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    let flags = view.sections[0]
+        .cards
+        .iter()
+        .map(|card| card.priority_cover)
+        .collect::<Vec<_>>();
+    assert_eq!(flags, vec![true, true, false]);
+    assert!(!view.sections[1].cards[0].priority_cover);
+}
+
+#[test]
+fn section_cards_filters_collapsible_lifecycle_and_rejects_unknown_keys() {
+    let summaries = home_summaries();
+    let completed = BrowseView::section_cards(&summaries, "completed").unwrap();
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].id, 4);
+    assert!(!completed[0].priority_cover);
+
+    let empty = BrowseView::section_cards(&summaries, "empty").unwrap();
+    assert_eq!(empty.len(), 1);
+    assert_eq!(empty[0].id, 3);
+
+    let paused = BrowseView::section_cards(&summaries, "paused").unwrap();
+    assert_eq!(paused.len(), 1);
+    assert_eq!(paused[0].id, 2);
+
+    assert!(BrowseView::section_cards(&summaries, "unknown").is_none());
+}
+
+#[test]
 fn card_shows_progress_when_any_item_is_watched() {
     let summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
     assert!(card_for(1, &summaries).show_progress);

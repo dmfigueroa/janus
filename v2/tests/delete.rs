@@ -229,9 +229,23 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
         .await,
     )
     .await;
-    assert!(home.contains("data-watchlist-delete-open"));
-    assert!(home.contains("/delete?surface=browse"));
+    assert!(home.contains("/watchlists/41/menu?surface=browse"));
     assert!(home.contains("id=\"watchlist-delete-dialog\""));
+    let menu = body(
+        send(
+            &app,
+            "GET",
+            "/watchlists/41/menu?surface=browse&menuId=card-menu-41-browse",
+            "text/html",
+            "text/html",
+            true,
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(menu.contains("data-watchlist-delete-open"));
+    assert!(menu.contains("/delete?surface=browse"));
 }
 
 #[tokio::test]

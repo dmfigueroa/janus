@@ -152,7 +152,9 @@ class WatchlistMerge extends HTMLElement {
 
   onAfterSwap = (event) => {
     const target = event.detail?.target;
-    if (target?.id === "watchlist-browse") this.restoreChecks();
+    if (target?.id === "watchlist-browse" || target?.closest?.("#watchlist-browse")) {
+      this.restoreChecks();
+    }
     openLoadedForm(target);
   };
 

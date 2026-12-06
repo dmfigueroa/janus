@@ -7,15 +7,12 @@ pub use database::open_database;
 pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;
+mod redirects;
 
-use axum::{
-    Router,
-    extract::{FromRef, Path},
-    http::{StatusCode, Uri, header},
-    routing::{any, get},
-};
+use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
 use integrations::Providers;
 use integrations::tmdb::TmdbCatalog;
+use redirects::with_legacy_v2_redirects;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
@@ -62,44 +59,6 @@ fn base_router(database_ready: bool) -> Router {
     } else {
         router.route("/", get(features::smoke::page))
     }
-}
-
-/// Keep old `/v2` bookmarks and PWA installs working after the root cutover.
-fn with_legacy_v2_redirects(router: Router) -> Router {
-    router
-        .route("/v2", any(legacy_v2_root))
-        .route("/v2/", any(legacy_v2_root))
-        .route("/v2/{*path}", any(legacy_v2_path))
-}
-
-async fn legacy_v2_root(uri: Uri) -> (StatusCode, [(header::HeaderName, String); 1]) {
-    redirect_legacy("/", uri.query())
-}
-
-async fn legacy_v2_path(
-    Path(path): Path<String>,
-    uri: Uri,
-) -> (StatusCode, [(header::HeaderName, String); 1]) {
-    let target = if path.is_empty() {
-        "/".to_owned()
-    } else {
-        format!("/{path}")
-    };
-    redirect_legacy(&target, uri.query())
-}
-
-fn redirect_legacy(
-    path: &str,
-    query: Option<&str>,
-) -> (StatusCode, [(header::HeaderName, String); 1]) {
-    let location = match query {
-        Some(query) if !query.is_empty() => format!("{path}?{query}"),
-        _ => path.to_owned(),
-    };
-    (
-        StatusCode::PERMANENT_REDIRECT,
-        [(header::LOCATION, location)],
-    )
 }
 
 /// Router state. Watchlist handlers keep using [`Watchlists`] through [`FromRef`].
@@ -176,6 +135,10 @@ pub fn database_router_with_providers(
                 get(features::watchlists::web::list).post(features::watchlists::web::create),
             )
             .route(
+                "/watchlists/sections/{section}",
+                get(features::watchlists::web::section_cards),
+            )
+            .route(
                 "/watchlists/merge",
                 get(features::watchlists::merge_web::merge_form)
                     .post(features::watchlists::merge_web::merge_submit),
@@ -183,6 +146,10 @@ pub fn database_router_with_providers(
             .route(
                 "/watchlists/{id}",
                 get(features::watchlists::web::detail).post(features::watchlists::web::update),
+            )
+            .route(
+                "/watchlists/{id}/menu",
+                get(features::watchlists::web::card_menu),
             )
             .route(
                 "/watchlists/{id}/reorder",

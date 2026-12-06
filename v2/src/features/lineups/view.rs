@@ -1,5 +1,7 @@
 use super::{CustomLineup, Lineup};
-use crate::features::watchlists::browse::{BrowseCard, lineup_card, next_item_with_parent_label};
+use crate::features::watchlists::browse::{
+    BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
+};
 
 const FEATURED_LIMIT: usize = 3;
 const UPCOMING_LIMIT: usize = 6;
@@ -27,11 +29,14 @@ pub struct WatchNowView {
 
 impl WatchNowView {
     pub fn from_lineups(lineups: &[Lineup]) -> Self {
-        let visible = lineups
+        let mut visible = lineups
             .iter()
             .filter(|lineup| lineup.is_visible_on_watch_now())
             .map(watch_now_lineup)
             .collect::<Vec<_>>();
+        if let Some(first) = visible.first_mut() {
+            mark_priority_covers(&mut first.featured);
+        }
         let empty = visible.is_empty();
         Self {
             lineups: visible,
@@ -51,7 +56,7 @@ pub struct CustomLineupView {
 impl CustomLineupView {
     pub fn from_lineup(lineup: &CustomLineup) -> Self {
         let scope = format!("lineup-{}", lineup.identity.id);
-        let cards = lineup
+        let mut cards = lineup
             .eligible_watchlists
             .iter()
             .map(|summary| {
@@ -64,6 +69,7 @@ impl CustomLineupView {
                 )
             })
             .collect::<Vec<_>>();
+        mark_priority_covers(&mut cards);
         let empty = cards.is_empty();
         Self {
             id: lineup.identity.id,

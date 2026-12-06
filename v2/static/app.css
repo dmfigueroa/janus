@@ -586,6 +586,13 @@ button.card-rotation-button.is-watch {
   gap: var(--size-1);
 }
 
+.card-menu:empty::before {
+  content: "Loading…";
+  padding: var(--size-2) var(--size-3);
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
 @supports (position-area: block-end) {
   .card-menu {
     inset: auto;
@@ -699,10 +706,7 @@ button.card-rotation-button.is-watch {
 .card-meta-counts,
 .card-progress-value {
   white-space: nowrap;
-}
-
-.card-progress-value {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .card-progress-value.complete {
@@ -780,6 +784,14 @@ button.card-rotation-button.is-watch {
 
 .watchlist-section[open] .chevron {
   transform: rotate(180deg);
+}
+
+.section-loading {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--size-3) 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
 }
 
 .empty-state {
@@ -870,7 +882,7 @@ button.card-rotation-button.is-watch {
 }
 
 .nav-item[aria-current="page"] {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 
 @container (inline-size < 18rem) {
@@ -1003,7 +1015,7 @@ button.card-rotation-button.is-watch {
 }
 
 .watchlist-progress-count {
-  color: var(--accent);
+  color: var(--accent-fg);
   font-weight: var(--font-weight-bold);
 }
 
