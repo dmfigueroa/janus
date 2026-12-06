@@ -205,7 +205,7 @@ button.filter-button {
   line-height: var(--size-4);
   cursor: pointer;
   transition:
-    transform var(--motion-duration-fast) ease-out,
+    transform var(--motion-duration-fast) var(--ease-out),
     background-color var(--motion-duration) ease;
 }
 
@@ -241,7 +241,7 @@ button.watchlist-actions-trigger {
   background: transparent;
   color: var(--fg-default);
   transition:
-    transform var(--motion-duration-fast) ease-out,
+    transform var(--motion-duration-fast) var(--ease-out),
     background-color var(--motion-duration) ease;
 }
 
@@ -286,7 +286,7 @@ button.watchlist-actions-trigger {
   }
 }
 
-.watchlist button:active {
+.watchlist button:active:not(:disabled, .reorder-handle) {
   transform: scale(var(--press-scale));
 }
 
@@ -651,7 +651,7 @@ div.timeline:has(.timeline-year)::before {
     background: transparent;
     color: var(--fg-muted);
     transition:
-      transform var(--motion-duration-fast) ease-out,
+      transform var(--motion-duration-fast) var(--ease-out),
       background-color var(--motion-duration) ease;
   }
 
@@ -704,7 +704,9 @@ div.timeline:has(.timeline-year)::before {
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
     text-align: start;
-    transition: background-color var(--motion-duration) ease;
+    transition:
+      transform var(--motion-duration-fast) var(--ease-out),
+      background-color var(--motion-duration) ease;
   }
 
   .timeline-endcap {
@@ -876,7 +878,11 @@ watchlist-reorder[aria-busy="true"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .watchlist button:active {
+  .watchlist button:active:not(:disabled, .reorder-handle) {
     transform: none;
+  }
+
+  .timeline .watched-run-chevron {
+    transition: none;
   }
 }

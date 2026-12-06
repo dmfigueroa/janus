@@ -162,28 +162,12 @@ function onChange(event) {
   if (dialog) syncInsertion(dialog);
 }
 
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function onAdded(event) {
   const dialog = searchDialog();
   if (dialog?.open) dialog.close();
   const message = event.detail?.message;
-  const notification = showNotification(
+  showNotification(
     typeof message === "string" && message.length > 0 ? message : "Added to watchlist",
-  );
-  if (!notification || prefersReducedMotion() || typeof notification.animate !== "function") return;
-  notification.animate(
-    [
-      { opacity: 0, transform: "translateY(100%)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ],
-    {
-      duration: 200,
-      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
-      fill: "both",
-    },
   );
 }
 

@@ -23,17 +23,13 @@
   --control-size-input: calc(var(--size-7) + var(--size-1));
   --motion-duration-fast: 120ms;
   --motion-duration: 150ms;
-  --motion-duration-nav: 300ms;
+  --motion-duration-nav: var(--motion-duration);
   --motion-duration-dialog: 180ms;
   --duration-press: var(--motion-duration-fast);
   --duration-fast: var(--motion-duration);
   --duration-motion: 200ms;
   --duration-enter: 160ms;
   --duration-drawer: 280ms;
-  --stagger-1: 30ms;
-  --stagger-2: 60ms;
-  --stagger-3: 90ms;
-  --stagger-4: 110ms;
   --press-scale: 0.97;
   --hover-lift: 1.02;
   --hover-opacity: 0.9;
@@ -337,7 +333,7 @@ textarea {
   text-decoration: none;
   cursor: pointer;
   transition:
-    transform var(--motion-duration-fast) ease-out,
+    transform var(--motion-duration-fast) var(--ease-out),
     background-color var(--motion-duration) ease;
 }
 
@@ -405,7 +401,9 @@ textarea {
   transform: translateY(-50%);
   visibility: hidden;
   opacity: 0;
-  transition: opacity var(--motion-duration) var(--ease-out);
+  transition:
+    opacity var(--motion-duration) var(--ease-out),
+    visibility var(--motion-duration) allow-discrete;
 }
 
 #browse-indicator.htmx-request {
@@ -436,7 +434,7 @@ textarea {
 }
 
 .watchlist-browse {
-  transition: opacity var(--motion-duration) ease-out;
+  transition: opacity var(--motion-duration) var(--ease-out);
 }
 
 .watchlist-browse[aria-busy="true"] {
@@ -846,7 +844,7 @@ button.card-rotation-button.is-watch {
   height: 1.25rem;
   flex-shrink: 0;
   color: var(--fg-muted);
-  transition: transform var(--motion-duration) ease-out;
+  transition: transform var(--motion-duration) var(--ease-out);
 }
 
 .watchlist-section[open] .chevron {
@@ -884,7 +882,7 @@ button.card-rotation-button.is-watch {
   border-radius: var(--radius-control);
   text-decoration: none;
   transition:
-    transform var(--motion-duration-fast) ease-out,
+    transform var(--motion-duration-fast) var(--ease-out),
     background-color var(--motion-duration) ease;
 }
 
@@ -940,8 +938,8 @@ button.card-rotation-button.is-watch {
   text-decoration: none;
   transition:
     transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration-nav) ease-out,
-    color var(--motion-duration-nav) ease-out;
+    background-color var(--motion-duration-nav) ease,
+    color var(--motion-duration-nav) ease;
 }
 
 .nav-item:active {
@@ -1064,6 +1062,7 @@ button.watchlist-action-button:active:not(:disabled) {
   text-align: center;
   text-decoration: none;
   transition:
+    transform var(--motion-duration-fast) var(--ease-out),
     border-color var(--motion-duration) var(--ease-out),
     background-color var(--motion-duration) var(--ease-out),
     color var(--motion-duration) var(--ease-out);
@@ -1109,8 +1108,8 @@ button.watchlist-action-button:active:not(:disabled) {
   box-shadow: var(--shadow-lg);
   text-decoration: none;
   transition:
-    transform var(--motion-duration-fast) ease-out,
-    background-color var(--motion-duration) ease-out;
+    transform var(--motion-duration-fast) var(--ease-out),
+    background-color var(--motion-duration) ease;
 }
 
 .create-watchlist-floating:active {
@@ -1155,13 +1154,20 @@ button.watchlist-action-button:active:not(:disabled) {
 
   :scope[open] {
     opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   :scope::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
     background-color: transparent;
-    transition: background-color var(--motion-duration-dialog) var(--ease-out);
+    transition-property: background-color, display, overlay;
+    transition-duration: var(--motion-duration-dialog);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
   }
 
   :scope[open]::backdrop {
@@ -1845,7 +1851,36 @@ button.watchlist-action-button:active:not(:disabled) {
   font-weight: var(--font-weight-medium);
   line-height: 1.4286;
   box-shadow: var(--shadow-toast);
-  transform-origin: bottom center;
+  opacity: 1;
+  transition-property: opacity, display;
+  transition-duration: var(--duration-motion);
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.notification[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notification {
+    transform: translateY(0);
+    transition-property: opacity, transform, display;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(var(--size-2));
+    }
+  }
+
+  .notification[hidden] {
+    transform: translateY(var(--size-2));
+  }
 }
 
 .notification-indicator {
@@ -1923,18 +1958,8 @@ body:has(#notification:not([hidden])) .pwa-update {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-duration-fast: 0ms;
-    --motion-duration: 0ms;
-    --motion-duration-nav: 0ms;
-    --motion-duration-dialog: 0ms;
-    --duration-motion: 0ms;
-    --duration-enter: 0ms;
-    --duration-drawer: 0ms;
-    --stagger-1: 0ms;
-    --stagger-2: 0ms;
-    --stagger-3: 0ms;
-    --stagger-4: 0ms;
+  .chevron {
+    transition: none;
   }
 
   .merge-lists-button:not(:disabled):active,

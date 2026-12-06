@@ -277,7 +277,7 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: transform var(--duration-motion) var(--ease-out);
+  transition: transform var(--duration-press) var(--ease-out);
 }
 
 .search-hit button:active {
@@ -643,8 +643,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   #search-dialog.dialog {
+    opacity: 1;
     transform: translate3d(0, 100%, 0);
-    transition-property: opacity, transform, display, overlay;
+    transition-property: transform, display, overlay;
     transition-duration: var(--duration-drawer);
     transition-timing-function: var(--ease-drawer);
   }
@@ -653,45 +654,13 @@
     transform: translate3d(0, 0, 0);
 
     @starting-style {
-      opacity: 0;
       transform: translate3d(0, 100%, 0);
     }
   }
 
-  .search-hit {
-    animation: search-hit-enter var(--duration-enter) var(--ease-out) both;
-  }
-
-  .search-hit:nth-child(1) {
-    animation-delay: 0ms;
-  }
-
-  .search-hit:nth-child(2) {
-    animation-delay: var(--stagger-1);
-  }
-
-  .search-hit:nth-child(3) {
-    animation-delay: var(--stagger-2);
-  }
-
-  .search-hit:nth-child(4) {
-    animation-delay: var(--stagger-3);
-  }
-
-  .search-hit:nth-child(n + 5) {
-    animation-delay: var(--stagger-4);
-  }
-}
-
-@keyframes search-hit-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--enter-offset));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  #search-dialog.dialog::backdrop {
+    transition-duration: var(--duration-drawer);
+    transition-timing-function: var(--ease-drawer);
   }
 }
 
@@ -815,7 +784,6 @@
       transform: translate3d(0, 0, 0);
 
       @starting-style {
-        opacity: 0;
         transform: translate3d(100%, 0, 0);
       }
     }
@@ -869,13 +837,11 @@
 @media (prefers-reduced-motion: reduce) {
   .search-form button:active:not(:disabled),
   .search-tabs a:active,
+  .search-hit button:hover,
   .search-hit button:active,
-  .search-custom-button:active:not(:disabled) {
+  .search-custom-button:active:not(:disabled),
+  #search-dialog .button-primary.search-add-submit:active:not(:disabled) {
     transform: none;
-  }
-
-  .search-hit {
-    animation: none;
   }
 
   #search-dialog.dialog {
