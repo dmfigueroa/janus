@@ -151,7 +151,7 @@ async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other
 }
 
 #[tokio::test]
-async fn opening_a_missing_database_does_not_create_one() {
+async fn opening_a_missing_database_creates_and_baselines_it() {
     let missing = std::env::temp_dir().join(format!(
         "janus-v2-delete-missing-{}-{}.db",
         std::process::id(),
@@ -161,8 +161,10 @@ async fn opening_a_missing_database_does_not_create_one() {
             .as_nanos()
     ));
     assert!(!missing.exists());
-    assert!(janus_v2::open_database(&missing).await.is_err());
-    assert!(!missing.exists());
+    let database = janus_v2::open_database(&missing).await.unwrap();
+    assert!(missing.is_file());
+    database.close().await.unwrap();
+    let _ = std::fs::remove_file(&missing);
 }
 
 async fn router(fixture: &Fixture) -> axum::Router {

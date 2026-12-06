@@ -52,9 +52,6 @@ function setPending(form, pending) {
   const footer = form.querySelector("[data-merge-footer]");
   if (pending) footer?.setAttribute("aria-busy", "true");
   if (!pending) footer?.removeAttribute("aria-busy");
-  for (const button of form.querySelectorAll("[data-merge-footer] button, .dialog-close")) {
-    button.disabled = pending;
-  }
   const dialog = document.getElementById("watchlist-merge-dialog");
   dialog?.setAttribute("closedby", pending ? "none" : "any");
 }

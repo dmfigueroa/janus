@@ -132,7 +132,13 @@ test("dialog reorders, keeps a failed draft, locks pending controls, and reconci
       await new Promise((resolve) => win.setTimeout(resolve, 20));
       assert.equal(doc.querySelector("[data-merge-footer]").getAttribute("aria-busy"), "true");
       assert.equal(dialog.getAttribute("closedby"), "none");
-      assert.equal(doc.querySelector("[data-merge-footer] button").disabled, true);
+      const pendingControls = [
+        ...doc.querySelectorAll(
+          "#watchlist-merge-form input, #watchlist-merge-form button, #watchlist-merge-form select",
+        ),
+      ];
+      assert.equal(pendingControls.length, 13);
+      assert.ok(pendingControls.every((control) => control.disabled));
       release();
       await pending;
       assert.equal(dialog.open, false);

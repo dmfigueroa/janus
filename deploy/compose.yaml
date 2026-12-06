@@ -40,9 +40,6 @@ services:
   v2:
     image: ghcr.io/dmfigueroa/janus:next
     pull_policy: always
-    depends_on:
-      v1:
-        condition: service_healthy
     restart: unless-stopped
     environment:
       JANUS_V2_BIND: ${JANUS_V2_BIND:-0.0.0.0:3001}

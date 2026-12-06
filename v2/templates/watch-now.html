@@ -1,5 +1,5 @@
 {% extends "layout.html" %} {% block title %}Watch Now · Janus{% endblock %} {% block content %}
-<main class="home">
+<main id="list-requests" class="home">
   <header class="home-header watch-now-header">
     <h1 class="home-title">Watch Now</h1>
     <a class="watch-now-customize" href="/rotations">
@@ -36,6 +36,7 @@
     hx-target="#watch-now"
     hx-select="#watch-now"
     hx-swap="outerHTML"
+    hx-sync="#list-requests:queue all"
   ></span>
 </main>
 {% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}

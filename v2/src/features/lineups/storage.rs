@@ -1,7 +1,8 @@
 use super::{LineupIdentity, SystemLineupKey};
+use crate::database::{Lineup as LineupRow, LineupWatchlist as LineupWatchlistRow};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, QueryResult, SqliteTransactionMode,
-    Statement, TransactionOptions, TransactionTrait, Value,
+    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, FromQueryResult, QueryResult,
+    SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait, Value,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -106,9 +107,11 @@ pub(super) async fn memberships<C: ConnectionTrait>(
         .await?;
     let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
     for row in rows {
-        let lineup_id = row.try_get::<i64>("", "lineup_id")?;
-        let watchlist_id = row.try_get::<i64>("", "watchlist_id")?;
-        grouped.entry(lineup_id).or_default().insert(watchlist_id);
+        let membership = LineupWatchlistRow::from_query_result(&row, "")?;
+        grouped
+            .entry(membership.lineup_id)
+            .or_default()
+            .insert(membership.watchlist_id);
     }
     Ok(grouped)
 }
@@ -221,36 +224,26 @@ pub(super) async fn set_lineup_rank<C: ConnectionTrait>(
 }
 
 fn decode_lineup(row: &QueryResult) -> Result<StoredLineup, DbErr> {
-    let id = row.try_get::<i64>("", "id")?;
-    if id <= 0 {
-        return Err(DbErr::Custom(format!("Unsupported lineup id: {id}")));
+    let stored = LineupRow::from_query_result(row, "")?;
+    if stored.id <= 0 {
+        return Err(DbErr::Custom(format!(
+            "Unsupported lineup id: {}",
+            stored.id
+        )));
     }
-    let kind = row.try_get::<String>("", "kind")?;
-    let system_key = row.try_get::<Option<String>>("", "system_key")?;
-    let name = row.try_get::<String>("", "name")?;
-    let enabled = match row.try_get::<i64>("", "enabled")? {
-        0 => false,
-        1 => true,
-        other => {
-            return Err(DbErr::Custom(format!(
-                "Unsupported lineup enabled value: {other}"
-            )));
-        }
-    };
-    let rank = row.try_get::<i64>("", "rank")?;
     let identity = LineupIdentity {
-        id,
-        name,
-        enabled,
-        rank,
+        id: stored.id,
+        name: stored.name,
+        enabled: stored.enabled,
+        rank: stored.rank,
     };
-    match (kind.as_str(), system_key) {
+    match (stored.kind.as_str(), stored.system_key) {
         ("system", Some(key)) => Ok(StoredLineup::System {
             identity,
             system_key: SystemLineupKey::from_stored(&key)?,
         }),
         ("custom", None) => Ok(StoredLineup::Custom { identity }),
-        _ => Err(DbErr::Custom(format!(
+        (kind, _) => Err(DbErr::Custom(format!(
             "Unsupported lineup kind/system_key combination: {kind}"
         ))),
     }

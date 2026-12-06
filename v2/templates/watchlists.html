@@ -24,7 +24,7 @@
       <p class="home-totals" data-merge-hint hidden>Select watchlists to merge</p>
     </header>
 
-    <watchlist-browser class="home-content">
+    <watchlist-browser id="list-requests" class="home-content">
     <form
       id="watchlist-search"
       class="watchlist-search"
@@ -35,7 +35,7 @@
       hx-swap="outerHTML"
       hx-push-url="true"
       hx-trigger="submit, input changed delay:300ms from:#query"
-      hx-sync="closest watchlist-browser:replace"
+      hx-sync="#list-requests:queue all"
       hx-indicator="#browse-indicator"
     >
       <label class="visually-hidden" for="query">Search watchlists</label>
@@ -97,6 +97,7 @@
   hx-select="#watchlist-browse"
   hx-select-oob="#watchlist-form"
   hx-swap="outerHTML"
+  hx-sync="#list-requests:queue all"
 ></span>
 <a
   class="create-watchlist-floating"

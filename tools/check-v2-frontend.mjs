@@ -1,6 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  checkContainedSwapSync,
+  dynamicSwapTargetsFromSource,
+} from "./check-v2-contained-sync.mjs";
+
+export { checkContainedSwapSync, dynamicSwapTargetsFromSource };
 
 const v2Directory = fileURLToPath(new URL("../v2/", import.meta.url));
 
@@ -24,7 +30,12 @@ const JS_RULES = [
   {
     pattern: /\.(?:add|remove)EventListener\(\s*(?!["'\s])/,
     message:
-      'Register DOM listeners explicitly 1-by-1 with string literals (addEventListener("event", handler)) instead of looping over listener tables.',
+      'Register DOM listeners explicitly 1-by-1 with string literals (addEventListener("event", handler, { signal })) instead of looping over listener tables.',
+  },
+  {
+    pattern: /\.removeEventListener\s*\(/,
+    message:
+      "Tear down DOM listeners with AbortController { signal } and abort() instead of removeEventListener().",
   },
 ];
 
@@ -81,6 +92,40 @@ function extractPreRenderedDialogFormIds(markupOutsideMain) {
       .map(([, attributes]) => attributes.match(/\bid=["']([^"']+)["']/)?.[1])
       .filter(Boolean),
   );
+}
+
+const DISABLED_ELT_PATTERN = /\b(?:data-)?hx-disabled-elt\s*=\s*(["'])([^"']*)\1/g;
+
+function disabledEltUsesFind(value) {
+  return value.split(",").some((part) => {
+    const token = part.trim();
+    return token === "find" || token.startsWith("find ");
+  });
+}
+
+function owningElementId(source, index) {
+  const tagStart = source.lastIndexOf("<", index);
+  const tagEnd = source.indexOf(">", index);
+  if (tagStart < 0 || tagEnd < tagStart) return "";
+  return source.slice(tagStart, tagEnd + 1).match(/\bid=["']([^"']+)["']/)?.[1] ?? "";
+}
+
+function disabledEltExample(elementId) {
+  if (!elementId) return '"#form-id input, #form-id button"';
+  return `"#${elementId} input, #${elementId} button"`;
+}
+
+export function checkDisabledElt(templateName, source) {
+  const violations = [];
+  for (const match of source.matchAll(DISABLED_ELT_PATTERN)) {
+    const value = match[2];
+    if (!disabledEltUsesFind(value)) continue;
+    const example = disabledEltExample(owningElementId(source, match.index ?? 0));
+    violations.push(
+      `v2/templates/${templateName}: hx-disabled-elt "${value}" disables only the first match of each find selector because vendored htmx resolves find with querySelector. Replace it with a CSS selector that matches every control, for example ${example}, or disable one wrapping <fieldset>.`,
+    );
+  }
+  return violations;
 }
 
 export function checkRefreshOobCoverage(pageName, templatesByName) {
@@ -140,8 +185,27 @@ async function runChecks() {
   const refreshViolations = Array.from(templatesByName.keys()).flatMap((templateName) =>
     checkRefreshOobCoverage(templateName, templatesByName),
   );
+  const disabledEltViolations = templateEntries.flatMap(([templateName, source]) =>
+    checkDisabledElt(templateName, source),
+  );
+  const rustFiles = (await listFiles(join(v2Directory, "src"))).filter((filePath) =>
+    filePath.endsWith(".rs"),
+  );
+  const rustSource = (
+    await Promise.all(rustFiles.map((filePath) => readFile(filePath, "utf8")))
+  ).join("\n");
+  const syncViolations = checkContainedSwapSync(
+    templatesByName,
+    dynamicSwapTargetsFromSource(rustSource),
+  );
 
-  const violations = [...scriptViolations, ...layoutViolations, ...refreshViolations];
+  const violations = [
+    ...scriptViolations,
+    ...layoutViolations,
+    ...refreshViolations,
+    ...disabledEltViolations,
+    ...syncViolations,
+  ];
   if (violations.length > 0) {
     console.error(violations.join("\n"));
     process.exitCode = 1;

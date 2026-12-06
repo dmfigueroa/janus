@@ -4,7 +4,7 @@
 <script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %} {% block content %}
-<main class="home">
+<main id="list-requests" class="home">
   {% include "lineup-detail-shell.html" %}
   <div
     id="lineup-detail-refresh"
@@ -13,6 +13,7 @@
     hx-trigger="lineup-saved from:body, watchlist-deleted from:body"
     hx-target="#lineup-detail-shell"
     hx-swap="outerHTML"
+    hx-sync="#list-requests:queue all"
   ></div>
 </main>
 {% include "lineup-editor-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
