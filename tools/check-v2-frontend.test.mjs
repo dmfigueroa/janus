@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkDisabledElt,
   checkLayoutHtmxConfig,
   checkRefreshOobCoverage,
   checkScriptSource,
@@ -125,5 +126,28 @@ describe("V2 frontend guardrails", () => {
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain("#custom-item-form");
     expect(violations[0]).toContain("hx-select-oob");
+  });
+});
+
+describe("hx-disabled-elt find selectors", () => {
+  it("rejects hx-disabled-elt find selectors from PR #455 (htmx querySelector)", () => {
+    const pastMistake = `<form id="watchlist-delete-form" hx-disabled-elt="find input, find button"></form>`;
+    const violations = checkDisabledElt("watchlist-delete-form.html", pastMistake);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("querySelector");
+    expect(violations[0]).toContain("#watchlist-delete-form input, #watchlist-delete-form button");
+    expect(violations[0]).toContain("<fieldset>");
+
+    const fixed = `<form id="watchlist-delete-form" hx-disabled-elt="#watchlist-delete-form input, #watchlist-delete-form button"></form>`;
+    expect(checkDisabledElt("watchlist-delete-form.html", fixed)).toEqual([]);
+  });
+
+  it("accepts descendant hx-disabled-elt selectors and ignores find inside hx-trigger", () => {
+    const rotations = `<form hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"></form>`;
+    const search = `<form hx-trigger="input changed delay:300ms from:find input[type='search']" hx-disabled-elt="#search input"></form>`;
+    const card = `<form hx-disabled-elt="this"></form>`;
+    expect(checkDisabledElt("rotations-list.html", rotations)).toEqual([]);
+    expect(checkDisabledElt("search-screen.html", search)).toEqual([]);
+    expect(checkDisabledElt("watchlist-card.html", card)).toEqual([]);
   });
 });

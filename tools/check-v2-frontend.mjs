@@ -88,6 +88,40 @@ function extractPreRenderedDialogFormIds(markupOutsideMain) {
   );
 }
 
+const DISABLED_ELT_PATTERN = /\b(?:data-)?hx-disabled-elt\s*=\s*(["'])([^"']*)\1/g;
+
+function disabledEltUsesFind(value) {
+  return value.split(",").some((part) => {
+    const token = part.trim();
+    return token === "find" || token.startsWith("find ");
+  });
+}
+
+function owningElementId(source, index) {
+  const tagStart = source.lastIndexOf("<", index);
+  const tagEnd = source.indexOf(">", index);
+  if (tagStart < 0 || tagEnd < tagStart) return "";
+  return source.slice(tagStart, tagEnd + 1).match(/\bid=["']([^"']+)["']/)?.[1] ?? "";
+}
+
+function disabledEltExample(elementId) {
+  if (!elementId) return '"#form-id input, #form-id button"';
+  return `"#${elementId} input, #${elementId} button"`;
+}
+
+export function checkDisabledElt(templateName, source) {
+  const violations = [];
+  for (const match of source.matchAll(DISABLED_ELT_PATTERN)) {
+    const value = match[2];
+    if (!disabledEltUsesFind(value)) continue;
+    const example = disabledEltExample(owningElementId(source, match.index ?? 0));
+    violations.push(
+      `v2/templates/${templateName}: hx-disabled-elt "${value}" disables only the first match of each find selector because vendored htmx resolves find with querySelector. Replace it with a CSS selector that matches every control, for example ${example}, or disable one wrapping <fieldset>.`,
+    );
+  }
+  return violations;
+}
+
 export function checkRefreshOobCoverage(pageName, templatesByName) {
   const pageSource = templatesByName.get(pageName) ?? "";
   const oobSelectors = extractRefreshOobSelectors(pageSource);
@@ -145,6 +179,9 @@ async function runChecks() {
   const refreshViolations = Array.from(templatesByName.keys()).flatMap((templateName) =>
     checkRefreshOobCoverage(templateName, templatesByName),
   );
+  const disabledEltViolations = templateEntries.flatMap(([templateName, source]) =>
+    checkDisabledElt(templateName, source),
+  );
   const rustFiles = (await listFiles(join(v2Directory, "src"))).filter((filePath) =>
     filePath.endsWith(".rs"),
   );
@@ -160,6 +197,7 @@ async function runChecks() {
     ...scriptViolations,
     ...layoutViolations,
     ...refreshViolations,
+    ...disabledEltViolations,
     ...syncViolations,
   ];
   if (violations.length > 0) {

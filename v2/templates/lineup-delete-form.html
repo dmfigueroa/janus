@@ -6,7 +6,7 @@
   hx-post="{{ form.action }}"
   hx-target="#lineup-delete-form"
   hx-swap="outerHTML"
-  hx-disabled-elt="find input, find button"
+  hx-disabled-elt="#lineup-delete-form input:not([disabled]), #lineup-delete-form button:not([disabled])"
   data-lineup-delete-form
 >
   <header class="dialog-header lineup-dialog-header">
