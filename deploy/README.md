@@ -54,7 +54,7 @@ Inject at runtime. Do not add these as `ENV`/`ARG` defaults containing secrets i
 
 Both containers mount the same SQLite storage directory at `/app/storage` (database file `/app/storage/sqlite.db`) so SQLite WAL/SHM sidecar files remain accessible to both processes:
 
-- **V2 owns migrations:** On startup, v2 creates a missing database file when needed, runs `sea-orm-migration` (stamping databases that already match the baseline), then validates schema and stored values against `v2/src/database/v1-schema.json` / value checks (`foreign_keys(true)`, `busy_timeout(5s)` in `v2/src/database/mod.rs`).
+- **V2 owns migrations:** On startup, v2 creates a missing database file when needed, runs `sea-orm-migration` (stamping existing databases that already have all four baseline tables), then validates stored values and foreign keys (`foreign_keys(true)`, `busy_timeout(5s)` in `v2/src/database/mod.rs`).
 - **V1 does not migrate:** V1 starts with optional `.output/server/seed.mjs` (no-op unless `SEED_ON_STARTUP=true`) and the Node server. It must not run Drizzle migrate against the shared volume.
 - **Two-phase orphan scrub for existing databases:** Before restarting v2 on an existing production database that may contain pre-existing orphaned rows, inspect and scrub orphans with `.output/server/scrub-orphans.mjs` (idempotent; runs `PRAGMA foreign_key_check` before and after):
   - Dry run (read-only): `node .output/server/scrub-orphans.mjs --database /app/storage/sqlite.db`

@@ -9,8 +9,8 @@ import { nitro } from "nitro/vite";
 import { parseV1PublicBase } from "./tools/V1PublicBase";
 
 // After the root cutover, v1 and v2 share the same path shapes on different
-// ports. Drive each process directly (verify-janus / preview-local); do not
-// proxy overlapping `/` routes through the v1 Vite server.
+// ports. Drive each process directly; do not proxy overlapping `/` routes
+// through the v1 Vite server.
 const v1PublicBase = parseV1PublicBase(process.env.JANUS_V1_PUBLIC_BASE);
 
 const config = defineConfig({

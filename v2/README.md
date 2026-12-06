@@ -1,8 +1,7 @@
 # Janus v2
 
 One Rust crate serves HTML, local assets and MCP. Dialog and layout values use
-[browser-ready Open Props tokens](https://open-props.style/) served from `static/vendor`. V2 owns watchlist reads, create/edit,
-reordering, TMDB movie and television search and additions, RAWG game search and additions, Google Books search and additions, and their MCP tools; v1 remains the application for the remaining writes.
+[browser-ready Open Props tokens](https://open-props.style/) served from `static/vendor`.
 Requires Rust 1.94.0 and a native C compiler.
 Production needs no Node runtime or frontend build.
 
@@ -15,52 +14,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked --release
 ```
-
-For visual work, start from [V1-UI-MAP.md](V1-UI-MAP.md) to find the v1 reference component
-and v2 template/styles for a UI area, then record evidence in [PARITY.md](PARITY.md).
-`pnpm run preview:local` seeds a disposable database, builds and starts
-the v2 process on `http://localhost:3001`, and starts the v1 dev server on
-`http://localhost:3000`. Both surfaces now use the same path shapes (`/`,
-`/watchlists`, `/mcp`, …), so drive each port directly. Deployment routing is
-handled by the reverse proxy in front of the separate containers (v2 owns `/`,
-v1 is mounted under `/v1`).
-
-Compare the two UIs with Playwright screenshots after `preview:local`:
-
-```sh
-pnpm run visual:compare -- --route /watchlists
-pnpm run visual:compare -- --route /watchlists --click "Create New List"
-pnpm run visual:compare -- --route /watchlists/1 \
-  --scroll 600 \
-  --click-v1 "button=Watchlist actions" \
-  --click-v1 "menuitem=Edit watchlist" \
-  --click-v2 "button=Watchlist actions" \
-  --click-v2 "button=Edit watchlist" \
-  --wait "#watchlist-dialog" \
-  --assert-in-viewport "#watchlist-dialog"
-```
-
-The second command opens the dialog in both versions and writes `-v1.png` and `-v2.png`
-under the system temporary directory. Repeat `--click` to run a click sequence in both
-versions, or use `--click-v1` and `--click-v2` for version-specific controls. A
-`role=accessible name` prefix targets a role instead of page text. `--scroll` positions the
-page before clicking, `--wait` holds until a selector is visible, and `--assert-in-viewport`
-fails when the selector leaves the viewport. Inspect both images rather than relying on
-measured values alone. If no Chromium build is available, run
-`pnpm exec playwright-core install chromium` once (or set `PLAYWRIGHT_CHROMIUM` to an existing
-executable).
-
-### Parity layout rule
-
-Render both v1 and v2 in a browser at `390x844` and `1280x800` before proposing a layout
-option or claiming parity. The supporting evidence is measured geometry or screenshots from
-both rendered pages at both viewports: element boxes, gaps, alignment, distribution and
-scroll behavior, captured before the change is described. Framework props, component source
-and earlier reasoning are not parity evidence; they can describe a rule while missing what
-the page actually renders. No layout option is offered and no parity claim is made until
-both versions have been measured, and when rendered geometry disagrees with source, the
-geometry wins. Record the route, viewports and measurement or screenshot paths in
-[PARITY.md](PARITY.md) as the evidence for the claim.
 
 Tests require root `pnpm install --frozen-lockfile` under a supported Node version because some
 fixture helpers still seed rows through Node. Schema creation uses the v2 SeaORM migrator
@@ -136,10 +89,9 @@ Item cursors bind watchlist, page size, query and result view; summary cursors b
 and normalized search. Result envelopes carry both text and structured content. Order tokens
 use the same SHA-256 input as v1. Existing MCP clients remain on v1.
 
-`src/database/baseline.sql` is the post-Drizzle-0012 schema end state applied by the first
-SeaORM migration. `src/database/v1-schema.json` remains the PRAGMA contract checked after
-migrate (captured historically via `node v2/tools/capture-v1-schema.cjs`). Lint may still run
-`pnpm run check:v1-schema` against that snapshot. Timestamps stay strings; JSON authors and
+`src/database/baseline.sql` is the initial schema applied by the first SeaORM migration
+(existing databases that already have all four application tables are stamped without
+re-running `CREATE` statements). Timestamps stay strings; JSON authors and
 integer booleans preserve stored values. Name search uses NFC plus lowercase; detail text
 search intentionally retains SQLite LIKE's ASCII case behavior and treats wildcard characters
 literally.
@@ -199,7 +151,6 @@ SQL rather than ActiveModel callbacks. Omitted creation fields keep stored defau
 null. `watchlist-dialog.js` keeps dialog state and lifecycle handlers in a single controller;
 dialog and form styles are scoped to the native dialog. Web dialogs validate, announce
 pending/failed requests, restore focus and refresh their list or detail surface through HTMX.
-See [PARITY.md](PARITY.md) for evidence and outstanding acceptance.
 
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
@@ -217,8 +168,8 @@ request runs the same command in the V2 DOM Tests job, so a failing DOM regressi
 check.
 
 V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
-`v2/tests/layout-browser.cjs`, `v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
-`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/search-layout-browser.cjs`, `v2/tests/pwa-browser.cjs`,
+`v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
+`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/pwa-browser.cjs`,
 and `v2/tests/mobile-native-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
 to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
 `PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
@@ -240,19 +191,8 @@ Reorder custom-element lifecycle (`reorder-lifecycle-browser.cjs`) checks that
 `<watchlist-reorder>` upgrades, rebinds after an inner fragment swap, and releases listeners
 after the element is removed.
 
-Full-page layout regression (`layout-browser.cjs`) builds the v2 debug binary, creates a
-disposable v1-migrated fixture database, starts its own v2 process on a free port, and stops
-it afterwards. It renders `/watchlists` at `390x844` and `1280x800` and fails with measured
-and expected values when footer items leave one row or drift horizontally, the grid loses its
-two mobile or four desktop columns, a card exceeds the 220px cap, or the visible `Watchlists`
-section `<h2>` (under `<h1>My Lists</h1>`) regresses. Expected values come from
-`v2/tests/v1-layout-baseline.json`, recorded from the v1 home. To refresh that baseline, start
-`pnpm run preview:local` in another terminal and run
-`JANUS_LAYOUT_RECORD=1 node --test v2/tests/layout-browser.cjs` (set `JANUS_V1_BASE_URL` for a
-different v1 address). That record path launches Chromium only.
-
-Watchlists home layout (`watchlists-home-browser.cjs`, also `pnpm run test:v2:home`) boots the
-same disposable fixture database and v2 process, then renders `/watchlists` at `320x568`,
+Watchlists home layout (`watchlists-home-browser.cjs`, also `pnpm run test:v2:home`) boots a
+disposable fixture database and v2 process, then renders `/watchlists` at `320x568`,
 `390x844`, `768x1024`, and `1280x800`. It fails with measured and expected values when the grid
 density per width (two phone columns and four tablet/desktop columns, with the expected rows),
 horizontal overflow, a sort control, the hidden empty-search clear control, or the populated

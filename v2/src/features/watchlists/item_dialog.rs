@@ -1,20 +1,12 @@
-use super::WatchlistItem;
 pub use super::item_metadata::WatchlistItemChanges;
-use super::item_metadata::{FieldPatch, ItemMetadataError, ItemTitle, PosterPath, ReleaseDate};
+use super::item_metadata::{ItemMetadataError, ItemTitle, PosterPath, ReleaseDate};
+use super::{FieldPatch, WatchlistItem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {
     Title,
     ReleaseDate,
     PosterPath,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum RawField {
-    #[default]
-    Omitted,
-    Null,
-    Value(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,9 +77,9 @@ impl ItemEditForm {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemEditInput {
-    pub title: RawField,
-    pub release_date: RawField,
-    pub poster_path: RawField,
+    pub title: FieldPatch<String>,
+    pub release_date: FieldPatch<String>,
+    pub poster_path: FieldPatch<String>,
     pub encoding: ItemEditEncoding,
 }
 
@@ -161,42 +153,50 @@ fn parse_changes(
     input: &ItemEditInput,
 ) -> Result<WatchlistItemChanges, ItemEditFailure> {
     let title = match &input.title {
-        RawField::Omitted => None,
-        RawField::Null => {
+        FieldPatch::Keep => None,
+        FieldPatch::Clear => {
             return Err(ItemEditFailure::Validation(
                 ItemMetadataError::TitleRequired.message(),
                 Some(ItemInvalidField::Title),
             ));
         }
-        RawField::Value(raw) => Some(ItemTitle::parse(raw).map_err(|error| {
+        FieldPatch::Replace(raw) => Some(ItemTitle::parse(raw).map_err(|error| {
             ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Title))
         })?),
     };
 
-    let release_date = match &input.release_date {
-        RawField::Omitted => FieldPatch::Keep,
-        RawField::Null => FieldPatch::Clear,
-        RawField::Value(raw) if input.encoding == ItemEditEncoding::Form && raw.is_empty() => {
-            FieldPatch::Clear
-        }
-        RawField::Value(raw) => FieldPatch::Replace(ReleaseDate::parse(raw).map_err(|error| {
-            ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::ReleaseDate))
-        })?),
-    };
-
-    let poster_path = match &input.poster_path {
-        RawField::Omitted => FieldPatch::Keep,
-        RawField::Null => FieldPatch::Clear,
-        RawField::Value(raw) if input.encoding == ItemEditEncoding::Form && raw.is_empty() => {
-            FieldPatch::Clear
-        }
-        RawField::Value(raw) => FieldPatch::Replace(PosterPath::parse(raw).map_err(|error| {
-            ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::PosterPath))
-        })?),
-    };
+    let release_date = parse_metadata(
+        &input.release_date,
+        input.encoding,
+        ItemInvalidField::ReleaseDate,
+        ReleaseDate::parse,
+    )?;
+    let poster_path = parse_metadata(
+        &input.poster_path,
+        input.encoding,
+        ItemInvalidField::PosterPath,
+        PosterPath::parse,
+    )?;
 
     WatchlistItemChanges::new(item.watchlist_id, item.id, title, release_date, poster_path)
         .map_err(|error| ItemEditFailure::Validation(error.message(), None))
+}
+
+fn parse_metadata<T>(
+    field: &FieldPatch<String>,
+    encoding: ItemEditEncoding,
+    invalid_field: ItemInvalidField,
+    parse: impl FnOnce(&str) -> Result<T, ItemMetadataError>,
+) -> Result<FieldPatch<T>, ItemEditFailure> {
+    match field.as_ref() {
+        FieldPatch::Replace(value) if encoding == ItemEditEncoding::Form && value.is_empty() => {
+            Ok(FieldPatch::Clear)
+        }
+        field => field.try_map(|value| {
+            parse(value)
+                .map_err(|error| ItemEditFailure::Validation(error.message(), Some(invalid_field)))
+        }),
+    }
 }
 
 fn retained_form(
@@ -229,11 +229,11 @@ fn retained_form(
     }
 }
 
-fn retained_value(submitted: &RawField, stored: &str) -> String {
+fn retained_value(submitted: &FieldPatch<String>, stored: &str) -> String {
     match submitted {
-        RawField::Omitted => stored.to_owned(),
-        RawField::Null => String::new(),
-        RawField::Value(value) => value.clone(),
+        FieldPatch::Keep => stored.to_owned(),
+        FieldPatch::Clear => String::new(),
+        FieldPatch::Replace(value) => value.clone(),
     }
 }
 

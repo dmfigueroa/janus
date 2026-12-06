@@ -1,10 +1,6 @@
 // Run with the supported Node ABI; production migrations own this fixture schema.
 const assert = require("node:assert/strict");
-const path = require("node:path");
-const {
-  openSqliteConnection,
-  runSqliteMigrations,
-} = require("../../src/db/SqliteConnection.server.ts");
+const { openSqliteConnection } = require("../../src/db/SqliteConnection.server.ts");
 const { bulkWatchlists } = require("./bulk-watchlists.cjs");
 const {
   releaseTieBreaks,
@@ -13,8 +9,11 @@ const {
 } = require("./order-mode-fixtures.cjs");
 const { rejectItemTitle, editItemFromV1, checkV2EditedItems } = require("./item-edit-fixtures.cjs");
 const { sqliteContractActions } = require("./sqlite-contract-fixtures.cjs");
-const { seedBaseline, publishTemplate } = require("./v1-template-fixture.cjs");
-const { mergeFixtureActions } = require("./merge-fixtures.cjs");
+const {
+  ensureBaselineSchema,
+  seedBaseline,
+  publishTemplate,
+} = require("./v1-template-fixture.cjs");
 const database = openSqliteConnection(process.argv[2]);
 const customOrder = "ORDER BY custom_rank IS NULL, custom_rank, id";
 const watchlistItemIds = (watchlistId) =>
@@ -123,47 +122,6 @@ const actions = {
   bulk() {
     bulkWatchlists(database, 30);
   },
-  "perf-scale"() {
-    const insertWatchlist = database.prepare(
-      "INSERT INTO watchlists(name, item_order_mode) VALUES(?, ?)",
-    );
-    const insertItem = database.prepare(
-      "INSERT INTO watchlist_items(id,watchlist_id,tmdb_id,source,media_type,title,custom_rank,release_date,is_watched) VALUES(?,?,?,'tmdb','movie',?,?,?,?)",
-    );
-    for (let index = 0; index < 100; index += 1) {
-      const watchlistId = Number(
-        insertWatchlist.run(`Perf release ${String(index).padStart(3, "0")}`, "release")
-          .lastInsertRowid,
-      );
-      for (let itemIndex = 0; itemIndex < 200; itemIndex += 1) {
-        insertItem.run(
-          watchlistId * 1000 + itemIndex,
-          watchlistId,
-          `perf-release-${watchlistId}-${itemIndex}`,
-          `Perf release item ${itemIndex}`,
-          null,
-          `2020-${String((itemIndex % 12) + 1).padStart(2, "0")}-01`,
-          itemIndex < 100 ? 1 : 0,
-        );
-      }
-    }
-    const customId = Number(insertWatchlist.run("Perf custom 500", "custom").lastInsertRowid);
-    for (let itemIndex = 0; itemIndex < 500; itemIndex += 1) {
-      insertItem.run(
-        9_000_000 + itemIndex,
-        customId,
-        `perf-custom-${itemIndex}`,
-        `Perf custom item ${itemIndex}`,
-        itemIndex + 1,
-        `2021-${String((itemIndex % 12) + 1).padStart(2, "0")}-15`,
-        0,
-      );
-    }
-  },
-  ...mergeFixtureActions(database),
-  incompatible() {
-    database.exec("ALTER TABLE watchlists ADD COLUMN unexpected TEXT");
-  },
   wal() {
     database.pragma("journal_mode = WAL");
   },
@@ -184,6 +142,6 @@ if (action) {
   database.close();
   process.exit(0);
 }
-runSqliteMigrations(database, path.resolve(__dirname, "../../drizzle"));
+ensureBaselineSchema(database);
 seedBaseline(database);
 database.close();

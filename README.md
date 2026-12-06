@@ -2,7 +2,7 @@
 
 **Janus** is a self-hosted media watchlist application for tracking movies, TV episodes, games, books, and comics in release or custom order, with configurable Watch Now lineups and an MCP server.
 
-The repository includes **v1** (TanStack Start + React + Chakra UI under `src/`) and the in-progress **v2** rewrite (Rust + Axum + Askama + HTMX under `v2/`), both backed by the same SQLite database.
+The repository includes **v2** (Rust + Axum + Askama + HTMX under `v2/`) alongside the legacy **v1** app (TanStack Start + React + Chakra UI under `src/`), both backed by SQLite.
 
 ## Features
 
@@ -10,7 +10,7 @@ The repository includes **v1** (TanStack Start + React + Chakra UI under `src/`)
 - **Multi-Media Search**: Integrations for TMDB (movies & TV), RAWG (games), Google Books, and ComicVine (comics), plus custom items.
 - **Watch Now & Lineups**: Global recency rotation with automatic media-type lineups and custom lineups, plus pause and skip states.
 - **MCP Server**: Model Context Protocol endpoint for reading and managing watchlists and lineups (see [`docs/mcp.md`](docs/mcp.md)).
-- **Local-First Persistence**: SQLite database shared across v1 and v2, with schema migrations managed by Drizzle ORM.
+- **Local-First Persistence**: SQLite database with schema migrations owned by v2 (SeaORM).
 
 ## Tech Stack
 
@@ -55,19 +55,10 @@ The repository includes **v1** (TanStack Start + React + Chakra UI under `src/`)
 
    Open `http://localhost:3000`.
 
-To seed a disposable database with sample watchlists and launch both v1 (`http://localhost:3000`) and v2 (`http://localhost:3001/v2`) together:
-
-```bash
-pnpm run preview:local
-```
-
 ### Common Commands
 
 ```bash
-pnpm run dev           # Start v1 dev server on http://localhost:3000 (proxies /v2 -> 127.0.0.1:3001)
-pnpm run preview:local # Seed a disposable DB and launch v1 + v2 locally
-pnpm run migrate       # Apply Drizzle SQLite migrations
-pnpm run db:studio     # Open Drizzle Studio to inspect SQLite data
+pnpm run dev           # Start v1 dev server on http://localhost:3000
 pnpm run lint          # Run linters and module checks
 pnpm run format        # Format code and docs with oxfmt
 pnpm run typecheck     # TypeScript type check

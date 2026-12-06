@@ -432,7 +432,7 @@ async fn open_database_rejects_invalid_stored_lineup_rows() {
             .await
             .expect_err(&format!("invalid lineup row must fail open: {sql}"));
         assert!(
-            error.to_string().contains("Incompatible v1 stored values"),
+            error.to_string().contains("Invalid stored database values"),
             "unexpected error for {sql}: {error}"
         );
     }

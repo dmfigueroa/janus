@@ -16,7 +16,7 @@ export default defineConfig({
     viteReact(),
   ],
   test: {
-    exclude: ["**/node_modules/**", "**/dist/**", "test/parity/**"],
+    exclude: ["**/node_modules/**", "**/dist/**"],
     setupFiles: ["./test/Setup.ts"],
     testTimeout: 15_000,
   },
