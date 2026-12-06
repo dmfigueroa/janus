@@ -53,6 +53,7 @@
           class="poster {{row.media}}"
           src="{{row.poster}}"
           alt=""
+          {% if row.media == "episode" %}width="112" height="64"{% else %}width="80" height="128"{% endif %}
           loading="lazy"
           referrerpolicy="no-referrer"
         />{% else %}

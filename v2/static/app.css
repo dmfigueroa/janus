@@ -227,6 +227,7 @@ textarea {
 }
 
 .watchlist-search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -347,6 +348,27 @@ textarea {
   display: inline;
 }
 
+#browse-indicator {
+  position: absolute;
+  inset-inline-end: 2.625rem;
+  top: 50%;
+  display: inline;
+  padding-inline: var(--size-2);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--motion-duration) var(--ease-out);
+}
+
+#browse-indicator.htmx-request {
+  visibility: visible;
+  opacity: 1;
+}
+
 .browse-heading {
   display: flex;
   flex-wrap: wrap;
@@ -403,7 +425,13 @@ textarea {
 
 .watchlist-grid .watchlist-card:nth-child(n + 13) {
   content-visibility: auto;
-  contain-intrinsic-size: auto none auto 22rem;
+  contain-intrinsic-size: auto none auto 22.5rem;
+}
+
+@media (min-width: 48rem) {
+  .watchlist-grid .watchlist-card:nth-child(n + 13) {
+    contain-intrinsic-size: auto none auto 26.5rem;
+  }
 }
 
 .merge-toggle {
@@ -802,7 +830,7 @@ button.card-rotation-button.is-watch {
   gap: 0.5rem;
   min-height: calc(4rem + env(safe-area-inset-bottom, 0));
   padding-block-end: env(safe-area-inset-bottom, 0);
-  padding-inline: max(clamp(var(--size-1), calc(100vw - 20rem), 1.5rem), calc((100% - 25rem) / 2));
+  padding-inline: max(clamp(var(--size-1), calc(100% - 20rem), 1.5rem), calc((100% - 25rem) / 2));
   border-top: var(--border-size-1) solid var(--border);
   background: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
   backdrop-filter: blur(0.75rem);
@@ -1238,13 +1266,17 @@ div.timeline:has(.timeline-year)::before {
 
 @scope (.timeline) {
   #reorder-status {
-    margin: 0 0 var(--size-2);
+    position: absolute;
+    inset-block-start: calc(var(--size-6) * -1);
+    inset-inline: 0;
+    margin: 0;
+    overflow: hidden;
     font-size: var(--font-size-sm);
+    line-height: 1.4;
     color: var(--fg-muted);
-  }
-
-  #reorder-status:empty {
-    display: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   .timeline-year {
@@ -1671,6 +1703,10 @@ div.timeline:has(.timeline-year)::before {
       padding-inline: 0 var(--size-3);
     }
 
+    article:nth-of-type(n + 15) {
+      contain-intrinsic-size: auto none auto 10rem;
+    }
+
     h3 {
       font-size: var(--font-size-lg);
     }
@@ -1901,13 +1937,20 @@ watchlist-reorder[aria-busy="true"] {
     padding: var(--size-3);
   }
 
-  .item-move-preview img,
   .item-move-poster-placeholder {
     flex: none;
+    display: block;
     width: var(--size-7);
     height: var(--size-8);
+    overflow: hidden;
     border-radius: var(--size-1);
     background-color: var(--bg-subtle);
+  }
+
+  .item-move-poster-placeholder img {
+    display: block;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
   }
 
@@ -2107,14 +2150,11 @@ watchlist-reorder[aria-busy="true"] {
   }
 
   .delete-copy-status {
-    min-height: var(--size-4);
-    margin: var(--size-2) 0 0;
+    min-height: 1.25rem;
+    margin: calc(var(--size-2) * -1) 0;
     color: var(--fg-muted);
     font-size: var(--font-size-sm);
-  }
-
-  .delete-copy-status:empty {
-    display: none;
+    line-height: 1.25rem;
   }
 
   .merge-order {
@@ -2227,9 +2267,19 @@ watchlist-reorder[aria-busy="true"] {
     opacity: 0.6;
   }
 
+  button:has(> .submit-label-busy) {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  button:has(> .submit-label-busy) > span {
+    grid-area: 1 / 1;
+  }
+
   .dialog-form:not(.htmx-request) .submit-label-busy,
   .dialog-form.htmx-request .submit-label-idle {
-    display: none;
+    visibility: hidden;
+    opacity: 0;
   }
 
   .dialog-fields {
@@ -2302,7 +2352,9 @@ watchlist-reorder[aria-busy="true"] {
   }
 
   .date-field-control input:placeholder-shown + .field-clear {
-    display: none;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .field-clear {
@@ -2371,7 +2423,15 @@ watchlist-reorder[aria-busy="true"] {
   }
 
   .dialog-footer .htmx-indicator {
+    display: inline;
     margin-inline-end: auto;
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .dialog-footer .htmx-indicator.htmx-request {
+    visibility: visible;
+    opacity: 1;
   }
 
   @media (max-width: 30rem) {
@@ -2670,10 +2730,9 @@ body:has(#notification:not([hidden])) .pwa-update {
 }
 
 .search-form button {
-  display: inline-flex;
+  display: inline-grid;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   min-height: var(--control-size);
   height: var(--control-size);
   padding: 0 var(--size-3);
@@ -2690,17 +2749,29 @@ body:has(#notification:not([hidden])) .pwa-update {
     background-color var(--duration-fast) var(--ease-out);
 }
 
+.search-form button > span {
+  grid-area: 1 / 1;
+}
+
 .search-form button:active:not(:disabled) {
   transform: scale(var(--press-scale));
 }
 
+.search-form .htmx-indicator {
+  display: inline;
+  visibility: hidden;
+  opacity: 0;
+  color: inherit;
+}
+
 .search-form button:has(.htmx-indicator.htmx-request) .search-submit-label {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
 }
 
 .search-form .htmx-indicator.htmx-request {
-  display: inline;
-  color: inherit;
+  visibility: visible;
+  opacity: 1;
 }
 
 .search-tabs {
@@ -3034,6 +3105,7 @@ body:has(#notification:not([hidden])) .pwa-update {
   margin: 0;
   padding: var(--size-1);
   overflow: auto;
+  scrollbar-gutter: stable;
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
@@ -3075,6 +3147,8 @@ body:has(#notification:not([hidden])) .pwa-update {
 }
 
 #search-dialog .button-primary.search-add-submit {
+  display: inline-grid;
+  place-items: center;
   min-width: var(--control-min-inline);
   min-height: var(--control-size);
   height: var(--control-size);
@@ -3090,16 +3164,29 @@ body:has(#notification:not([hidden])) .pwa-update {
     border-color var(--duration-fast) var(--ease-out);
 }
 
+#search-dialog .search-add-submit > span {
+  grid-area: 1 / 1;
+}
+
 #search-dialog .button-primary.search-add-submit:active:not(:disabled) {
   transform: scale(var(--press-scale));
 }
 
+#search-dialog .search-add-submit .htmx-indicator {
+  display: inline;
+  visibility: hidden;
+  opacity: 0;
+  color: inherit;
+}
+
 .search-add-form button:has(.htmx-indicator.htmx-request) .search-submit-label {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
 }
 
 #search-dialog .search-add-submit .htmx-indicator.htmx-request {
-  color: inherit;
+  visibility: visible;
+  opacity: 1;
 }
 
 @media (min-width: 30rem) {
@@ -3232,12 +3319,15 @@ body:has(#notification:not([hidden])) .pwa-update {
 }
 
 #search-dialog .search-backdrop {
+  height: auto;
   aspect-ratio: 16 / 9;
   border-radius: 0;
 }
 
 #search-dialog .search-detail-poster {
   width: calc(var(--size-9) + var(--size-7));
+  height: auto;
+  aspect-ratio: 2 / 3;
 }
 
 #search-dialog fieldset[data-custom="false"] {
@@ -3602,7 +3692,8 @@ body:has(#notification:not([hidden])) .pwa-update {
 }
 
 .lineup-watchlists-section:has([data-lineup-choice-input]:checked) .lineup-watchlists-later {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
 }
 
 .lineup-choice-text {
