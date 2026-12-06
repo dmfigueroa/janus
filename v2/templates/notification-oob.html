@@ -28,6 +28,7 @@
     hx-target="{{undo.target}}"
     hx-select="{{undo.target}}"
     hx-swap="outerHTML"
+    hx-sync="#list-requests:queue all"
   >
     <input type="hidden" name="surface" value="{{undo.surface}}" />
     <input type="hidden" name="lineupId" value="{{undo.lineup_id}}" />

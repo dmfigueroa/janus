@@ -1,6 +1,7 @@
 import { WatchlistReorderGroups } from "@janus/watchlist-reorder-groups";
 
 class WatchlistReorder extends HTMLElement {
+  #events = null;
   constructor() {
     super();
     this.busy = false;
@@ -12,17 +13,16 @@ class WatchlistReorder extends HTMLElement {
     this.onAfterSwap = (event) => this.handleAfterSwap(event);
   }
   connectedCallback() {
-    this.addEventListener("keydown", this.onKeydown);
-    document.addEventListener("htmx:beforeRequest", this.onBeforeRequest);
-    document.addEventListener("htmx:beforeSwap", this.onBeforeSwap);
-    document.addEventListener("htmx:afterSwap", this.onAfterSwap);
+    this.#events = new AbortController();
+    const { signal } = this.#events;
+    this.addEventListener("keydown", this.onKeydown, { signal });
+    document.addEventListener("htmx:beforeRequest", this.onBeforeRequest, { signal });
+    document.addEventListener("htmx:beforeSwap", this.onBeforeSwap, { signal });
+    document.addEventListener("htmx:afterSwap", this.onAfterSwap, { signal });
     this.initializeGroups();
   }
   disconnectedCallback() {
-    this.removeEventListener("keydown", this.onKeydown);
-    document.removeEventListener("htmx:beforeRequest", this.onBeforeRequest);
-    document.removeEventListener("htmx:beforeSwap", this.onBeforeSwap);
-    document.removeEventListener("htmx:afterSwap", this.onAfterSwap);
+    this.#events?.abort();
     this.destroyGroups();
   }
   get recovery() {

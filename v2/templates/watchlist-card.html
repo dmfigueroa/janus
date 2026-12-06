@@ -65,7 +65,8 @@
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"
-        hx-disabled-elt="this"
+        hx-sync="#list-requests:queue all"
+        hx-disabled-elt="#list-requests button, #list-requests input"
         hx-indicator="closest .watchlist-card"
       >
         <input type="hidden" name="surface" value="{{card.surface}}" />
@@ -103,7 +104,8 @@
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"
-        hx-disabled-elt="this"
+        hx-sync="#list-requests:queue all"
+        hx-disabled-elt="#list-requests button, #list-requests input"
         hx-indicator="closest .watchlist-card"
       >
         <input type="hidden" name="surface" value="{{card.surface}}" />
@@ -181,7 +183,8 @@
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
-      hx-disabled-elt="this"
+      hx-sync="#list-requests:queue all"
+      hx-disabled-elt="#list-requests button, #list-requests input"
       hx-indicator="closest .watchlist-card"
     >
       <input type="hidden" name="surface" value="{{card.surface}}" />
@@ -205,7 +208,8 @@
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
-      hx-disabled-elt="this"
+      hx-sync="#list-requests:queue all"
+      hx-disabled-elt="#list-requests button, #list-requests input"
       hx-indicator="closest .watchlist-card"
     >
       <input type="hidden" name="surface" value="{{card.surface}}" />
@@ -229,7 +233,8 @@
       hx-target="{{card.target}}"
       hx-select="{{card.target}}"
       hx-swap="outerHTML"
-      hx-disabled-elt="this"
+      hx-sync="#list-requests:queue all"
+      hx-disabled-elt="#list-requests button, #list-requests input"
       hx-indicator="closest .watchlist-card"
     >
       <input type="hidden" name="surface" value="{{card.surface}}" />

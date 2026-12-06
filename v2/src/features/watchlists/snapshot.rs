@@ -168,7 +168,7 @@ impl Watchlists {
         F: FnOnce(&[WatchlistRecord]) -> (Vec<i64>, T),
     {
         let transaction = self.0.begin().await?;
-        let headers = storage::headers(&transaction).await?;
+        let headers = storage::all_watchlists(&transaction).await?;
         let (ids, selected) = select(&headers);
         let summaries = hydrate(&transaction, headers, &ids).await?;
         transaction.commit().await?;
@@ -179,7 +179,7 @@ impl Watchlists {
 pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<WatchlistSummary>, DbErr> {
-    let headers = storage::headers(database).await?;
+    let headers = storage::all_watchlists(database).await?;
     let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
     hydrate(database, headers, &ids).await
 }

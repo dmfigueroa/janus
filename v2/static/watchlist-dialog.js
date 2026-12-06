@@ -9,24 +9,16 @@ class WatchlistDialog {
   }
 
   connect() {
-    document.addEventListener("click", this.onClick);
-    document.addEventListener("watchlist-saved", this.onSaved);
-    document.addEventListener("htmx:afterSwap", this.onSwap);
-    document.addEventListener("htmx:afterSettle", this.onRefreshSettled);
-    this.dialog.addEventListener("cancel", this.onCancel);
-    this.dialog.addEventListener("close", this.restoreFocus);
-    window.addEventListener("pagehide", this.disconnect, { once: true });
+    const events = new AbortController();
+    const { signal } = events;
+    document.addEventListener("click", this.onClick, { signal });
+    document.addEventListener("watchlist-saved", this.onSaved, { signal });
+    document.addEventListener("htmx:afterSwap", this.onSwap, { signal });
+    document.addEventListener("htmx:afterSettle", this.onRefreshSettled, { signal });
+    this.dialog.addEventListener("cancel", this.onCancel, { signal });
+    this.dialog.addEventListener("close", this.restoreFocus, { signal });
+    window.addEventListener("pagehide", () => events.abort(), { once: true });
   }
-
-  disconnect = () => {
-    document.removeEventListener("click", this.onClick);
-    document.removeEventListener("watchlist-saved", this.onSaved);
-    document.removeEventListener("htmx:afterSwap", this.onSwap);
-    document.removeEventListener("htmx:afterSettle", this.onRefreshSettled);
-    this.dialog.removeEventListener("cancel", this.onCancel);
-    this.dialog.removeEventListener("close", this.restoreFocus);
-    window.removeEventListener("pagehide", this.disconnect);
-  };
 
   onClick = (event) => {
     const target = event.target;
