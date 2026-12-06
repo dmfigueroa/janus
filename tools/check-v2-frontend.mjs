@@ -24,7 +24,12 @@ const JS_RULES = [
   {
     pattern: /\.(?:add|remove)EventListener\(\s*(?!["'\s])/,
     message:
-      'Register DOM listeners explicitly 1-by-1 with string literals (addEventListener("event", handler)) instead of looping over listener tables.',
+      'Register DOM listeners explicitly 1-by-1 with string literals (addEventListener("event", handler, { signal })) instead of looping over listener tables.',
+  },
+  {
+    pattern: /\.removeEventListener\s*\(/,
+    message:
+      "Tear down DOM listeners with AbortController { signal } and abort() instead of removeEventListener().",
   },
 ];
 

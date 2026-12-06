@@ -39,15 +39,22 @@ async function resolvePort(options, flagName) {
   return explicit ? parsePort(explicit, flagName) : reserveFreePort();
 }
 
-function migrateAndSeed(databasePath, skipSeed) {
-  const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
-  const environment = { ...process.env, DATABASE_URL: databasePath, SEED_ON_STARTUP: "true" };
-  execFileSync(tsxBinary, ["src/db/Migrate.ts"], {
-    cwd: repoRoot,
-    env: environment,
-    stdio: "pipe",
-  });
+function applyBaselineAndSeed(databasePath, skipSeed) {
+  const Database = require("better-sqlite3");
+  const baselineSql = fs.readFileSync(
+    path.join(repoRoot, "v2", "src", "database", "baseline.sql"),
+    "utf8",
+  );
+  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  const sqlite = new Database(databasePath);
+  try {
+    sqlite.exec(baselineSql);
+  } finally {
+    sqlite.close();
+  }
   if (!skipSeed) {
+    const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
+    const environment = { ...process.env, DATABASE_URL: databasePath, SEED_ON_STARTUP: "true" };
     execFileSync(tsxBinary, ["src/db/Seed.ts"], { cwd: repoRoot, env: environment, stdio: "pipe" });
   }
 }
@@ -155,7 +162,7 @@ async function launch(options) {
   const state = initialState(options);
   const skipSeed = booleanOption(options, "empty-db");
   try {
-    migrateAndSeed(state.databasePath, skipSeed);
+    applyBaselineAndSeed(state.databasePath, skipSeed);
     await startV2(state, options);
     await startV1(state, options, skipSeed);
     writeState(state);

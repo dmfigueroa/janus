@@ -112,6 +112,25 @@ fn publish_template() -> PathBuf {
     for suffix in ["", "-wal", "-shm", "-journal"] {
         remove_database_file(&path, suffix);
     }
+    // OnceLock may initialize while a tokio test runtime is active. Build the
+    // migrated template on a fresh thread so open_database can own its runtime.
+    let migrate_path = path.clone();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("fixture runtime");
+        runtime.block_on(async {
+            janus_v2::open_database(&migrate_path)
+                .await
+                .expect("v2 migrator must create the fixture template")
+                .close()
+                .await
+                .expect("close migrated template");
+        });
+    })
+    .join()
+    .expect("fixture migrate thread");
     let status = Command::new(node_binary())
         .arg(fixture_script())
         .arg(&path)
@@ -120,7 +139,7 @@ fn publish_template() -> PathBuf {
         .unwrap();
     assert!(
         status.success(),
-        "v1 fixture creation requires installed pnpm dependencies and the supported Node ABI"
+        "fixture seeding requires installed pnpm dependencies and the supported Node ABI"
     );
     for suffix in ["-wal", "-shm"] {
         let mut sidecar = path.as_os_str().to_os_string();

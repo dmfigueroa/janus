@@ -62,21 +62,22 @@ both versions have been measured, and when rendered geometry disagrees with sour
 geometry wins. Record the route, viewports and measurement or screenshot paths in
 [PARITY.md](PARITY.md) as the evidence for the claim.
 
-Tests require root `pnpm install --frozen-lockfile` under a supported Node version because their disposable SQLite
-files are created by the actual v1 Drizzle migrator. From the repository root, `pnpm run test:v2`
-runs `cargo test --locked` under the `.tool-versions` Node (through `tools/pinned-node.sh`), so
-the fixture tests find that Node on `PATH` and need no manual `JANUS_TEST_NODE`; extra arguments
-are appended to the cargo command. Set `JANUS_TEST_NODE` yourself to override that choice, and
-point it at the same Node (`bash tools/pinned-node.sh node -p process.execPath`). Node is a test
-fixture dependency only.
+Tests require root `pnpm install --frozen-lockfile` under a supported Node version because some
+fixture helpers still seed rows through Node. Schema creation uses the v2 SeaORM migrator
+(`open_database`). From the repository root, `pnpm run test:v2` runs `cargo test --locked`
+under the `.tool-versions` Node (through `tools/pinned-node.sh`), so fixture helpers find that
+Node on `PATH` and need no manual `JANUS_TEST_NODE`; extra arguments are appended to the cargo
+command. Set `JANUS_TEST_NODE` yourself to override that choice, and point it at the same Node
+(`bash tools/pinned-node.sh node -p process.execPath`). Node is a test fixture dependency only.
 
 `JANUS_V2_BIND` defaults to `127.0.0.1:3001`. `DATABASE_URL` is a required filesystem path,
-as in v1. Missing files, incompatible schema and unsupported stored values fail startup.
-The connection supports create, update and reorder writes, never creates a file, enforces
+as in v1. Missing files are created and baselined. Incompatible schema and unsupported stored
+values fail startup. The connection supports create, update and reorder writes, enforces
 `foreign_keys = ON` and `PRAGMA foreign_key_check` at startup, and leaves journal mode unchanged.
 The pool has at most two connections, a five-second connect/acquire timeout and five-second
-SQLite busy timeout. V1 alone owns migrations. No schema-sync/migration features are enabled.
-The existing directory must be mounted, including WAL/SHM sidecars.
+SQLite busy timeout. V2 owns migrations via `sea-orm-migration` and Entity models for typed
+row decoding; feature SQL stays parameterized for windows, CTEs, and bulk updates. The database
+directory must be mounted, including WAL/SHM sidecars.
 
 - `/`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), a `Customize` link to `/rotations`, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
 - `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
@@ -135,13 +136,13 @@ Item cursors bind watchlist, page size, query and result view; summary cursors b
 and normalized search. Result envelopes carry both text and structured content. Order tokens
 use the same SHA-256 input as v1. Existing MCP clients remain on v1.
 
-`src/database/v1-schema.json` is generated through v1 migrations by
-`node v2/tools/capture-v1-schema.cjs`. It captures column types, defaults, nullability, primary
-keys, foreign keys and indexes. Reconcile v1 changes before regenerating it. Lint runs
-`pnpm run check:v1-schema` and fails when this file differs from a fresh capture. V2 only reads
-this contract. Timestamps stay strings; JSON authors and integer booleans preserve
-v1 values. Name search uses NFC plus lowercase; detail text search intentionally retains
-SQLite LIKE's ASCII case behavior and treats wildcard characters literally.
+`src/database/baseline.sql` is the post-Drizzle-0012 schema end state applied by the first
+SeaORM migration. `src/database/v1-schema.json` remains the PRAGMA contract checked after
+migrate (captured historically via `node v2/tools/capture-v1-schema.cjs`). Lint may still run
+`pnpm run check:v1-schema` against that snapshot. Timestamps stay strings; JSON authors and
+integer booleans preserve stored values. Name search uses NFC plus lowercase; detail text
+search intentionally retains SQLite LIKE's ASCII case behavior and treats wildcard characters
+literally.
 
 Detail pages and reorder fragments share one feature-owned presentation module,
 `src/features/watchlists/timeline.rs`. It turns a typed detail snapshot and filters into
@@ -193,8 +194,8 @@ search swaps only the grid.
 
 Reorder writes renumber the complete displayed sequence, keeping ranks contiguous even
 when v1 deletions left gaps. Watchlist creation writes v1's pause and rotation defaults;
-updates set `updated_at` explicitly because SeaORM does not supply Drizzle's application-side
-hook. Omitted creation fields keep stored defaults, and updates treat an empty description as
+updates set `updated_at` explicitly because application-side timestamp hooks are expressed in
+SQL rather than ActiveModel callbacks. Omitted creation fields keep stored defaults, and updates treat an empty description as
 null. `watchlist-dialog.js` keeps dialog state and lifecycle handlers in a single controller;
 dialog and form styles are scoped to the native dialog. Web dialogs validate, announce
 pending/failed requests, restore focus and refresh their list or detail surface through HTMX.

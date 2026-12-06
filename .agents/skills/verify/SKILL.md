@@ -25,7 +25,7 @@ Each verification run is isolated by `--run-id <id>`:
 
 Prerequisite: root dependencies must be installed once per checkout (`bash tools/pinned-node.sh pnpm install --frozen-lockfile` on the host, or `pnpm install --frozen-lockfile` inside the devcontainer). Playwright Chromium must exist in `~/.cache/ms-playwright` or `PLAYWRIGHT_CHROMIUM` (install once with `bash tools/pinned-node.sh pnpm exec playwright-core install chromium`).
 
-Start an isolated v1 + v2 stack from an empty disposable directory (runs `src/db/Migrate.ts`, runs `src/db/Seed.ts` with `SEED_ON_STARTUP=true`, builds `v2/target/debug/janus-v2` with `cargo build --locked`, starts both servers detached, and waits for full readiness):
+Start an isolated v1 + v2 stack from an empty disposable directory (applies `v2/src/database/baseline.sql`, runs `src/db/Seed.ts` with `SEED_ON_STARTUP=true`, builds `v2/target/debug/janus-v2` with `cargo build --locked`, starts both servers detached, and waits for full readiness). V2 also migrates/stamps on process start:
 
 ```bash
 .agents/skills/verify/scripts/verify-janus launch --run-id demo

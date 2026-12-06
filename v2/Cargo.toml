@@ -29,6 +29,11 @@ askama = "=0.16.1"
 sea-orm = { version = "=2.0.4", default-features = false, features = [
   "sqlx-sqlite",
   "runtime-tokio-rustls",
+  "macros",
+] }
+sea-orm-migration = { version = "=2.0.4", default-features = false, features = [
+  "sqlx-sqlite",
+  "runtime-tokio-rustls",
 ] }
 rmcp = { version = "=3.9.0", features = ["transport-streamable-http-server"] }
 
