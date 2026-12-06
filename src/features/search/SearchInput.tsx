@@ -27,6 +27,8 @@ export function SearchInput({ onSearch, defaultValue = "", isLoading }: SearchIn
         startElementProps={{ color: "fg.muted" }}
       >
         <Input
+          type="search"
+          enterKeyHint="search"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}

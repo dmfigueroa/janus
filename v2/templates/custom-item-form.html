@@ -59,6 +59,7 @@
           type="text"
           value="{{ custom_form.year }}"
           placeholder="YYYY"
+          inputmode="numeric"
           autocomplete="off"
           {% if custom_form.year_error != "" %}autofocus aria-invalid="true" aria-describedby="custom-item-year-error"{% endif %}
         />

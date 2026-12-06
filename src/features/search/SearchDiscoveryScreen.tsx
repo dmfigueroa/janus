@@ -98,7 +98,7 @@ export function SearchDiscoveryScreen({ query, type }: SearchDiscoveryScreenProp
   }, [providerFailure]);
 
   return (
-    <Box minH="100vh" pb={24}>
+    <Box minH="100dvh" pb="calc(6rem + env(safe-area-inset-bottom, 0px))">
       <Container maxW="7xl" px={{ base: 4, md: 8 }} py={8}>
         <Stack align="center" gap={6} mb={8}>
           <Heading
