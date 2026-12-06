@@ -653,6 +653,7 @@ button.card-rotation-button.is-watch {
   position: relative;
   z-index: 10;
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: var(--radius-control);

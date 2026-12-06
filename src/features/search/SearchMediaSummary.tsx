@@ -48,6 +48,7 @@ function MediaPoster({
       height={144}
       style={{
         width: "6rem",
+        height: "auto",
         aspectRatio: "2 / 3",
         objectFit: "cover",
         borderRadius: "var(--chakra-radii-md)",
