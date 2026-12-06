@@ -1,10 +1,3 @@
-//! Watchlist home and search presentation.
-//!
-//! One feature-owned transformation turns typed summaries into the home grid:
-//! ordering, Unicode name search, continuation cursors, lifecycle sections and
-//! the card labels v1 showed. Web responses only choose the full page or the
-//! search fragment; they do not re-implement these rules.
-
 mod card;
 
 pub(crate) use card::{
@@ -20,14 +13,12 @@ use serde::{Deserialize, Serialize};
 
 const PAGE_SIZE: usize = 50;
 
-/// Normalized home inputs shared by the full page and search fragment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
     pub query: String,
     pub cursor: Option<String>,
 }
 
-/// A rejected browse continuation.
 #[derive(Debug)]
 pub enum BrowseError {
     InvalidCursor,
@@ -41,7 +32,6 @@ impl std::fmt::Display for BrowseError {
 
 impl std::error::Error for BrowseError {}
 
-/// One rendered section of the home grid.
 #[derive(Debug, Serialize)]
 pub struct BrowseSection {
     pub title: Option<&'static str>,
@@ -52,7 +42,6 @@ pub struct BrowseSection {
     pub cards: Vec<BrowseCard>,
 }
 
-/// One watchlist summary card with v1 display labels.
 #[derive(Debug, Serialize)]
 pub struct BrowseCard {
     pub id: i64,
@@ -86,7 +75,6 @@ pub struct BrowseCard {
     pub featured_subtitle: Option<String>,
 }
 
-/// A complete home or search result, ready for the template.
 #[derive(Debug, Serialize)]
 pub struct BrowseView {
     pub query: String,
@@ -180,7 +168,6 @@ impl BrowseView {
         })
     }
 
-    /// Builds cards for one collapsible lifecycle section loaded on demand.
     pub fn section_cards(
         summaries: &[WatchlistSummary],
         section_key: &str,

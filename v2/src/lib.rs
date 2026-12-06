@@ -61,7 +61,6 @@ fn base_router(database_ready: bool) -> Router {
     }
 }
 
-/// Router state. Watchlist handlers keep using [`Watchlists`] through [`FromRef`].
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) lists: features::watchlists::Watchlists,
@@ -74,12 +73,10 @@ impl FromRef<AppState> for features::watchlists::Watchlists {
     }
 }
 
-/// Construct the feature router only after the existing database passes validation.
 pub fn database_router(database: sea_orm::DatabaseConnection) -> Router {
     database_router_with_providers(database, Providers::from_env())
 }
 
-/// Same router as [`database_router`] with a caller-supplied TMDB catalog.
 pub fn database_router_with(
     database: sea_orm::DatabaseConnection,
     catalog: Arc<dyn TmdbCatalog>,
@@ -87,7 +84,6 @@ pub fn database_router_with(
     database_router_with_providers(database, Providers::tmdb_only(catalog))
 }
 
-/// Same router as [`database_router`] with caller-supplied provider clients.
 pub fn database_router_with_providers(
     database: sea_orm::DatabaseConnection,
     providers: Providers,
