@@ -45,7 +45,14 @@ function MediaPoster({
       src={poster}
       alt={title}
       width={96}
-      style={{ width: "6rem", borderRadius: "var(--chakra-radii-md)" }}
+      height={144}
+      style={{
+        width: "6rem",
+        height: "auto",
+        aspectRatio: "2 / 3",
+        objectFit: "cover",
+        borderRadius: "var(--chakra-radii-md)",
+      }}
       referrerPolicy="no-referrer"
     />
   );

@@ -16,11 +16,11 @@
   <div class="item-move-scroll">
     <fieldset class="dialog-fields item-move-fields">
       <div class="item-move-preview">
-        {% if !poster.is_empty() %}
-        <img src="{{ poster }}" alt="" referrerpolicy="no-referrer" />
-        {% else %}
-        <span class="item-move-poster-placeholder" aria-hidden="true"></span>
-        {% endif %}
+        <span class="item-move-poster-placeholder">
+          {% if !poster.is_empty() %}
+          <img src="{{ poster }}" alt="" width="32" height="48" referrerpolicy="no-referrer" />
+          {% endif %}
+        </span>
         <div>
           <strong dir="auto" title="{{ item_title }}">{{ item_title }}</strong>
           <small>{{ media }}</small>
