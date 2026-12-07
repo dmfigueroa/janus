@@ -428,6 +428,124 @@ async fn mcp_deleting_session_makes_later_list_not_found() {
 }
 
 #[tokio::test]
+async fn mcp_accepts_public_host_headers_across_session_lifecycle() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
+    let host = "janus.dmfigueroa.com";
+
+    let initialized = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .header("host", host)
+                .body(Body::from(
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2025-03-26",
+                            "capabilities": {},
+                            "clientInfo": {"name": "chatgpt-probe", "version": "1"}
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(initialized.status(), StatusCode::OK);
+    let session = initialized.headers()["mcp-session-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let init_result = result(initialized).await;
+    assert_eq!(init_result["serverInfo"]["name"], "janus");
+
+    let notified = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .header("host", host)
+                .header("mcp-session-id", &session)
+                .body(Body::from(
+                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(notified.status(), StatusCode::ACCEPTED);
+
+    let tools = result(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/mcp")
+                    .header("content-type", "application/json")
+                    .header("accept", "application/json, text/event-stream")
+                    .header("host", host)
+                    .header("mcp-session-id", &session)
+                    .body(Body::from(
+                        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        tools["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "list_watchlists")
+    );
+
+    let probe_get = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/mcp")
+                .header("accept", "text/event-stream")
+                .header("host", host)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(probe_get.status(), StatusCode::BAD_REQUEST);
+
+    let terminated = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/mcp")
+                .header("host", host)
+                .header("mcp-session-id", &session)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(terminated.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn mcp_discovery_reports_database_failures_without_internal_details() {
     let fixture = Fixture::v1().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
