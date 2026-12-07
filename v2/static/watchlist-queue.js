@@ -43,31 +43,40 @@ class WatchlistQueue extends HTMLElement {
       .click();
   };
 
-  #focusedRow(rows, next) {
-    return rows.find((row) => row.dataset.itemId === this.#selection) ?? next ?? rows[0];
+  #resolveFocus() {
+    const visibleRows = [...this.querySelectorAll(".timeline article[data-item-id]")].filter(
+      (row) => !row.closest(".watched-run:not([open])"),
+    );
+    const selectedRow = visibleRows.find((row) => row.dataset.itemId === this.#selection);
+    const nextUnwatchedRow = visibleRows.find((row) => !row.classList.contains("is-watched"));
+    const focusedRow = selectedRow ?? nextUnwatchedRow ?? visibleRows[0];
+
+    return { focusedRow, isNextToWatch: focusedRow === nextUnwatchedRow };
   }
 
   #renderFocus() {
-    const rows = [...this.querySelectorAll(".timeline article[data-item-id]")].filter(
-      (row) => !row.closest(".watched-run:not([open])"),
-    );
-    const next = rows.find((row) => !row.classList.contains("is-watched"));
-    const focused = this.#focusedRow(rows, next);
-    const previous = this.querySelector('.queue-pick[aria-pressed="true"]');
-    previous?.setAttribute("aria-pressed", "false");
-    this.#panel.hidden = !focused;
-    if (!focused) return;
+    const { focusedRow, isNextToWatch } = this.#resolveFocus();
+    const previousPick = this.querySelector('.queue-pick[aria-pressed="true"]');
+    previousPick?.setAttribute("aria-pressed", "false");
 
-    focused.querySelector(".queue-pick").setAttribute("aria-pressed", "true");
-    this.querySelector("[data-queue-label]").textContent =
-      focused === next ? "Next to watch" : "Selected item";
-    const poster = focused.querySelector(".poster-slot").cloneNode(true);
+    this.#panel.hidden = !focusedRow;
+    if (!focusedRow) return;
+
+    focusedRow.querySelector(".queue-pick").setAttribute("aria-pressed", "true");
+    this.#renderFocusCard(focusedRow, isNextToWatch);
+  }
+
+  #renderFocusCard(row, isNextToWatch) {
+    const poster = row.querySelector(".poster-slot").cloneNode(true);
     poster.querySelector("img")?.removeAttribute("loading");
-    const content = focused.querySelector(".item-content").cloneNode(true);
+    const content = row.querySelector(".item-content").cloneNode(true);
+    const isWatched = row.classList.contains("is-watched");
+
+    this.querySelector("[data-queue-label]").textContent = isNextToWatch
+      ? "Next to watch"
+      : "Selected item";
     this.querySelector("[data-queue-preview]").replaceChildren(poster, content);
-    this.#watch.textContent = focused.classList.contains("is-watched")
-      ? "Mark unwatched"
-      : "Mark watched";
+    this.#watch.textContent = isWatched ? "Mark unwatched" : "Mark watched";
   }
 }
 
