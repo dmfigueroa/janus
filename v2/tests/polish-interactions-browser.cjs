@@ -91,6 +91,30 @@ test("watched progress bar previews optimistically and updates in place on OOB s
   );
   assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
   assert.equal(fill.classList.contains("complete"), true);
+  assert.equal(
+    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
+    "100",
+  );
+
+  window.document.dispatchEvent(
+    new window.CustomEvent("htmx:afterRequest", {
+      bubbles: true,
+      detail: { elt: button, successful: false },
+    }),
+  );
+  assert.equal(fill.style.getPropertyValue("--progress"), "0.50");
+  assert.equal(fill.classList.contains("complete"), false);
+  assert.equal(
+    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
+    "50",
+  );
+
+  window.document.querySelector("article").classList.remove("is-watched");
+  window.document.dispatchEvent(
+    new window.CustomEvent("htmx:beforeRequest", { bubbles: true, detail: { elt: button } }),
+  );
+  assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
+  assert.equal(fill.classList.contains("complete"), true);
 
   const incoming = window.document.createElement("div");
   incoming.innerHTML = `<div id="watchlist-progress" data-watched="2" data-total="2">

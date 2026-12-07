@@ -19,6 +19,15 @@ function applyProgressRatio(progress, watched, total) {
   track?.setAttribute("aria-valuenow", String(percent));
 }
 
+function restoreProgress() {
+  const progress = document.getElementById("watchlist-progress");
+  if (!progress) return;
+  const watched = Number(progress.dataset.watched);
+  const total = Number(progress.dataset.total);
+  if (!Number.isFinite(watched) || !Number.isFinite(total)) return;
+  applyProgressRatio(progress, watched, total);
+}
+
 function previewProgress(wasWatched, willWatch) {
   if (wasWatched === willWatch) return;
   const progress = document.getElementById("watchlist-progress");
@@ -152,6 +161,7 @@ document.addEventListener(
     if (!timeline?.dataset.watchedPending) return;
     const button = watchedControl(event.detail?.elt);
     if (button && !event.detail?.successful) {
+      restoreProgress();
       document
         .getElementById("reorder-recovery")
         ?.dispatchEvent(new CustomEvent("reconcile", { bubbles: true }));

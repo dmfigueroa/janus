@@ -108,7 +108,7 @@
       "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "*.{json,css,html,md}": [
-      "oxfmt --write"
+      "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "*.{js,ts,jsx,tsx,mjs,cjs}": [
       "vitest related --run --passWithNoTests"
