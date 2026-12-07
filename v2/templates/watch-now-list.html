@@ -7,19 +7,25 @@
     <a class="lineup-empty-action" href="/watchlists">View My Lists</a>
   </div>
   {% else %}
-  <watch-now-browser
+  <div
     class="watch-now-split"
     data-mobile-view="{% if view.start_in_stage() %}stage{% else %}picker{% endif %}"
   >
-    <aside class="watch-now-index" aria-label="Choose a lineup">
+    <nav class="watch-now-index" aria-label="Choose a lineup">
       <p class="watch-now-eyebrow">What are you in the mood for?</p>
       <div class="watch-now-index-grid">
         {% for lineup in view.lineups %} {% let active = view.is_active_lineup(&lineup.key) %}
-        <button
-          type="button"
+        <a
           class="watch-now-picker"
+          href="/?lineup={{lineup.key}}"
+          hx-get="/?lineup={{lineup.key}}"
+          hx-target="#watch-now"
+          hx-select="#watch-now"
+          hx-swap="outerHTML"
+          hx-push-url="true"
+          hx-sync="#list-requests:queue all"
           data-watch-now-pick="{{lineup.key}}"
-          aria-pressed="{% if active %}true{% else %}false{% endif %}"
+          {% if active %}aria-current="true"{% endif %}
         >
           <span class="watch-now-collage" aria-hidden="true">
             {% for card in lineup.featured %}
@@ -43,29 +49,38 @@
               {{lineup.eligible_label()}} ready{% if lineup.is_custom %} · Custom{% endif %}
             </span>
           </span>
-        </button>
+        </a>
         {% endfor %}
       </div>
-    </aside>
+    </nav>
 
     <div class="watch-now-stages">
-      {% for lineup in view.lineups %} {% let active = view.is_active_lineup(&lineup.key) %}
+      {% if let Some(lineup) = view.active_lineup_view() %}
       <section
         class="watch-now-stage"
         data-watch-now-stage="{{lineup.key}}"
         aria-labelledby="watch-now-stage-{{lineup.key}}"
-        {% if !active %}hidden{% endif %}
       >
         <div class="watch-now-stage-head">
           {% if view.show_back_button() %}
-          <button type="button" class="watch-now-back" data-watch-now-back>
+          <a
+            class="watch-now-back"
+            href="/"
+            hx-get="/"
+            hx-target="#watch-now"
+            hx-select="#watch-now"
+            hx-swap="outerHTML"
+            hx-push-url="true"
+            hx-sync="#list-requests:queue all"
+            data-watch-now-back
+          >
             <span class="watch-now-back-arrow" aria-hidden="true">←</span>
             <span>All lineups</span>
-          </button>
+          </a>
           {% endif %}
           <div class="watch-now-stage-title-row">
             {% if let Some(href) = lineup.custom_href %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading">
               <a class="lineup-heading-link" href="{{href}}">
                 <span dir="auto">{{lineup.name}}</span>
                 <svg
@@ -84,7 +99,7 @@
               </a>
             </h2>
             {% else %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">{{lineup.name}}</h2>
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading">{{lineup.name}}</h2>
             {% endif %} {% if lineup.show_view_all %}{% if let Some(href) = lineup.custom_href %}
             <a class="lineup-view-all" href="{{href}}">View all</a>
             {% endif %}{% endif %}
@@ -373,8 +388,8 @@
         </details>
         {% endif %}
       </section>
-      {% endfor %}
+      {% endif %}
     </div>
-  </watch-now-browser>
+  </div>
   {% endif %}
 </div>

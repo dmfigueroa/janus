@@ -19,7 +19,7 @@ use askama::Template;
 use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
 };
 use responses::{WebFailure, render_html};
 use serde::Deserialize;
@@ -66,20 +66,35 @@ pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
     Query(query): Query<WatchNowQuery>,
     headers: HeaderMap,
-) -> Result<Html<String>, WebFailure> {
+) -> Result<Response, WebFailure> {
     let lineups = read_lineups(&lists).await.map_err(|error| {
         WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
     })?;
-    let selected = query.lineup.or_else(|| current_url_lineup(&headers));
+    let selected = query.lineup.or_else(|| {
+        let is_refresh = headers
+            .get("hx-trigger")
+            .and_then(|value| value.to_str().ok())
+            == Some("watch-now-refresh");
+        is_refresh.then(|| current_url_lineup(&headers)).flatten()
+    });
     let view = WatchNowView::from_lineups_for(&lineups, selected.as_deref());
-    render_html(
-        &WatchNowPage {
-            view: &view,
-            nav: PrimaryNav::watch(),
-        },
-        "Watch Now render failed",
-        "Unable to load Watch Now.",
-    )
+    let html = if is_htmx_request(&headers) {
+        render_html(
+            &WatchNowFragment { view: &view },
+            "Watch Now fragment render failed",
+            "Unable to load Watch Now.",
+        )?
+    } else {
+        render_html(
+            &WatchNowPage {
+                view: &view,
+                nav: PrimaryNav::watch(),
+            },
+            "Watch Now render failed",
+            "Unable to load Watch Now.",
+        )?
+    };
+    Ok(with_api_vary(html.into_response()))
 }
 
 pub(crate) async fn custom_lineup_page(

@@ -70,6 +70,12 @@ impl WatchNowView {
         self.active_lineup == key
     }
 
+    pub fn active_lineup_view(&self) -> Option<&WatchNowLineupView> {
+        self.lineups
+            .iter()
+            .find(|lineup| lineup.key == self.active_lineup)
+    }
+
     pub fn start_in_stage(&self) -> bool {
         self.has_selected_lineup || self.lineups.len() <= 1
     }
