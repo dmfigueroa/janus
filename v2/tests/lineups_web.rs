@@ -168,15 +168,24 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
     let html = text(response).await;
 
     let weekend_pos = html
-        .find("href=\"/rotations/custom/20\"")
-        .expect("custom lineup heading link");
+        .find("data-watch-now-pick=\"custom-20\"")
+        .expect("custom lineup picker link");
     let movies_pos = html
-        .find("<h2 class=\"lineup-heading\">Movies</h2>")
-        .expect("Movies system heading");
+        .find("data-watch-now-pick=\"system-movie\"")
+        .expect("Movies picker link");
     let tv_pos = html
-        .find("<h2 class=\"lineup-heading\">TV</h2>")
-        .expect("TV system heading");
+        .find("data-watch-now-pick=\"system-television\"")
+        .expect("TV picker link");
     assert!(weekend_pos < movies_pos && movies_pos < tv_pos, "{html}");
+
+    assert!(html.contains("data-mobile-view=\"picker\""), "{html}");
+    assert!(html.contains("href=\"/rotations/custom/20\""), "{html}");
+    assert!(html.contains("hx-get=\"/?lineup=system-movie\""), "{html}");
+    assert!(html.contains("hx-push-url=\"true\""), "{html}");
+    assert!(html.contains("Top pick"), "{html}");
+    assert!(html.contains("Option 2"), "{html}");
+    assert!(html.contains("Option 3"), "{html}");
+    assert!(!html.contains("watch-now.js"), "no custom watch-now JS");
 
     assert!(!html.contains("Hidden Custom"), "disabled lineup hidden");
     assert!(!html.contains(">Games<"), "empty system lineup hidden");
@@ -194,8 +203,126 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
         "{html}"
     );
     assert!(
+        !html.contains("id=\"card-menu-1-watch-now-system-movie\""),
+        "only active lineup stage is rendered"
+    );
+}
+
+#[tokio::test]
+async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+
+    let app = janus_v2::database_router(database);
+    let selected_fragment = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/?lineup=system-movie")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(selected_fragment.status(), StatusCode::OK);
+    let html = text(selected_fragment).await;
+    assert!(!html.contains("<!doctype html>"), "HTMX returns fragment");
+    assert!(html.contains("data-mobile-view=\"stage\""), "{html}");
+    assert!(
+        html.contains("data-watch-now-stage=\"system-movie\""),
+        "{html}"
+    );
+    assert!(
         html.contains("id=\"card-menu-1-watch-now-system-movie\""),
         "{html}"
+    );
+    assert!(
+        html.contains("data-watch-now-pick=\"system-movie\"\n          aria-current=\"true\"")
+            || html.contains("data-watch-now-pick=\"system-movie\" aria-current=\"true\""),
+        "{html}"
+    );
+
+    let back_to_picker = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header("hx-request", "true")
+                .header(
+                    "hx-current-url",
+                    "http://localhost:3001/?lineup=system-movie",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(back_to_picker.status(), StatusCode::OK);
+    let back_html = text(back_to_picker).await;
+    assert!(
+        back_html.contains("data-mobile-view=\"picker\""),
+        "{back_html}"
+    );
+
+    let deleted_refresh = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header("hx-request", "true")
+                .header("hx-trigger", "watch-now-refresh")
+                .header(
+                    "hx-current-url",
+                    "http://localhost:3001/?lineup=system-movie",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted_refresh.status(), StatusCode::OK);
+    let refresh_html = text(deleted_refresh).await;
+    assert!(
+        refresh_html.contains("data-mobile-view=\"stage\""),
+        "{refresh_html}"
+    );
+    assert!(
+        refresh_html.contains("data-watch-now-stage=\"system-movie\""),
+        "{refresh_html}"
+    );
+
+    let rotated = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/1/rotate")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .header(
+                    "hx-current-url",
+                    "http://localhost:3001/?lineup=system-movie",
+                )
+                .body(Body::from("surface=watch-now&itemId=100&action=skip"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::OK);
+    let rotated_html = text(rotated).await;
+    assert!(
+        rotated_html.contains("data-mobile-view=\"stage\""),
+        "{rotated_html}"
+    );
+    assert!(
+        rotated_html.contains("data-watch-now-stage=\"system-movie\""),
+        "{rotated_html}"
+    );
+    assert!(
+        rotated_html.contains("moved to back of rotation"),
+        "{rotated_html}"
     );
 }
 
