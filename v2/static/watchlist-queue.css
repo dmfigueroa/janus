@@ -132,7 +132,7 @@
 
 @media (min-width: 48rem) {
   .watchlist-queue:has(.queue-focus:not([hidden])) {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, min(37.5%, 20rem)) minmax(0, 1fr);
   }
 
   .queue-focus {

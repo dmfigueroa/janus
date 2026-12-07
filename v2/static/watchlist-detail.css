@@ -1,5 +1,5 @@
 .watchlist {
-  max-width: 48rem;
+  max-inline-size: 64rem;
   min-height: 100dvh;
   margin: 0 auto;
   padding-block: calc(1.5rem + env(safe-area-inset-top, 0rem))
