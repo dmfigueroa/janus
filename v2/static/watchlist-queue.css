@@ -2,6 +2,7 @@
   display: grid;
   gap: var(--size-4);
   margin-block-start: var(--size-5);
+  overflow-anchor: none;
 
   .timeline article:has(.queue-pick[aria-pressed="true"]) {
     background: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
@@ -40,7 +41,6 @@
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
-  scroll-margin-block-start: var(--size-11);
 
   h3 {
     font-size: var(--font-size-3);
