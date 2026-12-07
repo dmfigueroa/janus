@@ -1,6 +1,7 @@
 <aside id="queue-focus" class="queue-focus" aria-label="Focused item"{% if view.focused_row().is_none() %} hidden{% endif %}>
   {% if let Some(row) = view.focused_row() %}
-  <p class="queue-focus-label">{% if row.watched || view.focus.is_some() %}Selected item{% else %}Next to watch{% endif %}</p>
+  {% let focus_label %}{% if row.watched || view.focus.is_some() %}Selected item{% else %}Next to watch{% endif %}{% endlet %}
+  <p class="queue-focus-label">{{focus_label}}</p>
   <div class="queue-focus-item">
     <div class="poster-slot">
       {% include "watchlist-queue-poster.html" %}
@@ -12,7 +13,10 @@
     <div class="queue-dock-thumbnail">
       {% include "watchlist-queue-poster.html" %}
     </div>
-    {% include "watchlist-queue-item.html" %}
+    <div>
+      <p class="queue-focus-label">{{focus_label}}</p>
+      {% include "watchlist-queue-item.html" %}
+    </div>
     {% include "watchlist-queue-watch.html" %}
   </watchlist-focus-dock>
   {% endif %}

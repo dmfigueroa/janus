@@ -10,6 +10,7 @@ class WatchlistFocusDock extends HTMLElement {
     const updateVisibility = () => {
       const actionTop = fullCardAction.getBoundingClientRect().top;
       const toolbarBottom = toolbar.getBoundingClientRect().bottom;
+      this.style.setProperty("--queue-dock-top", `${toolbarBottom}px`);
       this.hidden = actionTop >= toolbarBottom;
     };
 

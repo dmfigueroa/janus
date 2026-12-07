@@ -155,22 +155,16 @@
 }
 
 @media (width < 48rem) {
-  html:has(.queue-dock:defined) {
-    --queue-dock-clearance: calc(var(--size-12) + env(safe-area-inset-bottom, 0rem));
-
-    scroll-padding-block-end: var(--queue-dock-clearance);
-
-    .watchlist {
-      padding-block-end: var(--queue-dock-clearance);
-    }
+  html:has(.queue-dock:not([hidden])) {
+    scroll-padding-block-start: calc(var(--size-12) + var(--control-size-lg));
   }
 
   .queue-dock:not([hidden]) {
     position: fixed;
     z-index: 45;
-    inset-inline: max(var(--size-2), env(safe-area-inset-left, 0rem))
-      max(var(--size-2), env(safe-area-inset-right, 0rem));
-    inset-block-end: calc(var(--size-9) + var(--size-1) + env(safe-area-inset-bottom, 0rem));
+    inset-inline: max(var(--size-3), env(safe-area-inset-left, 0rem))
+      max(var(--size-3), env(safe-area-inset-right, 0rem));
+    inset-block-start: var(--queue-dock-top);
     display: grid;
     grid-template-columns: var(--size-7) minmax(0, 1fr) auto;
     gap: var(--size-2);
@@ -179,7 +173,9 @@
     border: var(--border-size-1) solid var(--border);
     border-radius: var(--radius-card);
     background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
-    box-shadow: var(--shadow-card);
+    .queue-focus-label {
+      font-size: var(--font-size-0);
+    }
 
     :is(.poster-label, .item-authors, .item-meta) {
       display: none;
