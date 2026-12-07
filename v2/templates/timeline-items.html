@@ -47,6 +47,12 @@
         <circle cx="11" cy="13" r="1.25"></circle>
       </svg></button
     >{% endif %}
+    <button
+      type="button"
+      class="queue-pick"
+      aria-label="Focus {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}"
+      aria-pressed="false"
+    ></button>
     <div class="poster-slot">
       <div class="poster-frame {{row.media}}">
         {% if !row.poster.is_empty() %}<img

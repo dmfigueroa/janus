@@ -388,7 +388,7 @@ div.timeline:has(.timeline-year)::before {
   }
 }
 
-@scope (.timeline) {
+@scope (.timeline, .queue-focus) {
   #reorder-status {
     position: absolute;
     inset-block-start: calc(var(--size-6) * -1);

@@ -1,5 +1,6 @@
 {% extends "layout.html" %} {% block title %}{{view.name}} · Janus{% endblock %} {% block styles %}
 <link rel="stylesheet" href="{{ crate::assets::WATCHLIST_DETAIL_CSS_URL }}" />
+<link rel="stylesheet" href="{{ crate::assets::WATCHLIST_QUEUE_CSS_URL }}" />
 {% endblock %} {% block content %}
 <main class="watchlist">
   <header class="watchlist-header">
@@ -206,7 +207,14 @@
     hx-swap="innerHTML"
     hx-sync=".timeline:queue"
   ></span>
-  {% include "timeline.html" %}
+  <watchlist-queue>
+    <aside class="queue-focus" aria-label="Focused item" hidden>
+      <p class="queue-focus-label" data-queue-label></p>
+      <div class="queue-focus-item" data-queue-preview aria-live="polite"></div>
+      <button type="button" class="queue-watch" data-queue-watch></button>
+    </aside>
+    {% include "timeline.html" %}
+  </watchlist-queue>
 </main>
 <span
   id="watchlist-refresh"
@@ -224,6 +232,7 @@
 <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::WATCHLIST_QUEUE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_EDIT_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>
