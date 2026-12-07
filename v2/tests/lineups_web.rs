@@ -171,12 +171,22 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
         .find("href=\"/rotations/custom/20\"")
         .expect("custom lineup heading link");
     let movies_pos = html
-        .find("<h2 class=\"lineup-heading\">Movies</h2>")
+        .find("id=\"watch-now-stage-system-movie\"")
         .expect("Movies system heading");
     let tv_pos = html
-        .find("<h2 class=\"lineup-heading\">TV</h2>")
+        .find("id=\"watch-now-stage-system-television\"")
         .expect("TV system heading");
     assert!(weekend_pos < movies_pos && movies_pos < tv_pos, "{html}");
+
+    assert!(html.contains("data-mobile-view=\"picker\""), "{html}");
+    assert!(html.contains("data-watch-now-pick=\"custom-20\""), "{html}");
+    assert!(
+        html.contains("data-watch-now-pick=\"system-movie\""),
+        "{html}"
+    );
+    assert!(html.contains("Top pick"), "{html}");
+    assert!(html.contains("Option 2"), "{html}");
+    assert!(html.contains("Option 3"), "{html}");
 
     assert!(!html.contains("Hidden Custom"), "disabled lineup hidden");
     assert!(!html.contains(">Games<"), "empty system lineup hidden");
@@ -196,6 +206,73 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
     assert!(
         html.contains("id=\"card-menu-1-watch-now-system-movie\""),
         "{html}"
+    );
+}
+
+#[tokio::test]
+async fn watch_now_honors_lineup_query_and_preserves_selection_across_htmx_rotation() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+
+    let app = janus_v2::database_router(database);
+    let selected_page = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/?lineup=system-movie")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(selected_page.status(), StatusCode::OK);
+    let html = text(selected_page).await;
+    assert!(html.contains("data-mobile-view=\"stage\""), "{html}");
+    assert!(
+        html.contains("data-watch-now-pick=\"system-movie\"\n          aria-pressed=\"true\"")
+            || html.contains("data-watch-now-pick=\"system-movie\" aria-pressed=\"true\""),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "data-watch-now-stage=\"custom-20\"\n        aria-labelledby=\"watch-now-stage-custom-20\"\n        hidden"
+        ) || html.contains("data-watch-now-stage=\"custom-20\" aria-labelledby=\"watch-now-stage-custom-20\" hidden"),
+        "{html}"
+    );
+
+    let rotated = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/1/rotate")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .header(
+                    "hx-current-url",
+                    "http://localhost:3001/?lineup=system-movie",
+                )
+                .body(Body::from("surface=watch-now&itemId=100&action=skip"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::OK);
+    let rotated_html = text(rotated).await;
+    assert!(
+        rotated_html.contains("data-mobile-view=\"stage\""),
+        "{rotated_html}"
+    );
+    assert!(
+        rotated_html
+            .contains("data-watch-now-pick=\"system-movie\"\n          aria-pressed=\"true\"")
+            || rotated_html.contains("data-watch-now-pick=\"system-movie\" aria-pressed=\"true\""),
+        "{rotated_html}"
+    );
+    assert!(
+        rotated_html.contains("moved to back of rotation"),
+        "{rotated_html}"
     );
 }
 

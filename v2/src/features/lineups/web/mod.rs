@@ -17,11 +17,18 @@ use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
 use askama::Template;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::HeaderMap,
     response::{Html, IntoResponse, Response},
 };
 use responses::{WebFailure, render_html};
+use serde::Deserialize;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct WatchNowQuery {
+    lineup: Option<String>,
+}
 
 #[derive(Template)]
 #[template(path = "watch-now.html")]
@@ -57,11 +64,14 @@ struct CustomLineupFragment<'a> {
 
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
+    Query(query): Query<WatchNowQuery>,
+    headers: HeaderMap,
 ) -> Result<Html<String>, WebFailure> {
     let lineups = read_lineups(&lists).await.map_err(|error| {
         WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
     })?;
-    let view = WatchNowView::from_lineups(&lineups);
+    let selected = query.lineup.or_else(|| current_url_lineup(&headers));
+    let view = WatchNowView::from_lineups_for(&lineups, selected.as_deref());
     render_html(
         &WatchNowPage {
             view: &view,
@@ -110,9 +120,21 @@ pub(crate) async fn custom_lineup_page(
     Ok(with_api_vary(html.into_response()))
 }
 
-pub(crate) fn render_watch_now_fragment(lineups: &[Lineup]) -> Result<String, askama::Error> {
-    let view = WatchNowView::from_lineups(lineups);
+pub(crate) fn render_watch_now_fragment(
+    lineups: &[Lineup],
+    headers: &HeaderMap,
+) -> Result<String, askama::Error> {
+    let selected = current_url_lineup(headers);
+    let view = WatchNowView::from_lineups_for(lineups, selected.as_deref());
     WatchNowFragment { view: &view }.render()
+}
+
+fn current_url_lineup(headers: &HeaderMap) -> Option<String> {
+    let raw_url = headers.get("hx-current-url")?.to_str().ok()?;
+    let query = raw_url.split_once('?')?.1.split('#').next()?;
+    form_urlencoded::parse(query.as_bytes())
+        .find(|(name, _)| name == "lineup")
+        .map(|(_, value)| value.into_owned())
 }
 
 pub(crate) fn render_custom_lineup_fragment(

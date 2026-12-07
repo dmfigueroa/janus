@@ -32,7 +32,7 @@ SQLite busy timeout. V2 owns migrations via `sea-orm-migration` and Entity model
 row decoding; feature SQL stays parameterized for windows, CTEs, and bulk updates. The database
 directory must be mounted, including WAL/SHM sidecars.
 
-- `/`: Watch Now when the database is ready, rendering enabled automatic and custom lineups in configured `rank` order with global recency cards (up to three featured cards, upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), a `Customize` link to `/rotations`, card watch or skip, and pause, resume, or skip. The smoke page remains only when no database is configured.
+- `/`: Watch Now when the database is ready, rendering a Split Index & Decision Board (`<watch-now-browser>`) over enabled automatic and custom lineups in configured `rank` order: a lineup picker with 3-poster previews (sticky left rail on desktop, 2-column launcher with drill-in back bar on mobile), a focused 3-option decision stage for the selected lineup (featured Top Pick card with explicit `Mark watched` / `Skip turn` actions plus Options 2–3, collapsible upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), `?lineup=` selection preserved across HTMX watch/skip/undo swaps, and a `Customize` link to `/rotations`. The smoke page remains only when no database is configured.
 - `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
 - `/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
 - `/static/*`: every embedded static file is hashed with SHA-256 at build time and
@@ -157,7 +157,7 @@ The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
 `v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
 `v2/tests/item-remove-browser.cjs`, `v2/tests/browse-browser.cjs`,
 `v2/tests/watchlist-form-browser.cjs`, `v2/tests/watched-browser.cjs`,
-`v2/tests/custom-item-browser.cjs`, `v2/tests/lineups-browser.cjs`, and
+`v2/tests/custom-item-browser.cjs`, `v2/tests/lineups-browser.cjs`, `v2/tests/watch-now-browser.cjs`, and
 `v2/tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,

@@ -7,50 +7,374 @@
     <a class="lineup-empty-action" href="/watchlists">View My Lists</a>
   </div>
   {% else %}
-  <div class="watch-now-lineups">
-    {% for lineup in view.lineups %}
-    <section class="lineup-section">
-      {% if let Some(href) = lineup.custom_href %}
-      <h2 class="lineup-heading">
-        <a class="lineup-heading-link" href="{{href}}">
-          <span dir="auto">{{lineup.name}}</span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-        </a>
-      </h2>
-      {% else %}
-      <h2 class="lineup-heading">{{lineup.name}}</h2>
-      {% endif %}
-      <div class="lineup-grid">
-        {% for card in lineup.featured %} {% include "watchlist-card.html" %} {% endfor %}
+  <watch-now-browser
+    class="watch-now-split"
+    data-mobile-view="{% if view.start_in_stage() %}stage{% else %}picker{% endif %}"
+  >
+    <aside class="watch-now-index" aria-label="Choose a lineup">
+      <p class="watch-now-eyebrow">What are you in the mood for?</p>
+      <div class="watch-now-index-grid">
+        {% for lineup in view.lineups %} {% let active = view.is_active_lineup(&lineup.key) %}
+        <button
+          type="button"
+          class="watch-now-picker"
+          data-watch-now-pick="{{lineup.key}}"
+          aria-pressed="{% if active %}true{% else %}false{% endif %}"
+        >
+          <span class="watch-now-collage" aria-hidden="true">
+            {% for card in lineup.featured %}
+            <span class="watch-now-thumb">
+              {% if !card.cover.is_empty() %}
+              <img
+                src="{{card.cover}}"
+                alt=""
+                width="64"
+                height="96"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              />
+              {% endif %}
+            </span>
+            {% endfor %}
+          </span>
+          <span class="watch-now-picker-meta">
+            <span class="watch-now-picker-name" dir="auto">{{lineup.name}}</span>
+            <span class="watch-now-picker-sub">
+              {{lineup.eligible_label()}} ready{% if lineup.is_custom %} · Custom{% endif %}
+            </span>
+          </span>
+        </button>
+        {% endfor %}
       </div>
-      {% if !lineup.upcoming.is_empty() %}
-      <div class="lineup-upcoming">
-        <p class="lineup-upcoming-label">Coming up after these</p>
-        <div class="lineup-chips">
-          {% for chip in lineup.upcoming %}
-          <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}">
-            <span class="lineup-chip-label" dir="auto">{{chip.label}}</span>
-          </a>
-          {% endfor %}
+    </aside>
+
+    <div class="watch-now-stages">
+      {% for lineup in view.lineups %} {% let active = view.is_active_lineup(&lineup.key) %}
+      <section
+        class="watch-now-stage"
+        data-watch-now-stage="{{lineup.key}}"
+        aria-labelledby="watch-now-stage-{{lineup.key}}"
+        {% if !active %}hidden{% endif %}
+      >
+        <div class="watch-now-stage-head">
+          {% if view.show_back_button() %}
+          <button type="button" class="watch-now-back" data-watch-now-back>
+            <span class="watch-now-back-arrow" aria-hidden="true">←</span>
+            <span>All lineups</span>
+          </button>
+          {% endif %}
+          <div class="watch-now-stage-title-row">
+            {% if let Some(href) = lineup.custom_href %}
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">
+              <a class="lineup-heading-link" href="{{href}}">
+                <span dir="auto">{{lineup.name}}</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </a>
+            </h2>
+            {% else %}
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">{{lineup.name}}</h2>
+            {% endif %} {% if lineup.show_view_all %}{% if let Some(href) = lineup.custom_href %}
+            <a class="lineup-view-all" href="{{href}}">View all</a>
+            {% endif %}{% endif %}
+          </div>
         </div>
-      </div>
-      {% endif %} {% if lineup.show_view_all %}{% if let Some(href) = lineup.custom_href %}
-      <a class="lineup-view-all" href="{{href}}">View all</a>
-      {% endif %}{% endif %}
-    </section>
-    {% endfor %}
-  </div>
+
+        {% for card in lineup.featured %} {% if loop.first %}
+        <article class="watchlist-card watch-now-hero">
+          <a class="watch-now-hero-art" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
+            {% if card.cover.is_empty() %}
+            <div class="cover-placeholder" aria-hidden="true"></div>
+            {% else if card.cover_is_episode %}
+            <div class="cover-episode">
+              <img
+                class="cover-blur"
+                src="{{card.cover}}"
+                alt=""
+                width="500"
+                height="281"
+                {% if !card.priority_cover %}loading="lazy"{% endif %}
+                referrerpolicy="no-referrer"
+              />
+              <img
+                class="cover-frame"
+                src="{{card.cover}}"
+                alt=""
+                width="500"
+                height="281"
+                {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                referrerpolicy="no-referrer"
+              />
+            </div>
+            {% else %}
+            <img
+              class="cover-image"
+              src="{{card.cover}}"
+              alt=""
+              width="500"
+              height="750"
+              {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+              referrerpolicy="no-referrer"
+            />
+            {% endif %}
+          </a>
+          <div class="watch-now-hero-body">
+            <div class="watch-now-card-top">
+              <span class="watch-now-badge">Top pick</span>
+              <button
+                type="button"
+                class="watch-now-menu-btn"
+                popovertarget="{{card.menu_id}}"
+                aria-label="Watchlist actions for {{card.name}}"
+                hx-get="{{card.menu_url()}}"
+                hx-trigger="click once"
+                hx-target="#{{card.menu_id}}"
+                hx-swap="innerHTML"
+                hx-sync="#{{card.menu_id}}:replace"
+              >
+                <svg aria-hidden="true" width="16" height="16">
+                  <use href="#janus-icon-card-menu"></use>
+                </svg>
+              </button>
+            </div>
+            <a class="watch-now-item-link" href="/watchlists/{{card.id}}">
+              <h3 class="watch-now-hero-title" dir="auto">{{card.featured_title}}</h3>
+              {% if let Some(subtitle) = card.featured_subtitle %}
+              <p class="watch-now-item-sub" dir="auto">{{subtitle}}</p>
+              {% endif %}
+            </a>
+            <p class="watch-now-source" dir="auto">
+              From <strong>{{card.name}}</strong> · {{card.watched_label()}} of
+              {{card.total_label()}} watched
+            </p>
+            {% if card.show_progress %}
+            <div
+              class="card-progress"
+              role="progressbar"
+              aria-label="Watchlist progress"
+              aria-valuenow="{{card.progress}}"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div class="card-progress-bar" style="width: {{card.progress}}%"></div>
+            </div>
+            {% endif %} {% if card.can_rotate %}
+            <div class="watch-now-hero-actions">
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+                hx-indicator="closest .watchlist-card"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="watched" />
+                <button
+                  type="submit"
+                  class="watch-now-btn-primary"
+                  aria-label="Mark {{card.next_title}} watched"
+                >
+                  <svg aria-hidden="true" width="16" height="16">
+                    <use href="#janus-icon-card-watch"></use>
+                  </svg>
+                  <span>Mark watched</span>
+                </button>
+              </form>
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+                hx-indicator="closest .watchlist-card"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="skip" />
+                <button
+                  type="submit"
+                  class="watch-now-btn-secondary"
+                  aria-label="Skip turn for {{card.name}}"
+                >
+                  <svg aria-hidden="true" width="16" height="16">
+                    <use href="#janus-icon-card-skip"></use>
+                  </svg>
+                  <span>Skip turn</span>
+                </button>
+              </form>
+            </div>
+            {% endif %}
+          </div>
+          <div id="{{card.menu_id}}" class="card-menu" popover="auto"></div>
+        </article>
+        {% if lineup.featured.len() > 1 %}
+        <p class="watch-now-alts-heading">Or pick one of these</p>
+        <div class="watch-now-alts">
+        {% endif %} {% else %}
+        <article class="watchlist-card watch-now-alt">
+          <a class="watch-now-alt-art" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
+            {% if card.cover.is_empty() %}
+            <div class="cover-placeholder" aria-hidden="true"></div>
+            {% else if card.cover_is_episode %}
+            <div class="cover-episode">
+              <img
+                class="cover-blur"
+                src="{{card.cover}}"
+                alt=""
+                width="500"
+                height="281"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              />
+              <img
+                class="cover-frame"
+                src="{{card.cover}}"
+                alt=""
+                width="500"
+                height="281"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              />
+            </div>
+            {% else %}
+            <img
+              class="cover-image"
+              src="{{card.cover}}"
+              alt=""
+              width="500"
+              height="750"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            />
+            {% endif %}
+          </a>
+          <div class="watch-now-alt-body">
+            <div class="watch-now-card-top">
+              <span class="watch-now-alt-rank">Option {{loop.index}}</span>
+              <button
+                type="button"
+                class="watch-now-menu-btn"
+                popovertarget="{{card.menu_id}}"
+                aria-label="Watchlist actions for {{card.name}}"
+                hx-get="{{card.menu_url()}}"
+                hx-trigger="click once"
+                hx-target="#{{card.menu_id}}"
+                hx-swap="innerHTML"
+                hx-sync="#{{card.menu_id}}:replace"
+              >
+                <svg aria-hidden="true" width="16" height="16">
+                  <use href="#janus-icon-card-menu"></use>
+                </svg>
+              </button>
+            </div>
+            <a class="watch-now-item-link" href="/watchlists/{{card.id}}">
+              <h3 class="watch-now-alt-title" dir="auto">{{card.featured_title}}</h3>
+              {% if let Some(subtitle) = card.featured_subtitle %}
+              <p class="watch-now-item-sub" dir="auto">{{subtitle}}</p>
+              {% endif %}
+              <p class="watch-now-alt-source" dir="auto">{{card.name}}</p>
+            </a>
+            {% if card.can_rotate %}
+            <div class="watch-now-alt-actions">
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+                hx-indicator="closest .watchlist-card"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="watched" />
+                <button
+                  type="submit"
+                  class="watch-now-btn-compact is-watch"
+                  aria-label="Mark {{card.next_title}} watched"
+                >
+                  <svg aria-hidden="true" width="16" height="16">
+                    <use href="#janus-icon-card-watch"></use>
+                  </svg>
+                  <span>Watched</span>
+                </button>
+              </form>
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+                hx-indicator="closest .watchlist-card"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="skip" />
+                <button
+                  type="submit"
+                  class="watch-now-btn-compact"
+                  aria-label="Skip turn for {{card.name}}"
+                >
+                  <svg aria-hidden="true" width="16" height="16">
+                    <use href="#janus-icon-card-skip"></use>
+                  </svg>
+                  <span>Skip</span>
+                </button>
+              </form>
+            </div>
+            {% endif %}
+          </div>
+          <div id="{{card.menu_id}}" class="card-menu" popover="auto"></div>
+        </article>
+        {% if loop.last %}
+        </div>
+        {% endif %} {% endif %} {% endfor %} {% if !lineup.upcoming.is_empty() %}
+        <details class="watch-now-queue">
+          <summary class="watch-now-queue-summary">
+            Coming up after these ({{lineup.upcoming.len()}})
+          </summary>
+          <div class="watch-now-queue-body">
+            <div class="lineup-chips">
+              {% for chip in lineup.upcoming %}
+              <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}">
+                <span class="lineup-chip-label" dir="auto">{{chip.label}}</span>
+              </a>
+              {% endfor %}
+            </div>
+          </div>
+        </details>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+  </watch-now-browser>
   {% endif %}
 </div>

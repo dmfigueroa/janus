@@ -47,7 +47,7 @@ pub(super) async fn respond(
     saved: Saved,
 ) -> Response {
     if is_htmx_request(&headers) {
-        return match render_surface(&lists, &filters, &body, &saved).await {
+        return match render_surface(&lists, &filters, &body, &headers, &saved).await {
             Ok(html) => with_api_vary(Html(html).into_response()),
             Err(rejection) => reject(rejection, &body, &headers, format),
         };
@@ -69,6 +69,7 @@ async fn render_surface(
     lists: &Watchlists,
     filters: &ListFilters,
     body: &LifecycleBody,
+    headers: &HeaderMap,
     saved: &Saved,
 ) -> Result<String, Rejection> {
     let surface = body.surface.as_str();
@@ -78,7 +79,7 @@ async fn render_surface(
                 eprintln!("Watch Now lifecycle refresh failed: {error}");
                 Rejection::Internal
             })?;
-            let html = lineups::web::render_watch_now_fragment(&all_lineups)
+            let html = lineups::web::render_watch_now_fragment(&all_lineups, headers)
                 .map_err(|_| Rejection::Internal)?;
             (html, "#watch-now")
         }
