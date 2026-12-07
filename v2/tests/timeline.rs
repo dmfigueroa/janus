@@ -249,19 +249,22 @@ fn missing_poster_renders_placeholder() {
 }
 
 #[test]
-fn movie_and_book_media_labels_render_on_posters() {
-    let mut movie = item(2, "Second", None, false);
-    movie.runtime = Some(126);
+fn only_the_focused_item_renders_a_poster() {
+    let movie = item(2, "Second", None, false);
     let mut book = item(3, "Third", None, false);
     book.media_type = MediaType::Book;
-    book.runtime = Some(45);
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![movie, book],
-        &TimelineFilters::default(),
-    ));
-    assert!(html.contains(">Movie</span>"), "{html}");
+    let items = vec![movie, book];
+    let mut filters = TimelineFilters::default();
+    let page = view(ItemOrderMode::Custom, items.clone(), &filters)
+        .render_page()
+        .unwrap();
+    assert!(page.contains(">Movie</span>"), "{page}");
+    assert!(!page.contains(">Book</span>"), "{page}");
+    assert_eq!(page.matches("class=\"poster-slot\"").count(), 1);
+    filters.focus = Some(3);
+    let html = fragment(&view(ItemOrderMode::Custom, items, &filters));
     assert!(html.contains(">Book</span>"), "{html}");
+    assert!(!html.contains(">Movie</span>"), "{html}");
 }
 
 #[test]

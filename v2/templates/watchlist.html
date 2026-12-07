@@ -124,6 +124,7 @@
     hx-trigger="submit, input changed delay:300ms from:#query"
     hx-target=".timeline"
     hx-select=".timeline"
+    hx-select-oob="#queue-focus"
     hx-swap="outerHTML"
     hx-push-url="true"
     hx-sync=".timeline:queue"
@@ -172,6 +173,7 @@
         hx-vals='{"unwatched":"false"}'
         hx-target=".timeline"
         hx-select=".timeline"
+        hx-select-oob="#queue-focus"
         hx-swap="outerHTML"
         hx-push-url="true"
         hx-sync=".timeline:queue"
@@ -188,6 +190,7 @@
         hx-vals='{"unwatched":"true"}'
         hx-target=".timeline"
         hx-select=".timeline"
+        hx-select-oob="#queue-focus"
         hx-swap="outerHTML"
         hx-push-url="true"
         hx-sync=".timeline:queue"
@@ -203,18 +206,13 @@
     hx-trigger="reconcile"
     hx-target=".timeline"
     hx-select=".timeline > *"
-    hx-select-oob="#watchlist-progress"
+    hx-select-oob="#watchlist-progress, #queue-focus"
     hx-swap="innerHTML"
     hx-sync=".timeline:queue"
   ></span>
-  <watchlist-queue>
-    <aside class="queue-focus" aria-label="Focused item" hidden>
-      <p class="queue-focus-label" data-queue-label></p>
-      <div class="queue-focus-item" data-queue-preview aria-live="polite"></div>
-      <button type="button" class="queue-watch" data-queue-watch></button>
-    </aside>
-    {% include "timeline.html" %}
-  </watchlist-queue>
+  <div class="watchlist-queue">
+    {% include "watchlist-queue-fragment.html" %}
+  </div>
 </main>
 <span
   id="watchlist-refresh"
@@ -232,7 +230,6 @@
 <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_QUEUE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_EDIT_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>

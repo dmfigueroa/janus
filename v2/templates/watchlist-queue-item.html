@@ -1,0 +1,16 @@
+    <div class="item-content">
+      {% if !row.parent.is_empty() %}
+      <p class="item-parent">{{row.parent}}</p>
+      {% endif %}
+      <h3 dir="auto">{{row.title}}</h3>
+      {% if !row.authors.is_empty() %}
+      <p class="item-authors" title="{{row.authors_full}}">{{row.authors}}</p>
+      {% endif %} {% if !row.sequence.is_empty() || !row.date.is_empty() || !row.runtime.is_empty()
+      %}
+      <p class="item-meta">
+        {% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if
+        !row.date.is_empty() %}<span>{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty()
+        %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}
+      </p>
+      {% endif %}
+    </div>
