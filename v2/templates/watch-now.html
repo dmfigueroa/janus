@@ -1,6 +1,8 @@
 {% extends "layout.html" %} {% block title %}Watch Now · Janus{% endblock %} {% block styles %}
 <link rel="stylesheet" href="{{ crate::assets::LINEUPS_CSS_URL }}" />
-{% endblock %} {% block content %}
+{% if prototype.switcher.is_some() %}
+<link rel="stylesheet" href="{{ crate::assets::WATCH_NOW_PROTOTYPE_CSS_URL }}" />
+{% endif %} {% endblock %} {% block content %}
 <main id="list-requests" class="home">
   <header class="home-header watch-now-header">
     <h1 class="home-title">Watch Now</h1>
@@ -41,6 +43,11 @@
     hx-sync="#list-requests:queue all"
   ></span>
 </main>
-{% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
+{% include "watchlist-delete-dialog.html" %}
+{% if let Some(switcher) = prototype.switcher %}
+{% include "watch-now-prototype-switcher.html" %}
+{% endif %} {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
-{% endblock %}
+{% if prototype.switcher.is_some() %}
+<script type="module" src="{{ crate::assets::WATCH_NOW_PROTOTYPE_JS_URL }}"></script>
+{% endif %} {% endblock %}

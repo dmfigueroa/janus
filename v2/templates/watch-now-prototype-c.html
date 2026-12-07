@@ -1,0 +1,152 @@
+<div class="proto-c" data-proto-c>
+  <p class="proto-eyebrow">Tap a lineup to reveal its 3 options</p>
+  <div class="proto-c-list">
+    {% for lineup in view.lineups %} {% let active = prototype.is_active_lineup(&lineup.key) %}
+    <details
+      class="proto-c-shelf"
+      name="watch-now-lineup"
+      data-proto-c-lineup="{{lineup.key}}"
+      {% if active %}open{% endif %}
+    >
+      <summary class="proto-c-summary">
+        <span class="proto-c-summary-lead">
+          <span class="proto-c-name" dir="auto">{{lineup.name}}</span>
+          <span class="proto-c-count">{{lineup.eligible_count}}</span>
+        </span>
+        <span class="proto-c-preview" dir="auto">
+          {% for card in lineup.featured %}{% if !loop.first %} · {% endif %}{{card.featured_title}}{% endfor %}
+        </span>
+        <span class="proto-c-thumbs" aria-hidden="true">
+          {% for card in lineup.featured %}
+          <span class="proto-c-thumb">
+            {% if !card.cover.is_empty() %}
+            <img src="{{card.cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+            {% endif %}
+          </span>
+          {% endfor %}
+        </span>
+      </summary>
+
+      <div class="proto-c-body">
+        <ol class="proto-c-strips">
+          {% for card in lineup.featured %}
+          <li class="proto-c-strip">
+            <span class="proto-c-rank" aria-hidden="true">{{loop.index}}</span>
+            <a class="proto-c-strip-art" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
+              {% if card.cover.is_empty() %}
+              <div class="cover-placeholder" aria-hidden="true"></div>
+              {% else if card.cover_is_episode %}
+              <div class="cover-episode">
+                <img class="cover-blur" src="{{card.cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+                <img class="cover-frame" src="{{card.cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+              </div>
+              {% else %}
+              <img class="cover-image" src="{{card.cover}}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+              {% endif %}
+            </a>
+            <a class="proto-c-strip-info" href="/watchlists/{{card.id}}">
+              <span class="proto-c-strip-title" dir="auto">{{card.featured_title}}</span>
+              {% if let Some(subtitle) = card.featured_subtitle %}
+              <span class="proto-c-strip-sub" dir="auto">{{subtitle}}</span>
+              {% endif %}
+              <span class="proto-c-strip-meta" dir="auto">
+                {{card.name}} · {{card.watched_label()}}/{{card.total_label()}}
+              </span>
+            </a>
+            <div class="proto-c-strip-actions">
+              {% if card.can_rotate %}
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="watched" />
+                <button
+                  type="submit"
+                  class="proto-c-action is-watch"
+                  aria-label="Mark {{card.next_title}} watched"
+                  title="Mark {{card.next_title}} watched"
+                >
+                  <svg aria-hidden="true" width="18" height="18">
+                    <use href="#janus-icon-card-watch"></use>
+                  </svg>
+                </button>
+              </form>
+              <form
+                method="post"
+                action="/watchlists/{{card.id}}/rotate"
+                hx-post="/watchlists/{{card.id}}/rotate"
+                hx-target="{{card.target}}"
+                hx-select="{{card.target}}"
+                hx-swap="outerHTML"
+                hx-sync="#list-requests:queue all"
+                hx-disabled-elt="#list-requests button, #list-requests input"
+              >
+                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+                <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+                <input type="hidden" name="action" value="skip" />
+                <button
+                  type="submit"
+                  class="proto-c-action"
+                  aria-label="Skip turn for {{card.name}}"
+                  title="Skip turn: move to back of rotation"
+                >
+                  <svg aria-hidden="true" width="18" height="18">
+                    <use href="#janus-icon-card-skip"></use>
+                  </svg>
+                </button>
+              </form>
+              {% endif %}
+              <button
+                type="button"
+                class="proto-c-action"
+                popovertarget="{{card.menu_id}}"
+                aria-label="Watchlist actions for {{card.name}}"
+                hx-get="{{card.menu_url()}}"
+                hx-trigger="click once"
+                hx-target="#{{card.menu_id}}"
+                hx-swap="innerHTML"
+                hx-sync="#{{card.menu_id}}:replace"
+              >
+                <svg aria-hidden="true" width="16" height="16">
+                  <use href="#janus-icon-card-menu"></use>
+                </svg>
+              </button>
+            </div>
+            <div id="{{card.menu_id}}" class="card-menu" popover="auto"></div>
+          </li>
+          {% endfor %}
+        </ol>
+
+        {% if !lineup.upcoming.is_empty() || lineup.custom_href.is_some() %}
+        <div class="proto-c-footer">
+          {% if !lineup.upcoming.is_empty() %}
+          <div class="proto-c-upcoming">
+            <span class="proto-c-upcoming-label">After these:</span>
+            <div class="lineup-chips">
+              {% for chip in lineup.upcoming %}
+              <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}">
+                <span class="lineup-chip-label" dir="auto">{{chip.label}}</span>
+              </a>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %} {% if let Some(href) = lineup.custom_href %}
+          <a class="proto-stage-link" href="{{href}}">View all ({{lineup.eligible_count}})</a>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</div>

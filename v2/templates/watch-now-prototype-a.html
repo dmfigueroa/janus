@@ -1,0 +1,149 @@
+<div class="proto-a" data-proto-a>
+  <div
+    class="proto-a-tablist"
+    role="tablist"
+    focusgroup="tablist nomemory"
+    aria-label="Choose a lineup"
+    data-proto-a-tablist
+  >
+    {% for lineup in view.lineups %} {% let active = prototype.is_active_lineup(&lineup.key) %}
+    <button
+      type="button"
+      class="proto-a-tab"
+      role="tab"
+      id="proto-a-tab-{{lineup.key}}"
+      aria-selected="{% if active %}true{% else %}false{% endif %}"
+      tabindex="{% if active %}0{% else %}-1{% endif %}"
+      {% if active %}focusgroupstart{% endif %}
+      data-lineup-key="{{lineup.key}}"
+    >
+      <span class="proto-a-tab-name" dir="auto">{{lineup.name}}</span>
+      <span class="proto-a-tab-count">{{lineup.eligible_count}}</span>
+    </button>
+    {% endfor %}
+  </div>
+
+  <div class="proto-a-panels">
+    {% for lineup in view.lineups %} {% let active = prototype.is_active_lineup(&lineup.key) %}
+    <div
+      class="proto-a-panel"
+      role="tabpanel"
+      aria-labelledby="proto-a-tab-{{lineup.key}}"
+      data-proto-a-panel="{{lineup.key}}"
+      {% if !active %}hidden="until-found"{% endif %}
+    >
+      <div class="proto-a-stage">
+        <div class="proto-a-stage-head">
+          <div class="proto-a-stage-copy">
+            <p class="proto-eyebrow">Your 3 options right now</p>
+            {% if let Some(href) = lineup.custom_href %}
+            <h2 class="proto-a-stage-title">
+              <a class="lineup-heading-link" href="{{href}}">
+                <span dir="auto">{{lineup.name}}</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </a>
+            </h2>
+            {% else %}
+            <h2 class="proto-a-stage-title">{{lineup.name}}</h2>
+            {% endif %}
+          </div>
+          {% if let Some(href) = lineup.custom_href %}
+          <a class="proto-stage-link" href="{{href}}">View all ({{lineup.eligible_count}})</a>
+          {% endif %}
+        </div>
+
+        <section
+          class="proto-a-carousel"
+          aria-roledescription="carousel"
+          aria-label="{{lineup.name}} top options"
+          data-proto-carousel
+        >
+          <div
+            class="proto-a-track"
+            tabindex="0"
+            role="group"
+            aria-label="{{lineup.name}} picks"
+            data-proto-track
+          >
+            {% for card in lineup.featured %}
+            <div
+              class="proto-a-slot"
+              role="group"
+              aria-roledescription="slide"
+              aria-label="{{loop.index}} of {{lineup.featured.len()}}"
+              data-proto-slide="{{loop.index0}}"
+            >
+              <div class="proto-a-rank-row">
+                <span class="proto-a-rank {% if loop.first %}is-first{% endif %}">
+                  {% if loop.first %}1st up{% else %}Option {{loop.index}}{% endif %}
+                </span>
+                <span class="proto-a-list-name" dir="auto">{{card.name}}</span>
+              </div>
+              {% include "watchlist-card.html" %}
+            </div>
+            {% endfor %}
+          </div>
+
+          {% if lineup.featured.len() > 1 %}
+          <div class="proto-a-carousel-bar">
+            <button
+              type="button"
+              class="proto-a-nav-btn"
+              data-proto-dir="prev"
+              aria-label="Previous option in {{lineup.name}}"
+            >
+              Prev
+            </button>
+            <div class="proto-a-dots" role="group" aria-label="Jump to option">
+              {% for card in lineup.featured %}
+              <button
+                type="button"
+                class="proto-a-dot"
+                data-proto-dot="{{loop.index0}}"
+                aria-label="Option {{loop.index}}: {{card.featured_title}}"
+                aria-current="{% if loop.first %}true{% else %}false{% endif %}"
+              ></button>
+              {% endfor %}
+            </div>
+            <button
+              type="button"
+              class="proto-a-nav-btn"
+              data-proto-dir="next"
+              aria-label="Next option in {{lineup.name}}"
+            >
+              Next
+            </button>
+          </div>
+          <p class="visually-hidden" role="status" aria-live="polite" data-proto-carousel-status></p>
+          {% endif %}
+        </section>
+
+        {% if !lineup.upcoming.is_empty() %}
+        <div class="proto-a-upcoming">
+          <span class="proto-a-upcoming-label">Up next:</span>
+          <div class="lineup-chips">
+            {% for chip in lineup.upcoming %}
+            <a class="lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}">
+              <span class="lineup-chip-label" dir="auto">{{chip.label}}</span>
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>

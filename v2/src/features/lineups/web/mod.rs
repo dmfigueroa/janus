@@ -2,6 +2,7 @@ mod delete;
 mod editor;
 mod manage;
 mod payloads;
+mod prototype;
 mod responses;
 
 pub(crate) use delete::{delete_lineup_form, delete_lineup_submit};
@@ -17,16 +18,18 @@ use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
 use askama::Template;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::HeaderMap,
     response::{Html, IntoResponse, Response},
 };
+use prototype::{WatchNowPrototypeState, WatchNowQuery};
 use responses::{WebFailure, render_html};
 
 #[derive(Template)]
 #[template(path = "watch-now.html")]
 struct WatchNowPage<'a> {
     view: &'a WatchNowView,
+    prototype: &'a WatchNowPrototypeState,
     nav: PrimaryNav,
 }
 
@@ -34,6 +37,7 @@ struct WatchNowPage<'a> {
 #[template(path = "watch-now-list.html")]
 struct WatchNowFragment<'a> {
     view: &'a WatchNowView,
+    prototype: &'a WatchNowPrototypeState,
 }
 
 #[derive(Template)]
@@ -57,14 +61,18 @@ struct CustomLineupFragment<'a> {
 
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
+    Query(query): Query<WatchNowQuery>,
+    headers: HeaderMap,
 ) -> Result<Html<String>, WebFailure> {
     let lineups = read_lineups(&lists).await.map_err(|error| {
         WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
     })?;
     let view = WatchNowView::from_lineups(&lineups);
+    let prototype = WatchNowPrototypeState::from_request(&view, &query, &headers);
     render_html(
         &WatchNowPage {
             view: &view,
+            prototype: &prototype,
             nav: PrimaryNav::watch(),
         },
         "Watch Now render failed",
@@ -110,9 +118,17 @@ pub(crate) async fn custom_lineup_page(
     Ok(with_api_vary(html.into_response()))
 }
 
-pub(crate) fn render_watch_now_fragment(lineups: &[Lineup]) -> Result<String, askama::Error> {
+pub(crate) fn render_watch_now_fragment(
+    lineups: &[Lineup],
+    headers: &HeaderMap,
+) -> Result<String, askama::Error> {
     let view = WatchNowView::from_lineups(lineups);
-    WatchNowFragment { view: &view }.render()
+    let prototype = WatchNowPrototypeState::from_headers(&view, headers);
+    WatchNowFragment {
+        view: &view,
+        prototype: &prototype,
+    }
+    .render()
 }
 
 pub(crate) fn render_custom_lineup_fragment(

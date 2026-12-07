@@ -6,7 +6,9 @@
     </p>
     <a class="lineup-empty-action" href="/watchlists">View My Lists</a>
   </div>
-  {% else %}
+  {% else if prototype.is_variant_a() %} {% include "watch-now-prototype-a.html" %} {% else if
+  prototype.is_variant_b() %} {% include "watch-now-prototype-b.html" %} {% else if
+  prototype.is_variant_c() %} {% include "watch-now-prototype-c.html" %} {% else %}
   <div class="watch-now-lineups">
     {% for lineup in view.lineups %}
     <section class="lineup-section">

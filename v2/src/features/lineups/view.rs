@@ -14,8 +14,11 @@ pub struct UpcomingChip {
 
 #[derive(Debug)]
 pub struct WatchNowLineupView {
+    pub key: String,
     pub name: String,
     pub custom_href: Option<String>,
+    pub is_custom: bool,
+    pub eligible_count: usize,
     pub featured: Vec<BrowseCard>,
     pub upcoming: Vec<UpcomingChip>,
     pub show_view_all: bool,
@@ -81,17 +84,20 @@ impl CustomLineupView {
 }
 
 fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
-    let (custom_href, menu_scope) = match lineup {
+    let (key, custom_href, menu_scope) = match lineup {
         Lineup::System(system) => (
+            format!("system-{}", system.system_key.as_str()),
             None,
             format!("watch-now-system-{}", system.system_key.as_str()),
         ),
         Lineup::Custom(custom) => (
+            format!("custom-{}", custom.identity.id),
             Some(format!("/rotations/custom/{}", custom.identity.id)),
             format!("watch-now-custom-{}", custom.identity.id),
         ),
     };
     let eligible = lineup.eligible_watchlists();
+    let eligible_count = eligible.len();
     let featured = eligible
         .iter()
         .take(FEATURED_LIMIT)
@@ -109,10 +115,14 @@ fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
             })
         })
         .collect();
-    let show_view_all = custom_href.is_some() && eligible.len() > UPCOMING_LIMIT;
+    let is_custom = custom_href.is_some();
+    let show_view_all = is_custom && eligible_count > UPCOMING_LIMIT;
     WatchNowLineupView {
+        key,
         name: lineup.identity().name.clone(),
         custom_href,
+        is_custom,
+        eligible_count,
         featured,
         upcoming,
         show_view_all,

@@ -1,0 +1,57 @@
+<nav
+  class="proto-switcher"
+  aria-label="Watch Now UI prototype switcher"
+  data-proto-switcher
+  data-variant="{{switcher.query_value}}"
+>
+  <a
+    class="proto-switcher-arrow"
+    href="{{switcher.prev_href}}"
+    data-proto-prev
+    aria-label="Previous Watch Now variant"
+    title="Previous variant (Left arrow)"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.25"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <polyline points="15 18 9 12 15 6"></polyline>
+    </svg>
+  </a>
+  <div class="proto-switcher-body">
+    <span class="proto-switcher-tag">Proto</span>
+    <span class="proto-switcher-title">
+      <strong>{{switcher.code}}</strong>
+      <span aria-hidden="true">·</span>
+      <span>{{switcher.label}}</span>
+    </span>
+  </div>
+  <a
+    class="proto-switcher-arrow"
+    href="{{switcher.next_href}}"
+    data-proto-next
+    aria-label="Next Watch Now variant"
+    title="Next variant (Right arrow)"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.25"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </a>
+</nav>
