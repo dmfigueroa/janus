@@ -112,6 +112,20 @@
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
+  transition:
+    border-color var(--motion-duration) var(--ease-out),
+    box-shadow var(--motion-duration) var(--ease-out),
+    opacity var(--motion-duration) var(--ease-out);
+}
+
+.lineup-manage-item.sortable-ghost {
+  opacity: var(--opacity-ghost);
+}
+
+.lineup-manage-item.sortable-chosen .lineup-manage-row,
+.lineup-manage-row:has([data-lineup-drag-handle][aria-pressed="true"]) {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-lg);
 }
 
 .lineup-drag-handle,
@@ -134,6 +148,10 @@
 .lineup-drag-handle {
   touch-action: none;
   cursor: grab;
+}
+
+.lineup-drag-handle:active {
+  cursor: grabbing;
 }
 
 .lineup-icon-button:disabled {

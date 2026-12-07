@@ -70,6 +70,15 @@ impl TimelineView {
         format_u64_count(self.total)
     }
 
+    pub fn complete(&self) -> bool {
+        self.total > 0 && self.watched == self.total
+    }
+
+    pub fn progress_ratio(&self) -> String {
+        let clamped = u32::try_from(self.progress.min(100)).unwrap_or(100);
+        format!("{:.2}", f64::from(clamped) / 100.0)
+    }
+
     /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
         let list = &detail.watchlist.watchlist;

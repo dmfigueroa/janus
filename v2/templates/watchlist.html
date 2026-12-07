@@ -106,7 +106,12 @@
     <p class="watchlist-description" dir="auto">{{view.description}}</p>
     {% endif %}
     {% endif %}
-    <div id="watchlist-progress" class="watchlist-progress">
+    <div
+      id="watchlist-progress"
+      class="watchlist-progress"
+      data-watched="{{view.watched}}"
+      data-total="{{view.total}}"
+    >
       {% include "watchlist-progress.html" %}
     </div>
   </header>

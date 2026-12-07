@@ -5,6 +5,9 @@ import { requestElement } from "@janus/request-element";
 const COPIED = "Watchlist name copied";
 const COPY_FAILED = "Could not copy the watchlist name. Please select and copy it manually.";
 const FALLBACK_ERROR = "Failed to delete watchlist. Please try again.";
+const COPY_RESET_MS = 2000;
+
+let copyResetTimer = 0;
 
 const openerFrom = (event) =>
   requestElement(event)?.closest("[data-watchlist-delete-open]") || null;
@@ -31,11 +34,23 @@ function syncSubmit(form) {
   submit.disabled = input.value.trim() !== (form.dataset.watchlistName || "").trim();
 }
 
+function clearCopyReset() {
+  window.clearTimeout(copyResetTimer);
+  copyResetTimer = 0;
+}
+
 function setCopyStatus(form, message, copied) {
+  clearCopyReset();
   const status = form.querySelector("[data-watchlist-delete-copy-status]");
   const button = form.querySelector("[data-watchlist-delete-copy]");
   if (status) status.textContent = message;
   if (button) button.classList.toggle("is-copied", copied);
+  if (copied && button) {
+    copyResetTimer = window.setTimeout(() => {
+      copyResetTimer = 0;
+      button.classList.remove("is-copied");
+    }, COPY_RESET_MS);
+  }
 }
 
 async function copyName(form) {
@@ -128,6 +143,8 @@ function connectWatchlistDeleteDialog(dialog) {
   };
   document.addEventListener("htmx:responseError", onTransportError, { signal });
   document.addEventListener("htmx:sendError", onTransportError, { signal });
+  dialog.addEventListener("close", clearCopyReset, { signal });
+  window.addEventListener("pagehide", clearCopyReset, { signal });
 }
 
 const watchlistDeleteDialog = document.getElementById("watchlist-delete-dialog");
