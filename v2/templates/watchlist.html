@@ -106,7 +106,12 @@
     <p class="watchlist-description" dir="auto">{{view.description}}</p>
     {% endif %}
     {% endif %}
-    <div id="watchlist-progress" class="watchlist-progress">
+    <div
+      id="watchlist-progress"
+      class="watchlist-progress"
+      data-watched="{{view.watched}}"
+      data-total="{{view.total}}"
+    >
       {% include "watchlist-progress.html" %}
     </div>
   </header>
@@ -197,6 +202,7 @@
     hx-trigger="reconcile"
     hx-target=".timeline"
     hx-select=".timeline > *"
+    hx-select-oob="#watchlist-progress"
     hx-swap="innerHTML"
     hx-sync=".timeline:queue"
   ></span>

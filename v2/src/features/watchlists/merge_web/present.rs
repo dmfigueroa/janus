@@ -187,7 +187,7 @@ pub(super) fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) 
         return internal_html("merge shell");
     };
     let notice = format!(
-        r#"<div id="notification" class="notification" role="status" aria-live="polite" data-dismiss-ms="5000" hx-swap-oob="outerHTML"><span class="notification-message">{SUCCESS_NOTICE}</span></div>"#
+        r#"<div id="notification" hx-swap-oob="innerHTML"><span class="notification-content" data-dismiss-ms="5000"><span class="notification-message">{SUCCESS_NOTICE}</span></span></div>"#
     );
     html_response(StatusCode::OK, shell + &notice, Some(FINISHED_TRIGGER))
 }

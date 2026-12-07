@@ -10,5 +10,8 @@
   aria-valuemin="0"
   aria-valuemax="100"
 >
-  <div class="progress-fill" style="width: {{view.progress}}%"></div>
+  <div
+    class="progress-fill{% if view.complete() %} complete{% endif %}"
+    style="--progress: {{view.progress_ratio()}}"
+  ></div>
 </div>

@@ -571,7 +571,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
     let html = text(response).await;
     assert!(html.contains("Paused"), "{html}");
     assert!(html.contains("Watchlist paused"), "{html}");
-    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
+    assert!(html.contains("hx-swap-oob=\"innerHTML\""), "{html}");
 
     let watch_now = app
         .clone()

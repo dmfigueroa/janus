@@ -125,9 +125,23 @@
 }
 
 .progress-fill {
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-round);
   background: var(--accent);
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  transition:
+    transform var(--duration-motion) var(--ease-out),
+    background-color var(--duration-motion) var(--ease-out);
+}
+
+[dir="rtl"] .progress-fill {
+  transform-origin: right;
+}
+
+.progress-fill.complete {
+  background: var(--green);
 }
 
 .watchlist-toolbar {
@@ -139,7 +153,9 @@
   align-items: stretch;
   gap: calc(var(--size-2) + var(--size-1));
   padding: calc(var(--size-2) + var(--size-1)) 0;
-  background: var(--bg-canvas);
+  border-bottom: var(--border-size-1) solid var(--border);
+  background: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
+  backdrop-filter: blur(0.75rem);
 }
 
 @media (min-width: 30rem) {
@@ -254,12 +270,44 @@ button.watchlist-actions-trigger {
   background: var(--bg-surface);
   color: var(--fg-default);
   box-shadow: var(--shadow-lg);
+  transform-origin: top right;
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: var(--motion-duration-popover-exit);
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
 }
 
 .watchlist-actions-menu:popover-open {
   display: flex;
   flex-direction: column;
   gap: var(--size-1);
+  opacity: 1;
+  transition-duration: var(--motion-duration);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+[dir="rtl"] .watchlist-actions-menu {
+  transform-origin: top left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .watchlist-actions-menu {
+    transform: scale(var(--popover-scale));
+    transition-property: opacity, transform, display, overlay;
+  }
+
+  .watchlist-actions-menu:popover-open {
+    transform: scale(1);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(var(--popover-scale));
+    }
+  }
 }
 
 @supports (position-area: block-end) {
@@ -378,6 +426,7 @@ div.timeline:has(.timeline-year)::before {
     border: 0;
     border-radius: 0;
     background: transparent;
+    transition: opacity var(--motion-duration) var(--ease-out);
   }
 
   article:nth-of-type(n + 15) {
@@ -600,6 +649,10 @@ div.timeline:has(.timeline-year)::before {
     }
   }
 
+  .reorder-handle:active {
+    cursor: grabbing;
+  }
+
   .reorder-handle:focus-visible {
     outline: var(--border-size-2) solid currentColor;
     outline-offset: calc(var(--size-1) - var(--border-size-1) / 2);
@@ -631,13 +684,34 @@ div.timeline:has(.timeline-year)::before {
     transition:
       transform var(--motion-duration-fast) var(--ease-out),
       background-color var(--motion-duration) var(--ease-out),
-      border-color var(--motion-duration) var(--ease-out);
+      border-color var(--motion-duration) var(--ease-out),
+      color var(--motion-duration) var(--ease-out);
+  }
+
+  .item-status svg {
+    opacity: 0;
+    transform: scale(0.85);
+    transition:
+      transform var(--motion-duration) var(--ease-out),
+      opacity var(--motion-duration) var(--ease-out);
   }
 
   .item-status.is-watched {
     border-color: var(--accent);
     background: var(--accent);
     color: var(--fg-on-accent);
+  }
+
+  .item-status.is-watched svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .item-status:not(.is-watched, :disabled):hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
   }
 
   button.item-actions-trigger {
@@ -669,12 +743,40 @@ div.timeline:has(.timeline-year)::before {
     background: var(--bg-surface);
     color: var(--fg-default);
     box-shadow: var(--shadow-lg);
+    transform-origin: top right;
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: var(--motion-duration-popover-exit);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
   }
 
   .item-actions-menu:popover-open {
     display: flex;
     flex-direction: column;
     gap: var(--size-1);
+    opacity: 1;
+    transition-duration: var(--motion-duration);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .item-actions-menu {
+      transform: scale(var(--popover-scale));
+      transition-property: opacity, transform, display, overlay;
+    }
+
+    .item-actions-menu:popover-open {
+      transform: scale(1);
+
+      @starting-style {
+        opacity: 0;
+        transform: scale(var(--popover-scale));
+      }
+    }
   }
 
   @supports (position-area: block-end) {
@@ -878,11 +980,20 @@ watchlist-reorder[aria-busy="true"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    transition: background-color var(--duration-motion) var(--ease-out);
+  }
+
   .watchlist button:active:not(:disabled, .reorder-handle) {
     transform: none;
   }
 
   .timeline .watched-run-chevron {
     transition: none;
+  }
+
+  .timeline .item-status svg {
+    transform: none;
+    transition: opacity var(--motion-duration) var(--ease-out);
   }
 }

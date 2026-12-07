@@ -14,7 +14,13 @@
 <div class="timeline" hx-sync="this:queue">{% include "timeline-items.html" %}</div>
 {% endif %}
 {% if progress_oob %}
-<div id="watchlist-progress" class="watchlist-progress" hx-swap-oob="outerHTML">
+<div
+  id="watchlist-progress"
+  class="watchlist-progress"
+  data-watched="{{view.watched}}"
+  data-total="{{view.total}}"
+  hx-swap-oob="outerHTML"
+>
   {% include "watchlist-progress.html" %}
 </div>
 {% endif %}
