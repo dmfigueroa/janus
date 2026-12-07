@@ -114,9 +114,9 @@ function pointerEvent(window, type, props) {
   return Object.assign(event, { pointerId: 1, pointerType: "touch", clientX: 50 }, props);
 }
 
-test("mobile search sheet dismisses on downward flick and ignores upward scroll or desktop", () => {
+test("mobile search sheet reserves swipe surface, dismisses on downward flick, and ignores desktop", () => {
   const dom = new JSDOM(
-    '<!doctype html><html><body><dialog id="search-dialog" class="dialog"><div class="search-detail"><p>Overview</p></div></dialog></body></html>',
+    '<!doctype html><html><body><dialog id="search-dialog" class="dialog"><div class="search-sheet-handle" data-sheet-swipe-handle></div><div class="search-detail"><p>Overview</p></div></dialog></body></html>',
     { url: "https://janus.example/search", runScripts: "outside-only" },
   );
   const { window } = dom;
@@ -126,9 +126,29 @@ test("mobile search sheet dismisses on downward flick and ignores upward scroll 
   window.eval(readStatic("static/search-sheet-swipe.js"));
 
   const dialog = window.document.getElementById("search-dialog");
+  let scrollHeight = 800;
   Object.defineProperty(dialog, "clientHeight", { configurable: true, value: 800 });
+  Object.defineProperty(dialog, "scrollHeight", { configurable: true, get: () => scrollHeight });
   dialog.showModal();
+  window.document.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { bubbles: true }));
+  assert.equal(dialog.dataset.swipeSurface, "full");
 
+  scrollHeight = 1400;
+  dialog.dispatchEvent(new window.Event("scroll"));
+  assert.equal(dialog.dataset.swipeSurface, "top");
+
+  dialog.scrollTop = 120;
+  dialog.dispatchEvent(new window.Event("scroll"));
+  assert.equal(dialog.dataset.swipeSurface, "scrolled");
+
+  const handle = dialog.querySelector("[data-sheet-swipe-handle]");
+  handle.dispatchEvent(pointerEvent(window, "pointerdown", { clientY: 20 }));
+  dialog.dispatchEvent(pointerEvent(window, "pointermove", { clientY: 180 }));
+  dialog.dispatchEvent(pointerEvent(window, "pointerup", { clientY: 180 }));
+  assert.equal(dialog.open, false);
+
+  dialog.scrollTop = 0;
+  dialog.showModal();
   dialog.dispatchEvent(pointerEvent(window, "pointerdown", { clientY: 100 }));
   dialog.dispatchEvent(pointerEvent(window, "pointermove", { clientY: 60 }));
   dialog.dispatchEvent(pointerEvent(window, "pointerup", { clientY: 60 }));
@@ -143,6 +163,8 @@ test("mobile search sheet dismisses on downward flick and ignores upward scroll 
 
   desktop = true;
   dialog.showModal();
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(dialog.hasAttribute("data-swipe-surface"), false);
   dialog.dispatchEvent(pointerEvent(window, "pointerdown", { clientY: 100 }));
   dialog.dispatchEvent(pointerEvent(window, "pointermove", { clientY: 300 }));
   dialog.dispatchEvent(pointerEvent(window, "pointerup", { clientY: 300 }));

@@ -681,11 +681,57 @@
   max-height: 100dvh;
   margin: 0;
   border-radius: 0;
+  touch-action: pan-down;
+}
+
+#search-dialog[data-swipe-surface="full"] {
+  touch-action: pan-x;
+}
+
+#search-dialog[data-swipe-surface="top"] {
+  touch-action: pan-down;
+}
+
+#search-dialog[data-swipe-surface="scrolled"],
+#search-dialog .search-watchlist-listbox,
+#search-dialog textarea {
+  touch-action: pan-y;
+}
+
+#search-dialog .search-sheet-handle {
+  position: absolute;
+  top: env(safe-area-inset-top, 0rem);
+  inset-inline: 0;
+  z-index: var(--layer-1);
+  display: grid;
+  place-items: start center;
+  height: var(--control-size-lg);
+  padding-top: var(--size-2);
+  touch-action: none;
+  cursor: grab;
+}
+
+#search-dialog .search-sheet-handle:active {
+  cursor: grabbing;
+}
+
+#search-dialog .search-sheet-handle::before {
+  content: "";
+  width: 2.25rem;
+  height: 0.25rem;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--fg-default) 28%, transparent);
+}
+
+#search-dialog:has(.search-backdrop) .search-sheet-handle::before {
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: var(--shadow-card);
 }
 
 #search-dialog .dialog-close {
   top: calc(var(--size-1) + env(safe-area-inset-top, 0rem));
   right: env(safe-area-inset-right, 0rem);
+  z-index: var(--layer-2);
   width: var(--size-7);
   height: var(--size-7);
   min-height: var(--size-7);
@@ -853,6 +899,15 @@
     width: min(42rem, 100%);
     margin: 0 0 0 auto;
     border-inline-start: var(--border-size-1) solid var(--border);
+    touch-action: auto;
+  }
+
+  #search-dialog[data-swipe-surface] {
+    touch-action: auto;
+  }
+
+  #search-dialog .search-sheet-handle {
+    display: none;
   }
 
   #search-dialog .search-detail > * {
