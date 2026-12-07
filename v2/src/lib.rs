@@ -25,11 +25,7 @@ impl rmcp::ServerHandler for SetupMcp {}
 pub fn router() -> Router {
     with_legacy_v2_redirects(base_router(false).nest_service(
         "/mcp",
-        StreamableHttpService::new(
-            || Ok(SetupMcp),
-            sessions(),
-            StreamableHttpServerConfig::default().with_json_response(true),
-        ),
+        StreamableHttpService::new(|| Ok(SetupMcp), sessions(), mcp_http_config()),
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
 }
@@ -230,7 +226,7 @@ pub fn database_router_with_providers(
                         ))
                     },
                     sessions(),
-                    StreamableHttpServerConfig::default().with_json_response(true),
+                    mcp_http_config(),
                 ),
             ),
     )
@@ -238,6 +234,14 @@ pub fn database_router_with_providers(
         features::watchlists::mcp::compatibility,
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
+}
+
+fn mcp_http_config() -> StreamableHttpServerConfig {
+    // External reverse proxy and Cloudflare Access own host routing and auth;
+    // rmcp's default loopback-only Host allowlist rejects public hostnames with 403.
+    StreamableHttpServerConfig::default()
+        .with_json_response(true)
+        .disable_allowed_hosts()
 }
 
 fn sessions() -> Arc<LocalSessionManager> {

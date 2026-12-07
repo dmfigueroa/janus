@@ -221,3 +221,19 @@ async fn mcp_initializes_in_the_web_process_without_product_tools() {
     assert!(body.contains("serverInfo"), "{body}");
     assert!(!body.contains("tools"), "{body}");
 }
+
+#[tokio::test]
+async fn mcp_accepts_public_host_headers_behind_reverse_proxy() {
+    let response = janus_v2::router().oneshot(
+        Request::builder().method("POST").uri("/mcp")
+            .header("content-type", "application/json")
+            .header("host", "janus.dmfigueroa.com")
+            .header("accept", "application/json, text/event-stream")
+            .body(Body::from(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"chatgpt-probe","version":"1"}}}"#)).unwrap()
+    ).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body = String::from_utf8(bytes.to_vec()).unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("serverInfo"), "{body}");
+}
