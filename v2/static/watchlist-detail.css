@@ -1,5 +1,5 @@
 .watchlist {
-  max-width: 48rem;
+  max-inline-size: 64rem;
   min-height: 100dvh;
   margin: 0 auto;
   padding-block: calc(1.5rem + env(safe-area-inset-top, 0rem))
@@ -358,37 +358,10 @@ button.watchlist-actions-trigger {
 
 .timeline {
   position: relative;
-  margin-top: var(--size-7);
-  padding-inline-start: var(--size-5);
+  min-inline-size: 0;
 }
 
-watchlist-reorder.timeline {
-  padding-inline-start: 0;
-}
-
-div.timeline:has(.timeline-year)::before {
-  content: "";
-  position: absolute;
-  top: var(--size-5);
-  bottom: 6rem;
-  inset-inline-start: 1.625rem;
-  width: var(--border-size-2);
-  background: var(--border);
-  pointer-events: none;
-}
-
-@media (min-width: 48rem) {
-  .timeline {
-    padding-inline-start: 0;
-  }
-
-  div.timeline:has(.timeline-year)::before {
-    top: 0;
-    inset-inline-start: var(--size-7);
-  }
-}
-
-@scope (.timeline) {
+@scope (.timeline, .queue-focus) {
   #reorder-status {
     position: absolute;
     inset-block-start: calc(var(--size-6) * -1);
@@ -404,39 +377,26 @@ div.timeline:has(.timeline-year)::before {
   }
 
   .timeline-year {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    padding: var(--size-2) 0;
-    margin-bottom: var(--size-2);
-    background: var(--bg-canvas);
+    padding-block: var(--size-1);
+    margin-block-start: var(--size-2);
   }
 
   article {
     position: relative;
     z-index: 1;
     display: flex;
-    align-items: flex-start;
-    gap: calc(var(--size-2) + var(--size-1));
-    padding-block: calc(var(--size-2) + var(--size-1));
-    padding-inline: 0 var(--size-2);
-    margin: 0 0 var(--size-2);
+    align-items: center;
+    gap: var(--size-2);
+    padding: var(--size-2);
     overflow-wrap: anywhere;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    border-block-end: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-control);
     transition: opacity var(--motion-duration) var(--ease-out);
   }
 
   article:nth-of-type(n + 15) {
     content-visibility: auto;
-    contain-intrinsic-size: auto none auto 7rem;
-  }
-
-  article:has(+ .timeline-year),
-  article:has(+ .timeline-endcap) {
-    margin-bottom: var(--size-7);
+    contain-intrinsic-size: auto none auto var(--size-9);
   }
 
   article.is-watched {
@@ -502,74 +462,6 @@ div.timeline:has(.timeline-year)::before {
     flex-direction: column;
     justify-content: center;
     gap: var(--size-1);
-  }
-
-  .poster-slot {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: center;
-    width: var(--poster-slot-inline);
-  }
-
-  .poster-frame {
-    position: relative;
-    flex-shrink: 0;
-    width: var(--poster-inline);
-    height: var(--poster-block);
-    overflow: hidden;
-    border: var(--border-size-1) solid color-mix(in srgb, var(--fg-default) 14%, var(--border));
-    border-radius: var(--radius-field);
-    background: var(--bg-subtle);
-    box-shadow: var(--shadow-card);
-  }
-
-  .poster-frame.episode {
-    width: 100%;
-    height: var(--poster-episode-block);
-    border-radius: var(--radius-popover);
-  }
-
-  .poster {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .placeholder {
-    display: grid;
-    place-items: center;
-    background: var(--bg-subtle);
-    color: var(--fg-muted);
-  }
-
-  .poster-label {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    padding: 0.125rem var(--size-1);
-    background: var(--poster-label-scrim);
-    color: var(--fg-on-accent);
-    font-size: var(--font-size-badge);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--font-lineheight-3);
-    letter-spacing: 0.05em;
-    text-align: center;
-    text-transform: uppercase;
-    backdrop-filter: blur(0.125rem);
-  }
-
-  details.watched-run {
-    position: relative;
-    z-index: 1;
-    padding-top: var(--size-2);
-    padding-bottom: var(--size-2);
-  }
-
-  details.watched-run:has(+ .timeline-year),
-  details.watched-run:has(+ .timeline-endcap) {
-    padding-bottom: var(--size-7);
   }
 
   summary {
@@ -817,7 +709,6 @@ div.timeline:has(.timeline-year)::before {
     display: flex;
     align-items: center;
     margin-top: var(--size-8);
-    margin-inline-start: calc(var(--size-5) * -1);
     padding-bottom: var(--size-8);
   }
 
@@ -840,25 +731,6 @@ div.timeline:has(.timeline-year)::before {
   }
 
   @media (max-width: 30rem) {
-    article {
-      flex-wrap: wrap;
-      gap: var(--size-2);
-      padding-inline-end: 0;
-    }
-
-    .poster-slot {
-      width: var(--size-9);
-    }
-
-    .poster-frame {
-      width: 3.5rem;
-      height: 5.25rem;
-    }
-
-    .poster-frame.episode {
-      height: var(--size-7);
-    }
-
     .reorder-handle {
       width: var(--size-6);
       height: var(--size-6);
@@ -898,49 +770,6 @@ div.timeline:has(.timeline-year)::before {
       }
     }
   }
-
-  @media (min-width: 48rem) {
-    .timeline-endcap {
-      margin-inline-start: 0;
-    }
-
-    h2,
-    .timeline-endcap-pill {
-      margin-inline-start: var(--size-3);
-    }
-
-    article {
-      gap: var(--size-3);
-      padding-block: var(--size-3);
-      padding-inline: 0 var(--size-3);
-    }
-
-    article:nth-of-type(n + 15) {
-      contain-intrinsic-size: auto none auto 10rem;
-    }
-
-    h3 {
-      font-size: var(--font-size-lg);
-    }
-
-    .item-meta {
-      gap: calc(var(--size-2) + var(--size-1));
-      font-size: var(--font-size-sm);
-    }
-
-    .poster-slot {
-      width: var(--poster-slot-inline-desktop);
-    }
-
-    .poster-frame {
-      width: var(--poster-inline-desktop);
-      height: var(--poster-block-desktop);
-    }
-
-    .poster-frame.episode {
-      height: var(--poster-episode-block-desktop);
-    }
-  }
 }
 
 .badge {
@@ -960,16 +789,6 @@ watchlist-reorder {
 watchlist-reorder:state(busy),
 watchlist-reorder[aria-busy="true"] {
   opacity: 0.75;
-}
-
-@media (max-width: 30rem) {
-  .timeline {
-    padding-inline-start: var(--size-3);
-  }
-
-  div.timeline:has(.timeline-year)::before {
-    inset-inline-start: var(--size-3);
-  }
 }
 
 @media (pointer: coarse) {

@@ -27,6 +27,7 @@ pub struct Filters {
     query: String,
     #[serde(default = "default_unwatched")]
     unwatched: bool,
+    focus: Option<i64>,
 }
 
 fn default_unwatched() -> bool {
@@ -35,7 +36,9 @@ fn default_unwatched() -> bool {
 
 impl Filters {
     fn timeline(self) -> TimelineFilters {
-        TimelineFilters::new(self.query, self.unwatched)
+        let mut filters = TimelineFilters::new(self.query, self.unwatched);
+        filters.focus = self.focus;
+        filters
     }
 }
 
@@ -270,7 +273,11 @@ pub async fn set_item_watched(
             };
             format
                 .respond(&body, async {
-                    load_timeline(&lists, watchlist_id, filters.timeline())
+                    let mut filters = filters.timeline();
+                    if filters.unwatched && fields.is_watched && filters.focus == Some(item_id) {
+                        filters.focus = None;
+                    }
+                    load_timeline(&lists, watchlist_id, filters)
                         .await?
                         .render_watched_fragment("")
                         .map(Html)

@@ -13,7 +13,7 @@ async fn detail_app(fixture: &Fixture) -> axum::Router {
 }
 
 #[tokio::test]
-async fn existing_watchlist_escapes_titles_and_posters() {
+async fn existing_watchlist_escapes_titles() {
     let fixture = Fixture::v1().await;
     let app = detail_app(&fixture).await;
     let html = body(
@@ -30,8 +30,31 @@ async fn existing_watchlist_escapes_titles_and_posters() {
     assert!(html.contains("Café 東京 &#60;collection&#62;"), "{html}");
     assert!(html.contains("Opening &#60;script&#62;"));
     assert!(!html.contains("Opening <script>"));
-    assert!(html.contains("https://image.tmdb.org/t/p/w200/poster.jpg"));
-    assert!(html.contains("https://images.example/poster.jpg"));
+}
+
+#[tokio::test]
+async fn existing_watchlist_renders_only_the_focused_poster() {
+    let fixture = Fixture::v1().await;
+    let app = detail_app(&fixture).await;
+    for (item_id, poster_url) in [
+        (102, "https://image.tmdb.org/t/p/w200/poster.jpg"),
+        (103, "https://images.example/poster.jpg"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/watchlists/41?focus={item_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body(response).await;
+        assert!(html.contains(&format!("src=\"{poster_url}\"")));
+        assert_eq!(html.matches("class=\"poster-slot\"").count(), 1);
+    }
 }
 
 #[tokio::test]

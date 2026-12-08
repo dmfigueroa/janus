@@ -19,6 +19,7 @@ const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
 pub struct TimelineFilters {
     pub query: String,
     pub unwatched: bool,
+    pub focus: Option<i64>,
 }
 
 impl TimelineFilters {
@@ -26,6 +27,7 @@ impl TimelineFilters {
         Self {
             query: query.into(),
             unwatched,
+            focus: None,
         }
     }
 
@@ -39,6 +41,7 @@ impl Default for TimelineFilters {
         Self {
             query: String::new(),
             unwatched: true,
+            focus: None,
         }
     }
 }
@@ -57,6 +60,7 @@ pub struct TimelineView {
     query: String,
     unwatched: bool,
     runs: Vec<Run>,
+    focus: Option<i64>,
     paused: bool,
     form: WatchlistForm,
 }
@@ -94,6 +98,9 @@ impl TimelineView {
             .filter(|item| item.matches_text(&query))
             .map(|item| Row::from_item(item, custom))
             .collect();
+        let focus = filters
+            .focus
+            .filter(|id| rows.iter().any(|row| row.id == *id));
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -110,9 +117,37 @@ impl TimelineView {
                 list.item_order_mode == ItemOrderMode::Release,
                 filters.unwatched,
             ),
+            focus,
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
         }
+    }
+
+    fn focused_row(&self) -> Option<&Row> {
+        let mut visible = self
+            .runs
+            .iter()
+            .filter(|run| !run.collapsed)
+            .flat_map(|run| &run.rows);
+        self.focus
+            .and_then(|id| {
+                self.runs
+                    .iter()
+                    .flat_map(|run| &run.rows)
+                    .find(|row| row.id == id)
+            })
+            .or_else(|| visible.clone().find(|row| !row.watched))
+            .or_else(|| visible.next())
+    }
+
+    fn focused_id(&self) -> Option<i64> {
+        self.focused_row().map(|row| row.id)
+    }
+
+    fn focus_query(&self) -> String {
+        self.focus
+            .map(|id| format!("&focus={id}"))
+            .unwrap_or_default()
     }
 
     /// Renders the full detail page with an empty status message.
@@ -180,6 +215,10 @@ struct Row {
 }
 
 impl Row {
+    fn is_focused(&self, id: &Option<i64>) -> bool {
+        Some(self.id) == *id
+    }
+
     fn from_item(item: &WatchlistItem, custom_order: bool) -> Self {
         let raw_date = item.release_date.clone().unwrap_or_default();
         let (authors, authors_full) = if item.media_type == MediaType::Book {
@@ -220,6 +259,10 @@ struct Run {
 }
 
 impl Run {
+    fn contains(&self, id: &Option<i64>) -> bool {
+        self.rows.iter().any(|row| row.is_focused(id))
+    }
+
     fn count_label(&self) -> String {
         format_count(self.rows.len())
     }
@@ -294,7 +337,7 @@ struct Page<'a> {
 }
 
 #[derive(Template)]
-#[template(path = "timeline.html")]
+#[template(path = "watchlist-queue-fragment.html")]
 struct Fragment<'a> {
     view: &'a TimelineView,
     message: &'a str,
