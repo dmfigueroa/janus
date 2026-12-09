@@ -58,7 +58,7 @@ function browserName() {
 
 async function openPage({ markup, respond, browser }) {
   const { server, origin } = await startServer(async (request, response, body) => {
-    if (request.url === "/" || !request.headers["hx-request"]) {
+    if (!request.headers["hx-request"]) {
       response.writeHead(200, { "content-type": "text/html" });
       response.end(withImportMap(markup));
       return;
