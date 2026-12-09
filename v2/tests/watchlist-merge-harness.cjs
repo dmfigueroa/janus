@@ -1,16 +1,10 @@
-const { JSDOM } = require("jsdom");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 
-const {
-  patchCssEscape,
-  patchHtmlDialogElement,
-  patchXPathEvaluate,
-} = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
-const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 function card(id, name) {
   return `<div class="watchlist-card"><label class="merge-toggle"><input class="merge-toggle-input" type="checkbox" value="${id}" /></label><a class="card-info" href="/watchlists/${id}">${name}</a><button type="button" class="card-menu-trigger">Menu</button></div>`;
@@ -37,17 +31,6 @@ function dialogForm(name = "") {
 
 const shell = `<form id="watchlist-merge-form" class="dialog-form"></form><div id="notification" role="status" hx-swap-oob="outerHTML"><span class="notification-message">Watchlists merged successfully</span></div>`;
 
-function settled(doc, match = () => true) {
-  return new Promise((resolve) => {
-    const listener = (event) => {
-      if (!match(event.detail?.target)) return;
-      doc.removeEventListener("htmx:afterSettle", listener);
-      resolve();
-    };
-    doc.addEventListener("htmx:afterSettle", listener);
-  });
-}
-
 function readBody(request) {
   return new Promise((resolve) => {
     let body = "";
@@ -58,43 +41,44 @@ function readBody(request) {
   });
 }
 
-function installCommand(win, doc) {
-  doc.addEventListener("click", (event) => {
-    const button =
-      event.target instanceof win.Element
-        ? event.target.closest("[command='request-close']")
-        : null;
-    if (!button) return;
-    doc.getElementById(button.getAttribute("commandfor"))?.requestClose();
-  });
-}
-
 async function withPage(handler, run) {
   const server = http.createServer((request, response) => handler(request, response));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = await JSDOM.fromURL(`http://127.0.0.1:${server.address().port}/watchlists`, {
-    runScripts: "outside-only",
-    pretendToBeVisual: true,
-  });
+  const browser = await launchPinnedBrowser("chromium");
+  const browserPage = await browser.newPage();
   try {
-    patchXPathEvaluate(dom.window);
-    patchHtmlDialogElement(dom.window);
-    patchCssEscape(dom.window);
-    dom.window.eval(readStatic("static/vendor/htmx.min.js"));
-    dom.window.eval(readStatic("static/watchlist-merge.js"));
-    installCommand(dom.window, dom.window.document);
-    await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
-    await run(dom.window, dom.window.document);
+    await browserPage.goto(`http://127.0.0.1:${server.address().port}/watchlists`);
+    await browserPage.addScriptTag({ path: path.join(root, "static/vendor/htmx.min.js") });
+    await browserPage.addScriptTag({ path: path.join(root, "static/watchlist-merge.js") });
+    await run(browserPage);
   } finally {
-    dom.window.close();
+    await browserPage.close();
+    await browser.close();
     server.close();
   }
 }
 
-function selectBoth(doc) {
-  doc.querySelector("[data-merge-enter]").click();
-  doc.querySelector('.merge-toggle-input[value="41"]').click();
-  doc.querySelector('.merge-toggle-input[value="42"]').click();
+function settled(page, id) {
+  return page.evaluate(
+    (id) =>
+      new Promise((resolve) => {
+        const listener = (event) => {
+          if (id && event.detail?.target?.id !== id) return;
+          document.removeEventListener("htmx:afterSettle", listener);
+          resolve();
+        };
+        document.addEventListener("htmx:afterSettle", listener);
+      }),
+    id,
+  );
+}
+
+function selectBoth(page) {
+  return page.evaluate(() => {
+    document.querySelector("[data-merge-enter]").click();
+    document.querySelector('.merge-toggle-input[value="41"]').click();
+    document.querySelector('.merge-toggle-input[value="42"]').click();
+  });
 }
 
 module.exports = {
