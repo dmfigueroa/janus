@@ -36,7 +36,7 @@ directory must be mounted, including WAL/SHM sidecars.
 - `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
 - `/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
 - `/static/*`: every embedded static file is hashed with SHA-256 at build time and
-  exposes a generated `*_URL` constant (`APP_CSS_URL`, `APP_JS_URL`, `BROWSE_JS_URL`, ...).
+  exposes a generated `*_URL` constant (`APP_CSS_URL`, `APP_JS_URL`, `PWA_JS_URL`, ...).
   Templates reference those constants, so a URL changes exactly when its bytes do. The
   current version is served as immutable; any other version revalidates against its ETag, so
   an old cached copy cannot pair with new markup. Files without a browser content type are
@@ -65,11 +65,11 @@ directory must be mounted, including WAL/SHM sidecars.
   semantics.
 - `/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
 - `POST /watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
-- `GET /watchlists/{id}/delete` and `POST /watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /watchlists`. HTMX from a home card answers `204`, announces `Watchlist deleted`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
+- `GET /watchlists/{id}/delete` and `POST /watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /watchlists`. HTMX from a home card answers `200` with `HX-Reswap: none`, swaps an OOB `Watchlist deleted` notification, closes the dialog via `dialog-close`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.
 - `POST /watchlists/{id}/rotate` and `/undo`: card watch or skip when the offered item is still next, plus undo of that receipt.
 - `/search`: movie and television search through TMDB, game search through RAWG, book search through Google Books, comic search through ComicVine, plus custom-item creation. ComicVine volume additions expand into issues, and a single issue can be added by ID. Anime or manga shows the deprecation notice. Tabs, paged results, the custom-item dialog (`POST /search/custom`), and the
-  detail sheet are HTMX fragments. `POST /search/add` uses the shared provider and custom addition operations.
-  HTMX success is `204` with `search-added`; JSON callers receive the write result.
+  detail sheet are HTMX fragments (`GET /search/watchlists` filters destination watchlists on the server). `POST /search/add` uses the shared provider and custom addition operations.
+  HTMX success answers `200` with `HX-Reswap: none`, an OOB notification, `dialog-close`, and `search-added`; JSON callers receive the write result.
 - `/watchlists/{id}/items/{item_id}/remove` and `/remove-parent`: content-negotiated confirmation dialogs and atomic single-item or parent-group removal.
 - `/watchlists/{id}/items/{item_id}/move` and `/move-parent`: destination search and selection, beginning or end placement for custom order, and atomic movement shared with JSON and MCP callers.
 - `/mcp`: `list_watchlists`, `search_watchlists`, `get_watchlist`, `find_watchlist_items`,
@@ -131,11 +131,10 @@ MCP coercion, unknown-field filtering and JSON envelopes stay in `mcp.rs`.
 The browse home is separate from MCP discovery. `browse/` turns one typed summary snapshot
 into v1-style cards: stored recency ordering, NFC-plus-lowercase name matching, bound
 continuation cursors, lifecycle sections, cover selection, progress, next-item labels and
-paused dates. A Light DOM `<watchlist-browser>` owns search, continuation, busy state, status
-announcements and request coordination; its HTMX listeners only handle requests initiated
-inside that element. Search and continuation share a replace policy, so a newer query cancels
-an older page request instead of allowing stale results to win. The server-rendered cursor
-still replaces the current result page and remains bound to the normalized query.
+paused dates. Search and pagination coordinate through HTMX on `#list-requests` (`hx-sync`
+and `hx-indicator="#watchlist-browse, #browse-indicator"`), with no custom browse script.
+The server-rendered cursor still replaces the current result page and remains bound to the
+normalized query.
 `snapshot.rs` reads the home summaries in one transaction with grouped counts
 and mode-specific ranked selections instead of loading every item or issuing per-list
 queries. `web/` chooses the full page or the grid fragment;
@@ -148,9 +147,11 @@ Reorder writes renumber the complete displayed sequence, keeping ranks contiguou
 when v1 deletions left gaps. Watchlist creation writes v1's pause and rotation defaults;
 updates set `updated_at` explicitly because application-side timestamp hooks are expressed in
 SQL rather than ActiveModel callbacks. Omitted creation fields keep stored defaults, and updates treat an empty description as
-null. `watchlist-dialog.js` keeps dialog state and lifecycle handlers in a single controller;
-dialog and form styles are scoped to the native dialog. Web dialogs validate, announce
-pending/failed requests, restore focus and refresh their list or detail surface through HTMX.
+null. Modal dialogs open and close through native Invoker Commands (`commandfor` / `command`),
+while `app.js` handles shared `dialog-close` / `dialog-open` triggers, pending-request cancel
+guards, form resets on close, and popover menu trigger focus return. Web dialogs validate,
+announce pending/failed requests, restore focus and refresh their list or detail surface
+through HTMX.
 
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
 The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
