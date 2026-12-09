@@ -64,7 +64,7 @@ pub(crate) async fn form<const PARENT: bool>(
         );
     }
 
-    let mut summaries = match lists.all_summaries().await {
+    let mut summaries = match lists.counted_records().await {
         Ok(summaries) => summaries,
         Err(error) => return internal_error(format, &error),
     };
@@ -85,7 +85,7 @@ pub(crate) async fn form<const PARENT: bool>(
         .map(|summary| Destination {
             id: summary.watchlist.id,
             name: summary.watchlist.name,
-            total_items: summary.stats.total_items,
+            total_items: summary.total_items,
             custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
         })
         .collect();

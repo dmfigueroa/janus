@@ -84,9 +84,9 @@ test("keyboard drag reorder sends moved reference and restores handle focus, whi
   assert.equal(document.activeElement.getAttribute("aria-label"), "Drag Friends");
 
   const listTemplate = fs.readFileSync(path.join(root, "templates/rotations-list.html"), "utf8");
-  assert.ok(listTemplate.includes('hx-post="/rotations/reorder"'));
-  assert.ok(listTemplate.includes("row.move_up_references"));
-  assert.ok(listTemplate.includes("row.move_down_references"));
+  assert.ok(listTemplate.includes('hx-post="/rotations/move"'));
+  assert.ok(listTemplate.includes("row.can_move_up"));
+  assert.ok(listTemplate.includes("row.can_move_down"));
   dom.window.close();
 });
 

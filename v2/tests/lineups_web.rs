@@ -790,3 +790,69 @@ async fn editor_watchlists_filters_and_clears_via_htmx() {
     assert!(cleared_html.contains("id=\"lineup-watchlist-search\""));
     assert!(cleared_html.contains("id=\"lineup-selected-only\""));
 }
+
+#[tokio::test]
+async fn arrow_moves_use_current_order_and_keep_boundaries_stable() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    let original = janus_v2::read_lineups(&lists).await.unwrap();
+    let reference = original[0].reference();
+    let app = janus_v2::database_router(database);
+    for direction in ["up", "down", "down"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/rotations/move")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("hx-request", "true")
+                    .body(Body::from(format!(
+                        "reference={reference}&direction={direction}"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = text(response).await;
+        assert!(!html.contains(r#""references":"#));
+        assert!(html.contains("lineup-reorder-status"));
+    }
+    let reordered = janus_v2::read_lineups(&lists).await.unwrap();
+    let mut expected = original
+        .iter()
+        .map(|lineup| lineup.reference())
+        .collect::<Vec<_>>();
+    expected.swap(0, 1);
+    expected.swap(1, 2);
+    assert_eq!(
+        reordered
+            .iter()
+            .map(|lineup| lineup.reference())
+            .collect::<Vec<_>>(),
+        expected
+    );
+
+    for payload in [
+        "reference=invalid&direction=up",
+        "reference=system:movie&direction=sideways",
+        "reference=custom:999999&direction=down",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/rotations/move")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(response.status().is_client_error());
+    }
+    assert_eq!(janus_v2::read_lineups(&lists).await.unwrap(), reordered);
+}

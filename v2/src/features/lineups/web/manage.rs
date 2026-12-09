@@ -1,16 +1,17 @@
 use super::payloads::{parse_enable_payload, parse_reorder_payload};
 use super::responses::{
     ClientKind, GENERIC_SAVE_ERROR, failure_response, htmx_error_response, json_response,
-    rejection_response, render_htmx_fragment,
+    rejection_response, rejection_status, render_htmx_fragment,
 };
 use crate::features::PrimaryNav;
 use crate::features::lineups::manage_view::ManageLineupsView;
+use crate::features::lineups::write::{LineupMoveDirection, move_lineup};
 use crate::features::lineups::{
     LineupChanges, LineupError, read_lineups, reorder_lineups, update_lineup,
 };
 use crate::features::watchlists::Watchlists;
 use crate::features::watchlists::mcp::lineups::list_envelope;
-use crate::http::{ResponseFormat, see_other, with_api_vary};
+use crate::http::{FormOrJson, ResponseFormat, see_other, with_api_vary};
 use askama::Template;
 use axum::{
     body::Bytes,
@@ -18,6 +19,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
+use serde::Deserialize;
 use serde_json::json;
 
 #[derive(Template)]
@@ -119,13 +121,7 @@ async fn enable_mutation_response(
     match outcome {
         Ok(()) => render_manage_list_response(lists, StatusCode::OK, None, None).await,
         Err(LineupError::Rejected(rejection)) => {
-            let status = match rejection.code {
-                crate::features::lineups::LineupRejectionCode::ValidationError => {
-                    StatusCode::BAD_REQUEST
-                }
-                crate::features::lineups::LineupRejectionCode::NotFound => StatusCode::NOT_FOUND,
-                crate::features::lineups::LineupRejectionCode::Forbidden => StatusCode::FORBIDDEN,
-            };
+            let status = rejection_status(rejection.code);
             render_manage_list_response(
                 lists,
                 status,
@@ -159,25 +155,49 @@ pub(crate) async fn reorder_lineups_submit(
         Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
     };
     let outcome = reorder_lineups(&lists, &references).await;
+    reorder_mutation_response(&lists, client, moved.as_deref(), outcome).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MoveLineupFields {
+    reference: String,
+    direction: LineupMoveDirection,
+}
+
+pub(crate) async fn move_lineup_submit(
+    State(lists): State<Watchlists>,
+    format: ResponseFormat,
+    headers: HeaderMap,
+    FormOrJson(fields): FormOrJson<MoveLineupFields>,
+) -> Response {
+    let client = ClientKind::detect(&headers, format);
+    let reference = match fields.reference.parse() {
+        Ok(reference) => reference,
+        Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
+    };
+    let outcome = move_lineup(&lists, reference, fields.direction).await;
+    reorder_mutation_response(&lists, client, Some(&fields.reference), outcome).await
+}
+
+async fn reorder_mutation_response(
+    lists: &Watchlists,
+    client: ClientKind,
+    moved: Option<&str>,
+    outcome: Result<(), LineupError>,
+) -> Response {
     if client != ClientKind::Htmx {
-        return manage_mutation_response(&lists, client, "Reorder lineups failed", outcome).await;
+        return manage_mutation_response(lists, client, "Reorder lineups failed", outcome).await;
     }
     match outcome {
-        Ok(()) => render_reorder_response(&lists, StatusCode::OK, moved.as_deref(), None).await,
+        Ok(()) => render_reorder_response(lists, StatusCode::OK, moved, None).await,
         Err(LineupError::Rejected(rejection)) => {
-            let status = match rejection.code {
-                crate::features::lineups::LineupRejectionCode::ValidationError => {
-                    StatusCode::BAD_REQUEST
-                }
-                crate::features::lineups::LineupRejectionCode::NotFound => StatusCode::NOT_FOUND,
-                crate::features::lineups::LineupRejectionCode::Forbidden => StatusCode::FORBIDDEN,
-            };
-            render_reorder_response(&lists, status, None, Some(&rejection.message)).await
+            let status = rejection_status(rejection.code);
+            render_reorder_response(lists, status, None, Some(&rejection.message)).await
         }
         Err(LineupError::Database(error)) => {
             eprintln!("Reorder lineups failed: {error}");
             render_reorder_response(
-                &lists,
+                lists,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 None,
                 Some(GENERIC_SAVE_ERROR),

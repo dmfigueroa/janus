@@ -169,10 +169,51 @@ pub async fn reorder_lineups(
     with_seeded_lineups(lists, async move |transaction, existing| {
         let ordered_ids = resolve_complete_order(&existing, references)
             .ok_or_else(|| LineupRejection::validation("Provide every lineup exactly once."))?;
-        for (rank, lineup_id) in ordered_ids.into_iter().enumerate() {
-            storage::set_lineup_rank(transaction, lineup_id, rank as i64).await?;
-        }
-        Ok(())
+        persist_order(transaction, &ordered_ids).await
     })
     .await
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LineupMoveDirection {
+    Up,
+    Down,
+}
+
+pub(crate) async fn move_lineup(
+    lists: &Watchlists,
+    reference: LineupReference,
+    direction: LineupMoveDirection,
+) -> Result<(), LineupError> {
+    with_seeded_lineups(lists, async move |transaction, existing| {
+        let index = existing
+            .iter()
+            .position(|entry| super::matches_reference(entry, reference))
+            .ok_or_else(LineupRejection::not_found)?;
+        let neighbor = match direction {
+            LineupMoveDirection::Up => index.checked_sub(1),
+            LineupMoveDirection::Down => (index + 1 < existing.len()).then_some(index + 1),
+        };
+        let Some(neighbor) = neighbor else {
+            return Ok(());
+        };
+        let mut ordered_ids = existing
+            .iter()
+            .map(|entry| entry.identity().id)
+            .collect::<Vec<_>>();
+        ordered_ids.swap(index, neighbor);
+        persist_order(transaction, &ordered_ids).await
+    })
+    .await
+}
+
+async fn persist_order(
+    transaction: &DatabaseTransaction,
+    ordered_ids: &[i64],
+) -> Result<(), LineupError> {
+    for (rank, &lineup_id) in ordered_ids.iter().enumerate() {
+        storage::set_lineup_rank(transaction, lineup_id, rank as i64).await?;
+    }
+    Ok(())
 }

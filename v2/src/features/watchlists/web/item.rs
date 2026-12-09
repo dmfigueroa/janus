@@ -42,13 +42,20 @@ struct PosterPreviewFragment {
     poster_preview_url: Option<String>,
 }
 
-pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Html<String> {
+pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Response {
     let poster_preview_url = item_dialog::preview_url_for(&query.poster_path);
-    Html(
-        (PosterPreviewFragment { poster_preview_url })
-            .render()
-            .unwrap_or_default(),
-    )
+    let response = match (PosterPreviewFragment { poster_preview_url }).render() {
+        Ok(html) => Html(html).into_response(),
+        Err(error) => {
+            eprintln!("Poster preview render failed: {error}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Unable to render poster preview.",
+            )
+                .into_response()
+        }
+    };
+    with_api_vary(response)
 }
 
 fn is_json_content_type(headers: &HeaderMap) -> bool {

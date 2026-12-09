@@ -14,8 +14,6 @@ pub struct ManageLineupRowView {
     pub enabled: bool,
     pub can_move_up: bool,
     pub can_move_down: bool,
-    pub move_up_references: Option<String>,
-    pub move_down_references: Option<String>,
     pub row_error: Option<String>,
 }
 
@@ -34,16 +32,12 @@ impl ManageLineupsView {
         error_reference: Option<&str>,
         error_message: Option<&str>,
     ) -> Self {
-        let tokens: Vec<String> = lineups
-            .iter()
-            .map(|entry| entry.reference().to_string())
-            .collect();
         let count = lineups.len();
         let rows = lineups
             .iter()
             .enumerate()
             .map(|(index, lineup)| {
-                let mut row = row_from_lineup(lineup, index, count, &tokens);
+                let mut row = row_from_lineup(lineup, index, count);
                 if let (Some(target), Some(message)) = (error_reference, error_message)
                     && row.reference_token == target
                 {
@@ -65,18 +59,7 @@ impl ManageLineupsView {
     }
 }
 
-fn swapped_references(tokens: &[String], first: usize, second: usize) -> String {
-    let mut next = tokens.to_vec();
-    next.swap(first, second);
-    next.join(",")
-}
-
-fn row_from_lineup(
-    lineup: &Lineup,
-    index: usize,
-    count: usize,
-    tokens: &[String],
-) -> ManageLineupRowView {
+fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupRowView {
     let identity = lineup.identity();
     let reference = lineup.reference();
     let (key, is_custom, custom_id, custom_href, description) = match lineup {
@@ -115,9 +98,6 @@ fn row_from_lineup(
         enabled: identity.enabled,
         can_move_up: index > 0,
         can_move_down: index + 1 < count,
-        move_up_references: (index > 0).then(|| swapped_references(tokens, index, index - 1)),
-        move_down_references: (index + 1 < count)
-            .then(|| swapped_references(tokens, index, index + 1)),
         row_error: None,
     }
 }
@@ -230,24 +210,40 @@ impl LineupEditorView {
         name_error: Option<String>,
         general_error: Option<String>,
     ) -> Self {
+        Self::from_entries(
+            lineup_id,
+            draft,
+            watchlists.iter().map(|summary| {
+                (
+                    summary.watchlist.id,
+                    summary.watchlist.name.clone(),
+                    summary.stats.total_items,
+                )
+            }),
+            name_error,
+            general_error,
+        )
+    }
+
+    pub(crate) fn from_entries(
+        lineup_id: Option<i64>,
+        draft: LineupEditorDraft,
+        watchlists: impl IntoIterator<Item = (i64, String, usize)>,
+        name_error: Option<String>,
+        general_error: Option<String>,
+    ) -> Self {
         let is_edit = lineup_id.is_some();
         let selected_set: HashSet<i64> = draft.selected_ids.iter().copied().collect();
         let search_lower = draft.search.to_lowercase();
         let choices: Vec<LineupWatchlistChoice> = watchlists
-            .iter()
-            .map(|summary| {
-                let id = summary.watchlist.id;
+            .into_iter()
+            .map(|(id, name, total)| {
                 let checked = selected_set.contains(&id);
-                let matches_search = search_lower.is_empty()
-                    || summary
-                        .watchlist
-                        .name
-                        .to_lowercase()
-                        .contains(&search_lower);
-                let total = summary.stats.total_items;
+                let matches_search =
+                    search_lower.is_empty() || name.to_lowercase().contains(&search_lower);
                 LineupWatchlistChoice {
                     id,
-                    name: summary.watchlist.name.clone(),
+                    name,
                     item_count_label: format!(
                         "{} item{}",
                         format_count(total),
@@ -283,7 +279,7 @@ impl LineupEditorView {
             search: draft.search,
             selected_only: draft.selected_only,
             selected_count,
-            has_watchlists: !watchlists.is_empty(),
+            has_watchlists: !choices.is_empty(),
             has_visible_choices,
             choices,
             name_error,

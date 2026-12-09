@@ -23,6 +23,7 @@ pub use summary::{
 };
 pub use write::{SetWatched, SetWatchedOutcome};
 
+mod choices;
 mod delete;
 mod field_patch;
 mod item_order;

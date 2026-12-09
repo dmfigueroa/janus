@@ -123,14 +123,14 @@ pub(crate) async fn editor_watchlists(
         search.clear();
         selected_only = false;
     }
-    let data = read_lineup_management(&lists).await.map_err(|error| {
+    let watchlists = lists.counted_records().await.map_err(|error| {
         WebFailure::internal(
             "Lineup watchlist filter read failed",
             error,
             "Unable to filter watchlists.",
         )
     })?;
-    let form = LineupEditorView::from_draft(
+    let form = LineupEditorView::from_entries(
         None,
         LineupEditorDraft {
             name: String::new(),
@@ -139,7 +139,9 @@ pub(crate) async fn editor_watchlists(
             selected_only,
             surface: LineupEditorSurface::Manage,
         },
-        &data.watchlists,
+        watchlists
+            .into_iter()
+            .map(|entry| (entry.watchlist.id, entry.watchlist.name, entry.total_items)),
         None,
         None,
     );

@@ -63,6 +63,12 @@ directory must be mounted, including WAL/SHM sidecars.
   name, description and order mode, then refreshes the header in place.
 - `POST /watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
   semantics.
+- `POST /rotations/move`: moves one lineup up or down against the current order inside
+  an immediate transaction. Arrow controls send only `reference` and `direction`;
+  `/rotations/reorder` retains complete-order requests for drag-and-drop and JSON callers.
+- `/rotations/editor-watchlists` and `/search/watchlists`: filter destination choices
+  without building lineups or loading cover and next-item metadata. The lineup editor
+  and move picker read records and counts in one transaction; search needs records only.
 - `/watchlists/{id}/reorder`: atomic custom-order moves from web drag or keyboard intents.
 - `POST /watchlists/{id}/pause`, `/resume`, and `/skip`: pause stamps once, resume clears that stamp, and skip moves an unpaused list to the back of the rotation. HTMX refreshes Watch Now or the home grid. JSON callers receive the structured result.
 - `GET /watchlists/{id}/delete` and `POST /watchlists/{id}/delete`: confirmation dialog and delete. A missing id is `404` with `Watchlist not found.` JSON callers receive `{ watchlistId, name }` from GET and `{ success, code, message, watchlistId }` from a successful POST. Non-HTMX HTML answers `303` to `/watchlists`. HTMX from the detail page answers `200` with `HX-Redirect: /watchlists`. HTMX from a home card answers `200` with `HX-Reswap: none`, swaps an OOB `Watchlist deleted` notification, closes the dialog via `dialog-close`, and refreshes the grid. Watch Now and a custom lineup detail refresh on `watchlist-deleted`.

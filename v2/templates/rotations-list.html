@@ -76,9 +76,9 @@
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} up"
           data-lineup-move="-1"
-          {% if let Some(refs) = row.move_up_references %}
-          hx-post="/rotations/reorder"
-          hx-vals='{"references":"{{ refs }}","moved":"{{ row.reference_token }}"}'
+          {% if row.can_move_up %}
+          hx-post="/rotations/move"
+          hx-vals='{"reference":"{{ row.reference_token }}","direction":"up"}'
           hx-target="#lineup-reorder"
           hx-swap="innerHTML"
           hx-sync="#lineup-reorder:queue all"
@@ -106,9 +106,9 @@
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} down"
           data-lineup-move="1"
-          {% if let Some(refs) = row.move_down_references %}
-          hx-post="/rotations/reorder"
-          hx-vals='{"references":"{{ refs }}","moved":"{{ row.reference_token }}"}'
+          {% if row.can_move_down %}
+          hx-post="/rotations/move"
+          hx-vals='{"reference":"{{ row.reference_token }}","direction":"down"}'
           hx-target="#lineup-reorder"
           hx-swap="innerHTML"
           hx-sync="#lineup-reorder:queue all"

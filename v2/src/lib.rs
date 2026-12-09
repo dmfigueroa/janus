@@ -109,6 +109,10 @@ pub fn database_router_with_providers(
                 axum::routing::post(features::lineups::web::enable_lineup_submit),
             )
             .route(
+                "/rotations/move",
+                axum::routing::post(features::lineups::web::move_lineup_submit),
+            )
+            .route(
                 "/rotations/reorder",
                 axum::routing::post(features::lineups::web::reorder_lineups_submit),
             )

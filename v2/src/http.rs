@@ -267,7 +267,19 @@ pub fn render_notification_oob(
 }
 
 pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
-    let html = render_notification_oob(message, None).unwrap_or_default();
+    let html = match render_notification_oob(message, None) {
+        Ok(html) => html,
+        Err(error) => {
+            eprintln!("Notification render failed: {error}");
+            return with_api_vary(
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Unable to render notification.",
+                )
+                    .into_response(),
+            );
+        }
+    };
     let mut response = (StatusCode::OK, Html(html)).into_response();
     response.headers_mut().insert(
         HeaderName::from_static("hx-reswap"),

@@ -549,3 +549,63 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
     );
     assert!(lists.record(42).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn delete_confirmation_patterns_match_literal_names_with_punctuation() {
+    let fixture = Fixture::v1().await;
+    let lists = open(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    for name in [
+        "Sci-Fi",
+        "Movies (2026) [a-z] .+?",
+        "Books | Comics {new} \\ 🚀",
+        "A/B & <C>",
+    ] {
+        lists
+            .0
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE watchlists SET name=? WHERE id=41",
+                vec![name.into()],
+            ))
+            .await
+            .unwrap();
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41/delete")
+                    .header("accept", "text/html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body(response).await;
+        let output =
+            std::process::Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
+                .args([
+                    "-e",
+                    r#"
+                const assert = require('node:assert/strict');
+                const { JSDOM } = require('jsdom');
+                const document = new JSDOM(process.argv[1]).window.document;
+                const pattern = document.querySelector('#watchlist-delete-confirm').pattern;
+                const expression = new RegExp('^(?:' + pattern + ')$', 'v');
+                assert.ok(expression.test(process.argv[2]));
+                assert.ok(expression.test('  ' + process.argv[2] + '  '));
+                assert.ok(!expression.test('wrong name'));
+            "#,
+                ])
+                .arg(html)
+                .arg(name)
+                .output()
+                .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

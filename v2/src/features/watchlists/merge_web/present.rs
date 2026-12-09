@@ -185,7 +185,10 @@ pub(super) fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) 
     let Ok(shell) = MergeShell.render() else {
         return internal_html("merge shell");
     };
-    let notice = crate::http::render_notification_oob(SUCCESS_NOTICE, None).unwrap_or_default();
+    let notice = match crate::http::render_notification_oob(SUCCESS_NOTICE, None) {
+        Ok(notice) => notice,
+        Err(error) => return internal(format, error),
+    };
     html_response(StatusCode::OK, shell + &notice, Some(FINISHED_TRIGGER))
 }
 

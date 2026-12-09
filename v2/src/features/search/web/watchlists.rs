@@ -29,7 +29,7 @@ pub(crate) async fn watchlists(
     format: ResponseFormat,
     Query(query): Query<WatchlistFilterQuery>,
 ) -> Response {
-    let summaries = match state.lists.all_summaries().await {
+    let summaries = match state.lists.records().await {
         Ok(summaries) => summaries,
         Err(error) => {
             eprintln!("Search watchlist filter failed: {error}");

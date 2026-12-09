@@ -233,7 +233,7 @@ pub(super) fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -
         .parse::<f64>()
         .ok()
         .filter(|rating| *rating > 0.0);
-    let watchlists = last_added_choices(summaries);
+    let watchlists = last_added_choices(summaries.iter().map(|summary| &summary.watchlist));
     let (notice_media, notice_items) = addition_notice(&query.media_type);
     DetailView {
         provider: query.provider.clone(),
