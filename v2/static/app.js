@@ -1,3 +1,5 @@
+import { createPageController } from "@janus/page-events";
+
 const COPY_RESET_MS = 2000;
 const htmxInternalData = "htmx-internal-data";
 const menuReturnTargets = new WeakMap();
@@ -197,16 +199,18 @@ function restoreAfterSwap(event) {
   }
 }
 
+const { signal } = createPageController();
+
 sweepBrokenImages();
-document.addEventListener("error", handleBrokenImage, true);
-document.addEventListener("click", handleDocumentClick);
-document.addEventListener("cancel", blockCancelWhileRequesting, true);
-document.addEventListener("close", handleDialogClose, true);
-document.addEventListener("dialog-close", closeTriggeredDialog);
-document.addEventListener("dialog-open", openTriggeredDialog);
-document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap);
-document.addEventListener("htmx:beforeSwap", captureExpandedRuns);
-document.addEventListener("htmx:afterSwap", restoreAfterSwap);
-document.addEventListener("htmx:sendError", showSendError);
-document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
-document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue);
+document.addEventListener("error", handleBrokenImage, { capture: true, signal });
+document.addEventListener("click", handleDocumentClick, { signal });
+document.addEventListener("cancel", blockCancelWhileRequesting, { capture: true, signal });
+document.addEventListener("close", handleDialogClose, { capture: true, signal });
+document.addEventListener("dialog-close", closeTriggeredDialog, { signal });
+document.addEventListener("dialog-open", openTriggeredDialog, { signal });
+document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
+document.addEventListener("htmx:beforeSwap", captureExpandedRuns, { signal });
+document.addEventListener("htmx:afterSwap", restoreAfterSwap, { signal });
+document.addEventListener("htmx:sendError", showSendError, { signal });
+document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess, { signal });
+document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue, { signal });

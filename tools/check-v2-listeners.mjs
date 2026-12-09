@@ -112,6 +112,26 @@ function eventNameLiteral(firstArg) {
   return match ? match[1] : null;
 }
 
+function hasSignalOption(optionsArg) {
+  if (!optionsArg || !optionsArg.startsWith("{") || !optionsArg.endsWith("}")) return false;
+  return /(?:^|[{,\s])signal(?:\s*:|\s*[,}])/.test(optionsArg);
+}
+
+function isAbortOnceListener(args) {
+  return eventNameLiteral(args[0]) === "abort" && /\bonce\s*:\s*true\b/.test(args[2] ?? "");
+}
+
+export function checkListenerSignals(filePath, source) {
+  const calls = extractAddEventListenerCalls(source);
+  return calls.flatMap(({ args }) => {
+    const eventName = eventNameLiteral(args[0]);
+    if (!eventName || isAbortOnceListener(args) || hasSignalOption(args[2])) return [];
+    return [
+      `${filePath}: addEventListener("${eventName}", ...) must pass an options object with { signal } from AbortController (or createPageController() from "@janus/page-events") so listeners tear down cleanly instead of leaking or using boolean capture flags.`,
+    ];
+  });
+}
+
 export function checkPageHideTeardown(filePath, source) {
   if (filePath === "static/page-events.js") return [];
   const calls = extractAddEventListenerCalls(source);
@@ -124,4 +144,8 @@ export function checkPageHideTeardown(filePath, source) {
       `${filePath}: Do not abort listeners or pass { once: true } on pagehide; back-forward cache restores keep the document alive without rerunning modules. Use createPageController() from "@janus/page-events" instead.`,
     ];
   });
+}
+
+export function checkListeners(filePath, source) {
+  return [...checkListenerSignals(filePath, source), ...checkPageHideTeardown(filePath, source)];
 }

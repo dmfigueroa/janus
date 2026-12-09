@@ -131,7 +131,7 @@ class WatchlistReorder extends HTMLElement {
           if (event.detail.successful) resolve();
           else reject(new Error("Request failed."));
         },
-        { once: true },
+        { once: true, signal: this.#events?.signal },
       );
       source.dispatchEvent(new CustomEvent(trigger, { bubbles: true }));
     });

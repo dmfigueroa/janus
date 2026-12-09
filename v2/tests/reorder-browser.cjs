@@ -11,6 +11,7 @@ const {
   whenReorderSettled,
   whenStatus,
 } = require("./reorder-browser-fixtures.cjs");
+const { pageEvents, source: moduleSource } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 test("keyboard reorder saves intent and restores authoritative order and focus after failure", async () => {
@@ -157,7 +158,7 @@ test("collapsed watched groups reject incoming drops while expanded groups accep
   );
   const { window } = dom;
   window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  window.eval(`${pageEvents()}\n${moduleSource("static/app.js")}`);
   installReorderModules(window);
   const timelineElement = window.document.querySelector("watchlist-reorder");
   const group = window.document.querySelector("details");

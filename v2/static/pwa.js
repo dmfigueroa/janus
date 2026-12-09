@@ -1,3 +1,6 @@
+import { createPageController } from "@janus/page-events";
+
+const { signal } = createPageController();
 let registration = null;
 let waitingWorker = null;
 let reloadRequested = false;
@@ -28,11 +31,15 @@ function requestUpdate() {
 function handleUpdateFound() {
   const worker = registration?.installing;
   if (!worker) return;
-  worker.addEventListener("statechange", () => {
-    if (worker.state === "installed" && navigator.serviceWorker.controller) {
-      showUpdatePrompt(worker);
-    }
-  });
+  worker.addEventListener(
+    "statechange",
+    () => {
+      if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        showUpdatePrompt(worker);
+      }
+    },
+    { signal },
+  );
 }
 
 function handleRegistration(registered) {
@@ -40,8 +47,8 @@ function handleRegistration(registered) {
   if (registered.waiting && navigator.serviceWorker.controller) {
     showUpdatePrompt(registered.waiting);
   }
-  registered.addEventListener("updatefound", handleUpdateFound);
-  navigator.serviceWorker.addEventListener("controllerchange", reloadAfterUpdate);
+  registered.addEventListener("updatefound", handleUpdateFound, { signal });
+  navigator.serviceWorker.addEventListener("controllerchange", reloadAfterUpdate, { signal });
   registered.update().catch((error) => {
     console.error("PWA startup update check failed:", error);
   });
@@ -56,17 +63,21 @@ function registerServiceWorker() {
     });
 }
 
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  if (!target.closest("[data-pwa-update]")) return;
-  requestUpdate();
-});
+document.addEventListener(
+  "click",
+  (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest("[data-pwa-update]")) return;
+    requestUpdate();
+  },
+  { signal },
+);
 
 if ("serviceWorker" in navigator) {
   if (document.readyState === "complete") {
     registerServiceWorker();
   } else {
-    window.addEventListener("load", registerServiceWorker, { once: true });
+    window.addEventListener("load", registerServiceWorker, { once: true, signal });
   }
 }
