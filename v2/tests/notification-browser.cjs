@@ -55,6 +55,29 @@ for (const browserName of browserNames) {
         });
         assert.equal(eightSecondDuration, "8s");
 
+        const pausedOnHiddenTab = await page.evaluate(() => {
+          const notification = document.getElementById("notification");
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "hidden",
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+          const paused = notification.classList.contains("is-paused");
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "visible",
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+          return paused;
+        });
+        assert.equal(pausedOnHiddenTab, true);
+        assert.equal(
+          await page.evaluate(() =>
+            document.getElementById("notification").classList.contains("is-paused"),
+          ),
+          false,
+        );
+
         await page.evaluate(() => {
           const notification = document.getElementById("notification");
           notification.innerHTML = "";
