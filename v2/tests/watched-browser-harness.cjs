@@ -1,33 +1,10 @@
-const { JSDOM } = require("jsdom");
-const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
-const { patchCssEscape, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 const { page } = require("./watched-browser-page.cjs");
 
 const root = path.resolve(__dirname, "..");
 const pageUrl = "/watchlists/41?unwatched=false";
-
-function whenHtmxLoaded(window) {
-  return new Promise((resolve) => {
-    window.document.addEventListener("htmx:load", () => resolve(), { once: true });
-  });
-}
-
-function waitFor(predicate) {
-  const deadline = Date.now() + 2000;
-  return new Promise((resolve, reject) => {
-    const timer = setInterval(() => {
-      if (predicate()) {
-        clearInterval(timer);
-        resolve();
-      } else if (Date.now() > deadline) {
-        clearInterval(timer);
-        reject(new Error("timed out waiting for the watched request to settle"));
-      }
-    }, 10);
-  });
-}
 
 async function openPage(respond, html = page(false)) {
   const requests = [];
@@ -38,6 +15,11 @@ async function openPage(respond, html = page(false)) {
       body += chunk;
     });
     request.on("end", async () => {
+      if (!request.headers["hx-request"]) {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(html);
+        return;
+      }
       let release = () => {};
       const held = new Promise((resolve) => {
         release = resolve;
@@ -49,46 +31,77 @@ async function openPage(respond, html = page(false)) {
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(html, {
-    url: `http://127.0.0.1:${server.address().port}${pageUrl}`,
-    runScripts: "outside-only",
-  });
-  const { window } = dom;
-  patchCssEscape(window);
-  patchXPathEvaluate(window);
-  const ready = whenHtmxLoaded(window);
-  window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/watched.js"), "utf8"));
-  await ready;
+  const browserName = process.env.PLAYWRIGHT_BROWSERS?.split(",")[0]?.trim() || "chromium";
+  const browser = await launchPinnedBrowser(browserName);
+  const browserPage = await browser.newPage();
+  await browserPage.goto(`http://127.0.0.1:${server.address().port}${pageUrl}`);
+  await browserPage.addScriptTag({ path: path.join(root, "static/vendor/htmx.min.js") });
+  await browserPage.addScriptTag({ path: path.join(root, "static/watched.js") });
   return {
-    window,
+    page: browserPage,
     requests,
     releases,
     close: async () => {
-      dom.window.close();
+      await browserPage.close();
+      await browser.close();
       await new Promise((resolve) => server.close(resolve));
     },
   };
 }
 
-function click(window, selector) {
-  window.document
-    .querySelector(selector)
-    .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+function click(page, selector) {
+  return page.evaluate((selector) => {
+    document
+      .querySelector(selector)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  }, selector);
 }
 
-function pressed(window) {
-  return window.document.querySelector(".item-status").getAttribute("aria-pressed");
+function pressed(page) {
+  return page.evaluate(
+    () => document.querySelector(".item-status")?.getAttribute("aria-pressed") ?? "",
+  );
 }
 
-function progressText(window) {
-  return window.document.getElementById("watchlist-progress").textContent;
+function progressText(page) {
+  return page.evaluate(() => document.getElementById("watchlist-progress")?.textContent ?? "");
 }
 
-function afterSettle(window) {
-  return new Promise((resolve) => {
-    window.document.addEventListener("htmx:afterSettle", resolve, { once: true });
-  });
+function attribute(page, selector, name) {
+  return page.evaluate(
+    ([selector, name]) => document.querySelector(selector)?.getAttribute(name) ?? null,
+    [selector, name],
+  );
 }
 
-module.exports = { afterSettle, click, openPage, pageUrl, pressed, progressText, waitFor };
+function hasClass(page, selector, name) {
+  return page.evaluate(
+    ([selector, name]) => document.querySelector(selector)?.classList.contains(name) ?? false,
+    [selector, name],
+  );
+}
+
+function isHidden(page, selector) {
+  return page.evaluate((selector) => document.querySelector(selector)?.hidden ?? false, selector);
+}
+
+async function waitFor(predicate, message = "condition") {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`timed out waiting for ${message}`);
+}
+
+module.exports = {
+  attribute,
+  click,
+  hasClass,
+  isHidden,
+  openPage,
+  pageUrl,
+  pressed,
+  progressText,
+  waitFor,
+};
