@@ -13,6 +13,13 @@ const openerFrom = (event) =>
   requestElement(event)?.closest("[data-watchlist-delete-open]") || null;
 const formFrom = (event) => requestElement(event)?.closest("#watchlist-delete-form") || null;
 
+function actionsTrigger(opener) {
+  return (
+    opener.closest("[data-watchlist-actions]")?.querySelector("[data-watchlist-actions-trigger]") ??
+    opener
+  );
+}
+
 function setBusy(form, busy) {
   const footer = form.querySelector("[data-watchlist-delete-footer]");
   if (!footer) return;
@@ -75,6 +82,7 @@ function connectWatchlistDeleteDialog(dialog) {
     openSelector: "[data-watchlist-delete-open]",
     guardStaleSwap: true,
     openerError: "any",
+    focusFromOpener: actionsTrigger,
   });
   if (!lazyDialog) return;
   const { signal } = lazyDialog;

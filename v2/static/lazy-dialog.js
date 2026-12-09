@@ -55,9 +55,15 @@ function onAfterSwap(
 }
 
 function onDialogClose(state) {
-  if (!state.skipReturnFocus && state.returnFocus?.isConnected) state.returnFocus.focus();
+  const target = state.skipReturnFocus ? null : state.returnFocus;
   state.returnFocus = null;
   state.skipReturnFocus = false;
+  if (!target?.isConnected) return;
+  // Native dialog close focus fixup runs after this event and would override
+  // a synchronous restore, so hand focus back on the next microtask.
+  queueMicrotask(() => {
+    if (target.isConnected) target.focus();
+  });
 }
 
 function bindStaleGuard(lazyDialog, signal) {
