@@ -1,11 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
-const fs = require("node:fs");
-const path = require("node:path");
 const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const { source } = require("./dialog-browser-modules.cjs");
-const root = path.resolve(__dirname, "..");
 
 function searchPage() {
   return `
@@ -49,37 +46,35 @@ function detailFragment() {
         <input type="hidden" name="mediaType" value="movie" />
         <input type="hidden" name="title" value="Local Screening" />
         <input type="hidden" name="releaseDate" value="2026-05-14" />
-        <div class="search-watchlist" data-watchlist-combobox>
-          <label class="search-add-label" for="search-watchlist-input">Watchlist</label>
-          <input type="hidden" id="search-watchlist" name="watchlistId" value="" data-watchlist-value data-order="" />
-          <input id="search-watchlist-input" type="text" role="combobox" data-watchlist-input value="" />
-          <span class="search-watchlist-indicators">
-            <button type="button" data-watchlist-clear aria-label="Clear watchlist" hidden>Clear</button>
-            <button type="button" data-watchlist-trigger aria-label="Open watchlist list">Open</button>
-          </span>
-          <ul id="search-watchlist-listbox" role="listbox" data-watchlist-listbox hidden>
-            <li role="option" id="opt-42" data-value="42" data-order="release" aria-selected="false">Release Queue</li>
-            <li role="option" id="opt-41" data-value="41" data-order="custom" aria-selected="false">Custom Queue</li>
+        <div class="search-watchlist">
+          <label class="search-add-label" for="search-watchlist-filter">Watchlist</label>
+          <div class="search-watchlist-field">
+            <input id="search-watchlist-filter" type="search" name="q" hx-get="/search/watchlists" />
+            <button type="button" class="search-watchlist-clear" aria-label="Clear watchlist choice">Clear</button>
+          </div>
+          <ul id="search-watchlist-options" class="search-watchlist-listbox">
+            <li class="search-watchlist-option">
+              <label><input class="visually-hidden" type="radio" name="watchlistId" value="42" data-order="release" required /> Release Queue</label>
+            </li>
+            <li class="search-watchlist-option">
+              <label><input class="visually-hidden" type="radio" name="watchlistId" value="41" data-order="custom" required /> Custom Queue</label>
+            </li>
           </ul>
-          <p data-watchlist-empty hidden>No watchlists match.</p>
         </div>
-        <fieldset id="search-insertion" data-custom="false" hidden disabled>
+        <fieldset id="search-insertion">
           <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
           <label><input type="radio" name="insertionPosition" value="end" /> End</label>
         </fieldset>
-        <button type="submit" class="search-add-submit" disabled>Add</button>
+        <button type="submit" class="search-add-submit">Add</button>
       </form>
     </div>`;
 }
 
 function installSearchModules(window) {
   window.matchMedia = () => ({ matches: true });
-  const combobox = fs
-    .readFileSync(path.join(root, "static/search-watchlist-combobox.js"), "utf8")
-    .replaceAll(/^export /gm, "");
   const dialog = source("static/search-dialog.js");
   const notification = `const showNotification = (() => {\n${source("static/notification.js")}\nreturn showNotification;\n})();`;
-  window.eval(`${notification}\n${combobox}\n${dialog}`);
+  window.eval(`${notification}\n${dialog}`);
 }
 
 function openPage() {
@@ -141,7 +136,7 @@ test("validation swap keeps dialog open, focuses invalid year, and typing clears
   dom.window.close();
 });
 
-test("creating a custom item hands off to the detail sheet, syncs custom order, announces success, and restores opener focus", () => {
+test("creating a custom order item hands off to the detail sheet with a required native choice", () => {
   const { dom, window, click, emit } = openPage();
   const opener = window.document.getElementById("open-custom");
   opener.focus();
@@ -154,24 +149,13 @@ test("creating a custom item hands off to the detail sheet, syncs custom order, 
 
   assert.equal(window.document.getElementById("custom-item-dialog").open, false);
   assert.equal(searchDialog.open, true);
-  assert.equal(window.document.getElementById("search-insertion").hidden, true);
-  assert.equal(window.document.querySelector(".search-add-submit").disabled, true);
-
-  const customOption = window.document.getElementById("opt-41");
-  customOption.dispatchEvent(
-    new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+  const choices = window.document.querySelectorAll("input[name='watchlistId']");
+  assert.equal(choices.length, 2);
+  assert.equal(
+    [...choices].every((choice) => choice.required),
+    true,
   );
-  assert.equal(window.document.getElementById("search-watchlist").value, "41");
-  assert.equal(window.document.getElementById("search-insertion").hidden, false);
   assert.equal(window.document.querySelector(".search-add-submit").disabled, false);
-  const clear = window.document.querySelector("[data-watchlist-clear]");
-  assert.equal(clear.hidden, false);
-
-  clear.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-  assert.equal(window.document.getElementById("search-watchlist").value, "");
-  assert.equal(window.document.getElementById("search-insertion").hidden, true);
-  assert.equal(window.document.querySelector(".search-add-submit").disabled, true);
-  assert.equal(clear.hidden, true);
 
   emit("search-added", { message: "Added to watchlist" });
   assert.equal(searchDialog.open, false);

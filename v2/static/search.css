@@ -480,7 +480,12 @@
   margin-bottom: calc(var(--size-2) - var(--size-1) / 2);
 }
 
-.search-watchlist [data-watchlist-input] {
+.search-watchlist-field {
+  position: relative;
+  display: grid;
+}
+
+#search-watchlist-filter {
   width: 100%;
   min-height: var(--control-size);
   padding-block: 0;
@@ -491,15 +496,10 @@
   font-size: var(--font-size-sm);
 }
 
-.search-watchlist-indicators {
+.search-watchlist-clear {
   position: absolute;
   inset-inline-end: calc(var(--size-2) + var(--size-1));
   bottom: var(--size-1);
-  display: flex;
-  align-items: center;
-}
-
-.search-watchlist-indicators button {
   display: grid;
   place-items: center;
   width: var(--size-7);
@@ -517,20 +517,12 @@
     color var(--motion-duration) var(--ease-out);
 }
 
-.search-watchlist-indicators button:active {
+.search-watchlist-clear:active {
   transform: scale(var(--press-scale));
 }
 
-.search-watchlist-trigger svg {
-  transition: transform var(--motion-duration) var(--ease-out);
-}
-
-.search-watchlist:has([data-watchlist-input][aria-expanded="true"]) .search-watchlist-trigger svg {
-  transform: rotate(180deg);
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .search-watchlist-indicators button:hover {
+  .search-watchlist-clear:hover {
     background: var(--bg-subtle);
     color: var(--fg-default);
   }
@@ -555,6 +547,7 @@
   list-style: none;
   transform-origin: top center;
   opacity: 1;
+  display: none;
   transition-property: opacity, display;
   transition-duration: var(--motion-duration);
   transition-timing-function: var(--ease-out);
@@ -565,14 +558,13 @@
   }
 }
 
-.search-watchlist-listbox[hidden] {
-  opacity: 0;
-  pointer-events: none;
-  transition-duration: var(--motion-duration-popover-exit);
+.search-watchlist:focus-within .search-watchlist-listbox {
+  display: block;
 }
 
-.search-watchlist-listbox [role="option"] {
+.search-watchlist-option label {
   display: flex;
+  gap: var(--size-2);
   align-items: center;
   padding: var(--size-2) var(--size-3);
   border-radius: calc(var(--radius-control) - var(--size-1) / 2);
@@ -581,36 +573,48 @@
   transition: background-color var(--motion-duration-fast) ease;
 }
 
-.search-watchlist-listbox [role="option"].is-active,
-.search-watchlist-listbox [role="option"]:active {
+.search-watchlist-option label:active {
   background: var(--bg-subtle);
 }
 
+.search-watchlist-option label:has(input:focus-visible) {
+  outline: var(--border-size-2) solid var(--accent);
+  outline-offset: calc(var(--border-size-2) * -1);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .search-watchlist-listbox [role="option"]:hover {
+  .search-watchlist-option label:hover {
     background: var(--bg-subtle);
   }
 }
 
-.search-watchlist-listbox [role="option"][aria-selected="true"] {
+.search-watchlist-option:has(input:checked) label {
   color: var(--accent);
   font-weight: var(--font-weight-medium);
 }
 
+.search-watchlist-badge {
+  margin-inline-start: auto;
+  padding: var(--size-1) var(--size-2);
+  border-radius: var(--radius-round);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.search-watchlist-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .search-watchlist-empty {
-  position: absolute;
-  top: calc(100% + var(--size-1));
-  right: 0;
-  left: 0;
-  z-index: var(--layer-2);
   margin: 0;
   padding: var(--size-2) var(--size-3);
-  border: var(--border-size-1) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
   color: var(--fg-muted);
   font-size: var(--font-size-sm);
-  box-shadow: var(--shadow-lg);
 }
 
 #search-dialog .button-primary.search-add-submit {
@@ -766,10 +770,6 @@
     }
   }
 
-  .search-watchlist-listbox[hidden] {
-    transform: scale(var(--popover-scale));
-  }
-
   #search-dialog.dialog {
     opacity: 1;
     transform: translate3d(0, 100%, 0);
@@ -859,10 +859,6 @@
   aspect-ratio: 2 / 3;
 }
 
-#search-dialog fieldset[data-custom="false"] {
-  display: none;
-}
-
 #search-dialog fieldset {
   display: grid;
   gap: var(--size-2);
@@ -878,6 +874,16 @@
   gap: var(--size-2);
   align-items: center;
   min-height: calc(var(--size-7) + var(--size-2) + var(--size-1));
+}
+
+#search-dialog #search-insertion {
+  display: none;
+}
+
+#search-dialog
+  .search-add-form:has([name="watchlistId"][data-order="custom"]:checked)
+  #search-insertion {
+  display: grid;
 }
 
 @media (min-width: 48rem) {
@@ -946,13 +952,13 @@
     font-size: 1rem;
   }
 
-  .search-watchlist [data-watchlist-input] {
+  #search-watchlist-filter {
     min-height: var(--control-size-lg);
     padding-inline-end: calc(var(--control-size-lg) * 2);
     font-size: 1rem;
   }
 
-  .search-watchlist-indicators {
+  .search-watchlist-clear {
     inset-inline-end: 0;
     bottom: 0;
   }
@@ -964,12 +970,12 @@
   }
 
   .search-tabs a,
-  .search-watchlist-listbox [role="option"],
+  .search-watchlist-option label,
   .search-custom-button-compact {
     min-height: var(--control-size-lg);
   }
 
-  .search-watchlist-indicators button,
+  .search-watchlist-clear,
   #search-dialog .dialog-close {
     width: var(--control-size-lg);
     height: var(--control-size-lg);
@@ -983,13 +989,9 @@
   .search-hit button:hover .search-poster img,
   .search-hit button:active,
   .search-custom-button:active:not(:disabled),
-  .search-watchlist-indicators button:active,
+  .search-watchlist-clear:active,
   #search-dialog .button-primary.search-add-submit:active:not(:disabled) {
     transform: none;
-  }
-
-  .search-watchlist-trigger svg {
-    transition: none;
   }
 
   .search-form .htmx-indicator,

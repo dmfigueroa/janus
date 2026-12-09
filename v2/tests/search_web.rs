@@ -336,14 +336,15 @@ async fn search_web_detail_sheet_tv_markup() {
     assert!(detail.contains("all available episodes"));
     assert!(detail.contains("hx-post=\"/search/add\""));
     assert!(detail.contains("commandfor=\"search-dialog\""));
-    assert!(detail.contains("data-watchlist-combobox"));
-    assert!(detail.contains("role=\"combobox\""));
-    assert!(detail.contains("id=\"search-watchlist-listbox\""));
+    assert!(detail.contains("id=\"search-watchlist-options\""));
     assert!(detail.contains("name=\"watchlistId\""));
+    assert!(detail.contains("required"));
+    assert!(detail.contains("hx-get=\"/search/watchlists\""));
+    assert!(detail.contains("hx-trigger=\"input changed delay:150ms, search\""));
     assert!(detail.contains("search-meta-badge"));
     assert!(detail.contains("search-meta-star"));
-    assert!(!detail.contains("aria-selected=\"true\""));
-    assert!(detail.contains("search-add-submit\" disabled"));
+    assert!(!detail.contains("checked"));
+    assert!(detail.contains("<button type=\"submit\" class=\"button-primary search-add-submit\">"));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 
@@ -381,11 +382,50 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let custom_option = detail.find("data-value=\"41\"").unwrap();
-    let release_option = detail.find("data-value=\"42\"").unwrap();
+    let custom_option = detail.find("value=\"41\"").unwrap();
+    let release_option = detail.find("value=\"42\"").unwrap();
     assert!(release_option < custom_option, "last added list first");
-    assert!(!detail.contains("aria-selected=\"true\""));
+    assert!(!detail.contains("checked"));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_watchlist_filter_fragment() {
+    let harness = Harness::new(vec![]).await;
+
+    let (status, _, all) = send(&harness.app, "GET", "/search/watchlists", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(all.contains("value=\"41\""));
+    assert!(all.contains("value=\"42\""));
+    assert!(!all.contains("No watchlists match."));
+    assert!(!all.contains("checked"));
+
+    let (status, _, cafe) = send(&harness.app, "GET", "/search/watchlists?q=caf", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(cafe.contains("value=\"41\""));
+    assert!(!cafe.contains("value=\"42\""));
+
+    let (status, _, empty) = send(&harness.app, "GET", "/search/watchlists?q=zzz", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(empty.contains("No watchlists match."));
+
+    let (status, _, pinned) = send(
+        &harness.app,
+        "GET",
+        "/search/watchlists?watchlistId=41&q=zzz",
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(pinned.contains("data-selected"));
+    assert!(pinned.contains("checked"));
+    assert_eq!(
+        pinned.matches("value=\"41\"").count(),
+        1,
+        "selected option is pinned once"
+    );
+    assert!(pinned.contains("No watchlists match."));
 }
 
 #[tokio::test]

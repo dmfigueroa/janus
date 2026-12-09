@@ -2,6 +2,7 @@ mod form;
 mod json;
 mod respond;
 mod view;
+mod watchlists;
 
 use form::{
     AddForm, normalize_creatable_media_type, parse_addition, parse_custom_web_addition, validation,
@@ -12,6 +13,8 @@ use view::{
     CustomFormView, CustomItemFormTemplate, SearchDetail, SearchPage, SearchResults, SearchScreen,
     detail_json, detail_view, search_view,
 };
+
+pub(crate) use watchlists::watchlist_options;
 
 use crate::features::watchlists::addition::{add_custom_item, add_provider_media, new_custom_id};
 use crate::features::watchlists::{ItemTitle, ReleaseDate};

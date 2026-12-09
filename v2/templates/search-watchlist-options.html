@@ -1,0 +1,33 @@
+{% match view.selected %}{% when Some with (list) %}
+<li class="search-watchlist-option" data-selected>
+  <label>
+    <input
+      type="radio"
+      class="visually-hidden"
+      name="watchlistId"
+      value="{{ list.id }}"
+      data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+      checked
+      required
+    />
+    <span class="search-watchlist-name">{{ list.name }}</span>
+    <span class="search-watchlist-badge">Selected</span>
+  </label>
+</li>
+{% when None %}{% endmatch %} {% for list in view.matches %}
+<li class="search-watchlist-option">
+  <label>
+    <input
+      type="radio"
+      class="visually-hidden"
+      name="watchlistId"
+      value="{{ list.id }}"
+      data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+      required
+    />
+    <span class="search-watchlist-name">{{ list.name }}</span>
+  </label>
+</li>
+{% endfor %} {% if view.no_matches %}
+<li class="search-watchlist-empty" role="presentation">No watchlists match.</li>
+{% endif %}

@@ -12,7 +12,6 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
     "watchlist-reorder-groups.js",
     "watchlist-dialog.js",
     "item-edit-fields.js",
-    "search-watchlist-combobox.js",
     "vendor/htmx.min.js",
     "vendor/open-props.min.css",
     "favicon.png",

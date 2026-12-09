@@ -1,4 +1,3 @@
-import { bindWatchlistComboboxes } from "@janus/search-watchlist-combobox";
 import { showNotification } from "@janus/notification";
 
 const GENERIC_CUSTOM_ERROR = "Unable to create custom item. Please try again.";
@@ -65,24 +64,6 @@ function openCustomDialog(trigger) {
   if (titleInput instanceof HTMLElement) titleInput.focus();
 }
 
-function syncInsertion(dialog) {
-  const value = dialog.querySelector("#search-watchlist");
-  const fieldset = dialog.querySelector("#search-insertion");
-  const submit = dialog.querySelector(".search-add-submit");
-  const selected = value instanceof HTMLInputElement && value.value !== "";
-  if (submit instanceof HTMLButtonElement) submit.disabled = !selected;
-  if (!(value instanceof HTMLInputElement) || !(fieldset instanceof HTMLFieldSetElement)) return;
-  const custom = selected && value.dataset.order === "custom";
-  fieldset.dataset.custom = custom ? "true" : "false";
-  fieldset.hidden = !custom;
-  fieldset.disabled = !custom;
-  if (custom) return;
-  const beginning = fieldset.querySelector("input[value='beginning']");
-  const end = fieldset.querySelector("input[value='end']");
-  if (beginning instanceof HTMLInputElement) beginning.checked = false;
-  if (end instanceof HTMLInputElement) end.checked = false;
-}
-
 function onClick(event) {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -136,14 +117,12 @@ function onSwap(event) {
   const dialog = searchDialog();
   if (!dialog) return;
   bindDialog(dialog);
-  bindWatchlistComboboxes(dialog, () => syncInsertion(dialog));
   if (!dialog.open) {
     if (!returnFocus) {
       returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     dialog.showModal();
   }
-  syncInsertion(dialog);
   const focus = dialog.querySelector("[autofocus]");
   if (focus instanceof HTMLElement) focus.focus();
 }
@@ -153,13 +132,6 @@ function onCustomCreated() {
   returnFocus = customReturnFocus;
   customReturnFocus = null;
   if (dialog?.open) dialog.close();
-}
-
-function onChange(event) {
-  const target = event.target;
-  if (!(target instanceof HTMLInputElement) || target.id !== "search-watchlist") return;
-  const dialog = searchDialog();
-  if (dialog) syncInsertion(dialog);
 }
 
 function onAdded(event) {
@@ -196,7 +168,6 @@ document.addEventListener("input", onInput, { signal: listener.signal });
 document.addEventListener("htmx:afterSwap", onSwap, { signal: listener.signal });
 document.addEventListener("htmx:responseError", onTransportError, { signal: listener.signal });
 document.addEventListener("htmx:sendError", onTransportError, { signal: listener.signal });
-document.addEventListener("change", onChange, { signal: listener.signal });
 document.addEventListener("custom-item-created", onCustomCreated, { signal: listener.signal });
 document.addEventListener("search-added", onAdded, { signal: listener.signal });
 window.addEventListener("pagehide", () => listener.abort(), { once: true });

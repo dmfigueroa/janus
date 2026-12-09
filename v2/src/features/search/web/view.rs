@@ -1,5 +1,6 @@
 use super::super::destination::{ListChoice, last_added_choices};
 use super::DetailQuery;
+use super::watchlists::{WatchlistChoices, watchlist_choices};
 use crate::features::search::{
     DEPRECATED_MEDIA_MESSAGE, MediaSearchOutcome, SearchableMediaType, UnifiedMedia,
 };
@@ -84,7 +85,9 @@ pub(super) struct DetailView {
     notice_media: String,
     notice_items: String,
     has_notice: bool,
-    watchlists: Vec<ListChoice>,
+    selected: Option<ListChoice>,
+    matches: Vec<ListChoice>,
+    no_matches: bool,
     has_lists: bool,
 }
 
@@ -232,7 +235,13 @@ pub(super) fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -
         .parse::<f64>()
         .ok()
         .filter(|rating| *rating > 0.0);
-    let watchlists = last_added_choices(summaries);
+    let choices = last_added_choices(summaries);
+    let has_lists = !choices.is_empty();
+    let WatchlistChoices {
+        selected,
+        matches,
+        no_matches,
+    } = watchlist_choices(choices, "", None);
     let (notice_media, notice_items) = addition_notice(&query.media_type);
     DetailView {
         provider: query.provider.clone(),
@@ -261,8 +270,10 @@ pub(super) fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -
         has_notice: notice_media.is_some(),
         notice_media: notice_media.unwrap_or("").to_owned(),
         notice_items: notice_items.unwrap_or("").to_owned(),
-        has_lists: !watchlists.is_empty(),
-        watchlists,
+        selected,
+        matches,
+        no_matches,
+        has_lists,
     }
 }
 

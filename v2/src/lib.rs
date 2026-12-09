@@ -207,6 +207,10 @@ pub fn database_router_with_providers(
             .route("/search", get(features::search::web::search))
             .route("/search/detail", get(features::search::web::detail))
             .route(
+                "/search/watchlists",
+                get(features::search::web::watchlist_options),
+            )
+            .route(
                 "/search/custom",
                 axum::routing::post(features::search::web::prepare_custom_item),
             )

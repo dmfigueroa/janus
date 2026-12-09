@@ -71,18 +71,19 @@ fn saved(message: &str) -> Response {
 }
 
 pub(super) fn render(format: ResponseFormat, template: impl Template) -> Response {
+    vary(format, fragment(template))
+}
+
+pub(super) fn fragment(template: impl Template) -> Response {
     match template.render() {
-        Ok(markup) => vary(format, Html(markup).into_response()),
+        Ok(markup) => Html(markup).into_response(),
         Err(error) => {
             eprintln!("Search render failed: {error}");
-            vary(
-                format,
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to render search.",
-                )
-                    .into_response(),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Unable to render search.",
             )
+                .into_response()
         }
     }
 }

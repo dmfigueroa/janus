@@ -82,39 +82,36 @@
     <input type="hidden" name="releaseDate" value="{{ view.release_date }}" />
     <p class="search-add-label">Add to Watchlist</p>
     <div class="search-add-row">
-      <div class="search-watchlist" data-watchlist-combobox>
-        <label class="search-add-label" id="search-watchlist-field-label" for="search-watchlist-input"
+      <div class="search-watchlist">
+        <label class="search-add-label" id="search-watchlist-field-label" for="search-watchlist-filter"
           >Watchlist</label
         >
-        <input
-          type="hidden"
-          id="search-watchlist"
-          name="watchlistId"
-          value=""
-          data-watchlist-value
-          data-order=""
-        />
-        <input
-          id="search-watchlist-input"
-          type="text"
-          role="combobox"
-          data-watchlist-input
-          aria-labelledby="search-watchlist-field-label"
-          aria-autocomplete="list"
-          aria-expanded="false"
-          aria-controls="search-watchlist-listbox"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Select a watchlist..."
-          value=""
-        />
-        <span class="search-watchlist-indicators">
+        <div class="search-watchlist-field">
+          <input
+            id="search-watchlist-filter"
+            type="search"
+            name="q"
+            placeholder="Filter watchlists..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-labelledby="search-watchlist-field-label"
+            aria-controls="search-watchlist-options"
+            hx-get="/search/watchlists"
+            hx-trigger="input changed delay:150ms, search"
+            hx-target="#search-watchlist-options"
+            hx-swap="innerHTML"
+            hx-include="closest .search-watchlist"
+            hx-sync="this:replace"
+            hx-on:keydown="if (event.key === 'Enter') event.preventDefault()"
+          />
           <button
             type="button"
             class="search-watchlist-clear"
-            data-watchlist-clear
-            aria-label="Clear watchlist"
-            hidden
+            aria-label="Clear watchlist choice"
+            hx-get="/search/watchlists"
+            hx-target="#search-watchlist-options"
+            hx-swap="innerHTML"
+            hx-include="#search-watchlist-filter"
           >
             <svg
               aria-hidden="true"
@@ -130,54 +127,17 @@
               <line x1="18" y1="6" x2="6" y2="18"></line>
             </svg>
           </button>
-          <button
-            type="button"
-            class="search-watchlist-trigger"
-            data-watchlist-trigger
-            aria-label="Open watchlist list"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
-          </button>
-        </span>
-        <ul
-          id="search-watchlist-listbox"
-          class="search-watchlist-listbox"
-          role="listbox"
-          data-watchlist-listbox
-          hidden
-        >
-          {% for list in view.watchlists %}
-          <li
-            role="option"
-            id="search-watchlist-option-{{ list.id }}"
-            data-value="{{ list.id }}"
-            data-order="{% if list.custom %}custom{% else %}release{% endif %}"
-            aria-selected="false"
-          >
-            {{ list.name }}
-          </li>
-          {% endfor %}
+        </div>
+        <ul id="search-watchlist-options" class="search-watchlist-listbox">
+          {% include "search-watchlist-options.html" %}
         </ul>
-        <p class="search-watchlist-empty" data-watchlist-empty hidden>No watchlists match.</p>
       </div>
-      <button type="submit" class="button-primary search-add-submit" disabled>
+      <button type="submit" class="button-primary search-add-submit">
         <span class="search-submit-label">Add</span>
         <span id="search-add-indicator" class="htmx-indicator">Adding...</span>
       </button>
     </div>
-    <fieldset id="search-insertion" data-custom="false" hidden disabled>
+    <fieldset id="search-insertion">
       <legend>Insert in custom order</legend>
       <p>Choose where this item should land in the watchlist's manual sequence.</p>
       <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
