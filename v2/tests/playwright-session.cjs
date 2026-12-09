@@ -56,7 +56,7 @@ function browserName() {
   return process.env.PLAYWRIGHT_BROWSERS?.split(",")[0]?.trim() || "chromium";
 }
 
-async function openPage({ markup, respond, browser }) {
+async function openPage({ markup, respond, browser, urlPath = "/" }) {
   const { server, origin } = await startServer(async (request, response, body) => {
     if (!request.headers["hx-request"]) {
       response.writeHead(200, { "content-type": "text/html" });
@@ -67,7 +67,7 @@ async function openPage({ markup, respond, browser }) {
   });
   const launched = browser ?? (await launchPinnedBrowser(browserName()));
   const page = await launched.newPage();
-  await page.goto(`${origin}/`);
+  await page.goto(`${origin}${urlPath}`);
   return {
     page,
     origin,

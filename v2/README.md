@@ -102,8 +102,8 @@ the page or fragment with no Axum or database access, leaving HTTP extraction, c
 negotiation, failures and response selection in the web adapter. Focused unit tests cover
 title matching, release years and missing dates, poster resolution, custom/release ordering,
 watched runs spanning years, empty results and unwatched-only filtering; HTTP regressions
-remain covered by the fixture-backed `cargo test` suite, and `pnpm run test:v2:dom` covers the
-HTMX and reorder DOM behavior.
+remain covered by the fixture-backed `cargo test` suite, and `pnpm run test:v2:browser` covers the
+HTMX and reorder browser behavior.
 
 Custom-order detail pages render their timeline as a Light DOM `<watchlist-reorder>` element.
 HTMX owns row rendering and recovery responses; the element owns drag/keyboard interaction,
@@ -152,20 +152,18 @@ null. `watchlist-dialog.js` keeps dialog state and lifecycle handlers in a singl
 dialog and form styles are scoped to the native dialog. Web dialogs validate, announce
 pending/failed requests, restore focus and refresh their list or detail surface through HTMX.
 
-V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
-The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
-`v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
-`v2/tests/item-remove-browser.cjs`, `v2/tests/browse-browser.cjs`,
-`v2/tests/watchlist-form-browser.cjs`, `v2/tests/watched-browser.cjs`,
-`v2/tests/custom-item-browser.cjs`, `v2/tests/lineups-browser.cjs`, and
-`v2/tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+V2 frontend regressions are Playwright browser tests: `pnpm run test:v2:browser` runs every
+browser suite with Node's test runner, launching a real browser through
+`tools/playwright-browser.cjs`. The suites cover real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
-cancel, focus restoration, validation, and pending or error states, and watched-state clicks
-that send an explicit flag, swap progress out of band, and reload the timeline after a failure. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
-on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
-request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
-check.
+cancel, focus restoration, validation, pending or error states, watched-state clicks that send
+an explicit flag and reload the timeline after a failure, toast timing, and merge selection.
+No jsdom suites remain. The suites need the `.tool-versions` Node
+(`bash tools/pinned-node.sh pnpm run test:v2:browser` on the host), root
+`pnpm install --frozen-lockfile`, and installed browsers
+(`pnpm exec playwright-core install chromium webkit`). Every pull request runs the browser
+suites in the Rust Tests job, so a failing regression fails the check.
 
 V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
 `v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,

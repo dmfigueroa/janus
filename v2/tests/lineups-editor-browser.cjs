@@ -16,13 +16,12 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
       );
     }, editorFormHtml());
 
-    assert.equal(
-      await page.evaluate(() => document.getElementById("lineup-editor-dialog").open),
-      true,
-    );
-    assert.equal(
-      await page.evaluate(() => document.activeElement === document.getElementById("lineup-name")),
-      true,
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        open: document.getElementById("lineup-editor-dialog").open,
+        focused: document.activeElement === document.getElementById("lineup-name"),
+      })),
+      { open: true, focused: true },
     );
 
     assert.equal(
@@ -33,15 +32,12 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
       }),
       true,
     );
-    assert.equal(
-      await page.evaluate(() =>
-        document.getElementById("lineup-name").getAttribute("aria-invalid"),
-      ),
-      "true",
-    );
-    assert.equal(
-      await page.evaluate(() => document.getElementById("lineup-name-error").textContent),
-      "Enter a name for this lineup.",
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        invalid: document.getElementById("lineup-name").getAttribute("aria-invalid"),
+        error: document.getElementById("lineup-name-error").textContent,
+      })),
+      { invalid: "true", error: "Enter a name for this lineup." },
     );
 
     assert.equal(
@@ -101,11 +97,13 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
         new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target } }),
       );
     }, deleteFormHtml());
-    assert.equal(
-      await page.evaluate(() => document.getElementById("lineup-delete-dialog").open),
-      true,
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        open: document.getElementById("lineup-delete-dialog").open,
+        focus: document.activeElement.textContent.trim(),
+      })),
+      { open: true, focus: "Cancel" },
     );
-    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Cancel");
   } finally {
     await session.close();
   }

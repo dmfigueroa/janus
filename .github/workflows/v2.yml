@@ -5,19 +5,6 @@ on:
   pull_request:
     branches: [main]
 jobs:
-  dom:
-    name: V2 DOM Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:v2:dom
-
   format:
     name: Rust Format
     runs-on: ubuntu-latest
