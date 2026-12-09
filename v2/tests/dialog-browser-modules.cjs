@@ -10,12 +10,21 @@ function source(rel) {
     .replaceAll(/^import [\s\S]*?;\n/gm, "");
 }
 
+function bind(name, rel) {
+  const body = source(rel);
+  return `const ${name} = (() => {\n${body}\nreturn ${name};\n})();`;
+}
+
+function pageEvents() {
+  return bind("createPageController", "static/page-events.js");
+}
+
 function dialogModules(...rels) {
-  return ["static/app.js", ...rels].map(source).join("\n");
+  return [pageEvents(), ...["static/app.js", ...rels].map(source)].join("\n");
 }
 
 function evalDialogEntry(window, rel = "static/app.js") {
-  window.eval(source(rel));
+  window.eval(`${pageEvents()}\n${source(rel)}`);
 }
 
-module.exports = { dialogModules, evalDialogEntry, source };
+module.exports = { dialogModules, evalDialogEntry, pageEvents, source };

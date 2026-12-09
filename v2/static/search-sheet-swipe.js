@@ -1,3 +1,5 @@
+import { createPageController } from "@janus/page-events";
+
 const DRAG_DEADZONE = 8;
 const DISMISS_VELOCITY = 0.11;
 const DISMISS_DISTANCE_RATIO = 0.25;
@@ -111,8 +113,7 @@ function bindSheetSwipe(dialog) {
   dialog.dataset.sheetSwipeBound = "true";
 
   const state = createDragState(dialog);
-  const events = new AbortController();
-  const { signal } = events;
+  const { signal } = createPageController();
 
   observeDialogOpen(dialog, signal);
   syncSwipeSurface(dialog);
@@ -157,7 +158,6 @@ function bindSheetSwipe(dialog) {
     { signal },
   );
   window.addEventListener("resize", () => syncSwipeSurface(dialog), { passive: true, signal });
-  window.addEventListener("pagehide", () => events.abort(), { once: true });
 }
 
 function attachIfPresent() {
@@ -169,6 +169,5 @@ function attachIfPresent() {
 
 attachIfPresent();
 
-const swapEvents = new AbortController();
+const swapEvents = createPageController();
 document.addEventListener("htmx:afterSwap", attachIfPresent, { signal: swapEvents.signal });
-window.addEventListener("pagehide", () => swapEvents.abort(), { once: true });

@@ -5,6 +5,7 @@ import {
   checkContainedSwapSync,
   dynamicSwapTargetsFromSource,
 } from "./check-v2-contained-sync.mjs";
+import { checkPageHideTeardown } from "./check-v2-listeners.mjs";
 
 export { checkContainedSwapSync, dynamicSwapTargetsFromSource };
 
@@ -48,7 +49,7 @@ export function checkScriptSource(filePath, source) {
   const sourceViolations = JS_RULES.filter((rule) => rule.pattern.test(source)).map(
     (rule) => `${filePath}: ${rule.message}`,
   );
-  return [...nameViolations, ...sourceViolations];
+  return [...nameViolations, ...sourceViolations, ...checkPageHideTeardown(filePath, source)];
 }
 
 export function checkLayoutHtmxConfig(layoutSource) {
