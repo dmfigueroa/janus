@@ -78,8 +78,7 @@ function installSearchModules(window) {
     .readFileSync(path.join(root, "static/search-watchlist-combobox.js"), "utf8")
     .replaceAll(/^export /gm, "");
   const dialog = source("static/search-dialog.js");
-  const notification = `const showNotification = (() => {\n${source("static/notification.js")}\nreturn showNotification;\n})();`;
-  window.eval(`${notification}\n${combobox}\n${dialog}`);
+  window.eval(`${combobox}\n${dialog}`);
 }
 
 function openPage() {
@@ -175,8 +174,6 @@ test("creating a custom item hands off to the detail sheet, syncs custom order, 
 
   emit("search-added", { message: "Added to watchlist" });
   assert.equal(searchDialog.open, false);
-  assert.equal(window.document.getElementById("notification").hidden, false);
-  assert.equal(window.document.getElementById("notification").textContent, "Added to watchlist");
   assert.equal(window.document.activeElement.id, "open-custom");
   dom.window.close();
 });

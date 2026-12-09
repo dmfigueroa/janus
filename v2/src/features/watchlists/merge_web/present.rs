@@ -186,9 +186,7 @@ pub(super) fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) 
     let Ok(shell) = MergeShell.render() else {
         return internal_html("merge shell");
     };
-    let notice = format!(
-        r#"<div id="notification" hx-swap-oob="innerHTML"><span class="notification-content" data-dismiss-ms="5000"><span class="notification-message">{SUCCESS_NOTICE}</span></span></div>"#
-    );
+    let notice = crate::http::render_notification_oob(SUCCESS_NOTICE, None).unwrap_or_default();
     html_response(StatusCode::OK, shell + &notice, Some(FINISHED_TRIGGER))
 }
 

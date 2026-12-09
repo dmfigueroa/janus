@@ -7,7 +7,6 @@ use tower::ServiceExt;
 const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.css",
     "app.js",
-    "notification.js",
     "request-element.js",
     "watchlist-reorder-groups.js",
     "watchlist-dialog.js",

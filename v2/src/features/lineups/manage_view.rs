@@ -14,6 +14,7 @@ pub struct ManageLineupRowView {
     pub enabled: bool,
     pub can_move_up: bool,
     pub can_move_down: bool,
+    pub row_error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,11 +24,27 @@ pub struct ManageLineupsView {
 
 impl ManageLineupsView {
     pub fn from_lineups(lineups: &[Lineup]) -> Self {
+        Self::from_lineups_with_error(lineups, None, None)
+    }
+
+    pub fn from_lineups_with_error(
+        lineups: &[Lineup],
+        error_reference: Option<&str>,
+        error_message: Option<&str>,
+    ) -> Self {
         let count = lineups.len();
         let rows = lineups
             .iter()
             .enumerate()
-            .map(|(index, lineup)| row_from_lineup(lineup, index, count))
+            .map(|(index, lineup)| {
+                let mut row = row_from_lineup(lineup, index, count);
+                if let (Some(target), Some(message)) = (error_reference, error_message)
+                    && row.reference_token == target
+                {
+                    row.row_error = Some(message.to_owned());
+                }
+                row
+            })
             .collect();
         Self { rows }
     }
@@ -72,6 +89,7 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
         enabled: identity.enabled,
         can_move_up: index > 0,
         can_move_down: index + 1 < count,
+        row_error: None,
     }
 }
 

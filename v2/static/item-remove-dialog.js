@@ -1,6 +1,5 @@
 import { expandedWatchedItemIds } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
-import { showNotification } from "@janus/notification";
 import { requestElement } from "@janus/request-element";
 
 const FALLBACK_REMOVE_ERROR = "Failed to remove item";
@@ -112,13 +111,11 @@ function connectItemRemoveDialog(dialog) {
 
   document.addEventListener(
     "watchlist-item-removed",
-    (event) => {
+    () => {
       pendingFocus = {
         candidates: candidateFocusIds,
         expanded: expandedWatchedItemIds(),
       };
-      const message = event.detail?.message;
-      if (message) showNotification(message);
       lazyDialog.closeAfterSave();
     },
     { signal },

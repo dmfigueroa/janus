@@ -9,9 +9,18 @@ function showRequestFailure(message) {
   banner.removeAttribute("hidden");
 }
 
-function showResponseError(event) {
-  const message = event.detail?.xhr?.getResponseHeader("x-janus-message");
-  showRequestFailure(message || "Request failed. Please try again.");
+function responseHeader(xhr, name) {
+  return typeof xhr?.getResponseHeader === "function" ? xhr.getResponseHeader(name) || "" : "";
+}
+
+function guardNonHtmlErrorSwap(event) {
+  const detail = event.detail;
+  if (!detail?.isError || !detail.xhr) return;
+  if (responseHeader(detail.xhr, "content-type").includes("text/html")) return;
+  detail.shouldSwap = false;
+  showRequestFailure(
+    responseHeader(detail.xhr, "x-janus-message") || "Request failed. Please try again.",
+  );
 }
 
 function showSendError() {
@@ -20,24 +29,6 @@ function showSendError() {
 
 function clearRequestErrorOnSuccess(event) {
   if (event.detail?.successful) hideRequestError();
-}
-
-function cardFromRequest(event) {
-  const source = event.detail?.elt;
-  if (!(source instanceof Element)) return null;
-  return source.closest(".watchlist-card");
-}
-
-function markCardBusy(event) {
-  const card = cardFromRequest(event);
-  if (!(card instanceof HTMLElement)) return;
-  card.setAttribute("aria-busy", "true");
-}
-
-function clearCardBusy(event) {
-  const card = cardFromRequest(event);
-  if (!(card instanceof HTMLElement)) return;
-  card.removeAttribute("aria-busy");
 }
 
 const htmxInternalData = "htmx-internal-data";
@@ -57,25 +48,6 @@ function continueDetachedListQueue() {
 function scheduleDetachedListQueue() {
   queueMicrotask(continueDetachedListQueue);
 }
-
-function syncWatchlistFilterToggle(unwatched) {
-  const value = unwatched ? "true" : "false";
-  document.querySelectorAll(".filter-toggle .filter-button[data-unwatched]").forEach((button) => {
-    const active = button.dataset.unwatched === value;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
-  });
-  const state = document.getElementById("unwatched-state");
-  if (state) state.value = value;
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const button = target.closest(".filter-toggle .filter-button[data-unwatched]");
-  if (!button) return;
-  syncWatchlistFilterToggle(button.dataset.unwatched === "true");
-});
 
 function markImageBroken(image) {
   const episodeCover = image.closest(".cover-episode");
@@ -112,9 +84,7 @@ function sweepBrokenImages() {
 
 sweepBrokenImages();
 document.addEventListener("error", handleBrokenImage, true);
-document.addEventListener("htmx:responseError", showResponseError);
+document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap);
 document.addEventListener("htmx:sendError", showSendError);
-document.addEventListener("htmx:beforeRequest", markCardBusy);
-document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
 document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue);

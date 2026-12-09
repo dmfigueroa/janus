@@ -378,11 +378,13 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
         "surface=browse",
     )
     .await;
-    assert_eq!(home.status(), StatusCode::NO_CONTENT);
-    let trigger = home.headers()["hx-trigger"].to_str().unwrap();
+    assert_eq!(home.status(), StatusCode::OK);
+    assert_eq!(home.headers()["hx-reswap"], "none");
+    let trigger = home.headers()["hx-trigger"].to_str().unwrap().to_owned();
     assert!(trigger.contains("watchlist-deleted"));
     assert!(trigger.contains("watchlist-saved"));
     assert!(trigger.contains("Watchlist deleted"));
+    assert!(body(home).await.contains("Watchlist deleted"));
 
     let watch_now = send(
         &app,

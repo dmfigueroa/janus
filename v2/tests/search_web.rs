@@ -457,8 +457,10 @@ async fn search_web_add_htmx_success_and_db_row() {
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(body.is_empty());
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-reswap"], "none");
+    assert!(body.contains("Added to watchlist"));
+    assert!(body.contains("hx-swap-oob=\"outerHTML\""));
     let trigger = headers["hx-trigger"].to_str().unwrap();
     assert!(trigger.contains("search-added"));
     assert!(trigger.contains("Added to watchlist"));
@@ -501,7 +503,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(harness.transport.calls().len(), 1);
 
     let (status, _, duplicate) = send(
@@ -687,7 +689,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
         &form_body,
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(
         headers["hx-trigger"]
             .to_str()

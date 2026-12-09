@@ -204,13 +204,7 @@ fn htmx_deleted(surface: &str) -> Response {
     } else {
         format!(r#"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}}}}"#)
     };
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Ok(value) = HeaderValue::from_str(&trigger) {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), value);
-    }
-    with_api_vary(response)
+    crate::http::htmx_notice_response(Some(&trigger), DELETED_NOTICE)
 }
 
 fn json_response(status: StatusCode, body: impl Serialize) -> Response {

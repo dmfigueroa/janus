@@ -1,5 +1,4 @@
 import { bindWatchlistComboboxes } from "@janus/search-watchlist-combobox";
-import { showNotification } from "@janus/notification";
 
 const GENERIC_CUSTOM_ERROR = "Unable to create custom item. Please try again.";
 let returnFocus = null;
@@ -162,13 +161,9 @@ function onChange(event) {
   if (dialog) syncInsertion(dialog);
 }
 
-function onAdded(event) {
+function onAdded() {
   const dialog = searchDialog();
   if (dialog?.open) dialog.close();
-  const message = event.detail?.message;
-  showNotification(
-    typeof message === "string" && message.length > 0 ? message : "Added to watchlist",
-  );
 }
 
 function onClose() {

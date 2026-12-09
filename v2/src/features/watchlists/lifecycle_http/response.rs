@@ -4,38 +4,14 @@ use super::super::web::{self, ListFilters};
 use super::{LifecycleBody, Rejection, Saved};
 use crate::features::lineups::{self, Lineup, LineupReference};
 use crate::http::{
-    Representation, ResponseFormat, is_htmx_request, see_other, see_other_owned, with_api_vary,
+    Representation, ResponseFormat, UndoNotice, is_htmx_request, render_notification_oob,
+    see_other, see_other_owned, with_api_vary,
 };
-use askama::Template;
 use axum::{
     Json,
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
-
-#[derive(Template)]
-#[template(path = "notification-oob.html")]
-struct NoticeFragment<'a> {
-    notice: &'a Notice<'a>,
-}
-
-struct Notice<'a> {
-    message: &'a str,
-    undo: Option<UndoNotice<'a>>,
-}
-
-struct UndoNotice<'a> {
-    href: &'a str,
-    target: &'a str,
-    surface: &'a str,
-    lineup_id: &'a str,
-    query: &'a str,
-    cursor: &'a str,
-    item_id: i64,
-    action_name: &'a str,
-    previous_position: &'a str,
-    applied_position: &'a str,
-}
 
 pub(super) async fn respond(
     lists: Watchlists,
@@ -131,13 +107,7 @@ async fn render_surface(
         previous_position: &undo.previous_position,
         applied_position: &undo.applied_position,
     });
-    let notice = Notice {
-        message: &saved.notice,
-        undo,
-    };
-    let extra = NoticeFragment { notice: &notice }
-        .render()
-        .map_err(|_| Rejection::Internal)?;
+    let extra = render_notification_oob(&saved.notice, undo).map_err(|_| Rejection::Internal)?;
     Ok(format!("{markup}{extra}"))
 }
 

@@ -13,15 +13,14 @@ function page(cardHeights) {
         `<div class="watchlist-card" data-card="${index}"><a class="card-cover"></a></div>`,
     )
     .join("");
-  return `<watchlist-browser>
+  return `<div id="list-requests">
     <form id="watchlist-search"></form>
-    <p id="browse-status" role="status"></p>
-    <div id="watchlist-browse" aria-busy="false">
+    <div id="watchlist-browse">
       <div class="browse-heading"><h2 tabindex="-1">Search results</h2></div>
       <div class="watchlist-grid">${cards}<a class="watchlist-card create-tile">Create</a></div>
       <a data-page-link>Next page</a>
     </div>
-  </watchlist-browser>`;
+  </div>`;
 }
 
 function setHeights(window, heights) {
@@ -39,7 +38,6 @@ function openPage(heights) {
   style.textContent = fs.readFileSync(path.join(root, "static/app.css"), "utf8");
   dom.window.document.head.append(style);
   setHeights(dom.window, heights);
-  dom.window.eval(fs.readFileSync(path.join(root, "static/browse.js"), "utf8"));
   return dom;
 }
 
@@ -69,52 +67,16 @@ test("create tile geometry is owned by CSS across resizes and swapped grids", ()
   dom.window.close();
 });
 
-test("search status and continuation lifecycle stay inside the Watchlist browser", () => {
-  const dom = openPage([]);
-  const { window } = dom;
-  const browser = window.document.querySelector("watchlist-browser");
-  const browse = browser.querySelector("#watchlist-browse");
-  const search = browser.querySelector("#watchlist-search");
-  const pageLink = browser.querySelector("[data-page-link]");
-  const searchRequest = {};
-  const pageRequest = {};
-  const event = (type, xhr, element, successful = false) =>
-    new window.CustomEvent(type, {
-      bubbles: true,
-      detail: { xhr, successful, requestConfig: { elt: element } },
-    });
-
-  search.dispatchEvent(event("htmx:beforeRequest", searchRequest, search));
-  assert.equal(browse.getAttribute("aria-busy"), "true");
-
-  pageLink.dispatchEvent(event("htmx:beforeRequest", pageRequest, pageLink));
-  pageLink.remove();
-  browse.dispatchEvent(event("htmx:afterSwap", pageRequest, pageLink));
-  assert.equal(window.document.activeElement, browse.querySelector(".browse-heading h2"));
-
-  browser.dispatchEvent(event("htmx:afterRequest", pageRequest, pageLink, true));
-  assert.equal(browse.getAttribute("aria-busy"), "true");
-  browser.dispatchEvent(event("htmx:afterRequest", searchRequest, search, true));
-  assert.equal(browse.getAttribute("aria-busy"), "false");
-
-  const unrelated = window.document.createElement("button");
-  window.document.body.append(unrelated);
-  unrelated.dispatchEvent(event("htmx:responseError", {}, unrelated));
-  assert.equal(browser.querySelector("#browse-status").textContent, "");
-
-  search.dispatchEvent(event("htmx:beforeRequest", searchRequest, search));
-  search.dispatchEvent(event("htmx:sendError", searchRequest, search));
-  assert.equal(
-    browser.querySelector("#browse-status").textContent,
-    "Unable to load watchlists. Please try again.",
+test("browse templates use HTMX indicator and CSS request styling without browse.js", () => {
+  const watchlistsTemplate = fs.readFileSync(path.join(root, "templates/watchlists.html"), "utf8");
+  const browseTemplate = fs.readFileSync(
+    path.join(root, "templates/watchlist-browse.html"),
+    "utf8",
   );
-  browser.dispatchEvent(event("htmx:afterRequest", searchRequest, search));
-  assert.equal(browse.getAttribute("aria-busy"), "false");
-  assert.equal(
-    browser.querySelector("#browse-status").textContent,
-    "Unable to load watchlists. Please try again.",
-  );
-  dom.window.close();
+  const css = fs.readFileSync(path.join(root, "static/app.css"), "utf8");
+  assert.ok(watchlistsTemplate.includes('hx-indicator="#watchlist-browse, #browse-indicator"'));
+  assert.ok(browseTemplate.includes('hx-indicator="#watchlist-browse, #browse-indicator"'));
+  assert.ok(css.includes(".watchlist-browse.htmx-request"));
 });
 
 test("merge selection restores on cards lazy-loaded inside a collapsed section", async () => {

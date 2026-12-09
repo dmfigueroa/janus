@@ -1,5 +1,3 @@
-import { showNotification } from "@janus/notification";
-
 class WatchlistDialog {
   returnFocus = null;
   pendingFocus = null;
@@ -37,7 +35,6 @@ class WatchlistDialog {
       trigger: this.returnFocus?.dataset.watchlistDialogTrigger || null,
     };
     if (this.dialog.open) this.dialog.close();
-    showNotification(detail?.message || "Changes saved.");
   };
 
   onSwap = (event) => {

@@ -23,7 +23,7 @@
       <p class="home-totals" data-merge-hint hidden>Select watchlists to merge</p>
     </header>
 
-    <watchlist-browser id="list-requests" class="home-content">
+    <div id="list-requests" class="home-content">
     <form
       id="watchlist-search"
       class="watchlist-search"
@@ -35,7 +35,7 @@
       hx-push-url="true"
       hx-trigger="submit, input changed delay:300ms from:#query"
       hx-sync="#list-requests:queue all"
-      hx-indicator="#browse-indicator"
+      hx-indicator="#watchlist-browse, #browse-indicator"
     >
       <label class="visually-hidden" for="query">Search watchlists</label>
       <div class="search-field">
@@ -84,7 +84,7 @@
     <p id="browse-status" class="browse-status" role="status" aria-live="polite"></p>
 
       {% include "watchlist-browse.html" %}
-    </watchlist-browser>
+    </div>
     {% include "watchlist-merge-dialog.html" %}
   </watchlist-merge>
 </main>
@@ -123,7 +123,6 @@
 </a>
 {% include "watchlist-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
 {% endblock %} {% block scripts %}
-<script type="module" src="{{ crate::assets::BROWSE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_MERGE_JS_URL }}"></script>

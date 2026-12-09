@@ -121,7 +121,7 @@
     method="get"
     role="search"
     hx-get="/watchlists/{{view.id}}"
-    hx-trigger="submit, input changed delay:300ms from:#query"
+    hx-trigger="submit, input changed delay:300ms from:#query, change from:input[name='unwatched']"
     hx-target=".timeline"
     hx-select=".timeline"
     hx-select-oob="#queue-focus"
@@ -155,49 +155,30 @@
         enterkeyhint="search"
         aria-label="Search titles"
       />
-      <input
-        type="hidden"
-        id="unwatched-state"
-        name="unwatched"
-        value="{% if view.unwatched %}true{% else %}false{% endif %}"
-      />
     </div>
-    <div class="filter-toggle" role="group" aria-label="Watched filter">
-      <button
-        type="button"
-        class="filter-button{% if !view.unwatched %} is-active{% endif %}"
-        data-unwatched="false"
-        aria-pressed="{% if !view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/watchlists/{{view.id}}"
-        hx-include="#query"
-        hx-vals='{"unwatched":"false"}'
-        hx-target=".timeline"
-        hx-select=".timeline"
-        hx-select-oob="#queue-focus"
-        hx-swap="outerHTML"
-        hx-push-url="true"
-        hx-sync=".timeline:queue"
-      >
-        All
-      </button>
-      <button
-        type="button"
-        class="filter-button{% if view.unwatched %} is-active{% endif %}"
-        data-unwatched="true"
-        aria-pressed="{% if view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/watchlists/{{view.id}}"
-        hx-include="#query"
-        hx-vals='{"unwatched":"true"}'
-        hx-target=".timeline"
-        hx-select=".timeline"
-        hx-select-oob="#queue-focus"
-        hx-swap="outerHTML"
-        hx-push-url="true"
-        hx-sync=".timeline:queue"
-      >
-        Unwatched
-      </button>
-    </div>
+    <fieldset class="filter-toggle">
+      <legend class="visually-hidden">Watched filter</legend>
+      <label class="filter-button">
+        <input
+          type="radio"
+          name="unwatched"
+          value="false"
+          class="visually-hidden"
+          {% if !view.unwatched %}checked{% endif %}
+        />
+        <span>All</span>
+      </label>
+      <label class="filter-button">
+        <input
+          type="radio"
+          name="unwatched"
+          value="true"
+          class="visually-hidden"
+          {% if view.unwatched %}checked{% endif %}
+        />
+        <span>Unwatched</span>
+      </label>
+    </fieldset>
   </form>
   <span
     id="reorder-recovery"

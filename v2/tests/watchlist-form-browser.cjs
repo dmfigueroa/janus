@@ -53,17 +53,7 @@ test("create dialog opens with native autofocus and restores the trigger on canc
   dom.window.close();
 });
 
-function captureDismiss(window) {
-  const scheduled = [];
-  window.setTimeout = (callback, delay) => {
-    scheduled.push({ callback, delay });
-    return scheduled.length;
-  };
-  window.clearTimeout = () => {};
-  return scheduled;
-}
-
-test("saving closes the dialog and announces the v1 success message", () => {
+test("saving closes the dialog and restores opener focus", () => {
   const { dom, window, click, emit } = openPage();
   const opener = window.document.getElementById("opener");
   opener.focus();
@@ -73,36 +63,7 @@ test("saving closes the dialog and announces the v1 success message", () => {
 
   emit("watchlist-saved", { mode: "create", message: "Watchlist created successfully" });
   assert.equal(window.document.getElementById("watchlist-dialog").open, false);
-  const notification = window.document.getElementById("notification");
-  assert.equal(notification.hasAttribute("hidden"), false);
-  assert.equal(notification.textContent, "Watchlist created successfully");
   assert.equal(window.document.activeElement.id, "opener");
-  dom.window.close();
-});
-
-test("a saved watchlist toast hides after the shared dismiss delay", () => {
-  const { dom, window, emit } = openPage();
-  const scheduled = captureDismiss(window);
-  emit("watchlist-saved", { mode: "create", message: "Watchlist created successfully" });
-  const notification = window.document.getElementById("notification");
-  assert.equal(notification.hidden, false);
-  assert.equal(scheduled.at(-1).delay, 5000);
-  scheduled.at(-1).callback();
-  assert.equal(notification.hidden, true);
-  dom.window.close();
-});
-
-test("a swapped notice dismisses on its data-dismiss-ms delay", () => {
-  const { dom, window } = openPage();
-  const scheduled = captureDismiss(window);
-  const swapped = window.document.createElement("div");
-  swapped.id = "notification";
-  swapped.dataset.dismissMs = "8000";
-  window.document.getElementById("notification").replaceWith(swapped);
-  swapped.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
-  assert.equal(scheduled.at(-1).delay, 8000);
-  scheduled.at(-1).callback();
-  assert.equal(swapped.hidden, true);
   dom.window.close();
 });
 

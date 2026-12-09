@@ -1,6 +1,5 @@
 import { expandedWatchedItemIds, restoreItemFocus } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
-import { showNotification } from "@janus/notification";
 import { requestElement } from "@janus/request-element";
 
 function filterDestinations(query) {
@@ -107,7 +106,6 @@ function connectItemMoveDialog(dialog) {
         expanded: expandedWatchedItemIds(),
       };
       dialog.close();
-      showNotification(detail.message);
     },
     { signal },
   );

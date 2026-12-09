@@ -49,7 +49,7 @@
         hx-target="#lineup-reorder"
         hx-swap="innerHTML"
         hx-sync="#lineup-reorder:queue all"
-        hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+        hx-disabled-elt="#lineup-reorder button"
         data-lineup-enable-form
       >
         <input type="hidden" name="reference" value="{{ row.reference_token }}" />
@@ -137,7 +137,9 @@
         </button>
         {% endif %}
       </div>
-      <p class="lineup-row-error" role="alert" data-lineup-row-error hidden></p>
+      {% if let Some(error) = row.row_error %}
+      <p class="lineup-row-error" role="alert" data-lineup-row-error>{{ error }}</p>
+      {% endif %}
     </div>
   </li>
   {% endfor %}

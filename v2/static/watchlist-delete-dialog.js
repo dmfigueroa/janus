@@ -1,5 +1,4 @@
 import { connectLazyDialog } from "@janus/lazy-dialog";
-import { showNotification } from "@janus/notification";
 import { requestElement } from "@janus/request-element";
 
 const COPIED = "Watchlist name copied";
@@ -108,9 +107,7 @@ function connectWatchlistDeleteDialog(dialog) {
   );
   document.addEventListener(
     "watchlist-deleted",
-    (event) => {
-      const message = event.detail?.message;
-      if (message) showNotification(message);
+    () => {
       if (dialog.open) dialog.close();
     },
     { signal },

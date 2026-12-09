@@ -140,15 +140,9 @@ impl Client {
 
     pub(super) fn removed(&self, event: RemovedEvent<'_>, json_body: RemovedJson<'_>) -> Response {
         if self.htmx {
-            let mut response = StatusCode::NO_CONTENT.into_response();
-            if let Ok(serialized) = serde_json::to_string(&RemovedTrigger { event })
-                && let Ok(value) = HeaderValue::from_str(&serialized)
-            {
-                response
-                    .headers_mut()
-                    .insert(HeaderName::from_static("hx-trigger"), value);
-            }
-            return with_api_vary(response);
+            let message = event.message;
+            let trigger = serde_json::to_string(&RemovedTrigger { event }).ok();
+            return crate::http::htmx_notice_response(trigger.as_deref(), message);
         }
         if self.format.representation() == Representation::Html {
             return with_api_vary(see_other_owned(format!(

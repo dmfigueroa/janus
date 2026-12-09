@@ -218,12 +218,8 @@ pub(crate) async fn submit<const PARENT: bool>(
         "affectedCount": result.affected_count(),
     });
     let response = if crate::http::is_htmx_request(&headers) {
-        let mut response = StatusCode::NO_CONTENT.into_response();
         let event = ascii_json(&json!({ "watchlist-item-moved": outcome }).to_string());
-        if let Ok(value) = HeaderValue::from_str(&event) {
-            response.headers_mut().insert("hx-trigger", value);
-        }
-        response
+        crate::http::htmx_notice_response(Some(&event), &result.message())
     } else if format.representation() == Representation::Json {
         Json(outcome).into_response()
     } else {

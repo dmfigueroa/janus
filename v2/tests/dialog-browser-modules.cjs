@@ -18,14 +18,13 @@ function bind(name, rel) {
 function dialogModules(...rels) {
   const shared = [
     bind("requestElement", "static/request-element.js"),
-    bind("showNotification", "static/notification.js"),
     bind("connectLazyDialog", "static/lazy-dialog.js"),
   ].join("\n");
   return `${shared}\n${rels.map(source).join("\n")}`;
 }
 
 function evalDialogEntry(window, rel) {
-  window.eval(`${bind("showNotification", "static/notification.js")}\n${source(rel)}`);
+  window.eval(source(rel));
 }
 
 module.exports = { dialogModules, evalDialogEntry, source };

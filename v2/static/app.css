@@ -457,7 +457,7 @@ textarea {
   transition: opacity var(--motion-duration) var(--ease-out);
 }
 
-.watchlist-browse[aria-busy="true"] {
+.watchlist-browse.htmx-request {
   opacity: 0.75;
 }
 
@@ -2092,6 +2092,66 @@ button.watchlist-action-button:active:not(:disabled) {
 @media (hover: hover) and (pointer: fine) {
   .notification-action:hover {
     background: var(--accent-strong);
+  }
+}
+
+@keyframes notification-lifecycle {
+  0% {
+    opacity: 0;
+    visibility: visible;
+    transform: translateY(var(--size-2));
+  }
+
+  4%,
+  92% {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(var(--size-2));
+  }
+}
+
+@keyframes notification-lifecycle-reduced {
+  0% {
+    opacity: 0;
+    visibility: visible;
+  }
+
+  4%,
+  92% {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+#notification:not([hidden]):not(:empty) {
+  animation: notification-lifecycle 5000ms var(--ease-out) forwards;
+}
+
+#notification.has-undo:not([hidden]):not(:empty) {
+  animation-duration: 8000ms;
+}
+
+#notification:hover,
+#notification:focus-within {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #notification:not([hidden]):not(:empty) {
+    animation-name: notification-lifecycle-reduced;
   }
 }
 

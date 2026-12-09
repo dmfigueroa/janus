@@ -643,7 +643,7 @@ async fn web_add_comic_volume_expands_issues() {
         "watchlistId=42&provider=comicvine&providerId=4050&mediaType=comic&title=Saga",
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 2);
     assert_eq!(

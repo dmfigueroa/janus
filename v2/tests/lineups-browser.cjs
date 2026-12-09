@@ -43,12 +43,9 @@ function boot(order) {
   patchXPathEvaluate(dom.window);
   patchHtmlDialogElement(dom.window);
   const manage = fs.readFileSync(path.join(root, "static/lineups-manage.js"), "utf8");
-  const enable = fs.readFileSync(path.join(root, "static/lineup-enable.js"), "utf8");
   const editor = dialogModules("static/lineup-editor.js");
   const filter = fs.readFileSync(path.join(root, "static/lineup-watchlist-filter.js"), "utf8");
-  dom.window.eval(
-    `(() => { ${manage} })();\n(() => { ${enable} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`,
-  );
+  dom.window.eval(`(() => { ${manage} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`);
   return { dom, window: dom.window, document: dom.window.document };
 }
 
@@ -109,26 +106,6 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
   assert.equal(document.getElementById("lineup-reorder-error").textContent, "Reorder failed.");
   assert.equal(document.getElementById("lineup-reorder-error").hidden, false);
   assert.equal(document.querySelector("li[data-lineup-key]").dataset.lineupKey, "custom-6");
-
-  const enableForm = document.querySelector("[data-lineup-enable-form]");
-  const toggle = enableForm.querySelector("[data-lineup-enable]");
-  toggle.checked = false;
-  toggle.dispatchEvent(new window.Event("change", { bubbles: true }));
-  document.dispatchEvent(
-    new window.CustomEvent("htmx:afterRequest", {
-      bubbles: true,
-      detail: {
-        elt: enableForm,
-        successful: false,
-        xhr: { getResponseHeader: () => "Toggle failed." },
-      },
-    }),
-  );
-  assert.equal(toggle.checked, true);
-  assert.equal(
-    enableForm.closest(".lineup-manage-row").querySelector("[data-lineup-row-error]").textContent,
-    "Toggle failed.",
-  );
   dom.window.close();
 });
 
@@ -208,11 +185,12 @@ test("manage templates coordinate all list-replacing HTMX requests on stable #li
     'hx-target="#lineup-reorder"',
     'hx-swap="innerHTML"',
     'hx-sync="#lineup-reorder:queue all"',
-    'hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"',
   ]) {
     assert.ok(page.includes(snippet), `rotations.html missing ${snippet}`);
     assert.ok(list.includes(snippet), `rotations-list.html missing ${snippet}`);
   }
+  assert.ok(page.includes('hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"'));
+  assert.ok(list.includes('hx-disabled-elt="#lineup-reorder button"'));
   assert.ok(!page.includes('hx-target="#lineups-list"'), "rotations.html must target stable host");
   assert.ok(
     !list.includes('hx-target="#lineups-list"'),

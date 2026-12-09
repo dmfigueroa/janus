@@ -5,12 +5,13 @@ use super::super::write::UpdateOutcome;
 use super::super::{FieldPatch, Watchlists};
 use super::{failure, json_response};
 use crate::http::{
-    FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other_owned, with_api_vary,
+    FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request,
+    see_other_owned, with_api_vary,
 };
 use askama::Template;
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -37,21 +38,16 @@ fn is_json_content_type(headers: &HeaderMap) -> bool {
 }
 
 fn item_saved_response(watchlist_id: i64, item_id: i64) -> Response {
+    let message = "Changes saved successfully";
     let trigger = serde_json::json!({
         "watchlist-item-saved": {
             "watchlistId": watchlist_id,
             "watchlistItemId": item_id,
-            "message": "Changes saved successfully",
+            "message": message,
         }
     })
     .to_string();
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Ok(header_value) = HeaderValue::from_str(&trigger) {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), header_value);
-    }
-    with_api_vary(response)
+    htmx_notice_response(Some(&trigger), message)
 }
 
 fn item_form_response(form: ItemEditForm, status: StatusCode) -> Response {

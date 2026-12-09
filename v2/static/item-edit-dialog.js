@@ -6,7 +6,6 @@ import {
   syncPosterPreview,
 } from "@janus/item-edit-fields";
 import { connectLazyDialog } from "@janus/lazy-dialog";
-import { showNotification } from "@janus/notification";
 import { requestElement } from "@janus/request-element";
 
 const GENERIC_SAVE_ERROR = "Failed to save changes. Please try again.";
@@ -69,7 +68,6 @@ function connectItemEditDialog(dialog) {
         itemId: detail?.watchlistItemId != null ? String(detail.watchlistItemId) : null,
         expanded: expandedWatchedItemIds(),
       };
-      showNotification(detail?.message || "Changes saved successfully");
       lazyDialog.closeAfterSave();
     },
     { signal },

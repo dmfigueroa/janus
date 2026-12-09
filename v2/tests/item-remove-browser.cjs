@@ -5,7 +5,11 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
-const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
+const {
+  patchCssEscape,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+} = require("./jsdom-polyfills.cjs");
 const { dialogModules } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
@@ -21,34 +25,40 @@ function pageDocument(rowsHtml, query = "") {
   return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main class="watchlist"><header class="watchlist-header"><h1 tabindex="-1">Queue</h1></header><form class="watchlist-toolbar"><input id="query" name="query" value="${query}" /></form><div class="timeline">${rowsHtml}</div></main><span id="watchlist-refresh" hidden hx-get="" hx-trigger="watchlist-saved from:body, watchlist-item-saved from:body, watchlist-item-removed from:body" hx-target=".watchlist" hx-select=".watchlist" hx-swap="outerHTML"></span><p id="notification" role="status" hidden></p><p id="request-error" role="alert" hidden>Request failed.</p><dialog id="item-remove-dialog" class="dialog" role="alertdialog" closedby="any" aria-labelledby="item-remove-title" aria-describedby="item-remove-description" data-item-remove-dialog><form id="item-remove-form" class="dialog-form"></form></dialog></body></html>`;
 }
 
-function removeFormHtml(action, title, description, label, fallbackError, parentId = "") {
+function removeFormHtml(action, title, label, fallbackError, parentId = "") {
   const hiddenParent = parentId
     ? `<input type="hidden" name="parentId" value="${parentId}" />`
     : "";
-  return `<form id="item-remove-form" class="dialog-form item-remove-form" method="post" action="${action}" hx-post="${action}" hx-target="#item-remove-form" hx-swap="outerHTML" hx-disabled-elt="#item-remove-form input:not([disabled]), #item-remove-form button:not([disabled])" data-item-remove-form data-fallback-error="${fallbackError}"><header class="dialog-header item-remove-header"><h2 id="item-remove-title">${title}</h2><p id="item-remove-description" class="dialog-help">${description}</p></header>${hiddenParent}<p id="item-remove-error" class="form-error" role="alert" data-item-remove-error hidden></p><footer class="dialog-footer item-remove-footer" aria-live="polite" data-item-remove-footer><button type="button" class="button-secondary" commandfor="item-remove-dialog" command="request-close" autofocus data-item-remove-cancel>Cancel</button><button type="submit" class="button-danger" data-item-remove-submit><span class="submit-label-idle">${label}</span><span class="submit-label-busy" aria-hidden="true">Removing…</span></button></footer></form>`;
+  return `<form id="item-remove-form" class="dialog-form item-remove-form" method="post" action="${action}" hx-post="${action}" hx-target="#item-remove-form" hx-swap="outerHTML" hx-disabled-elt="#item-remove-form input:not([disabled]), #item-remove-form button:not([disabled])" data-item-remove-form data-fallback-error="${fallbackError}"><header class="dialog-header item-remove-header"><h2 id="item-remove-title">${title}</h2><p id="item-remove-description" class="dialog-help">Remove item.</p></header>${hiddenParent}<p id="item-remove-error" class="form-error" role="alert" data-item-remove-error hidden></p><footer class="dialog-footer item-remove-footer" aria-live="polite" data-item-remove-footer><button type="button" class="button-secondary" commandfor="item-remove-dialog" command="request-close" autofocus data-item-remove-cancel>Cancel</button><button type="submit" class="button-danger" data-item-remove-submit><span class="submit-label-idle">${label}</span><span class="submit-label-busy" aria-hidden="true">Removing…</span></button></footer></form>`;
 }
 
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const sendHtml = (res, html) => res.writeHead(200, { "content-type": "text/html" }).end(html);
-const sendRemoved = (res, detail) =>
-  res.writeHead(204, { "hx-trigger": JSON.stringify({ "watchlist-item-removed": detail }) }).end();
+const sendRemoved = (res, message, extra = {}) => {
+  const trigger = JSON.stringify({
+    "watchlist-item-removed": { watchlistId: 41, watchlistItemId: 101, message, ...extra },
+  });
+  res
+    .writeHead(200, { "content-type": "text/html", "hx-reswap": "none", "hx-trigger": trigger })
+    .end(`<div id="notification" hx-swap-oob="outerHTML">${message}</div>`);
+};
 const readBody = (req) =>
-  new Promise((resolve) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk)).on("end", () => resolve(body));
+  new Promise((r) => {
+    let b = "";
+    req.on("data", (c) => (b += c)).on("end", () => r(b));
   });
 const submitForm = (win) =>
   win.document
     .getElementById("item-remove-form")
     .dispatchEvent(new win.Event("submit", { bubbles: true, cancelable: true }));
 const settled = (doc, match = () => true) =>
-  new Promise((resolve) => {
-    const listener = (event) => {
-      if (!match(event.detail?.target)) return;
-      doc.removeEventListener("htmx:afterSettle", listener);
-      resolve();
+  new Promise((r) => {
+    const fn = (e) => {
+      if (!match(e.detail?.target)) return;
+      doc.removeEventListener("htmx:afterSettle", fn);
+      r();
     };
-    doc.addEventListener("htmx:afterSettle", listener);
+    doc.addEventListener("htmx:afterSettle", fn);
   });
 
 async function withHtmxPage(routes, urlPath, run) {
@@ -62,6 +72,7 @@ async function withHtmxPage(routes, urlPath, run) {
     pretendToBeVisual: true,
   });
   try {
+    patchCssEscape(dom.window);
     patchXPathEvaluate(dom.window);
     patchHtmlDialogElement(dom.window);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
@@ -77,14 +88,12 @@ async function withHtmxPage(routes, urlPath, run) {
 const ITEM_FORM = removeFormHtml(
   "/watchlists/41/items/101/remove",
   "Remove episode?",
-  "This will remove <strong>Episode 1</strong> from this watchlist.",
   "Remove episode",
   "Failed to remove item",
 );
 const PARENT_FORM = removeFormHtml(
   "/watchlists/41/items/101/remove-parent",
   "Remove show?",
-  "This will remove 2 items from A Show, including 1 watched.",
   "Remove show",
   "Failed to remove group",
   "show-1",
@@ -112,12 +121,7 @@ test("item removal focuses Cancel, recovers from failed save, retries, and focus
             .end("Failed to remove item");
         }
         removed = true;
-        sendRemoved(res, {
-          watchlistId: 41,
-          watchlistItemId: 101,
-          removedCount: 1,
-          message: "Removed item from watchlist.",
-        });
+        sendRemoved(res, "Removed item from watchlist.", { removedCount: 1 });
       },
     },
     "/watchlists/41?query=ep",
@@ -170,12 +174,9 @@ test("parent removal sends parentId, preserves expanded watched run, and blocks 
       "POST /watchlists/41/items/101/remove-parent": async (req, res) => {
         bodies.push(await readBody(req));
         parentRemoved = true;
-        sendRemoved(res, {
-          watchlistId: 41,
-          watchlistItemId: 101,
+        sendRemoved(res, "Removed 2 items from watchlist.", {
           parentId: "show-1",
           removedCount: 2,
-          message: "Removed 2 items from watchlist.",
         });
       },
     },
@@ -190,11 +191,10 @@ test("parent removal sends parentId, preserves expanded watched run, and blocks 
 
       const form = doc.getElementById("item-remove-form");
       form.classList.add("htmx-request");
-      const cancelEvent = new win.Event("cancel", { cancelable: true });
-      dialog.dispatchEvent(cancelEvent);
-      assert.equal(cancelEvent.defaultPrevented, true);
+      const cancel = new win.Event("cancel", { cancelable: true });
+      dialog.dispatchEvent(cancel);
+      assert.equal(cancel.defaultPrevented, true);
       form.classList.remove("htmx-request");
-
       const refreshed = settled(doc, (target) => target?.matches?.(".watchlist"));
       submitForm(win);
       await refreshed;

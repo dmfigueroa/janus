@@ -119,14 +119,17 @@ async fn web_create_htmx_is_no_content() {
         )
         .await
         .unwrap();
-    assert_eq!(htmx.status(), StatusCode::NO_CONTENT);
+    assert_eq!(htmx.status(), StatusCode::OK);
+    assert_eq!(htmx.headers()["hx-reswap"], "none");
     assert!(
         htmx.headers()["hx-trigger"]
             .to_str()
             .unwrap()
             .contains("watchlist-saved")
     );
-    assert_eq!(body(htmx).await, "");
+    let notice = body(htmx).await;
+    assert!(notice.contains("Watchlist created successfully"));
+    assert!(notice.contains("hx-swap-oob=\"outerHTML\""));
 }
 
 #[tokio::test]
@@ -188,7 +191,7 @@ async fn web_create_v1_reads_created_lists() {
         )
         .await
         .unwrap();
-    assert_eq!(htmx.status(), StatusCode::NO_CONTENT);
+    assert_eq!(htmx.status(), StatusCode::OK);
 
     change_v1(&fixture, "check-web-created");
 }
@@ -290,13 +293,15 @@ async fn web_update_htmx_empty_body_is_no_content() {
         )
         .await
         .unwrap();
-    assert_eq!(empty.status(), StatusCode::NO_CONTENT);
+    assert_eq!(empty.status(), StatusCode::OK);
+    assert_eq!(empty.headers()["hx-reswap"], "none");
     assert!(
         empty.headers()["hx-trigger"]
             .to_str()
             .unwrap()
             .contains("Changes saved successfully")
     );
+    assert!(body(empty).await.contains("Changes saved successfully"));
 }
 
 #[tokio::test]
@@ -1149,7 +1154,7 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
         )
         .await
         .unwrap();
-    assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
+    assert_eq!(to_custom.status(), StatusCode::OK);
 
     let custom_page = body(
         app.oneshot(
@@ -1199,7 +1204,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
         )
         .await
         .unwrap();
-    assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
+    assert_eq!(to_custom.status(), StatusCode::OK);
 
     let reorder = app
         .clone()
@@ -1257,7 +1262,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
         )
         .await
         .unwrap();
-    assert_eq!(to_custom.status(), StatusCode::NO_CONTENT);
+    assert_eq!(to_custom.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
