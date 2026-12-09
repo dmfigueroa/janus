@@ -33,6 +33,14 @@ struct ManageLineupsFragment<'a> {
     view: &'a ManageLineupsView,
 }
 
+#[derive(Template)]
+#[template(path = "rotations-reorder-response.html")]
+struct ReorderLineupsFragment<'a> {
+    view: &'a ManageLineupsView,
+    status_message: Option<String>,
+    reorder_error: Option<&'a str>,
+}
+
 pub(crate) async fn manage_lineups_page(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -146,12 +154,76 @@ pub(crate) async fn reorder_lineups_submit(
     body: Bytes,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
-    let references = match parse_reorder_payload(&headers, &body) {
-        Ok(references) => references,
+    let (references, moved) = match parse_reorder_payload(&headers, &body) {
+        Ok(parsed) => parsed,
         Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
     };
     let outcome = reorder_lineups(&lists, &references).await;
-    manage_mutation_response(&lists, client, "Reorder lineups failed", outcome).await
+    if client != ClientKind::Htmx {
+        return manage_mutation_response(&lists, client, "Reorder lineups failed", outcome).await;
+    }
+    match outcome {
+        Ok(()) => render_reorder_response(&lists, StatusCode::OK, moved.as_deref(), None).await,
+        Err(LineupError::Rejected(rejection)) => {
+            let status = match rejection.code {
+                crate::features::lineups::LineupRejectionCode::ValidationError => {
+                    StatusCode::BAD_REQUEST
+                }
+                crate::features::lineups::LineupRejectionCode::NotFound => StatusCode::NOT_FOUND,
+                crate::features::lineups::LineupRejectionCode::Forbidden => StatusCode::FORBIDDEN,
+            };
+            render_reorder_response(&lists, status, None, Some(&rejection.message)).await
+        }
+        Err(LineupError::Database(error)) => {
+            eprintln!("Reorder lineups failed: {error}");
+            render_reorder_response(
+                &lists,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                None,
+                Some(GENERIC_SAVE_ERROR),
+            )
+            .await
+        }
+    }
+}
+
+async fn render_reorder_response(
+    lists: &Watchlists,
+    status: StatusCode,
+    moved_reference: Option<&str>,
+    reorder_error: Option<&str>,
+) -> Response {
+    match read_lineups(lists).await {
+        Ok(lineups) => {
+            let view = ManageLineupsView::from_lineups(&lineups);
+            let status_message = view.moved_status(moved_reference);
+            let mut response = render_htmx_fragment(
+                &ReorderLineupsFragment {
+                    view: &view,
+                    status_message,
+                    reorder_error,
+                },
+                status,
+                "Manage Lineups reorder render failed",
+            );
+            if let Some(message) = reorder_error
+                && let Ok(value) = axum::http::HeaderValue::from_str(message)
+            {
+                response.headers_mut().insert(
+                    axum::http::HeaderName::from_static("x-janus-message"),
+                    value,
+                );
+            }
+            response
+        }
+        Err(error) => {
+            eprintln!("Manage Lineups reorder reload failed: {error}");
+            htmx_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                reorder_error.unwrap_or(GENERIC_SAVE_ERROR),
+            )
+        }
+    }
 }
 
 async fn manage_mutation_response(

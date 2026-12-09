@@ -24,7 +24,7 @@ function listHtml(order) {
 }
 
 function manageMarkup(order) {
-  return `<main><button type="button" commandfor="lineup-editor-dialog" command="show-modal" data-lineup-editor-open="create">Create lineup</button><p id="lineup-reorder-status" role="status" aria-live="polite"></p><p id="lineup-reorder-error" role="alert" hidden></p><lineup-reorder id="lineup-reorder">${listHtml(order)}</lineup-reorder><div id="lineups-recovery" hidden></div><p id="request-error" role="alert" hidden></p><dialog id="lineup-editor-dialog" closedby="any"><form id="lineup-editor-form"></form></dialog><dialog id="lineup-delete-dialog" closedby="any"><form id="lineup-delete-form"></form></dialog></main>`;
+  return `<main><button type="button" commandfor="lineup-editor-dialog" command="show-modal" data-lineup-editor-open="create">Create lineup</button><p id="lineup-reorder-status" role="status" aria-live="polite"></p><p id="lineup-reorder-error" role="alert" hidden></p><lineup-reorder id="lineup-reorder">${listHtml(order)}</lineup-reorder><p id="request-error" role="alert" hidden></p><dialog id="lineup-editor-dialog" closedby="any"><form id="lineup-editor-form"></form></dialog><dialog id="lineup-delete-dialog" closedby="any"><form id="lineup-delete-form"></form></dialog></main>`;
 }
 
 function editorFormHtml() {
@@ -48,63 +48,45 @@ function boot(order) {
   return { dom, window: dom.window, document: dom.window.document };
 }
 
-test("arrow reorder announces moved position, reconciles on failure, and enable rollback shows row error", async () => {
+test("keyboard drag reorder sends moved reference and restores handle focus, while arrow buttons use HTMX directly", async () => {
   const initial = [
     { key: "system-movie", ref: "system:movie", name: "Movies", custom: false },
     { key: "custom-6", ref: "custom:6", name: "Friends", custom: true },
   ];
   const { dom, window, document } = boot(initial);
   const reorder = document.getElementById("lineup-reorder");
-  const recovery = document.getElementById("lineups-recovery");
   const requests = [];
 
   reorder.addEventListener("reorder", () => {
     const vals = JSON.parse(reorder.getAttribute("hx-vals"));
-    requests.push(vals.references);
-    const succeed = requests.length === 1;
-    if (succeed) {
-      reorder.innerHTML = listHtml([initial[1], initial[0]]);
-      document.dispatchEvent(
-        new window.CustomEvent("htmx:afterSwap", {
-          bubbles: true,
-          detail: { target: reorder },
-        }),
-      );
-    }
+    requests.push(vals);
+    reorder.innerHTML = listHtml([initial[1], initial[0]]);
+    document.dispatchEvent(
+      new window.CustomEvent("htmx:afterSwap", {
+        bubbles: true,
+        detail: { target: reorder },
+      }),
+    );
     reorder.dispatchEvent(
       new window.CustomEvent("htmx:afterRequest", {
         bubbles: true,
-        detail: {
-          elt: reorder,
-          successful: succeed,
-          xhr: { getResponseHeader: () => (succeed ? null : "Reorder failed.") },
-        },
-      }),
-    );
-  });
-  recovery.addEventListener("reconcile", () => {
-    reorder.innerHTML = listHtml([initial[1], initial[0]]);
-    recovery.dispatchEvent(
-      new window.CustomEvent("htmx:afterRequest", {
-        bubbles: true,
-        detail: { elt: recovery, successful: true },
+        detail: { elt: reorder, successful: true },
       }),
     );
   });
 
-  document.querySelector('[aria-label="Move Friends up"]').click();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(requests, ["custom:6,system:movie"]);
-  assert.equal(
-    document.getElementById("lineup-reorder-status").textContent,
-    "Friends moved to position 1 of 2.",
+  const handle = document.querySelector('[aria-label="Drag Friends"]');
+  handle.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }),
   );
-
-  document.querySelector('[aria-label="Move Friends down"]').click();
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(document.getElementById("lineup-reorder-error").textContent, "Reorder failed.");
-  assert.equal(document.getElementById("lineup-reorder-error").hidden, false);
-  assert.equal(document.querySelector("li[data-lineup-key]").dataset.lineupKey, "custom-6");
+  assert.deepEqual(requests, [{ references: "custom:6,system:movie", moved: "custom:6" }]);
+  assert.equal(document.activeElement.getAttribute("aria-label"), "Drag Friends");
+
+  const listTemplate = fs.readFileSync(path.join(root, "templates/rotations-list.html"), "utf8");
+  assert.ok(listTemplate.includes('hx-post="/rotations/reorder"'));
+  assert.ok(listTemplate.includes("row.move_up_references"));
+  assert.ok(listTemplate.includes("row.move_down_references"));
   dom.window.close();
 });
 

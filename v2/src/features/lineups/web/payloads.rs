@@ -157,18 +157,20 @@ pub(super) fn parse_enable_payload(
 pub(super) fn parse_reorder_payload(
     headers: &HeaderMap,
     body: &Bytes,
-) -> Result<Vec<LineupReference>, &'static str> {
+) -> Result<(Vec<LineupReference>, Option<String>), &'static str> {
     if is_json_content_type(headers) {
         let payload: ReorderJsonPayload =
             serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
-        return payload
+        let references = payload
             .references
             .into_iter()
             .map(LineupReference::try_from)
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok((references, None));
     }
 
     let mut references = Vec::new();
+    let mut moved = None;
     for (key, value) in form_urlencoded::parse(body) {
         match key.as_ref() {
             "reference" => references.push(value.parse()?),
@@ -177,8 +179,9 @@ pub(super) fn parse_reorder_payload(
                     references.push(token.parse()?);
                 }
             }
+            "moved" if !value.trim().is_empty() => moved = Some(value.into_owned()),
             _ => {}
         }
     }
-    Ok(references)
+    Ok((references, moved))
 }

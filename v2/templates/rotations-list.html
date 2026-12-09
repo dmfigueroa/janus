@@ -71,11 +71,19 @@
       </form>
       <div class="lineup-row-actions">
         <button
+          id="lineup-move-up-{{ row.key }}"
           type="button"
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} up"
           data-lineup-move="-1"
-          {% if !row.can_move_up %}disabled{% endif %}
+          {% if let Some(refs) = row.move_up_references %}
+          hx-post="/rotations/reorder"
+          hx-vals='{"references":"{{ refs }}","moved":"{{ row.reference_token }}"}'
+          hx-target="#lineup-reorder"
+          hx-swap="innerHTML"
+          hx-sync="#lineup-reorder:queue all"
+          hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+          {% else %}disabled{% endif %}
         >
           <svg
             aria-hidden="true"
@@ -93,11 +101,19 @@
           </svg>
         </button>
         <button
+          id="lineup-move-down-{{ row.key }}"
           type="button"
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} down"
           data-lineup-move="1"
-          {% if !row.can_move_down %}disabled{% endif %}
+          {% if let Some(refs) = row.move_down_references %}
+          hx-post="/rotations/reorder"
+          hx-vals='{"references":"{{ refs }}","moved":"{{ row.reference_token }}"}'
+          hx-target="#lineup-reorder"
+          hx-swap="innerHTML"
+          hx-sync="#lineup-reorder:queue all"
+          hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+          {% else %}disabled{% endif %}
         >
           <svg
             aria-hidden="true"

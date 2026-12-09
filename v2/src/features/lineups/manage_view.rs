@@ -14,6 +14,8 @@ pub struct ManageLineupRowView {
     pub enabled: bool,
     pub can_move_up: bool,
     pub can_move_down: bool,
+    pub move_up_references: Option<String>,
+    pub move_down_references: Option<String>,
     pub row_error: Option<String>,
 }
 
@@ -32,12 +34,16 @@ impl ManageLineupsView {
         error_reference: Option<&str>,
         error_message: Option<&str>,
     ) -> Self {
+        let tokens: Vec<String> = lineups
+            .iter()
+            .map(|entry| entry.reference().to_string())
+            .collect();
         let count = lineups.len();
         let rows = lineups
             .iter()
             .enumerate()
             .map(|(index, lineup)| {
-                let mut row = row_from_lineup(lineup, index, count);
+                let mut row = row_from_lineup(lineup, index, count, &tokens);
                 if let (Some(target), Some(message)) = (error_reference, error_message)
                     && row.reference_token == target
                 {
@@ -48,9 +54,29 @@ impl ManageLineupsView {
             .collect();
         Self { rows }
     }
+
+    pub fn moved_status(&self, reference: Option<&str>) -> Option<String> {
+        let target = reference?;
+        let total = self.rows.len();
+        self.rows.iter().enumerate().find_map(|(index, row)| {
+            (row.reference_token == target)
+                .then(|| format!("{} moved to position {} of {total}.", row.name, index + 1))
+        })
+    }
 }
 
-fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupRowView {
+fn swapped_references(tokens: &[String], first: usize, second: usize) -> String {
+    let mut next = tokens.to_vec();
+    next.swap(first, second);
+    next.join(",")
+}
+
+fn row_from_lineup(
+    lineup: &Lineup,
+    index: usize,
+    count: usize,
+    tokens: &[String],
+) -> ManageLineupRowView {
     let identity = lineup.identity();
     let reference = lineup.reference();
     let (key, is_custom, custom_id, custom_href, description) = match lineup {
@@ -89,6 +115,9 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
         enabled: identity.enabled,
         can_move_up: index > 0,
         can_move_down: index + 1 < count,
+        move_up_references: (index > 0).then(|| swapped_references(tokens, index, index - 1)),
+        move_down_references: (index + 1 < count)
+            .then(|| swapped_references(tokens, index, index + 1)),
         row_error: None,
     }
 }

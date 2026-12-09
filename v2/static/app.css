@@ -259,7 +259,12 @@ textarea {
   background: var(--accent-strong);
 }
 
-.merge-lists-button[hidden] {
+.merge-lists-button[hidden],
+watchlist-merge:not([data-selecting]) [data-merge-cancel],
+watchlist-merge:not([data-selecting]) [data-merge-open],
+watchlist-merge:not([data-selecting]) [data-merge-hint],
+watchlist-merge[data-selecting] [data-merge-enter],
+watchlist-merge[data-selecting] [data-merge-totals] {
   display: none;
 }
 
@@ -1695,7 +1700,9 @@ button.watchlist-action-button:active:not(:disabled) {
   }
 
   .merge-form:not(:has(input[value="new"]:checked)) .merge-new,
-  .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing {
+  .merge-form:not(:has(input[value="new"]:checked)) .merge-note-new,
+  .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing,
+  .merge-form:not(:has(input[value="existing"]:checked)) .merge-note-existing {
     display: none;
   }
 

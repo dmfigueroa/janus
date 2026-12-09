@@ -20,7 +20,7 @@ pub(super) const FAILED_MESSAGE: &str = "Failed to merge watchlists";
 const SUCCESS_NOTICE: &str = "Watchlists merged successfully";
 const MERGED_MESSAGE: &str = "Watchlists merged.";
 const REFRESH_TRIGGER: &str = r#"{"watchlist-saved":{"mode":"merge"}}"#;
-const FINISHED_TRIGGER: &str = r#"{"merge-finished":true,"watchlist-saved":{"mode":"merge"}}"#;
+const FINISHED_TRIGGER: &str = r##"{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}"##;
 
 #[derive(Clone)]
 pub(super) struct MergeRow {
@@ -40,7 +40,6 @@ struct MergeForm {
     new_name: String,
     target_id: i64,
     error: Option<String>,
-    note: String,
 }
 
 #[derive(Template)]
@@ -229,43 +228,16 @@ pub(super) fn internal(format: ResponseFormat, error: impl std::fmt::Display) ->
 }
 
 fn form_from(listed: &Listed, draft: &Draft, error: Option<String>) -> MergeForm {
-    let target_name = listed
-        .rows
-        .iter()
-        .find(|row| row.id == draft.target_id)
-        .map(|row| row.name.as_str())
-        .unwrap_or("");
     MergeForm {
         count: listed.rows.len(),
         custom: listed.rows.iter().any(|row| row.order_mode == "custom"),
         mode_new: draft.mode_new,
         mode_existing: !draft.mode_new,
-        note: consequences(draft.mode_new, &draft.new_name, target_name),
         rows: listed.rows.clone(),
         new_name: draft.new_name.clone(),
         target_id: draft.target_id,
         error,
     }
-}
-
-fn consequences(mode_new: bool, name: &str, target_name: &str) -> String {
-    if mode_new {
-        let trimmed = name.trim();
-        let label = if trimmed.is_empty() {
-            "a new watchlist"
-        } else {
-            trimmed
-        };
-        return format!(
-            "Items will be combined into “{label}”. All selected source watchlists will be removed."
-        );
-    }
-    let label = if target_name.is_empty() {
-        "the selected target"
-    } else {
-        target_name
-    };
-    format!("Items will be combined into “{label}”. Other selected watchlists will be removed.")
 }
 
 fn json_error(status: StatusCode, code: &'static str, message: &str) -> Response {

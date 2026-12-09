@@ -62,14 +62,5 @@
     hx-swap="innerHTML"
     hx-sync="#lineup-reorder:queue all"
   ></div>
-  <div
-    id="lineups-recovery"
-    hidden
-    hx-get="/rotations"
-    hx-trigger="reconcile"
-    hx-target="#lineup-reorder"
-    hx-swap="innerHTML"
-    hx-sync="#lineup-reorder:queue all"
-  ></div>
 </main>
 {% include "lineup-editor-dialog.html" %} {% include "lineup-delete-dialog.html" %} {% endblock %}

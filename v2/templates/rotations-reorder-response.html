@@ -1,0 +1,19 @@
+{% include "rotations-list.html" %}
+<p
+  id="lineup-reorder-status"
+  class="visually-hidden"
+  role="status"
+  aria-live="polite"
+  hx-swap-oob="outerHTML"
+>
+  {% if let Some(status) = status_message %}{{ status }}{% endif %}
+</p>
+<p
+  id="lineup-reorder-error"
+  class="lineup-manage-error"
+  role="alert"
+  {% if reorder_error.is_none() %}hidden{% endif %}
+  hx-swap-oob="outerHTML"
+>
+  {% if let Some(error) = reorder_error %}{{ error }}{% endif %}
+</p>

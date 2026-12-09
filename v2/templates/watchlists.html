@@ -13,14 +13,21 @@
           >
             Merge lists
           </button>
-          <button type="button" class="merge-lists-button" data-merge-cancel hidden>Cancel</button>
-          <button type="button" class="merge-lists-button" data-merge-open hidden disabled>
+          <button type="button" class="merge-lists-button" data-merge-cancel>Cancel</button>
+          <button
+            type="button"
+            class="merge-lists-button"
+            commandfor="watchlist-merge-dialog"
+            command="show-modal"
+            data-merge-open
+            disabled
+          >
             Merge
           </button>
         </div>
       </div>
       <p class="home-totals" data-merge-totals>{{view.totals}}</p>
-      <p class="home-totals" data-merge-hint hidden>Select watchlists to merge</p>
+      <p class="home-totals" data-merge-hint>Select watchlists to merge</p>
     </header>
 
     <div id="list-requests" class="home-content">

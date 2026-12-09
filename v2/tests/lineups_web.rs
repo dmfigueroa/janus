@@ -668,6 +668,9 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         bad_reorder.headers()["x-janus-message"],
         "Provide every lineup exactly once."
     );
+    let bad_reorder_html = text(bad_reorder).await;
+    assert!(bad_reorder_html.contains("id=\"lineup-reorder-error\""));
+    assert!(bad_reorder_html.contains("Provide every lineup exactly once."));
 
     let reordered = app
         .clone()
