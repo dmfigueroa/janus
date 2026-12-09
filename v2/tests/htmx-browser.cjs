@@ -1,71 +1,68 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { JSDOM } = require("jsdom");
 const fs = require("node:fs");
 const path = require("node:path");
-const {
-  patchCssEscape,
-  patchHtmlDialogElement,
-  patchXPathEvaluate,
-} = require("./jsdom-polyfills.cjs");
-const {
-  installReorderModules,
-  page,
-  stubClientRects,
-  timeline,
-  whenReorderSettled,
-} = require("./reorder-browser-fixtures.cjs");
-const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
-const root = path.resolve(__dirname, "..");
+const { openPage } = require("./playwright-session.cjs");
+const { dialogModules } = require("./dialog-browser-modules.cjs");
 
-function whenHtmxLoaded(window) {
-  return new Promise((resolve) => {
-    window.document.addEventListener("htmx:load", () => resolve(), { once: true });
-  });
+const root = path.resolve(__dirname, "..");
+const readStatic = (name) => fs.readFileSync(path.join(root, "static", name), "utf8");
+
+function timeline(itemIds) {
+  const rows = itemIds
+    .map(
+      (id) =>
+        `<article data-item-id="${id}"><button class="reorder-handle">Move ${id}</button></article>`,
+    )
+    .join("");
+  return `<watchlist-reorder class="timeline" hx-post="/reorder?query=first" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML">${rows}</watchlist-reorder>`;
+}
+
+function page(itemIds) {
+  return `<span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML"></span><form><input id="query" value="first" /></form>${timeline(itemIds).replace("</watchlist-reorder>", '<p id="reorder-status" role="status"></p></watchlist-reorder>')}`;
+}
+
+async function installReorderModules(page) {
+  const groups = readStatic("watchlist-reorder-groups.js").replace(/^export /m, "");
+  const reorder = readStatic("watchlist-reorder.js").replace(/^import .*;\n/, "");
+  await page.evaluate(`(() => { ${groups}\n${reorder} })()`);
 }
 
 async function verifyReorder({ failPost, methods, status }) {
-  const http = require("node:http");
   const requests = [];
-  const server = http.createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += chunk;
-    });
-    request.on("end", () => {
+  const session = await openPage({
+    markup: page([1, 2]),
+    respond: async (request, response, body) => {
       requests.push({ method: request.method, headers: request.headers, body });
       if (failPost && request.method === "POST") {
         response.writeHead(500);
         response.end("Failed to save");
         return;
       }
-      response.writeHead(200, { "Content-Type": "text/html" });
+      response.writeHead(200, { "content-type": "text/html" });
       response.end(page([2, 1]).replace('role="status"></p>', 'role="status">Order saved.</p>'));
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(page([1, 2]), {
-    url: `http://127.0.0.1:${server.address().port}/watchlists/41?query=first`,
-    runScripts: "outside-only",
+    },
   });
   try {
-    const { window } = dom;
-    window.scrollTo = () => {};
-    stubClientRects(window);
-    patchXPathEvaluate(window);
-    const htmxReady = whenHtmxLoaded(window);
-    window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
-    installReorderModules(window);
-    await htmxReady;
-    const settled = whenReorderSettled(window, status);
-    window.document
-      .querySelector("button")
-      .dispatchEvent(
-        new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
-      );
-    await settled;
+    const page = session.page;
+    await page.addScriptTag({ path: path.join(root, "static/vendor/htmx.min.js") });
+    await page.addScriptTag({ path: path.join(root, "static/vendor/Sortable.min.js") });
+    await page.addScriptTag({ path: path.join(root, "static/app.js") });
+    await installReorderModules(page);
+
+    await page.evaluate(() =>
+      document
+        .querySelector("button")
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
+        ),
+    );
+    await page.waitForFunction(
+      (status) =>
+        document.getElementById("reorder-status").textContent === status &&
+        !document.querySelector(".timeline").hasAttribute("aria-busy"),
+      status,
+    );
     assert.deepEqual(
       requests.map((request) => request.method),
       methods,
@@ -73,13 +70,21 @@ async function verifyReorder({ failPost, methods, status }) {
     assert.equal(requests[0].headers["hx-request"], "true");
     assert.match(requests[0].headers["content-type"], /application\/x-www-form-urlencoded/);
     assert.equal(new URLSearchParams(requests[0].body).get("movedItemId"), "1");
-    assert.equal(window.document.querySelector("article").dataset.itemId, "2");
-    assert.equal(window.document.getElementById("reorder-status").textContent, status);
-    assert.equal(window.document.activeElement.closest("article").dataset.itemId, "1");
-    assert.equal(window.document.querySelector(".timeline").hasAttribute("aria-busy"), false);
+    assert.equal(await page.evaluate(() => document.querySelector("article").dataset.itemId), "2");
+    assert.equal(
+      await page.evaluate(() => document.getElementById("reorder-status").textContent),
+      status,
+    );
+    assert.equal(
+      await page.evaluate(() => document.activeElement.closest("article").dataset.itemId),
+      "1",
+    );
+    assert.equal(
+      await page.evaluate(() => document.querySelector(".timeline").hasAttribute("aria-busy")),
+      false,
+    );
   } finally {
-    dom.window.close();
-    await new Promise((resolve) => server.close(resolve));
+    await session.close();
   }
 }
 
@@ -127,48 +132,52 @@ function detailPageHtml(mode) {
 }
 
 test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB swap", async () => {
-  const http = require("node:http");
-  const server = http.createServer((_, response) => {
-    response.writeHead(200, { "Content-Type": "text/html" });
-    response.end(detailPageHtml("custom"));
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(detailPageHtml("release"), {
-    url: `http://127.0.0.1:${server.address().port}/watchlists/41?unwatched=false`,
-    runScripts: "outside-only",
+  const session = await openPage({
+    markup: detailPageHtml("release"),
+    respond: async (_request, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(detailPageHtml("custom"));
+    },
   });
   try {
-    const { window } = dom;
-    patchCssEscape(window);
-    patchXPathEvaluate(window);
-    patchHtmlDialogElement(window);
-    const htmxReady = whenHtmxLoaded(window);
-    window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    evalDialogEntry(window, "static/watchlist-dialog.js");
-    await htmxReady;
-    const menuItem = window.document.querySelector('[data-watchlist-dialog-open="edit"]');
-    menuItem.focus();
-    menuItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    const settled = new Promise((resolve) =>
-      window.document.addEventListener("htmx:afterSettle", resolve, { once: true }),
+    const page = session.page;
+    await page.addScriptTag({ path: path.join(root, "static/vendor/htmx.min.js") });
+    await page.evaluate(`(() => { ${dialogModules("static/watchlist-dialog.js")} })()`);
+
+    await page.evaluate(() => {
+      const menuItem = document.querySelector('[data-watchlist-dialog-open="edit"]');
+      menuItem.focus();
+      menuItem.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await page.evaluate(() => {
+      document.body.dispatchEvent(
+        new CustomEvent("watchlist-saved", {
+          bubbles: true,
+          detail: { mode: "edit", message: "Changes saved successfully" },
+        }),
+      );
+    });
+    await page.waitForFunction(() => Boolean(document.querySelector("watchlist-reorder")));
+    assert.equal(
+      await page.evaluate(() => document.getElementById("watchlist-dialog").open),
+      false,
     );
-    window.document.body.dispatchEvent(
-      new window.CustomEvent("watchlist-saved", {
-        bubbles: true,
-        detail: { mode: "edit", message: "Changes saved successfully" },
-      }),
+    await page.waitForFunction(() =>
+      document.activeElement?.hasAttribute("data-watchlist-actions-trigger"),
     );
-    await settled;
-    assert.ok(window.document.querySelector("watchlist-reorder"));
-    assert.equal(window.document.getElementById("watchlist-dialog").open, false);
-    assert.ok(window.document.activeElement?.hasAttribute("data-watchlist-actions-trigger"));
-    window.document
-      .querySelector('[data-watchlist-dialog-open="edit"]')
-      .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    assert.equal(window.document.querySelector('input[value="custom"]').checked, true);
-    assert.equal(window.document.querySelector('input[value="release"]').checked, false);
+    await page.evaluate(() =>
+      document
+        .querySelector('[data-watchlist-dialog-open="edit"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+    );
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        custom: document.querySelector('input[value="custom"]').checked,
+        release: document.querySelector('input[value="release"]').checked,
+      })),
+      { custom: true, release: false },
+    );
   } finally {
-    dom.window.close();
-    await new Promise((resolve) => server.close(resolve));
+    await session.close();
   }
 });
