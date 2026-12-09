@@ -469,111 +469,47 @@
 }
 
 .search-watchlist {
-  position: relative;
   display: grid;
   flex: 1 1 auto;
+  gap: var(--size-2);
   min-width: 0;
 }
 
 .search-watchlist > .search-add-label {
   display: block;
-  margin-bottom: calc(var(--size-2) - var(--size-1) / 2);
 }
 
-.search-watchlist [data-watchlist-input] {
+.search-watchlist input[type="search"] {
   width: 100%;
   min-height: var(--control-size);
   padding-block: 0;
-  padding-inline: var(--size-3) calc(var(--size-7) + var(--size-3));
+  padding-inline: var(--size-3);
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
   font-size: var(--font-size-sm);
 }
 
-.search-watchlist-indicators {
-  position: absolute;
-  inset-inline-end: calc(var(--size-2) + var(--size-1));
-  bottom: var(--size-1);
+.search-watchlist-options {
   display: flex;
-  align-items: center;
-}
-
-.search-watchlist-indicators button {
-  display: grid;
-  place-items: center;
-  width: var(--size-7);
-  height: var(--size-7);
-  min-height: var(--size-7);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-  transition:
-    transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) var(--ease-out),
-    color var(--motion-duration) var(--ease-out);
-}
-
-.search-watchlist-indicators button:active {
-  transform: scale(var(--press-scale));
-}
-
-.search-watchlist-trigger svg {
-  transition: transform var(--motion-duration) var(--ease-out);
-}
-
-.search-watchlist:has([data-watchlist-input][aria-expanded="true"]) .search-watchlist-trigger svg {
-  transform: rotate(180deg);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .search-watchlist-indicators button:hover {
-    background: var(--bg-subtle);
-    color: var(--fg-default);
-  }
-}
-
-.search-watchlist-listbox {
-  position: absolute;
-  top: calc(100% + var(--size-1));
-  right: 0;
-  left: 0;
-  z-index: var(--layer-2);
+  flex-direction: column;
+  gap: calc(var(--size-1) / 2);
   max-height: calc(var(--size-12) + var(--size-8));
-  margin: 0;
   padding: var(--size-1);
-  overflow: auto;
+  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg);
-  list-style: none;
-  transform-origin: top center;
-  opacity: 1;
-  transition-property: opacity, display;
-  transition-duration: var(--motion-duration);
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
-
-  @starting-style {
-    opacity: 0;
-  }
 }
 
-.search-watchlist-listbox[hidden] {
-  opacity: 0;
-  pointer-events: none;
-  transition-duration: var(--motion-duration-popover-exit);
-}
-
-.search-watchlist-listbox [role="option"] {
+.search-watchlist-option {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
+  gap: var(--size-2);
+  min-height: var(--control-size);
   padding: var(--size-2) var(--size-3);
   border-radius: calc(var(--radius-control) - var(--size-1) / 2);
   font-size: var(--font-size-sm);
@@ -581,36 +517,35 @@
   transition: background-color var(--motion-duration-fast) ease;
 }
 
-.search-watchlist-listbox [role="option"].is-active,
-.search-watchlist-listbox [role="option"]:active {
+.search-watchlist-option input {
+  width: var(--size-4);
+  height: var(--size-4);
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.search-watchlist-option:has(input:checked) {
   background: var(--bg-subtle);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .search-watchlist-listbox [role="option"]:hover {
-    background: var(--bg-subtle);
-  }
-}
-
-.search-watchlist-listbox [role="option"][aria-selected="true"] {
   color: var(--accent);
   font-weight: var(--font-weight-medium);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .search-watchlist-option:hover {
+    background: var(--bg-subtle);
+  }
+}
+
 .search-watchlist-empty {
-  position: absolute;
-  top: calc(100% + var(--size-1));
-  right: 0;
-  left: 0;
-  z-index: var(--layer-2);
   margin: 0;
   padding: var(--size-2) var(--size-3);
-  border: var(--border-size-1) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
   color: var(--fg-muted);
   font-size: var(--font-size-sm);
-  box-shadow: var(--shadow-lg);
+}
+
+#search-add-form:not(:has(input[name="watchlistId"]:checked)) .search-add-submit {
+  opacity: var(--opacity-disabled);
 }
 
 #search-dialog .button-primary.search-add-submit {
@@ -693,7 +628,7 @@
 }
 
 #search-dialog[data-swipe-surface="scrolled"],
-#search-dialog .search-watchlist-listbox,
+#search-dialog .search-watchlist-options,
 #search-dialog textarea {
   touch-action: pan-y;
 }
@@ -756,20 +691,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .search-watchlist-listbox {
-    transform: scale(1);
-    transition-property: opacity, transform, display;
-
-    @starting-style {
-      opacity: 0;
-      transform: scale(var(--popover-scale));
-    }
-  }
-
-  .search-watchlist-listbox[hidden] {
-    transform: scale(var(--popover-scale));
-  }
-
   #search-dialog.dialog {
     opacity: 1;
     transform: translate3d(0, 100%, 0);
@@ -859,7 +780,8 @@
   aspect-ratio: 2 / 3;
 }
 
-#search-dialog fieldset[data-custom="false"] {
+#search-add-form:not(:has(input[name="watchlistId"][data-order="custom"]:checked))
+  #search-insertion {
   display: none;
 }
 
@@ -946,15 +868,9 @@
     font-size: 1rem;
   }
 
-  .search-watchlist [data-watchlist-input] {
+  .search-watchlist input[type="search"] {
     min-height: var(--control-size-lg);
-    padding-inline-end: calc(var(--control-size-lg) * 2);
     font-size: 1rem;
-  }
-
-  .search-watchlist-indicators {
-    inset-inline-end: 0;
-    bottom: 0;
   }
 
   .search-form button,
@@ -964,12 +880,11 @@
   }
 
   .search-tabs a,
-  .search-watchlist-listbox [role="option"],
+  .search-watchlist-option,
   .search-custom-button-compact {
     min-height: var(--control-size-lg);
   }
 
-  .search-watchlist-indicators button,
   #search-dialog .dialog-close {
     width: var(--control-size-lg);
     height: var(--control-size-lg);
@@ -983,13 +898,8 @@
   .search-hit button:hover .search-poster img,
   .search-hit button:active,
   .search-custom-button:active:not(:disabled),
-  .search-watchlist-indicators button:active,
   #search-dialog .button-primary.search-add-submit:active:not(:disabled) {
     transform: none;
-  }
-
-  .search-watchlist-trigger svg {
-    transition: none;
   }
 
   .search-form .htmx-indicator,

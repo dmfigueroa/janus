@@ -12,6 +12,12 @@ pub(crate) struct ListChoice {
     pub(crate) custom: bool,
 }
 
+impl ListChoice {
+    pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {
+        *selected_id == Some(self.id)
+    }
+}
+
 pub(crate) fn last_added_choices(summaries: &[WatchlistSummary]) -> Vec<ListChoice> {
     let mut ordered = summaries.iter().collect::<Vec<_>>();
     ordered.sort_by(|left, right| {
@@ -26,6 +32,17 @@ pub(crate) fn last_added_choices(summaries: &[WatchlistSummary]) -> Vec<ListChoi
             name: summary.watchlist.name.clone(),
             custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
         })
+        .collect()
+}
+
+pub(crate) fn filter_choices(choices: Vec<ListChoice>, query: &str) -> Vec<ListChoice> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return choices;
+    }
+    choices
+        .into_iter()
+        .filter(|choice| choice.name.to_lowercase().contains(&needle))
         .collect()
 }
 

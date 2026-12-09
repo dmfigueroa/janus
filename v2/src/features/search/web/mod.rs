@@ -2,12 +2,15 @@ mod form;
 mod json;
 mod respond;
 mod view;
+mod watchlists;
+
+pub(crate) use watchlists::watchlists;
 
 use form::{
     AddForm, normalize_creatable_media_type, parse_addition, parse_custom_web_addition, validation,
 };
 use json::search_json;
-use respond::{add_response, render, vary};
+use respond::{add_response, render, render_status, vary};
 use view::{
     CustomFormView, CustomItemFormTemplate, SearchDetail, SearchPage, SearchResults, SearchScreen,
     detail_json, detail_view, search_view,
@@ -146,45 +149,52 @@ pub(crate) async fn detail(
     }
 }
 
+fn custom_form_error(
+    format: ResponseFormat,
+    input: CustomItemFormInput,
+    media_type: &str,
+    field_error: (&str, &str, &str),
+    json_message: &str,
+) -> Response {
+    if format.representation() == Representation::Json {
+        return add_response(format, &validation(json_message));
+    }
+    let form = CustomFormView {
+        title: input.title,
+        media_type: media_type.to_owned(),
+        year: input.year,
+        overview: input.overview,
+        title_error: field_error.0.to_owned(),
+        year_error: field_error.1.to_owned(),
+        form_error: field_error.2.to_owned(),
+    };
+    render(format, CustomItemFormTemplate { custom_form: &form })
+}
+
 pub(crate) async fn prepare_custom_item(
     State(state): State<AppState>,
     format: ResponseFormat,
     FormOrJson(input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
-    let media_type = match normalize_creatable_media_type(&input.media_type) {
-        Some(media_type) => media_type,
-        None => {
-            if format.representation() == Representation::Json {
-                return add_response(format, &validation("Invalid custom item."));
-            }
-            let form = CustomFormView {
-                title: input.title,
-                media_type: "movie".to_owned(),
-                year: input.year,
-                overview: input.overview,
-                title_error: String::new(),
-                year_error: String::new(),
-                form_error: "Invalid media type.".to_owned(),
-            };
-            return render(format, CustomItemFormTemplate { custom_form: &form });
-        }
+    let Some(media_type) = normalize_creatable_media_type(&input.media_type) else {
+        return custom_form_error(
+            format,
+            input,
+            "movie",
+            ("", "", "Invalid media type."),
+            "Invalid custom item.",
+        );
     };
     let title = match ItemTitle::parse(&input.title) {
         Ok(title) => title,
         Err(error) => {
-            if format.representation() == Representation::Json {
-                return add_response(format, &validation(error.message()));
-            }
-            let form = CustomFormView {
-                title: input.title,
-                media_type: media_type.to_owned(),
-                year: input.year,
-                overview: input.overview,
-                title_error: error.message().to_owned(),
-                year_error: String::new(),
-                form_error: String::new(),
-            };
-            return render(format, CustomItemFormTemplate { custom_form: &form });
+            return custom_form_error(
+                format,
+                input,
+                media_type,
+                (error.message(), "", ""),
+                error.message(),
+            );
         }
     };
     let trimmed_year = input.year.trim();
@@ -194,19 +204,13 @@ pub(crate) async fn prepare_custom_item(
         match ReleaseDate::parse(trimmed_year) {
             Ok(date) => Some(date),
             Err(error) => {
-                if format.representation() == Representation::Json {
-                    return add_response(format, &validation(error.message()));
-                }
-                let form = CustomFormView {
-                    title: input.title,
-                    media_type: media_type.to_owned(),
-                    year: input.year,
-                    overview: input.overview,
-                    title_error: String::new(),
-                    year_error: error.message().to_owned(),
-                    form_error: String::new(),
-                };
-                return render(format, CustomItemFormTemplate { custom_form: &form });
+                return custom_form_error(
+                    format,
+                    input,
+                    media_type,
+                    ("", error.message(), ""),
+                    error.message(),
+                );
             }
         }
     };
@@ -214,13 +218,28 @@ pub(crate) async fn prepare_custom_item(
         Ok(summaries) => summaries,
         Err(error) => {
             eprintln!("Custom item watchlist load failed: {error}");
-            return vary(
+            if format.representation() == Representation::Json {
+                return vary(
+                    format,
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Unable to load watchlists. Please try again.",
+                    )
+                        .into_response(),
+                );
+            }
+            let form = CustomFormView {
+                title: input.title,
+                media_type: media_type.to_owned(),
+                year: input.year,
+                overview: input.overview,
+                form_error: "Unable to create custom item. Please try again.".to_owned(),
+                ..CustomFormView::default()
+            };
+            return render_status(
                 format,
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to load watchlists. Please try again.",
-                )
-                    .into_response(),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                CustomItemFormTemplate { custom_form: &form },
             );
         }
     };
@@ -259,7 +278,9 @@ pub(crate) async fn prepare_custom_item(
     );
     response.headers_mut().insert(
         HeaderName::from_static("hx-trigger"),
-        HeaderValue::from_static("{\"custom-item-created\":{}}"),
+        HeaderValue::from_static(
+            "{\"custom-item-created\":{},\"dialog-close\":\"#custom-item-dialog\",\"dialog-open\":\"#search-dialog\"}",
+        ),
     );
     response
 }

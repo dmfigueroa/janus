@@ -28,7 +28,7 @@ function manageMarkup(order) {
 }
 
 function editorFormHtml() {
-  return `<form id="lineup-editor-form" data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" required pattern=".*\\S.*" autofocus /><p id="lineup-name-error" role="alert"></p><lineup-watchlist-filter><p data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="text" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p></lineup-watchlist-filter><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span><span class="submit-label-busy">Saving…</span></button></form>`;
+  return `<form id="lineup-editor-form" data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" required pattern=".*\\S.*" autofocus /><p id="lineup-name-error" role="alert"></p><div class="lineup-watchlists-section"><p id="lineup-selected-count" data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="search" form="lineup-watchlist-filter-form" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div id="lineup-watchlists-results"><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p></div></div><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span><span class="submit-label-busy">Saving…</span></button></form>`;
 }
 
 function deleteFormHtml() {
@@ -44,8 +44,7 @@ function boot(order) {
   patchHtmlDialogElement(dom.window);
   const manage = fs.readFileSync(path.join(root, "static/lineups-manage.js"), "utf8");
   const editor = dialogModules();
-  const filter = fs.readFileSync(path.join(root, "static/lineup-watchlist-filter.js"), "utf8");
-  dom.window.eval(`(() => { ${manage} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`);
+  dom.window.eval(`(() => { ${manage} })();\n(() => { ${editor} })();`);
   return { dom, window: dom.window, document: dom.window.document };
 }
 
@@ -109,7 +108,7 @@ test("arrow reorder announces moved position, reconciles on failure, and enable 
   dom.window.close();
 });
 
-test("editor validates empty name, filters watchlists, blocks Enter in search, and delete dialog autofocuses Cancel", () => {
+test("editor validates empty name, delegates search to HTMX form, and delete dialog autofocuses Cancel", () => {
   const initial = [{ key: "custom-6", ref: "custom:6", name: "Friends", custom: true }];
   const { dom, window, document } = boot(initial);
   const createButton = document.querySelector('[data-lineup-editor-open="create"]');
@@ -131,28 +130,16 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   assert.equal(nameInput.checkValidity(), false);
   nameInput.value = "Weeknights";
   assert.equal(nameInput.checkValidity(), true);
-
-  const search = document.getElementById("lineup-watchlist-search");
-  const enter = new window.KeyboardEvent("keydown", {
-    key: "Enter",
-    bubbles: true,
-    cancelable: true,
-  });
-  search.dispatchEvent(enter);
-  assert.equal(enter.defaultPrevented, true);
-
-  const pausedInput = document.querySelector('input[value="4"]');
-  pausedInput.checked = true;
-  pausedInput.dispatchEvent(new window.Event("change", { bubbles: true }));
-  assert.equal(document.querySelector("[data-lineup-selected-count]").textContent, "1 selected");
-
-  search.value = "nomatch";
-  search.dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.equal(document.querySelector("[data-lineup-no-matches]").hidden, false);
-  document.querySelector("[data-lineup-clear-filters]").click();
-  assert.equal(search.value, "");
-  assert.equal(document.querySelector("[data-lineup-no-matches]").hidden, true);
-  assert.equal(pausedInput.checked, true);
+  assert.equal(
+    document.getElementById("lineup-watchlist-search").getAttribute("form"),
+    "lineup-watchlist-filter-form",
+  );
+  const formTemplate = fs.readFileSync(
+    path.join(root, "templates/lineup-editor-form.html"),
+    "utf8",
+  );
+  assert.ok(formTemplate.includes('hx-get="/rotations/editor-watchlists"'));
+  assert.ok(!fs.existsSync(path.join(root, "static/lineup-watchlist-filter.js")));
 
   dialog.close();
   assert.equal(document.activeElement, createButton);

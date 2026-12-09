@@ -746,3 +746,44 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
         .unwrap();
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn editor_watchlists_filters_and_clears_via_htmx() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database);
+
+    let filtered = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/rotations/editor-watchlists?search=caf%C3%A9&watchlistIds=41")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(filtered.status(), StatusCode::OK);
+    let filtered_html = text(filtered).await;
+    assert!(filtered_html.contains("1 selected"), "{filtered_html}");
+    assert!(filtered_html.contains("hx-swap-oob=\"outerHTML\""));
+    assert!(filtered_html.contains("value=\"41\""));
+    assert!(filtered_html.contains("checked"));
+
+    let cleared = app
+        .oneshot(
+            Request::builder()
+                .uri("/rotations/editor-watchlists?clear=true&watchlistIds=41")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cleared.status(), StatusCode::OK);
+    let cleared_html = text(cleared).await;
+    assert!(cleared_html.contains("1 selected"), "{cleared_html}");
+    assert!(cleared_html.contains("id=\"lineup-watchlist-search\""));
+    assert!(cleared_html.contains("id=\"lineup-selected-only\""));
+}

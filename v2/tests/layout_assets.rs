@@ -8,7 +8,6 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.css",
     "app.js",
     "watchlist-reorder-groups.js",
-    "search-watchlist-combobox.js",
     "vendor/htmx.min.js",
     "vendor/open-props.min.css",
     "favicon.png",

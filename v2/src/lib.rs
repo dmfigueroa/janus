@@ -101,6 +101,10 @@ pub fn database_router_with_providers(
                 get(features::lineups::web::new_lineup_form),
             )
             .route(
+                "/rotations/editor-watchlists",
+                get(features::lineups::web::editor_watchlists),
+            )
+            .route(
                 "/rotations/enable",
                 axum::routing::post(features::lineups::web::enable_lineup_submit),
             )
@@ -210,6 +214,7 @@ pub fn database_router_with_providers(
             )
             .route("/search", get(features::search::web::search))
             .route("/search/detail", get(features::search::web::detail))
+            .route("/search/watchlists", get(features::search::web::watchlists))
             .route(
                 "/search/custom",
                 axum::routing::post(features::search::web::prepare_custom_item),

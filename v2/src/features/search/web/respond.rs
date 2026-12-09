@@ -60,8 +60,33 @@ fn json_status(result: &WatchlistWriteResult) -> StatusCode {
 }
 
 fn saved(message: &str) -> Response {
-    let trigger = json!({"search-added": {"message": message}}).to_string();
+    let trigger = json!({
+        "dialog-close": "#search-dialog",
+        "search-added": {"message": message}
+    })
+    .to_string();
     crate::http::htmx_notice_response(Some(&trigger), message)
+}
+
+pub(super) fn render_status(
+    format: ResponseFormat,
+    status: StatusCode,
+    template: impl Template,
+) -> Response {
+    match template.render() {
+        Ok(markup) => vary(format, (status, Html(markup)).into_response()),
+        Err(error) => {
+            eprintln!("Search render failed: {error}");
+            vary(
+                format,
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Unable to render search.",
+                )
+                    .into_response(),
+            )
+        }
+    }
 }
 
 pub(super) fn render(format: ResponseFormat, template: impl Template) -> Response {

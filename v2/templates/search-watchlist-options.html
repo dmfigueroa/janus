@@ -1,0 +1,22 @@
+<div
+  id="search-watchlist-options"
+  class="search-watchlist-options"
+  role="radiogroup"
+  aria-labelledby="search-watchlist-field-label"
+>
+  {% if watchlists.is_empty() %}
+  <p class="search-watchlist-empty">No watchlists match.</p>
+  {% else %} {% for list in watchlists %}
+  <label class="search-watchlist-option">
+    <input
+      type="radio"
+      name="watchlistId"
+      value="{{ list.id }}"
+      data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+      required
+      {% if list.is_selected(selected_id) %}checked{% endif %}
+    />
+    <span>{{ list.name }}</span>
+  </label>
+  {% endfor %} {% endif %}
+</div>

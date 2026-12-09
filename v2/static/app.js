@@ -83,11 +83,20 @@ function sweepBrokenImages() {
   });
 }
 
-function closeTriggeredDialog(event) {
+function triggeredDialog(event) {
   const selector = event.detail?.value ?? event.detail;
-  if (typeof selector !== "string") return;
-  const dialog = document.querySelector(selector);
-  if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
+  const dialog = typeof selector === "string" ? document.querySelector(selector) : null;
+  return dialog instanceof HTMLDialogElement ? dialog : null;
+}
+
+function closeTriggeredDialog(event) {
+  const dialog = triggeredDialog(event);
+  if (dialog?.open) dialog.close();
+}
+
+function openTriggeredDialog(event) {
+  const dialog = triggeredDialog(event);
+  if (dialog && !dialog.open) dialog.showModal();
 }
 
 function blockCancelWhileRequesting(event) {
@@ -194,6 +203,7 @@ document.addEventListener("click", handleDocumentClick);
 document.addEventListener("cancel", blockCancelWhileRequesting, true);
 document.addEventListener("close", handleDialogClose, true);
 document.addEventListener("dialog-close", closeTriggeredDialog);
+document.addEventListener("dialog-open", openTriggeredDialog);
 document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap);
 document.addEventListener("htmx:beforeSwap", captureExpandedRuns);
 document.addEventListener("htmx:afterSwap", restoreAfterSwap);
