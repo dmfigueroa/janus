@@ -100,6 +100,8 @@
             hx-select-oob="#queue-focus"
             hx-swap="innerHTML"
             hx-sync="closest .timeline:queue"
+            hx-indicator="closest .timeline"
+            hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
             hx-vals='{"isWatched":true,"updateWatchlistRecency":false}'
           >
             Mark watched without updating list
@@ -207,6 +209,8 @@
         hx-select-oob="#queue-focus"
         hx-swap="innerHTML"
         hx-sync="closest .timeline:queue"
+        hx-indicator="closest .timeline"
+        hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
         hx-vals='{"isWatched":{% if row.watched %}false{% else %}true{% endif %},"updateWatchlistRecency":true}'
       >
         <svg

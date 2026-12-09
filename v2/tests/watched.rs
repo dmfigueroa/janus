@@ -606,7 +606,13 @@ async fn detail_page_renders_watch_controls() {
     let html = response_text(response).await;
     assert!(html.contains("id=\"watchlist-progress\""), "{html}");
     assert!(html.contains("type=\"module\""), "{html}");
-    assert!(html.contains("watched.js"), "{html}");
+    assert!(!html.contains("watched.js"), "{html}");
+    assert!(
+        html.contains(
+            "hx-disabled-elt=\".timeline .item-status, .timeline .item-quiet-watch, .queue-watch\""
+        ),
+        "{html}"
+    );
     assert!(
         html.contains("aria-label=\"Mark Opening &#60;script&#62; watched\""),
         "{html}"

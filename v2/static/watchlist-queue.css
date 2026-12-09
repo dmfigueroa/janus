@@ -130,9 +130,13 @@ watchlist-focus-card {
   cursor: pointer;
 }
 
-.watchlist-queue:has(.timeline[aria-busy="true"]) .queue-watch {
+.watchlist-queue:has(.timeline.htmx-request, .timeline[aria-busy="true"]) .queue-watch {
   opacity: var(--opacity-disabled);
   cursor: wait;
+}
+
+.queue-focus-sentinel {
+  display: none;
 }
 
 @media (min-width: 48rem) {
@@ -166,9 +170,14 @@ watchlist-focus-card {
     margin-block-start: var(--size-3);
   }
 
-  .watchlist-queue:has(watchlist-focus-card[data-collapsed]) {
-    padding-block-end: var(--focus-collapse-delta, 0rem);
+  .queue-focus-sentinel {
+    display: block;
+    block-size: 0;
+    margin-block-end: calc(var(--size-4) * -1);
+    pointer-events: none;
+  }
 
+  .watchlist-queue:has(watchlist-focus-card[data-collapsed]) {
     .timeline :is(article, summary, button) {
       scroll-margin-block-start: calc(
         var(--focus-toolbar-height, 0rem) + var(--size-10) + var(--size-3)
@@ -191,7 +200,7 @@ watchlist-focus-card {
     position: absolute;
     inset-block-start: 0;
     inset-inline: 0;
-    block-size: calc(var(--focus-collapsed-size, 0rem) + var(--size-4));
+    block-size: calc(var(--control-size-lg) + var(--size-5));
     background: color-mix(in srgb, var(--bg-canvas) 92%, transparent);
     backdrop-filter: blur(0.75rem);
     opacity: 0;
@@ -206,14 +215,6 @@ watchlist-focus-card {
     position: relative;
     z-index: 1;
     pointer-events: auto;
-  }
-
-  .queue-focus :is(.poster-slot, .queue-focus-label, h3, .item-parent, .queue-watch) {
-    transform-origin: top left;
-  }
-
-  [dir="rtl"] .queue-focus :is(.poster-slot, .queue-focus-label, h3, .item-parent, .queue-watch) {
-    transform-origin: top right;
   }
 
   .queue-watch {
