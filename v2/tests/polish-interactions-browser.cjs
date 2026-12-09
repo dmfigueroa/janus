@@ -50,66 +50,25 @@ test("toast stays mounted on innerHTML OOB swaps and pauses on a hidden tab", ()
   dom.window.close();
 });
 
-test("watched progress bar previews optimistically and updates in place on OOB swap", () => {
+test("watched status toggles its row optimistically while the request runs", () => {
   const dom = new JSDOM(
     `<!doctype html><html><body>
-      <div id="watchlist-progress" data-watched="1" data-total="2">
-        <div class="watchlist-progress-labels"><span class="watchlist-progress-count">1/2 Watched</span><span class="watchlist-progress-percent">50% Complete</span></div>
-        <div class="progress-track" aria-valuenow="50"><div class="progress-fill" style="--progress: 0.50"></div></div>
-      </div>
-      <div class="timeline"><article data-item-id="9"><h3>Pilot</h3><button class="item-status" hx-vals='{"isWatched":true}'></button></article></div>
+      <div class="timeline"><article data-item-id="9"><h3>Pilot</h3><button class="item-status" hx-vals='{"isWatched":true}'></button><button class="item-quiet-watch">Quiet</button></article></div>
     </body></html>`,
     { url: "https://janus.example/watchlists/1", runScripts: "outside-only" },
   );
   const { window } = dom;
   window.eval(readStatic("static/watched.js"));
-  const fill = window.document.querySelector(".progress-fill");
   const button = window.document.querySelector(".item-status");
 
   window.document.dispatchEvent(
     new window.CustomEvent("htmx:beforeRequest", { bubbles: true, detail: { elt: button } }),
   );
-  assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
-  assert.equal(fill.classList.contains("complete"), true);
-  assert.equal(
-    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
-    "100",
-  );
-
-  window.document.dispatchEvent(
-    new window.CustomEvent("htmx:afterRequest", {
-      bubbles: true,
-      detail: { elt: button, successful: false },
-    }),
-  );
-  assert.equal(fill.style.getPropertyValue("--progress"), "0.50");
-  assert.equal(fill.classList.contains("complete"), false);
-  assert.equal(
-    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
-    "50",
-  );
-
-  window.document.querySelector("article").classList.remove("is-watched");
-  window.document.dispatchEvent(
-    new window.CustomEvent("htmx:beforeRequest", { bubbles: true, detail: { elt: button } }),
-  );
-  assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
-  assert.equal(fill.classList.contains("complete"), true);
-
-  const incoming = window.document.createElement("div");
-  incoming.innerHTML = `<div id="watchlist-progress" data-watched="2" data-total="2">
-    <div class="watchlist-progress-labels"><span>2/2 Watched</span><span>100% Complete</span></div>
-    <div class="progress-track" aria-valuenow="100"><div class="progress-fill complete" style="--progress: 1.00"></div></div>
-  </div>`;
-  const oob = new window.CustomEvent("htmx:oobBeforeSwap", {
-    bubbles: true,
-    cancelable: true,
-    detail: { target: window.document.getElementById("watchlist-progress"), fragment: incoming },
-  });
-  window.document.dispatchEvent(oob);
-  assert.equal(oob.defaultPrevented, true);
-  assert.equal(window.document.querySelector(".progress-fill"), fill);
-  assert.match(window.document.getElementById("watchlist-progress").textContent, /2\/2 Watched/);
+  const article = window.document.querySelector("article");
+  assert.equal(article.classList.contains("is-watched"), true);
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  assert.equal(button.getAttribute("aria-label"), "Mark Pilot unwatched");
+  assert.equal(window.document.querySelector(".item-quiet-watch").hidden, true);
   dom.window.close();
 });
 

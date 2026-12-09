@@ -9,63 +9,7 @@ function requestedWatched(button) {
   }
 }
 
-function applyProgressRatio(progress, watched, total) {
-  const fill = progress.querySelector(".progress-fill");
-  const track = progress.querySelector(".progress-track");
-  if (!fill) return;
-  const percent = total > 0 ? Math.round((watched / total) * 100) : 0;
-  fill.style.setProperty("--progress", (percent / 100).toFixed(2));
-  fill.classList.toggle("complete", total > 0 && watched >= total);
-  track?.setAttribute("aria-valuenow", String(percent));
-}
-
-function restoreProgress() {
-  const progress = document.getElementById("watchlist-progress");
-  if (!progress) return;
-  const watched = Number(progress.dataset.watched);
-  const total = Number(progress.dataset.total);
-  if (!Number.isFinite(watched) || !Number.isFinite(total)) return;
-  applyProgressRatio(progress, watched, total);
-}
-
-function previewProgress(wasWatched, willWatch) {
-  if (wasWatched === willWatch) return;
-  const progress = document.getElementById("watchlist-progress");
-  if (!progress) return;
-  const watched = Number(progress.dataset.watched);
-  const total = Number(progress.dataset.total);
-  if (!Number.isFinite(watched) || !Number.isFinite(total) || total <= 0) return;
-  const delta = willWatch ? 1 : -1;
-  const next = Math.min(total, Math.max(0, watched + delta));
-  applyProgressRatio(progress, next, total);
-}
-
-function syncProgressLabels(target, incoming) {
-  const labels = target.querySelector(".watchlist-progress-labels");
-  const nextLabels = incoming.querySelector(".watchlist-progress-labels");
-  if (labels && nextLabels) labels.replaceChildren(...nextLabels.childNodes);
-  const track = target.querySelector(".progress-track");
-  const nextTrack = incoming.querySelector(".progress-track");
-  if (track && nextTrack) {
-    track.setAttribute("aria-valuenow", nextTrack.getAttribute("aria-valuenow") ?? "0");
-  }
-}
-
-function syncProgressInPlace(target, incoming) {
-  const fill = target.querySelector(".progress-fill");
-  const nextFill = incoming.querySelector(".progress-fill");
-  if (!fill || !nextFill) return false;
-  target.dataset.watched = incoming.dataset.watched ?? "";
-  target.dataset.total = incoming.dataset.total ?? "";
-  syncProgressLabels(target, incoming);
-  const ratio = nextFill.style.getPropertyValue("--progress").trim();
-  if (ratio) fill.style.setProperty("--progress", ratio);
-  fill.classList.toggle("complete", nextFill.classList.contains("complete"));
-  return true;
-}
-
 function applyWatched(row, watched) {
-  const wasWatched = row.classList.contains("is-watched");
   row.classList.toggle("is-watched", watched);
   const status = row.querySelector(".item-status");
   if (status) {
@@ -80,7 +24,6 @@ function applyWatched(row, watched) {
   row.querySelectorAll(".item-quiet-watch").forEach((button) => {
     button.hidden = watched;
   });
-  previewProgress(wasWatched, watched);
 }
 
 function watchedControl(target) {
@@ -104,19 +47,6 @@ function setWatchedBusy(timeline, busy, except) {
     if (except && control === except) return;
     control.disabled = busy;
   });
-}
-
-function incomingProgress(fragment) {
-  if (!fragment) return null;
-  if (fragment instanceof HTMLElement && fragment.id === "watchlist-progress") return fragment;
-  return fragment.querySelector?.("#watchlist-progress") ?? null;
-}
-
-function handleProgressOob(event) {
-  const target = event.detail?.target;
-  if (!(target instanceof HTMLElement) || target.id !== "watchlist-progress") return;
-  const incoming = incomingProgress(event.detail?.fragment);
-  if (incoming && syncProgressInPlace(target, incoming)) event.preventDefault();
 }
 
 const events = new AbortController();
@@ -152,8 +82,6 @@ document.addEventListener(
   { signal: events.signal },
 );
 
-document.addEventListener("htmx:oobBeforeSwap", handleProgressOob, { signal: events.signal });
-
 document.addEventListener(
   "htmx:afterRequest",
   (event) => {
@@ -161,7 +89,6 @@ document.addEventListener(
     if (!timeline?.dataset.watchedPending) return;
     const button = watchedControl(event.detail?.elt);
     if (button && !event.detail?.successful) {
-      restoreProgress();
       document
         .getElementById("reorder-recovery")
         ?.dispatchEvent(new CustomEvent("reconcile", { bubbles: true }));

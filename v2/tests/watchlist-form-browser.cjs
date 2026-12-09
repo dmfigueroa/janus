@@ -53,16 +53,6 @@ test("create dialog opens with native autofocus and restores the trigger on canc
   dom.window.close();
 });
 
-function captureDismiss(window) {
-  const scheduled = [];
-  window.setTimeout = (callback, delay) => {
-    scheduled.push({ callback, delay });
-    return scheduled.length;
-  };
-  window.clearTimeout = () => {};
-  return scheduled;
-}
-
 test("saving closes the dialog and announces the v1 success message", () => {
   const { dom, window, click, emit } = openPage();
   const opener = window.document.getElementById("opener");
@@ -80,29 +70,23 @@ test("saving closes the dialog and announces the v1 success message", () => {
   dom.window.close();
 });
 
-test("a saved watchlist toast hides after the shared dismiss delay", () => {
+test("a saved watchlist toast stays visible for css to dismiss", () => {
   const { dom, window, emit } = openPage();
-  const scheduled = captureDismiss(window);
   emit("watchlist-saved", { mode: "create", message: "Watchlist created successfully" });
   const notification = window.document.getElementById("notification");
   assert.equal(notification.hidden, false);
-  assert.equal(scheduled.at(-1).delay, 5000);
-  scheduled.at(-1).callback();
-  assert.equal(notification.hidden, true);
+  assert.equal(notification.textContent, "Watchlist created successfully");
   dom.window.close();
 });
 
-test("a swapped notice dismisses on its data-dismiss-ms delay", () => {
+test("a swapped notice reveals the mounted toast without replacing it", () => {
   const { dom, window } = openPage();
-  const scheduled = captureDismiss(window);
-  const swapped = window.document.createElement("div");
-  swapped.id = "notification";
-  swapped.dataset.dismissMs = "8000";
-  window.document.getElementById("notification").replaceWith(swapped);
-  swapped.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
-  assert.equal(scheduled.at(-1).delay, 8000);
-  scheduled.at(-1).callback();
-  assert.equal(swapped.hidden, true);
+  const notification = window.document.getElementById("notification");
+  notification.hidden = true;
+  notification.innerHTML = '<span class="notification-content" data-dismiss-ms="8000">Saved</span>';
+  notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
+  assert.equal(notification.hidden, false);
+  assert.equal(window.document.getElementById("notification"), notification);
   dom.window.close();
 });
 
