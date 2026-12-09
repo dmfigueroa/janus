@@ -5,9 +5,12 @@
   <button
     type="button"
     class="lineup-detail-edit"
+    commandfor="lineup-editor-dialog"
+    command="show-modal"
     hx-get="/rotations/custom/{{ view.id }}/edit?surface=detail"
     hx-target="#lineup-editor-form"
     hx-swap="outerHTML"
+    hx-sync="#lineup-editor-dialog:replace"
     data-lineup-editor-open="detail"
   >
     Edit lineup

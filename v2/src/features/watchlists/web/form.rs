@@ -22,7 +22,8 @@ struct FormFragment<'a> {
 
 fn saved_response(title: &'static str, mode: &'static str) -> Response {
     let trigger = serde_json::json!({
-        "watchlist-saved": {"mode": mode, "message": title}
+        "watchlist-saved": {"mode": mode, "message": title},
+        "dialog-close": "#watchlist-dialog"
     })
     .to_string();
     htmx_notice_response(Some(&trigger), title)

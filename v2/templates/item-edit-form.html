@@ -67,7 +67,13 @@
           endif
           %}
         />
-        <button type="button" class="field-clear" data-clear-release-date aria-label="Clear date">
+        <button
+          type="button"
+          class="field-clear"
+          data-clear-release-date
+          data-clear-target="#item-edit-release-date"
+          aria-label="Clear date"
+        >
           Clear date
         </button>
       </div>
@@ -85,6 +91,11 @@
         autocorrect="off"
         spellcheck="false"
         autocomplete="off"
+        hx-get="/watchlists/poster-preview"
+        hx-trigger="input changed delay:250ms"
+        hx-target="#item-edit-poster-preview"
+        hx-swap="outerHTML"
+        hx-sync="#item-edit-poster-preview:abort"
         {%
         if
         form.poster_invalid()
@@ -95,6 +106,7 @@
         %}
       />
       <div
+        id="item-edit-poster-preview"
         class="poster-preview-wrap"
         data-poster-preview-wrap
         {%

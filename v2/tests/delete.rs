@@ -214,7 +214,7 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
     assert!(detail.contains("data-watchlist-delete-open"));
     assert!(detail.contains("Delete watchlist"));
     assert!(detail.contains("id=\"watchlist-delete-dialog\""));
-    assert!(detail.contains("watchlist-delete-dialog.js"));
+    assert!(detail.contains("commandfor=\"watchlist-delete-dialog\""));
     assert!(detail.contains("/watchlists/41/delete?surface=detail"));
     let home = body(
         send(
@@ -401,7 +401,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
         watch_now.headers()["x-janus-message"],
         "Watchlist not found."
     );
-    assert_eq!(body(watch_now).await, "Watchlist not found.");
+    assert!(body(watch_now).await.contains("Watchlist not found."));
 
     let missing = send(
         &app,

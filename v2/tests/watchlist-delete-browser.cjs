@@ -5,9 +5,19 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
-const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
-const { dialogModules } = require("./dialog-browser-modules.cjs");
+const {
+  patchCssEscape,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+} = require("./jsdom-polyfills.cjs");
+const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
+
+const HTMX_CONFIG =
+  '{"disableInheritance":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}';
+const NAME = "Café 東京 <collection>";
+const NAME_ATTR = "Café 東京 &lt;collection&gt;";
+const NAME_PATTERN = String.raw`\s*Café 東京 <collection>\s*`;
 
 function hxDisabledElt(templateName) {
   const html = fs.readFileSync(path.join(root, "templates", templateName), "utf8");
@@ -16,15 +26,12 @@ function hxDisabledElt(templateName) {
   return match[1];
 }
 
-const NAME = "Café 東京 <collection>";
-const NAME_ATTR = "Café 東京 &lt;collection&gt;";
-
 function pageDocument() {
-  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main class="watchlist"><h1>Queue</h1><div class="watchlist-actions" data-watchlist-actions><button type="button" class="watchlist-actions-trigger" data-watchlist-actions-trigger>Menu</button><div id="watchlist-actions-menu" popover="auto"><button type="button" class="watchlist-action-button watchlist-action-danger" data-watchlist-delete-open popovertarget="watchlist-actions-menu" popovertargetaction="hide" hx-get="/watchlists/41/delete?surface=detail" hx-target="#watchlist-delete-form" hx-select="#watchlist-delete-form" hx-swap="outerHTML">Delete watchlist</button></div></div></main><p id="notification" role="status" hidden></p><p id="request-error" role="alert" hidden>Request failed.</p><dialog id="watchlist-delete-dialog" class="dialog" role="alertdialog" closedby="any" aria-labelledby="watchlist-delete-title" aria-describedby="watchlist-delete-description"><form id="watchlist-delete-form" class="dialog-form"></form></dialog></body></html>`;
+  return `<!doctype html><html><head><meta name="htmx-config" content='${HTMX_CONFIG}' /></head><body><main class="watchlist"><h1>Queue</h1><div class="watchlist-actions" data-watchlist-actions><button type="button" class="watchlist-actions-trigger" data-watchlist-actions-trigger>Menu</button><div id="watchlist-actions-menu" popover="auto"><button type="button" class="watchlist-action-button watchlist-action-danger" commandfor="watchlist-delete-dialog" command="show-modal" data-watchlist-delete-open popovertarget="watchlist-actions-menu" popovertargetaction="hide" hx-get="/watchlists/41/delete?surface=detail" hx-target="#watchlist-delete-form" hx-select="#watchlist-delete-form" hx-swap="outerHTML">Delete watchlist</button></div></div></main><p id="notification" role="status" hidden></p><p id="request-error" role="alert" hidden>Request failed.</p><dialog id="watchlist-delete-dialog" class="dialog" role="alertdialog" closedby="any" aria-labelledby="watchlist-delete-title" aria-describedby="watchlist-delete-description"><form id="watchlist-delete-form" class="dialog-form"></form></dialog></body></html>`;
 }
 
 function formHtml() {
-  return `<form id="watchlist-delete-form" class="dialog-form watchlist-delete-form" method="post" action="/watchlists/41/delete" hx-post="/watchlists/41/delete" hx-target="#watchlist-delete-form" hx-swap="outerHTML" hx-disabled-elt="${hxDisabledElt("watchlist-delete-form.html")}" data-watchlist-delete-form data-watchlist-name="${NAME_ATTR}" data-fallback-error="Failed to delete watchlist. Please try again."><header class="dialog-header"><h2 id="watchlist-delete-title">Delete watchlist?</h2><p id="watchlist-delete-description">This permanently deletes this watchlist and all its items. This cannot be undone.</p></header><input type="hidden" name="surface" value="detail" /><div class="delete-name-box"><p class="delete-name">${NAME_ATTR}</p><button type="button" class="delete-copy-button" aria-label="Copy watchlist name" data-watchlist-delete-copy>Copy</button></div><p class="delete-copy-status" role="status" data-watchlist-delete-copy-status></p><label for="watchlist-delete-confirm">Type the watchlist name to confirm</label><input id="watchlist-delete-confirm" type="text" autofocus data-watchlist-delete-confirm /><p class="form-error" role="alert" data-watchlist-delete-error hidden></p><footer class="dialog-footer" data-watchlist-delete-footer><button type="button" class="button-secondary" commandfor="watchlist-delete-dialog" command="request-close" data-watchlist-delete-cancel>Cancel</button><button type="submit" class="button-danger" data-watchlist-delete-submit disabled><span class="submit-label-idle">Delete watchlist</span><span class="submit-label-busy">Deleting…</span></button></footer></form>`;
+  return `<form id="watchlist-delete-form" class="dialog-form watchlist-delete-form" method="post" action="/watchlists/41/delete" hx-post="/watchlists/41/delete" hx-target="#watchlist-delete-form" hx-swap="outerHTML" hx-disabled-elt="${hxDisabledElt("watchlist-delete-form.html")}" data-watchlist-delete-form data-watchlist-name="${NAME_ATTR}"><header class="dialog-header"><h2 id="watchlist-delete-title">Delete watchlist?</h2><p id="watchlist-delete-description">This permanently deletes this watchlist.</p></header><input type="hidden" name="surface" value="detail" /><div class="delete-name-box"><p class="delete-name">${NAME_ATTR}</p><button type="button" class="delete-copy-button" aria-label="Copy watchlist name" data-watchlist-delete-copy data-copy-text="${NAME_ATTR}" data-copy-status="#watchlist-delete-copy-status">Copy</button></div><p id="watchlist-delete-copy-status" class="delete-copy-status" role="status" data-watchlist-delete-copy-status></p><label for="watchlist-delete-confirm">Type the watchlist name to confirm</label><input id="watchlist-delete-confirm" type="text" required pattern="${NAME_PATTERN}" autofocus data-watchlist-delete-confirm /><p id="watchlist-delete-error" class="form-error" role="alert" data-watchlist-delete-error hidden></p><footer class="dialog-footer" data-watchlist-delete-footer><button type="button" class="button-secondary" commandfor="watchlist-delete-dialog" command="request-close" data-watchlist-delete-cancel>Cancel</button><button type="submit" class="button-danger" data-watchlist-delete-submit><span class="submit-label-idle">Delete watchlist</span><span class="submit-label-busy">Deleting…</span></button></footer></form>`;
 }
 
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -32,17 +39,6 @@ const settled = (doc) =>
   new Promise((resolve) => {
     doc.addEventListener("htmx:afterSettle", () => resolve(), { once: true });
   });
-
-function installCommand(win, doc) {
-  doc.addEventListener("click", (event) => {
-    const button =
-      event.target instanceof win.Element
-        ? event.target.closest("[command='request-close']")
-        : null;
-    if (!button) return;
-    doc.getElementById(button.getAttribute("commandfor"))?.requestClose();
-  });
-}
 
 async function withPage(routes, run) {
   const server = http.createServer(async (req, res) => {
@@ -59,13 +55,11 @@ async function withPage(routes, run) {
     pretendToBeVisual: true,
   });
   try {
+    patchCssEscape(dom.window);
     patchXPathEvaluate(dom.window);
     patchHtmlDialogElement(dom.window);
-    installCommand(dom.window, dom.window.document);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
-    dom.window.eval(
-      dialogModules("static/item-edit-fields.js", "static/watchlist-delete-dialog.js"),
-    );
+    evalDialogEntry(dom.window);
     await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
     await run(dom.window, dom.window.document);
   } finally {
@@ -81,7 +75,7 @@ async function openDialog(doc) {
   return doc.getElementById("watchlist-delete-dialog");
 }
 
-test("delete stays disabled until the trimmed name matches, then reports copy success and failure", async () => {
+test("delete uses native pattern validation and reports copy success and failure", async () => {
   let copyResult = Promise.resolve();
   await withPage(
     {
@@ -89,25 +83,19 @@ test("delete stays disabled until the trimmed name matches, then reports copy su
         res.writeHead(200, { "content-type": "text/html" }).end(formHtml()),
     },
     async (win, doc) => {
-      win.navigator.clipboard = {
-        writeText: () => copyResult,
-      };
+      win.navigator.clipboard = { writeText: () => copyResult };
       const dialog = await openDialog(doc);
       const input = doc.getElementById("watchlist-delete-confirm");
-      const submit = doc.querySelector("[data-watchlist-delete-submit]");
       assert.equal(dialog.open, true);
-      assert.equal(submit.disabled, true);
+      assert.equal(input.checkValidity(), false);
       assert.equal(doc.activeElement, input);
 
       input.value = `  ${NAME}  `;
-      input.dispatchEvent(new win.Event("input", { bubbles: true }));
-      assert.equal(submit.disabled, false);
+      assert.equal(input.checkValidity(), true);
       input.value = `${NAME}x`;
-      input.dispatchEvent(new win.Event("input", { bubbles: true }));
-      assert.equal(submit.disabled, true);
+      assert.equal(input.checkValidity(), false);
       input.value = NAME;
-      input.dispatchEvent(new win.Event("input", { bubbles: true }));
-      assert.equal(submit.disabled, false);
+      assert.equal(input.checkValidity(), true);
 
       doc.querySelector("[data-watchlist-delete-copy]").click();
       await new Promise((resolve) => win.setTimeout(resolve, 0));
@@ -127,14 +115,14 @@ test("delete stays disabled until the trimmed name matches, then reports copy su
   );
 });
 
-test("cancel returns focus to the opener and a pending request blocks close", async () => {
+test("cancel returns focus to the menu trigger and a pending request blocks close", async () => {
   await withPage(
     {
       "GET /watchlists/41/delete?surface=detail": (_req, res) =>
         res.writeHead(200, { "content-type": "text/html" }).end(formHtml()),
     },
     async (win, doc) => {
-      const opener = doc.querySelector("[data-watchlist-delete-open]");
+      const trigger = doc.querySelector("[data-watchlist-actions-trigger]");
       const dialog = await openDialog(doc);
       const form = doc.getElementById("watchlist-delete-form");
       form.classList.add("htmx-request");
@@ -146,55 +134,44 @@ test("cancel returns focus to the opener and a pending request blocks close", as
 
       doc.querySelector("[data-watchlist-delete-cancel]").click();
       assert.equal(dialog.open, false);
-      assert.equal(doc.activeElement, opener);
+      assert.equal(doc.activeElement, trigger);
     },
   );
 });
 
-test("the footer is busy while the request runs and shows the server error inline", async () => {
+test("htmx disables controls while pending and swaps OOB inline server error without global banner", async () => {
   await withPage(
     {
       "GET /watchlists/41/delete?surface=detail": (_req, res) =>
         res.writeHead(200, { "content-type": "text/html" }).end(formHtml()),
       "POST /watchlists/41/delete": (_req, res) =>
         res
-          .writeHead(500, { "x-janus-message": "Failed to delete watchlist. Please try again." })
-          .end("Failed to delete watchlist. Please try again."),
+          .writeHead(500, {
+            "content-type": "text/html",
+            "hx-reswap": "none",
+            "x-janus-message": "Failed to delete watchlist. Please try again.",
+          })
+          .end(
+            '<p id="watchlist-delete-error" class="form-error" role="alert" data-watchlist-delete-error hx-swap-oob="outerHTML">Failed to delete watchlist. Please try again.</p>',
+          ),
     },
     async (win, doc) => {
       const dialog = await openDialog(doc);
       const form = doc.getElementById("watchlist-delete-form");
-      const input = doc.getElementById("watchlist-delete-confirm");
-      input.value = NAME;
-      input.dispatchEvent(new win.Event("input", { bubbles: true }));
-      const failed = new Promise((resolve) =>
-        doc.addEventListener("htmx:responseError", resolve, { once: true }),
+      doc.getElementById("watchlist-delete-confirm").value = NAME;
+      const done = new Promise((resolve) =>
+        doc.addEventListener("htmx:afterRequest", resolve, { once: true }),
       );
-      const started = new Promise((resolve) => {
-        doc.addEventListener(
-          "htmx:beforeRequest",
-          () =>
-            resolve(form.querySelector("[data-watchlist-delete-footer]").getAttribute("aria-busy")),
-          { once: true },
-        );
-      });
       form.dispatchEvent(new win.Event("submit", { bubbles: true, cancelable: true }));
-      assert.equal(await started, "true");
-      const pendingControls = [...form.querySelectorAll("input, button, select, textarea")];
-      assert.equal(pendingControls.length, 5);
+      const pendingControls = [...form.querySelectorAll("input, button")];
       assert.ok(pendingControls.every((control) => control.disabled));
-      await failed;
+      await done;
       assert.equal(dialog.open, true);
-      assert.equal(
-        form.querySelector("[data-watchlist-delete-footer]").hasAttribute("aria-busy"),
-        false,
-      );
       assert.equal(
         doc.querySelector("[data-watchlist-delete-error]").textContent,
         "Failed to delete watchlist. Please try again.",
       );
       assert.equal(doc.getElementById("request-error").hidden, true);
-      assert.equal(form.querySelector(".submit-label-busy").textContent, "Deleting…");
     },
   );
 });

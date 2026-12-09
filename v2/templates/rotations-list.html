@@ -118,9 +118,12 @@
         <button
           type="button"
           class="lineup-edit-button"
+          commandfor="lineup-editor-dialog"
+          command="show-modal"
           hx-get="/rotations/custom/{{ row.custom_id }}/edit?surface=manage"
           hx-target="#lineup-editor-form"
           hx-swap="outerHTML"
+          hx-sync="#lineup-editor-dialog:replace"
           data-lineup-editor-open="edit-{{ row.custom_id }}"
         >
           Edit
@@ -128,9 +131,12 @@
         <button
           type="button"
           class="lineup-delete-button"
+          commandfor="lineup-delete-dialog"
+          command="show-modal"
           hx-get="/rotations/custom/{{ row.custom_id }}/delete"
           hx-target="#lineup-delete-form"
           hx-swap="outerHTML"
+          hx-sync="#lineup-delete-dialog:replace"
           data-lineup-delete-open="delete-{{ row.custom_id }}"
         >
           Delete

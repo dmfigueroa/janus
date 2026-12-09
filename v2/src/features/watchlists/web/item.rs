@@ -10,7 +10,7 @@ use crate::http::{
 };
 use askama::Template;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
@@ -30,6 +30,27 @@ struct ItemEditFormFragment<'a> {
     form: &'a ItemEditForm,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PosterPreviewQuery {
+    poster_path: String,
+}
+
+#[derive(Template)]
+#[template(path = "item-poster-preview.html")]
+struct PosterPreviewFragment {
+    poster_preview_url: Option<String>,
+}
+
+pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Html<String> {
+    let poster_preview_url = item_dialog::preview_url_for(&query.poster_path);
+    Html(
+        (PosterPreviewFragment { poster_preview_url })
+            .render()
+            .unwrap_or_default(),
+    )
+}
+
 fn is_json_content_type(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
@@ -44,7 +65,8 @@ fn item_saved_response(watchlist_id: i64, item_id: i64) -> Response {
             "watchlistId": watchlist_id,
             "watchlistItemId": item_id,
             "message": message,
-        }
+        },
+        "dialog-close": "#item-edit-dialog"
     })
     .to_string();
     htmx_notice_response(Some(&trigger), message)

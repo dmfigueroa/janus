@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, "..");
 
 function rowHtml(key, ref, name, canUp, canDown, isCustom) {
   const customButtons = isCustom
-    ? `<button type="button" data-lineup-editor-open="edit-6">Edit</button><button type="button" data-lineup-delete-open="delete-6">Delete</button>`
+    ? `<button type="button" commandfor="lineup-editor-dialog" command="show-modal" data-lineup-editor-open="edit-6">Edit</button><button type="button" commandfor="lineup-delete-dialog" command="show-modal" data-lineup-delete-open="delete-6">Delete</button>`
     : "";
   return `<li data-lineup-key="${key}" data-lineup-ref="${ref}" data-lineup-name="${name}"><div class="lineup-manage-row"><button type="button" class="lineup-drag-handle" aria-label="Drag ${name}" data-lineup-drag-handle></button><div><p>${name}</p></div><form data-lineup-enable-form><input type="hidden" name="reference" value="${ref}" /><input type="hidden" name="enabled" value="false" /><label><input type="checkbox" name="enabled" value="true" checked data-lineup-enable />Show</label></form><div><button type="button" aria-label="Move ${name} up" data-lineup-move="-1" ${canUp ? "" : "disabled"}></button><button type="button" aria-label="Move ${name} down" data-lineup-move="1" ${canDown ? "" : "disabled"}></button>${customButtons}</div><p data-lineup-row-error role="alert" hidden></p></div></li>`;
 }
@@ -24,11 +24,11 @@ function listHtml(order) {
 }
 
 function manageMarkup(order) {
-  return `<main><button type="button" data-lineup-editor-open="create">Create lineup</button><p id="lineup-reorder-status" role="status" aria-live="polite"></p><p id="lineup-reorder-error" role="alert" hidden></p><lineup-reorder id="lineup-reorder">${listHtml(order)}</lineup-reorder><div id="lineups-recovery" hidden></div><p id="request-error" role="alert" hidden></p><dialog id="lineup-editor-dialog" closedby="any"><form id="lineup-editor-form"></form></dialog><dialog id="lineup-delete-dialog" closedby="any"><form id="lineup-delete-form"></form></dialog></main>`;
+  return `<main><button type="button" commandfor="lineup-editor-dialog" command="show-modal" data-lineup-editor-open="create">Create lineup</button><p id="lineup-reorder-status" role="status" aria-live="polite"></p><p id="lineup-reorder-error" role="alert" hidden></p><lineup-reorder id="lineup-reorder">${listHtml(order)}</lineup-reorder><div id="lineups-recovery" hidden></div><p id="request-error" role="alert" hidden></p><dialog id="lineup-editor-dialog" closedby="any"><form id="lineup-editor-form"></form></dialog><dialog id="lineup-delete-dialog" closedby="any"><form id="lineup-delete-form"></form></dialog></main>`;
 }
 
 function editorFormHtml() {
-  return `<form id="lineup-editor-form" novalidate data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" autofocus /><p id="lineup-name-error" role="alert"></p><lineup-watchlist-filter><p data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="text" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p></lineup-watchlist-filter><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span><span class="submit-label-busy">Saving…</span></button></form>`;
+  return `<form id="lineup-editor-form" data-lineup-editor-form><h2 id="lineup-editor-title">Create lineup</h2><input id="lineup-name" name="name" type="text" value="" required pattern=".*\\S.*" autofocus /><p id="lineup-name-error" role="alert"></p><lineup-watchlist-filter><p data-lineup-selected-count aria-live="polite">0 selected</p><input id="lineup-watchlist-search" type="text" data-lineup-search /><input id="lineup-selected-only" type="checkbox" data-lineup-selected-only /><div data-lineup-choices><label data-lineup-choice data-choice-name="Star Wars"><input type="checkbox" name="watchlistIds" value="2" data-lineup-choice-input />Star Wars</label><label data-lineup-choice data-choice-name="Paused Books"><input type="checkbox" name="watchlistIds" value="4" data-lineup-choice-input />Paused Books</label></div><div data-lineup-no-matches hidden><p>No watchlists match your filters.</p><button type="button" data-lineup-clear-filters>Clear filters</button></div><p data-lineup-add-later>You can add watchlists later.</p></lineup-watchlist-filter><p id="lineup-editor-error" role="alert" data-lineup-general-error hidden></p><button type="button" commandfor="lineup-editor-dialog" command="request-close">Cancel</button><button type="submit" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span><span class="submit-label-busy">Saving…</span></button></form>`;
 }
 
 function deleteFormHtml() {
@@ -43,7 +43,7 @@ function boot(order) {
   patchXPathEvaluate(dom.window);
   patchHtmlDialogElement(dom.window);
   const manage = fs.readFileSync(path.join(root, "static/lineups-manage.js"), "utf8");
-  const editor = dialogModules("static/lineup-editor.js");
+  const editor = dialogModules();
   const filter = fs.readFileSync(path.join(root, "static/lineup-watchlist-filter.js"), "utf8");
   dom.window.eval(`(() => { ${manage} })();\n(() => { ${editor} })();\n(() => { ${filter} })();`);
   return { dom, window: dom.window, document: dom.window.document };
@@ -114,29 +114,23 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   const { dom, window, document } = boot(initial);
   const createButton = document.querySelector('[data-lineup-editor-open="create"]');
   createButton.click();
-  const detachedEditorTarget = document.getElementById("lineup-editor-form");
-  detachedEditorTarget.outerHTML = editorFormHtml();
+  document.getElementById("lineup-editor-form").outerHTML = editorFormHtml();
   document.dispatchEvent(
     new window.CustomEvent("htmx:afterSwap", {
       bubbles: true,
-      detail: { target: detachedEditorTarget },
+      detail: { target: document.getElementById("lineup-editor-form") },
     }),
   );
 
   const dialog = document.getElementById("lineup-editor-dialog");
-  const form = document.getElementById("lineup-editor-form");
   const nameInput = document.getElementById("lineup-name");
   assert.equal(dialog.open, true);
   assert.equal(document.activeElement, nameInput);
-
-  const submitEvent = new window.Event("submit", { bubbles: true, cancelable: true });
-  form.dispatchEvent(submitEvent);
-  assert.equal(submitEvent.defaultPrevented, true);
-  assert.equal(nameInput.getAttribute("aria-invalid"), "true");
-  assert.equal(
-    document.getElementById("lineup-name-error").textContent,
-    "Enter a name for this lineup.",
-  );
+  assert.equal(nameInput.checkValidity(), false);
+  nameInput.value = "   ";
+  assert.equal(nameInput.checkValidity(), false);
+  nameInput.value = "Weeknights";
+  assert.equal(nameInput.checkValidity(), true);
 
   const search = document.getElementById("lineup-watchlist-search");
   const enter = new window.KeyboardEvent("keydown", {
@@ -164,12 +158,11 @@ test("editor validates empty name, filters watchlists, blocks Enter in search, a
   assert.equal(document.activeElement, createButton);
 
   document.querySelector('[data-lineup-delete-open="delete-6"]').click();
-  const detachedDeleteTarget = document.getElementById("lineup-delete-form");
-  detachedDeleteTarget.outerHTML = deleteFormHtml();
+  document.getElementById("lineup-delete-form").outerHTML = deleteFormHtml();
   document.dispatchEvent(
     new window.CustomEvent("htmx:afterSwap", {
       bubbles: true,
-      detail: { target: detachedDeleteTarget },
+      detail: { target: document.getElementById("lineup-delete-form") },
     }),
   );
   const deleteDialog = document.getElementById("lineup-delete-dialog");

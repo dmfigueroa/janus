@@ -27,8 +27,38 @@ pub(crate) struct DeleteFields {
 struct DeleteWatchlistForm {
     action: String,
     name: String,
+    confirm_pattern: String,
     surface: &'static str,
     lineup_id: String,
+}
+
+fn confirm_pattern(name: &str) -> String {
+    let mut escaped = String::with_capacity(name.len() + 8);
+    escaped.push_str(r"\s*");
+    for ch in name.trim().chars() {
+        if matches!(
+            ch,
+            '\\' | '^'
+                | '$'
+                | '.'
+                | '|'
+                | '?'
+                | '*'
+                | '+'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | '-'
+        ) {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped.push_str(r"\s*");
+    escaped
 }
 
 #[derive(Template)]
@@ -88,7 +118,19 @@ impl Client {
                 },
             );
         }
-        let mut response = (status, message).into_response();
+        let mut response = if self.htmx {
+            let html = format!(
+                r#"<p id="watchlist-delete-error" class="form-error" role="alert" data-watchlist-delete-error hx-swap-oob="outerHTML">{message}</p>"#
+            );
+            let mut res = (status, Html(html)).into_response();
+            res.headers_mut().insert(
+                HeaderName::from_static("hx-reswap"),
+                HeaderValue::from_static("none"),
+            );
+            res
+        } else {
+            (status, message).into_response()
+        };
         if let Ok(value) = HeaderValue::from_str(message) {
             response
                 .headers_mut()
@@ -147,9 +189,11 @@ pub(crate) async fn delete_watchlist_form(
             },
         );
     }
+    let pattern = confirm_pattern(&record.name);
     render_form(&DeleteWatchlistForm {
         action: format!("/watchlists/{watchlist_id}/delete"),
         name: record.name,
+        confirm_pattern: pattern,
         surface: surface_value(&fields.surface),
         lineup_id: fields.lineup_id,
     })
@@ -199,10 +243,12 @@ fn htmx_deleted(surface: &str) -> Response {
     }
     let trigger = if surface_value(surface) == "home" {
         format!(
-            r#"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}},"watchlist-saved":{{"message":"{DELETED_NOTICE}"}}}}"#
+            r##"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}},"watchlist-saved":{{"message":"{DELETED_NOTICE}"}},"dialog-close":"#watchlist-delete-dialog"}}"##
         )
     } else {
-        format!(r#"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}}}}"#)
+        format!(
+            r##"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}},"dialog-close":"#watchlist-delete-dialog"}}"##
+        )
     };
     crate::http::htmx_notice_response(Some(&trigger), DELETED_NOTICE)
 }

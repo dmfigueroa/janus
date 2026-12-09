@@ -35,6 +35,8 @@
           <button
             type="button"
             class="watchlist-action-button"
+            commandfor="watchlist-dialog"
+            command="show-modal"
             data-watchlist-dialog-open="edit"
             data-watchlist-dialog-trigger="header"
             popovertarget="watchlist-actions-menu"
@@ -62,6 +64,8 @@
           <button
             type="button"
             class="watchlist-action-button watchlist-action-danger"
+            commandfor="watchlist-delete-dialog"
+            command="show-modal"
             data-watchlist-delete-open
             popovertarget="watchlist-actions-menu"
             popovertargetaction="hide"
@@ -212,9 +216,4 @@
 <script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_FOCUS_CARD_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_EDIT_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_MOVE_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %}

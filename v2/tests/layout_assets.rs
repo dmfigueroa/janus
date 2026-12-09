@@ -7,10 +7,7 @@ use tower::ServiceExt;
 const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.css",
     "app.js",
-    "request-element.js",
     "watchlist-reorder-groups.js",
-    "watchlist-dialog.js",
-    "item-edit-fields.js",
     "search-watchlist-combobox.js",
     "vendor/htmx.min.js",
     "vendor/open-props.min.css",
@@ -57,13 +54,11 @@ async fn page_scripts_follow_the_markup_they_control() {
     let lists = page_html("/watchlists").await;
     let detail = page_html("/watchlists/41").await;
     let rotations = page_html("/rotations").await;
-    let dialog = janus_v2::asset_url("watchlist-dialog.js").unwrap();
-    let edit = janus_v2::asset_url("item-edit-dialog.js").unwrap();
     let reorder = janus_v2::asset_url("watchlist-reorder.js").unwrap();
     let sortable = janus_v2::asset_url("vendor/Sortable.min.js").unwrap();
+    let merge = janus_v2::asset_url("watchlist-merge.js").unwrap();
 
-    assert!(lists.contains(dialog), "{dialog} missing from {lists}");
-    assert!(!lists.contains(edit), "{edit} loaded on the lists page");
+    assert!(lists.contains(merge), "{merge} missing from {lists}");
     assert!(
         !lists.contains(reorder),
         "{reorder} loaded on the lists page"
@@ -72,8 +67,7 @@ async fn page_scripts_follow_the_markup_they_control() {
         !lists.contains(sortable),
         "{sortable} loaded on the lists page"
     );
-    assert!(detail.contains(dialog), "{dialog} missing from {detail}");
-    assert!(detail.contains(edit), "{edit} missing from {detail}");
+    assert!(!detail.contains(merge), "{merge} loaded on detail page");
     assert!(detail.contains(reorder), "{reorder} missing from {detail}");
     assert!(
         detail.contains(sortable),

@@ -3,7 +3,6 @@
   class="dialog-form lineup-editor-form"
   method="post"
   action="{{ form.action }}"
-  novalidate
   hx-post="{{ form.action }}"
   hx-target="#lineup-editor-form"
   hx-swap="outerHTML"
@@ -27,6 +26,8 @@
         placeholder="e.g., Weeknights"
         autocomplete="off"
         required
+        pattern=".*\S.*"
+        title="Enter a name for this lineup."
         autofocus
         {% if form.name_error.is_some() %}aria-invalid="true" aria-describedby="lineup-name-error"{% endif %}
       />

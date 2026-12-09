@@ -108,6 +108,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-edit-dialog"
+            command="show-modal"
             data-item-edit-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
@@ -123,6 +125,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-remove-dialog"
+            command="show-modal"
             data-item-remove-open="item"
             data-item-remove-id="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
@@ -139,6 +143,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-move-dialog"
+            command="show-modal"
             data-item-move-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
@@ -155,6 +161,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-remove-dialog"
+            command="show-modal"
             data-item-remove-open="parent"
             data-item-remove-id="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
@@ -171,6 +179,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-move-dialog"
+            command="show-modal"
             data-item-move-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"

@@ -33,38 +33,27 @@
         <label for="item-move-query">Select destination</label>
         <input
           id="item-move-query"
+          form="item-move-filter"
+          name="q"
           type="search"
+          value="{{ query }}"
           placeholder="Search watchlists..."
           autocomplete="off"
           enterkeyhint="search"
+          hx-get="{{ action }}"
+          hx-trigger="input changed delay:150ms, search"
+          hx-include="#item-move-form input[name='destinationWatchlistId']:checked"
+          hx-target="#item-move-options-wrap"
+          hx-swap="outerHTML"
+          hx-sync="#item-move-options-wrap:abort"
           autofocus
         />
-        <div class="item-move-options" role="group" aria-label="Destination watchlists">
-          {% for destination in destinations %}
-          <label data-move-destination="{{ destination.name }}">
-            <input
-              type="radio"
-              name="destinationWatchlistId"
-              value="{{ destination.id }}"
-              data-custom="{{ destination.custom }}"
-              required
-            />
-            <span>
-              <strong dir="auto" title="{{ destination.name }}">{{ destination.name }}</strong>
-              <small>{{ destination.total_items_label() }} item{% if destination.total_items != 1 %}s{% endif %}</small>
-            </span>
-          </label>
-          {% endfor %}
-        </div>
-        <p class="item-move-empty" id="item-move-no-matches" role="status" hidden>
-          No matching watchlists
-        </p>
-        {% endif %}
+        {% include "item-move-options.html" %} {% endif %}
       </div>
-      <p class="item-move-release" hidden>
+      <p class="item-move-release">
         This watchlist is ordered by release date. The item will be inserted near similar release dates.
       </p>
-      <fieldset class="item-move-position" disabled hidden>
+      <fieldset class="item-move-position">
         <legend>Insert position</legend>
         <p>Choose where this item should land in the watchlist's manual sequence.</p>
         <label><input type="radio" name="position" value="beginning" /> Beginning</label>
@@ -83,9 +72,20 @@
     >
       Cancel
     </button>
-    <button type="submit" class="button-primary" disabled>
+    <button type="submit" class="button-primary">
       <span class="submit-label-idle">Move</span>
       <span class="submit-label-busy">Moving…</span>
     </button>
   </footer>
 </form>
+<form
+  id="item-move-filter"
+  hidden
+  hx-get="{{ action }}"
+  hx-trigger="submit"
+  hx-include="#item-move-form input[name='destinationWatchlistId']:checked"
+  hx-target="#item-move-options-wrap"
+  hx-swap="outerHTML"
+  hx-sync="#item-move-options-wrap:abort"
+  hx-swap-oob="outerHTML"
+></form>

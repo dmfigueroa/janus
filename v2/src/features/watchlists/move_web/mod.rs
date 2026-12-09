@@ -1,55 +1,24 @@
+mod present;
+
 use super::{
     ItemOrderMode, MediaType, Watchlists,
     addition::{InsertionIntent, InsertionPosition},
-    format::format_count,
     movement::MoveSource,
     poster::poster_url,
 };
 use crate::http::{FormOrJson, Representation, ResponseFormat, see_other_owned};
-use askama::Template;
 use axum::{
     Json,
-    extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
-use serde::{Deserialize, Serialize};
+use present::{
+    Destination, MoveError, MoveForm, MoveOptions, MoveQuery, ascii_json, error, internal_error,
+    render_status, vary,
+};
+use serde::Deserialize;
 use serde_json::json;
-use std::fmt::Write;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Destination {
-    id: i64,
-    name: String,
-    total_items: usize,
-    custom: bool,
-}
-
-impl Destination {
-    fn total_items_label(&self) -> String {
-        format_count(self.total_items)
-    }
-}
-
-#[derive(Template, Serialize)]
-#[template(path = "item-move-form.html")]
-#[serde(rename_all = "camelCase")]
-struct MoveForm {
-    action: String,
-    title: &'static str,
-    description: &'static str,
-    item_title: String,
-    media: &'static str,
-    poster: String,
-    destinations: Vec<Destination>,
-}
-
-#[derive(Template)]
-#[template(path = "item-move-error.html")]
-struct MoveError<'a> {
-    message: &'a str,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,7 +39,9 @@ pub(super) const fn parent_label(media_type: MediaType) -> &'static str {
 pub(crate) async fn form<const PARENT: bool>(
     State(lists): State<Watchlists>,
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Query(query): Query<MoveQuery>,
     format: ResponseFormat,
+    headers: HeaderMap,
 ) -> Response {
     let item = match lists.item(watchlist_id, item_id).await {
         Ok(Some(item)) => item,
@@ -104,9 +75,13 @@ pub(crate) async fn form<const PARENT: bool>(
             .cmp(&left.watchlist.created_at)
             .then_with(|| right.watchlist.id.cmp(&left.watchlist.id))
     });
-    let destinations = summaries
+    let needle = query.q.trim().to_lowercase();
+    let destinations: Vec<Destination> = summaries
         .into_iter()
-        .filter(|summary| summary.watchlist.id != watchlist_id)
+        .filter(|summary| {
+            summary.watchlist.id != watchlist_id
+                && (needle.is_empty() || summary.watchlist.name.to_lowercase().contains(&needle))
+        })
         .map(|summary| Destination {
             id: summary.watchlist.id,
             name: summary.watchlist.name,
@@ -114,6 +89,23 @@ pub(crate) async fn form<const PARENT: bool>(
             custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
         })
         .collect();
+    if headers
+        .get("hx-target")
+        .is_some_and(|value| value == "item-move-options-wrap")
+    {
+        return vary(
+            format,
+            render_status(
+                format,
+                StatusCode::OK,
+                MoveOptions {
+                    query: &query.q,
+                    selected_id: query.destination_watchlist_id,
+                    destinations: &destinations,
+                },
+            ),
+        );
+    }
     let (operation, title, description) = if PARENT {
         (
             "move-parent",
@@ -138,10 +130,12 @@ pub(crate) async fn form<const PARENT: bool>(
             "https://image.tmdb.org/t/p/w92/",
         ),
         destinations,
+        query: query.q,
+        selected_id: query.destination_watchlist_id,
     };
     let response = match format.representation() {
         Representation::Json => Json(form).into_response(),
-        _ => render(format, form),
+        _ => render_status(format, StatusCode::OK, form),
     };
     vary(format, response)
 }
@@ -194,11 +188,17 @@ pub(crate) async fn submit<const PARENT: bool>(
             "duplicate" => StatusCode::CONFLICT,
             _ => StatusCode::BAD_REQUEST,
         };
-        if crate::http::is_htmx_request(&headers) && !status.is_server_error() {
+        if crate::http::is_htmx_request(&headers) {
+            let html_status = if status.is_server_error() {
+                status
+            } else {
+                StatusCode::OK
+            };
             return vary(
                 format,
-                render(
+                render_status(
                     format,
+                    html_status,
                     MoveError {
                         message: &result.message(),
                     },
@@ -218,7 +218,10 @@ pub(crate) async fn submit<const PARENT: bool>(
         "affectedCount": result.affected_count(),
     });
     let response = if crate::http::is_htmx_request(&headers) {
-        let event = ascii_json(&json!({ "watchlist-item-moved": outcome }).to_string());
+        let event = ascii_json(
+            &json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" })
+                .to_string(),
+        );
         crate::http::htmx_notice_response(Some(&event), &result.message())
     } else if format.representation() == Representation::Json {
         Json(outcome).into_response()
@@ -226,52 +229,4 @@ pub(crate) async fn submit<const PARENT: bool>(
         see_other_owned(format!("/watchlists/{watchlist_id}"))
     };
     vary(format, response)
-}
-
-fn ascii_json(json: &str) -> String {
-    let mut escaped = String::with_capacity(json.len());
-    for unit in json.encode_utf16() {
-        if let Ok(ascii @ 0..=127) = u8::try_from(unit) {
-            escaped.push(char::from(ascii));
-        } else {
-            let _ = write!(escaped, "\\u{unit:04x}");
-        }
-    }
-    escaped
-}
-
-fn render(format: ResponseFormat, template: impl Template) -> Response {
-    match template.render() {
-        Ok(markup) => Html(markup).into_response(),
-        Err(error) => internal_error(format, &error),
-    }
-}
-
-fn internal_error(format: ResponseFormat, failure: &impl std::fmt::Display) -> Response {
-    eprintln!("Watchlist move request failed: {failure}");
-    error(
-        format,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "internal_error",
-        "Unable to move watchlist items. Please try again.",
-    )
-}
-
-fn error(format: ResponseFormat, status: StatusCode, code: &str, message: &str) -> Response {
-    let response = match format.representation() {
-        Representation::Json => (
-            status,
-            Json(json!({ "success": false, "code": code, "message": message })),
-        )
-            .into_response(),
-        _ => (status, message.to_owned()).into_response(),
-    };
-    vary(format, response)
-}
-
-fn vary(format: ResponseFormat, mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static(format.vary()));
-    response
 }

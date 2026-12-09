@@ -3,9 +3,7 @@
 <link rel="stylesheet" href="{{ crate::assets::LINEUPS_CSS_URL }}" />
 {% endblock %} {% block scripts
 %}
-<script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main id="list-requests" class="home">
   {% include "lineup-detail-shell.html" %}

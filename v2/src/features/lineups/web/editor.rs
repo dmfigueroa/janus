@@ -145,7 +145,8 @@ async fn save_lineup_submit(
                     "surface": surface.as_str(),
                     "id": saved_id,
                     "action": if lineup_id.is_some() { "edit" } else { "create" },
-                }
+                },
+                "dialog-close": "#lineup-editor-dialog"
             })),
             ClientKind::HtmlPage => see_other_owned(if surface == LineupEditorSurface::Detail {
                 format!("/rotations/custom/{saved_id}")

@@ -11,7 +11,7 @@ const { dialogModules } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
-  return `<article data-item-id="${id}"><button type="button" class="reorder-handle">Move</button><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
+  return `<article data-item-id="${id}"><button type="button" class="reorder-handle">Move</button><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" commandfor="item-edit-dialog" command="show-modal" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
 }
 
 function customOrderPage(rowsHtml) {
@@ -28,7 +28,7 @@ function patchDom(window) {
 }
 
 function installItemEditModules(window) {
-  window.eval(dialogModules("static/item-edit-fields.js", "static/item-edit-dialog.js"));
+  window.eval(dialogModules());
 }
 
 test("custom-order watchlist-reorder container loads item edit form without inherited hx-select or hx-vals", async () => {
@@ -117,18 +117,6 @@ test("rapid Edit clicks replace prior in-flight GET and prevent stale responses 
 
     assert.equal(window.document.getElementById("item-edit-form").dataset.itemId, "102");
     assert.equal(window.document.getElementById("item-edit-title").value, "Item B Draft");
-
-    const staleSwap = new window.CustomEvent("htmx:beforeSwap", {
-      cancelable: true,
-      detail: {
-        elt: window.document.querySelector('[data-item-edit-open="101"]'),
-        xhr: { id: "stale" },
-        shouldSwap: true,
-      },
-    });
-    window.document.dispatchEvent(staleSwap);
-    assert.equal(staleSwap.defaultPrevented, true);
-    assert.equal(staleSwap.detail.shouldSwap, false);
   } finally {
     releaseFirst();
     dom.window.close();

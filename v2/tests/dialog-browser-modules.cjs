@@ -10,20 +10,11 @@ function source(rel) {
     .replaceAll(/^import [\s\S]*?;\n/gm, "");
 }
 
-function bind(name, rel) {
-  const body = source(rel);
-  return `const ${name} = (() => {\n${body}\nreturn ${name};\n})();`;
-}
-
 function dialogModules(...rels) {
-  const shared = [
-    bind("requestElement", "static/request-element.js"),
-    bind("connectLazyDialog", "static/lazy-dialog.js"),
-  ].join("\n");
-  return `${shared}\n${rels.map(source).join("\n")}`;
+  return ["static/app.js", ...rels].map(source).join("\n");
 }
 
-function evalDialogEntry(window, rel) {
+function evalDialogEntry(window, rel = "static/app.js") {
   window.eval(source(rel));
 }
 

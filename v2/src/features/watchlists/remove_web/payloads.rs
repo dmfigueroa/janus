@@ -71,6 +71,8 @@ pub(super) struct RemovedEvent<'a> {
 struct RemovedTrigger<'a> {
     #[serde(rename = "watchlist-item-removed")]
     event: RemovedEvent<'a>,
+    #[serde(rename = "dialog-close")]
+    dialog_close: &'static str,
 }
 
 #[derive(Serialize)]
@@ -108,7 +110,28 @@ impl Client {
         if self.is_json() {
             return json_response(status, body);
         }
-        let mut response = (status, body.message).into_response();
+        let mut response = if self.htmx {
+            let html = format!(
+                r#"<p id="item-remove-error" class="form-error" role="alert" data-item-remove-error hx-swap-oob="outerHTML">{}</p>"#,
+                body.message
+            );
+            let mut res = (status, Html(html)).into_response();
+            res.headers_mut().insert(
+                HeaderName::from_static("hx-reswap"),
+                HeaderValue::from_static("none"),
+            );
+            if status == StatusCode::NOT_FOUND {
+                res.headers_mut().insert(
+                    HeaderName::from_static("hx-trigger"),
+                    HeaderValue::from_static(
+                        r##"{"dialog-close":"#item-remove-dialog","watchlist-item-removed":{}}"##,
+                    ),
+                );
+            }
+            res
+        } else {
+            (status, body.message).into_response()
+        };
         if let Ok(value) = HeaderValue::from_str(body.message) {
             response
                 .headers_mut()
@@ -141,7 +164,11 @@ impl Client {
     pub(super) fn removed(&self, event: RemovedEvent<'_>, json_body: RemovedJson<'_>) -> Response {
         if self.htmx {
             let message = event.message;
-            let trigger = serde_json::to_string(&RemovedTrigger { event }).ok();
+            let trigger = serde_json::to_string(&RemovedTrigger {
+                event,
+                dialog_close: "#item-remove-dialog",
+            })
+            .ok();
             return crate::http::htmx_notice_response(trigger.as_deref(), message);
         }
         if self.format.representation() == Representation::Html {

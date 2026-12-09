@@ -99,10 +99,11 @@
   hx-swap="outerHTML"
   hx-sync="#list-requests:queue all"
 ></span>
-<a
+<button
+  type="button"
   class="create-watchlist-floating"
-  href="#"
-  role="button"
+  commandfor="watchlist-dialog"
+  command="show-modal"
   data-watchlist-dialog-open="create"
   data-watchlist-dialog-trigger="floating"
   aria-label="Create watchlist"
@@ -120,10 +121,8 @@
     <line x1="12" y1="5" x2="12" y2="19"></line>
     <line x1="5" y1="12" x2="19" y2="12"></line>
   </svg>
-</a>
+</button>
 {% include "watchlist-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
 {% endblock %} {% block scripts %}
-<script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_MERGE_JS_URL }}"></script>
 {% endblock %}

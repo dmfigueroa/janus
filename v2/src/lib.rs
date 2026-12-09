@@ -127,6 +127,10 @@ pub fn database_router_with_providers(
                 get(features::watchlists::web::list).post(features::watchlists::web::create),
             )
             .route(
+                "/watchlists/poster-preview",
+                get(features::watchlists::web::poster_preview),
+            )
+            .route(
                 "/watchlists/sections/{section}",
                 get(features::watchlists::web::section_cards),
             )

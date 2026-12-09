@@ -237,7 +237,7 @@ fn retained_value(submitted: &FieldPatch<String>, stored: &str) -> String {
     }
 }
 
-fn preview_url_for(poster_path: &str) -> Option<String> {
+pub fn preview_url_for(poster_path: &str) -> Option<String> {
     PosterPath::parse(poster_path)
         .ok()
         .map(|parsed| parsed.preview_url())

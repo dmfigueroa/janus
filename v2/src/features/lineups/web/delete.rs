@@ -75,9 +75,10 @@ pub(crate) async fn delete_lineup_submit(
 
     match delete_lineup(&lists, LineupReference::Custom(lineup_id)).await {
         Ok(()) => match client {
-            ClientKind::Htmx => {
-                trigger_no_content(json!({ "lineup-deleted": { "id": lineup_id } }))
-            }
+            ClientKind::Htmx => trigger_no_content(json!({
+                "lineup-deleted": { "id": lineup_id },
+                "dialog-close": "#lineup-delete-dialog"
+            })),
             ClientKind::HtmlPage => see_other("/rotations"),
             ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
         },
