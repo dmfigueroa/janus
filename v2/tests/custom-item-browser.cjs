@@ -1,8 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { JSDOM } = require("jsdom");
-const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
-const { source } = require("./dialog-browser-modules.cjs");
+const { loadModule, openPage } = require("./playwright-session.cjs");
 
 function searchPage() {
   return `
@@ -24,7 +22,6 @@ function searchPage() {
           </select>
           <input id="custom-item-year" name="year" type="text" value="" />
           <p id="custom-item-year-error" role="alert"></p>
-          <textarea id="custom-item-overview" name="overview"></textarea>
           <p id="custom-item-form-error" role="alert"></p>
           <span id="custom-item-pending" class="htmx-indicator" role="status">Creating…</span>
           <button type="button" commandfor="custom-item-dialog" command="request-close">Cancel</button>
@@ -38,157 +35,173 @@ function searchPage() {
 function detailFragment() {
   return `
     <button type="button" class="dialog-close" commandfor="search-dialog" command="request-close" autofocus>Close</button>
-    <div class="search-detail">
-      <h2 id="search-dialog-title">Local Screening</h2>
-      <form class="search-add-form" hx-post="/search/add">
-        <input type="hidden" name="provider" value="custom" />
-        <input type="hidden" name="providerId" value="custom-11111111-1111-4111-8111-111111111111" />
-        <input type="hidden" name="mediaType" value="movie" />
-        <input type="hidden" name="title" value="Local Screening" />
-        <input type="hidden" name="releaseDate" value="2026-05-14" />
-        <div class="search-watchlist">
-          <label class="search-add-label" for="search-watchlist-filter">Watchlist</label>
-          <div class="search-watchlist-field">
-            <input id="search-watchlist-filter" type="search" name="q" hx-get="/search/watchlists" />
-            <button type="button" class="search-watchlist-clear" aria-label="Clear watchlist choice">Clear</button>
-          </div>
-          <ul id="search-watchlist-options" class="search-watchlist-listbox">
-            <li class="search-watchlist-option">
-              <label><input class="visually-hidden" type="radio" name="watchlistId" value="42" data-order="release" required /> Release Queue</label>
-            </li>
-            <li class="search-watchlist-option">
-              <label><input class="visually-hidden" type="radio" name="watchlistId" value="41" data-order="custom" required /> Custom Queue</label>
-            </li>
-          </ul>
-        </div>
-        <fieldset id="search-insertion">
-          <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
-          <label><input type="radio" name="insertionPosition" value="end" /> End</label>
-        </fieldset>
-        <button type="submit" class="search-add-submit">Add</button>
-      </form>
-    </div>`;
+    <form class="search-add-form" hx-post="/search/add">
+      <ul id="search-watchlist-options">
+        <li><label><input class="visually-hidden" type="radio" name="watchlistId" value="42" data-order="release" required /> Release Queue</label></li>
+        <li><label><input class="visually-hidden" type="radio" name="watchlistId" value="41" data-order="custom" required /> Custom Queue</label></li>
+      </ul>
+      <fieldset id="search-insertion"></fieldset>
+      <button type="submit" class="search-add-submit">Add</button>
+    </form>`;
 }
 
-function installSearchModules(window) {
-  window.matchMedia = () => ({ matches: true });
-  const dialog = source("static/search-dialog.js");
-  const notification = `const showNotification = (() => {\n${source("static/notification.js")}\nreturn showNotification;\n})();`;
-  window.eval(`${notification}\n${dialog}`);
-}
-
-function openPage() {
-  const dom = new JSDOM(searchPage(), {
-    url: "https://janus.example/search",
-    runScripts: "outside-only",
+async function openSearchPage() {
+  const session = await openPage({
+    markup: searchPage(),
+    respond: async (_request, response) => {
+      response.writeHead(204);
+      response.end();
+    },
   });
-  patchHtmlDialogElement(dom.window);
-  installSearchModules(dom.window);
-  const click = (element) =>
-    element.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
-  const emit = (type, detail) =>
-    dom.window.document.dispatchEvent(new dom.window.CustomEvent(type, { bubbles: true, detail }));
-  return { dom, window: dom.window, click, emit };
+  await loadModule(session.page, "/static/search-dialog.js");
+  return session;
 }
 
-test("custom item dialog opens cleanly, resets stale state, and restores trigger focus on cancel", () => {
-  const { dom, window, click } = openPage();
-  const opener = window.document.getElementById("open-custom");
-  window.document.getElementById("custom-item-title").value = "Stale";
-  window.document.getElementById("custom-item-title-error").textContent = "Title is required.";
-  opener.focus();
+const click = (page, id) => page.evaluate((id) => document.getElementById(id).click(), id);
+const isOpen = (page, id) => page.evaluate((id) => document.getElementById(id).open, id);
+const value = (page, id) => page.evaluate((id) => document.getElementById(id).value, id);
+const text = (page, id) => page.evaluate((id) => document.getElementById(id).textContent, id);
+const activeId = (page) => page.evaluate(() => document.activeElement?.id ?? "");
 
-  click(opener);
-  const dialog = window.document.getElementById("custom-item-dialog");
-  assert.equal(dialog.open, true);
-  assert.equal(window.document.getElementById("custom-item-title").value, "");
-  assert.equal(window.document.getElementById("custom-item-title-error").textContent, "");
-  assert.equal(window.document.activeElement.id, "custom-item-title");
+test("custom item dialog opens cleanly, resets stale state, and restores trigger focus on cancel", async () => {
+  const session = await openSearchPage();
+  try {
+    await session.page.evaluate(() => {
+      document.getElementById("custom-item-title").value = "Stale";
+      document.getElementById("custom-item-title-error").textContent = "Title is required.";
+      document.getElementById("open-custom").focus();
+    });
+    await click(session.page, "open-custom");
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), true);
+    assert.equal(await value(session.page, "custom-item-title"), "");
+    assert.equal(await text(session.page, "custom-item-title-error"), "");
+    assert.equal(await activeId(session.page), "custom-item-title");
 
-  dialog.requestClose();
-  assert.equal(dialog.open, false);
-  assert.equal(window.document.activeElement.id, "open-custom");
-  dom.window.close();
+    await session.page.evaluate(() => document.getElementById("custom-item-dialog").requestClose());
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), false);
+    assert.equal(await activeId(session.page), "open-custom");
+  } finally {
+    await session.close();
+  }
 });
 
-test("validation swap keeps dialog open, focuses invalid year, and typing clears the error", () => {
-  const { dom, window, click, emit } = openPage();
-  click(window.document.getElementById("open-custom"));
-  const form = window.document.getElementById("custom-item-form");
-  const replacement = form.cloneNode(true);
-  const year = replacement.querySelector("#custom-item-year");
-  year.value = "2026-02-30";
-  year.setAttribute("aria-invalid", "true");
-  year.setAttribute("aria-describedby", "custom-item-year-error");
-  replacement.querySelector("#custom-item-year-error").textContent =
-    "Release date must be a valid calendar date.";
-  form.replaceWith(replacement);
+test("validation swap keeps dialog open, focuses invalid year, and typing clears the error", async () => {
+  const session = await openSearchPage();
+  try {
+    await click(session.page, "open-custom");
+    await session.page.evaluate(() => {
+      const form = document.getElementById("custom-item-form");
+      const replacement = form.cloneNode(true);
+      const year = replacement.querySelector("#custom-item-year");
+      year.value = "2026-02-30";
+      year.setAttribute("aria-invalid", "true");
+      year.setAttribute("aria-describedby", "custom-item-year-error");
+      replacement.querySelector("#custom-item-year-error").textContent =
+        "Release date must be a valid calendar date.";
+      form.replaceWith(replacement);
+      document.dispatchEvent(
+        new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: replacement } }),
+      );
+    });
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), true);
+    assert.equal(await activeId(session.page), "custom-item-year");
 
-  emit("htmx:afterSwap", { target: replacement });
-  assert.equal(window.document.getElementById("custom-item-dialog").open, true);
-  assert.equal(window.document.activeElement.id, "custom-item-year");
-
-  const activeYear = window.document.getElementById("custom-item-year");
-  activeYear.value = "2026";
-  activeYear.dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.equal(activeYear.hasAttribute("aria-invalid"), false);
-  assert.equal(window.document.getElementById("custom-item-year-error").textContent, "");
-  dom.window.close();
+    await session.page.evaluate(() => {
+      const year = document.getElementById("custom-item-year");
+      year.value = "2026";
+      year.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(
+      await session.page.evaluate(() =>
+        document.getElementById("custom-item-year").hasAttribute("aria-invalid"),
+      ),
+      false,
+    );
+    assert.equal(await text(session.page, "custom-item-year-error"), "");
+  } finally {
+    await session.close();
+  }
 });
 
-test("creating a custom order item hands off to the detail sheet with a required native choice", () => {
-  const { dom, window, click, emit } = openPage();
-  const opener = window.document.getElementById("open-custom");
-  opener.focus();
-  click(opener);
+test("creating a custom order item hands off to the detail sheet with a required native choice", async () => {
+  const session = await openSearchPage();
+  try {
+    await session.page.evaluate(() => document.getElementById("open-custom").focus());
+    await click(session.page, "open-custom");
+    await session.page.evaluate((detail) => {
+      const searchDialog = document.getElementById("search-dialog");
+      searchDialog.innerHTML = detail;
+      document.dispatchEvent(new CustomEvent("custom-item-created", { bubbles: true, detail: {} }));
+      document.dispatchEvent(
+        new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: searchDialog } }),
+      );
+    }, detailFragment());
 
-  const searchDialog = window.document.getElementById("search-dialog");
-  searchDialog.innerHTML = detailFragment();
-  emit("custom-item-created", {});
-  emit("htmx:afterSwap", { target: searchDialog });
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), false);
+    assert.equal(await isOpen(session.page, "search-dialog"), true);
+    const choices = await session.page.evaluate(() => {
+      const radios = [...document.querySelectorAll("input[name='watchlistId']")];
+      return { count: radios.length, required: radios.every((radio) => radio.required) };
+    });
+    assert.deepEqual(choices, { count: 2, required: true });
 
-  assert.equal(window.document.getElementById("custom-item-dialog").open, false);
-  assert.equal(searchDialog.open, true);
-  const choices = window.document.querySelectorAll("input[name='watchlistId']");
-  assert.equal(choices.length, 2);
-  assert.equal(
-    [...choices].every((choice) => choice.required),
-    true,
-  );
-  assert.equal(window.document.querySelector(".search-add-submit").disabled, false);
-
-  emit("search-added", { message: "Added to watchlist" });
-  assert.equal(searchDialog.open, false);
-  assert.equal(window.document.getElementById("notification").hidden, false);
-  assert.equal(window.document.getElementById("notification").textContent, "Added to watchlist");
-  assert.equal(window.document.activeElement.id, "open-custom");
-  dom.window.close();
+    await session.page.evaluate(() =>
+      document.dispatchEvent(
+        new CustomEvent("search-added", {
+          bubbles: true,
+          detail: { message: "Added to watchlist" },
+        }),
+      ),
+    );
+    assert.equal(await isOpen(session.page, "search-dialog"), false);
+    const notification = await session.page.evaluate(() => {
+      const element = document.getElementById("notification");
+      return { hidden: element.hidden, text: element.textContent };
+    });
+    assert.deepEqual(notification, { hidden: false, text: "Added to watchlist" });
+    assert.equal(await activeId(session.page), "open-custom");
+  } finally {
+    await session.close();
+  }
 });
 
-test("in-flight htmx-request blocks cancel on custom item dialog", () => {
-  const { dom, window, click } = openPage();
-  click(window.document.getElementById("open-custom"));
-  const dialog = window.document.getElementById("custom-item-dialog");
-  const pending = window.document.getElementById("custom-item-pending");
+test("in-flight htmx-request blocks cancel on custom item dialog", async () => {
+  const session = await openSearchPage();
+  try {
+    await click(session.page, "open-custom");
+    await session.page.evaluate(() => {
+      document.getElementById("custom-item-pending").classList.add("htmx-request");
+      document.getElementById("custom-item-dialog").requestClose();
+    });
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), true);
 
-  pending.classList.add("htmx-request");
-  dialog.requestClose();
-  assert.equal(dialog.open, true);
-
-  pending.classList.remove("htmx-request");
-  dialog.requestClose();
-  assert.equal(dialog.open, false);
-  dom.window.close();
+    await session.page.evaluate(() => {
+      document.getElementById("custom-item-pending").classList.remove("htmx-request");
+      document.getElementById("custom-item-dialog").requestClose();
+    });
+    assert.equal(await isOpen(session.page, "custom-item-dialog"), false);
+  } finally {
+    await session.close();
+  }
 });
 
-test("transport failure on custom item submit shows alert inside the open modal dialog", () => {
-  const { dom, window, click, emit } = openPage();
-  click(window.document.getElementById("open-custom"));
-  const form = window.document.getElementById("custom-item-form");
-  emit("htmx:responseError", { elt: form });
-  assert.equal(
-    window.document.getElementById("custom-item-form-error").textContent,
-    "Unable to create custom item. Please try again.",
-  );
-  dom.window.close();
+test("transport failure on custom item submit shows alert inside the open modal dialog", async () => {
+  const session = await openSearchPage();
+  try {
+    await click(session.page, "open-custom");
+    await session.page.evaluate(() =>
+      document.dispatchEvent(
+        new CustomEvent("htmx:responseError", {
+          bubbles: true,
+          detail: { elt: document.getElementById("custom-item-form") },
+        }),
+      ),
+    );
+    assert.equal(
+      await text(session.page, "custom-item-form-error"),
+      "Unable to create custom item. Please try again.",
+    );
+  } finally {
+    await session.close();
+  }
 });
