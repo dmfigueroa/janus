@@ -58,42 +58,8 @@ function scheduleDetachedListQueue() {
   queueMicrotask(continueDetachedListQueue);
 }
 
-function syncWatchlistFilterToggle(unwatched) {
-  const value = unwatched ? "true" : "false";
-  document.querySelectorAll(".filter-toggle .filter-button[data-unwatched]").forEach((button) => {
-    const active = button.dataset.unwatched === value;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
-  });
-  const state = document.getElementById("unwatched-state");
-  if (state) state.value = value;
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const button = target.closest(".filter-toggle .filter-button[data-unwatched]");
-  if (!button) return;
-  syncWatchlistFilterToggle(button.dataset.unwatched === "true");
-});
-
 function markImageBroken(image) {
-  const episodeCover = image.closest(".cover-episode");
-  if (episodeCover) {
-    episodeCover.hidden = true;
-    return;
-  }
-  const previewWrap = image.closest("[data-poster-preview-wrap]");
-  if (previewWrap) {
-    previewWrap.hidden = true;
-    return;
-  }
-  if (image.matches(".cover-image, .poster, .item-move-preview img")) {
-    image.hidden = true;
-    image
-      .closest(".poster-frame, .card-cover, .item-move-preview")
-      ?.classList.add("is-broken-image");
-  }
+  image.dataset.broken = "";
 }
 
 function handleBrokenImage(event) {

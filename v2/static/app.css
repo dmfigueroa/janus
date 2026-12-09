@@ -772,6 +772,14 @@ button.card-rotation-button.is-watch {
   background: #111827;
 }
 
+.cover-image[data-broken],
+.poster[data-broken],
+.item-move-preview img[data-broken],
+.cover-episode:has(img[data-broken]),
+[data-poster-preview-wrap]:has(img[data-broken]) {
+  display: none;
+}
+
 .cover-blur {
   position: absolute;
   inset: 0;

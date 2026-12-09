@@ -155,14 +155,8 @@
         enterkeyhint="search"
         aria-label="Search titles"
       />
-      <input
-        type="hidden"
-        id="unwatched-state"
-        name="unwatched"
-        value="{% if view.unwatched %}true{% else %}false{% endif %}"
-      />
     </div>
-    <div class="filter-toggle" role="group" aria-label="Watched filter">
+    <div id="watchlist-filter" class="filter-toggle" role="group" aria-label="Watched filter">
       <button
         type="button"
         class="filter-button{% if !view.unwatched %} is-active{% endif %}"
@@ -173,7 +167,7 @@
         hx-vals='{"unwatched":"false"}'
         hx-target=".timeline"
         hx-select=".timeline"
-        hx-select-oob="#queue-focus"
+        hx-select-oob="#queue-focus, #watchlist-filter"
         hx-swap="outerHTML"
         hx-push-url="true"
         hx-sync=".timeline:queue"
@@ -190,7 +184,7 @@
         hx-vals='{"unwatched":"true"}'
         hx-target=".timeline"
         hx-select=".timeline"
-        hx-select-oob="#queue-focus"
+        hx-select-oob="#queue-focus, #watchlist-filter"
         hx-swap="outerHTML"
         hx-push-url="true"
         hx-sync=".timeline:queue"
