@@ -8,65 +8,45 @@ const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-function captureTimers(window) {
-  const scheduled = [];
-  window.setTimeout = (callback, delay) => {
-    const entry = { callback, delay, cleared: false };
-    scheduled.push(entry);
-    return scheduled.length;
-  };
-  window.clearTimeout = (id) => {
-    const entry = scheduled[id - 1];
-    if (entry) entry.cleared = true;
-  };
-  return scheduled;
-}
-
 function evalNotification(window) {
   const source = readStatic("static/notification.js").replace(/^export\s+/gm, "");
   return window.eval(`(() => {\n${source}\nreturn { showNotification };\n})()`);
 }
 
-test("toast pauses dismiss on hover, focus, and hidden tab, and stays mounted on innerHTML OOB swaps", () => {
+test("toast stays mounted on innerHTML OOB swaps and pauses on a hidden tab", () => {
   const dom = new JSDOM(
     '<!doctype html><html><body><div id="notification" class="notification" role="status" hidden></div></body></html>',
     { url: "https://janus.example/", runScripts: "outside-only" },
   );
   const { window } = dom;
-  const scheduled = captureTimers(window);
   let hiddenTab = false;
   Object.defineProperty(window.document, "visibilityState", {
     configurable: true,
     get: () => (hiddenTab ? "hidden" : "visible"),
   });
-  evalNotification(window);
-
+  const { showNotification } = evalNotification(window);
   const notification = window.document.getElementById("notification");
+
+  showNotification("Saved");
+  assert.equal(notification.hidden, false);
+  assert.equal(notification.textContent, "Saved");
+
   notification.innerHTML =
     '<span class="notification-content" data-dismiss-ms="8000"><button id="undo">Undo</button></span>';
   notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
   assert.equal(notification.hidden, false);
-  assert.equal(scheduled.at(-1).delay, 8000);
 
-  notification.dispatchEvent(new window.Event("pointerenter"));
-  assert.equal(scheduled.at(-1).cleared, true);
-  notification.dispatchEvent(new window.Event("pointerleave"));
-  assert.equal(scheduled.at(-1).cleared, false);
-
-  notification.dispatchEvent(new window.Event("focusin"));
-  assert.equal(scheduled.at(-1).cleared, true);
-  notification.dispatchEvent(new window.Event("focusout"));
-  assert.equal(scheduled.at(-1).cleared, false);
+  notification.innerHTML = "";
+  notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
+  assert.equal(notification.hidden, false);
 
   hiddenTab = true;
   window.document.dispatchEvent(new window.Event("visibilitychange"));
-  assert.equal(scheduled.at(-1).cleared, true);
+  assert.equal(notification.classList.contains("is-paused"), true);
   hiddenTab = false;
   window.document.dispatchEvent(new window.Event("visibilitychange"));
-  assert.equal(scheduled.at(-1).cleared, false);
+  assert.equal(notification.classList.contains("is-paused"), false);
 
-  scheduled.at(-1).callback();
-  assert.equal(notification.hidden, true);
   dom.window.close();
 });
 

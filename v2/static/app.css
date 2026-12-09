@@ -2040,6 +2040,27 @@ button.watchlist-action-button:active:not(:disabled) {
   transition-duration: var(--motion-duration);
 }
 
+#notification:not([hidden]) {
+  animation: notification-dismiss var(--notification-duration, 5s) linear forwards;
+}
+
+#notification:not([hidden]):hover,
+#notification:not([hidden]):focus-within,
+#notification.is-paused {
+  animation-play-state: paused;
+}
+
+#notification:has([data-dismiss-ms="8000"]) {
+  --notification-duration: 8s;
+}
+
+@keyframes notification-dismiss {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .notification {
     transform: translateY(0);
