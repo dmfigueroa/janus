@@ -32,7 +32,9 @@ async fn web_edit_item_htmx_form() {
     assert!(form_html.contains("value=\"2020-02-02\""), "{form_html}");
     assert!(form_html.contains("value=\"/poster.jpg\""), "{form_html}");
     assert!(
-        form_html.contains("src=\"https://image.tmdb.org/t/p/w500/poster.jpg\""),
+        form_html.contains(
+            "src=\"/img?s=w500&#38;u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fposter.jpg\""
+        ),
         "{form_html}"
     );
     assert!(

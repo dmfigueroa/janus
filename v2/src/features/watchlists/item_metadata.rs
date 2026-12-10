@@ -109,9 +109,10 @@ impl ReleaseDate {
 pub struct PosterPath(String);
 
 impl PosterPath {
-    const PREVIEW_TMDB_PREFIX: &'static str = "https://image.tmdb.org/t/p/w500";
-
     pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
+        if is_image_proxy(value) {
+            return Err(ItemMetadataError::PosterPathScheme);
+        }
         if value.starts_with('/') {
             if value.len() > 1 && !value.chars().any(char::is_whitespace) {
                 return Ok(Self(value.to_owned()));
@@ -125,16 +126,28 @@ impl PosterPath {
     }
 
     pub fn preview_url(&self) -> String {
-        if self.0.starts_with("https://") {
-            self.0.clone()
-        } else {
-            format!("{}{}", Self::PREVIEW_TMDB_PREFIX, self.0)
-        }
+        crate::images::display_url(&self.0, crate::images::ThumbSize::W500)
     }
 
     pub fn into_inner(self) -> String {
         self.0
     }
+}
+
+fn is_image_proxy(value: &str) -> bool {
+    request_path(value) == "/img"
+}
+
+fn request_path(value: &str) -> &str {
+    let path = if let Some(rest) = value.strip_prefix("https://") {
+        match rest.find('/') {
+            Some(index) => &rest[index..],
+            None => "",
+        }
+    } else {
+        value
+    };
+    path.split(['?', '#']).next().unwrap_or(path)
 }
 
 fn is_valid_https_url(value: &str) -> bool {

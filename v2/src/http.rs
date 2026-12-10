@@ -152,7 +152,7 @@ fn is_html(response: &Response) -> bool {
         .is_some_and(|value| value.starts_with("text/html"))
 }
 
-fn content_etag(bytes: &[u8]) -> String {
+pub(crate) fn content_etag(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("\"{:x}\"", Sha256::digest(bytes))
 }

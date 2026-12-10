@@ -294,7 +294,10 @@ fn totals_and_card_counts_format_with_thousands_separators() {
 fn card_cover_resolves_provider_poster_paths() {
     let summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
     let card = card_for(1, &summaries);
-    assert_eq!(card.cover, "https://image.tmdb.org/t/p/w500/poster.jpg");
+    assert_eq!(
+        card.cover,
+        "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fposter.jpg"
+    );
     assert!(!card.cover_is_episode);
 }
 

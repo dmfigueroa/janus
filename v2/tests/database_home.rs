@@ -37,8 +37,14 @@ async fn existing_watchlist_renders_only_the_focused_poster() {
     let fixture = Fixture::v1().await;
     let app = detail_app(&fixture).await;
     for (item_id, poster_url) in [
-        (102, "https://image.tmdb.org/t/p/w200/poster.jpg"),
-        (103, "https://images.example/poster.jpg"),
+        (
+            102,
+            "/img?s=w200&#38;u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw200%2Fposter.jpg",
+        ),
+        (
+            103,
+            "/img?s=w200&#38;u=https%3A%2F%2Fimages.example%2Fposter.jpg",
+        ),
     ] {
         let response = app
             .clone()

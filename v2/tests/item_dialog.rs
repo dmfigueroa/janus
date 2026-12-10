@@ -75,12 +75,12 @@ fn for_item_preview_url_follows_the_poster_shape() {
         (
             "provider path",
             Some("/stored-poster.jpg"),
-            Some("https://image.tmdb.org/t/p/w500/stored-poster.jpg"),
+            Some("/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fstored-poster.jpg"),
         ),
         (
             "https url",
             Some("https://images.example.com/custom.jpg"),
-            Some("https://images.example.com/custom.jpg"),
+            Some("/img?s=w500&u=https%3A%2F%2Fimages.example.com%2Fcustom.jpg"),
         ),
         (
             "http url",
@@ -245,6 +245,6 @@ fn internal_rejection_retains_the_submitted_draft() {
     assert_eq!(rejection.form.poster_path, "/replacement.jpg");
     assert_eq!(
         rejection.form.poster_preview_url.as_deref(),
-        Some("https://image.tmdb.org/t/p/w500/replacement.jpg")
+        Some("/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Freplacement.jpg")
     );
 }
