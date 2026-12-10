@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
 use std::{future::Future, net::SocketAddr, process::ExitCode};
 
 #[tokio::main]

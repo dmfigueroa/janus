@@ -8,7 +8,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::{convert::Infallible, future::Future};
+use std::{convert::Infallible, fmt::Write as _, future::Future};
 
 /// Delegate body decoding and rejection responses to Axum's native extractors.
 pub struct FormOrJson<T>(pub T);
@@ -92,6 +92,38 @@ pub fn with_api_vary(mut response: Response) -> Response {
         .headers_mut()
         .insert(header::VARY, HeaderValue::from_static(API_VARY));
     response
+}
+
+/// Attach an ASCII-safe JSON `HX-Trigger` header so Unicode payloads stay valid header values.
+pub fn with_hx_trigger(mut response: Response, payload: &impl Serialize) -> Response {
+    if let Ok(serialized) = serde_json::to_string(payload)
+        && let Ok(value) = HeaderValue::from_str(&ascii_json(&serialized))
+    {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("hx-trigger"), value);
+    }
+    response
+}
+
+/// `204 No Content` HTMX trigger response with the shared write/API `Vary` header.
+pub fn htmx_trigger_no_content(payload: &impl Serialize) -> Response {
+    with_api_vary(with_hx_trigger(
+        StatusCode::NO_CONTENT.into_response(),
+        payload,
+    ))
+}
+
+fn ascii_json(json: &str) -> String {
+    let mut escaped = String::with_capacity(json.len());
+    for unit in json.encode_utf16() {
+        if let Ok(ascii @ 0..=127) = u8::try_from(unit) {
+            escaped.push(char::from(ascii));
+        } else {
+            let _ = write!(escaped, "\\u{unit:04x}");
+        }
+    }
+    escaped
 }
 
 /// `303 See Other` redirect that still advertises HTMX/Accept negotiation.
@@ -286,7 +318,7 @@ pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
         HeaderValue::from_static("none"),
     );
     if let Some(trigger_value) = trigger
-        && let Ok(header_value) = HeaderValue::from_str(trigger_value)
+        && let Ok(header_value) = HeaderValue::from_str(&ascii_json(trigger_value))
     {
         response
             .headers_mut()

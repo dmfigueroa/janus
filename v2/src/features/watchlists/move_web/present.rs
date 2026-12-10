@@ -8,7 +8,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::fmt::Write;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,18 +64,6 @@ pub(super) struct MoveForm {
 #[template(path = "item-move-error.html")]
 pub(super) struct MoveError<'a> {
     pub(super) message: &'a str,
-}
-
-pub(super) fn ascii_json(json: &str) -> String {
-    let mut escaped = String::with_capacity(json.len());
-    for unit in json.encode_utf16() {
-        if let Ok(ascii @ 0..=127) = u8::try_from(unit) {
-            escaped.push(char::from(ascii));
-        } else {
-            let _ = write!(escaped, "\\u{unit:04x}");
-        }
-    }
-    escaped
 }
 
 pub(super) fn render_status(
