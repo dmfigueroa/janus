@@ -25,12 +25,16 @@ command. Set `JANUS_TEST_NODE` yourself to override that choice, and point it at
 
 `JANUS_V2_BIND` defaults to `127.0.0.1:3001`. `DATABASE_URL` is a required filesystem path,
 as in v1. Missing files are created and baselined. Incompatible schema and unsupported stored
-values fail startup. The connection supports create, update and reorder writes, enforces
-`foreign_keys = ON` and `PRAGMA foreign_key_check` at startup, and leaves journal mode unchanged.
+values fail migration. The connection supports create, update and reorder writes, enforces
+`foreign_keys = ON`, and leaves journal mode unchanged. The constraint migration atomically
+rebuilds the application tables, preserving rows, indexes, defaults, and autoincrement sequences.
+Table CHECK constraints reject invalid scalar values; INSERT/UPDATE triggers enforce authors
+as JSON arrays of strings. Existing invalid rows abort the migration without deleting data.
+Startup runs pending migrations without rescanning every stored row.
 The pool has at most two connections, a five-second connect/acquire timeout and five-second
 SQLite busy timeout. V2 owns migrations via `sea-orm-migration` and runs queries through SeaORM
-entities and `sea_query` builders (keeping raw SQL only for SQLite `PRAGMA foreign_key_check` and
-the frozen `baseline.sql` DDL). The database directory must be mounted, including WAL/SHM sidecars.
+entities and `sea_query` builders (keeping raw SQL for the frozen `baseline.sql` DDL and
+authors triggers: SQLite CHECK constraints forbid subqueries, and sea-query has no trigger builder). The database directory must be mounted, including WAL/SHM sidecars.
 
 - `/`: Watch Now when the database is ready, rendering a Split Index & Decision Board over enabled automatic and custom lineups in configured `rank` order with pure HTML/HTMX links and CSS (no custom Watch Now JS): a lineup picker with 3-poster previews (sticky left rail on desktop, 2-column launcher with `All lineups` back link on mobile), a focused 3-option decision stage for the active lineup (featured Top Pick card with explicit `Mark watched` / `Skip turn` actions plus Options 2–3, collapsible upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), `?lineup=` selection pushed via `hx-push-url` and preserved across HTMX watch/skip/undo swaps, and a `Customize` link to `/rotations`. The smoke page remains only when no database is configured.
 - `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.

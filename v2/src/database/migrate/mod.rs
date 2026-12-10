@@ -1,4 +1,6 @@
+mod constrained_tables;
 mod m20251205_baseline;
+mod m20261210_constraints;
 
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, Set};
 use sea_orm_migration::prelude::*;
@@ -9,7 +11,10 @@ struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(m20251205_baseline::Migration)]
+        vec![
+            Box::new(m20251205_baseline::Migration),
+            Box::new(m20261210_constraints::Migration),
+        ]
     }
 }
 
@@ -115,12 +120,12 @@ mod tests {
             BASELINE_TABLES.len()
         );
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 1);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test]
-    async fn matching_schema_is_stamped_without_recreate() {
+    async fn existing_schema_is_stamped_and_upgraded() {
         let path = temp_db();
         let database = connect(&path).await;
         database
@@ -130,7 +135,7 @@ mod tests {
         run(&database).await.unwrap();
         run(&database).await.unwrap();
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 1);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 }

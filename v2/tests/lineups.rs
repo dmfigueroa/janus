@@ -412,7 +412,7 @@ async fn read_lineup_rejects_missing_non_positive_and_system_id_as_custom() {
 }
 
 #[tokio::test]
-async fn open_database_rejects_invalid_stored_lineup_rows() {
+async fn database_constraints_reject_invalid_lineup_inserts() {
     let invalid_rows = [
         "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'system', NULL, 'Broken', 1, 0)",
         "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'custom', 'movie', 'Broken', 1, 0)",
@@ -421,19 +421,13 @@ async fn open_database_rejects_invalid_stored_lineup_rows() {
     ];
     for sql in invalid_rows {
         let fixture = Fixture::v1();
-        {
-            let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        assert!(
             database
                 .execute_raw(Statement::from_string(DbBackend::Sqlite, sql.to_owned()))
                 .await
-                .unwrap();
-        }
-        let error = janus_v2::open_database(&fixture.0)
-            .await
-            .expect_err(&format!("invalid lineup row must fail open: {sql}"));
-        assert!(
-            error.to_string().contains("Invalid stored database values"),
-            "unexpected error for {sql}: {error}"
+                .is_err(),
+            "invalid lineup insert must fail: {sql}"
         );
     }
 }
