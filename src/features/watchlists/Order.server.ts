@@ -1,5 +1,5 @@
 import { watchlistItems, watchlists } from "@/db/Schema";
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { WatchlistItemOrderMode } from "@/features/watchlists/Order";
 
 export const releaseDateOrder = [
@@ -13,7 +13,7 @@ export const customRankOrder = [
   ...releaseDateOrder,
 ] as const;
 
-export const isUnwatchedExpression = sql<boolean>`${watchlistItems.isWatched} = 0`;
+export const isUnwatchedExpression = eq(watchlistItems.isWatched, false);
 export const watchedItemsExpression = sql<number>`sum(case when ${watchlistItems.isWatched} then 1 else 0 end)`;
 export const isWatchedOrderExpression = sql<number>`CASE WHEN ${watchlistItems.isWatched} = 1 THEN 1 ELSE 0 END`;
 

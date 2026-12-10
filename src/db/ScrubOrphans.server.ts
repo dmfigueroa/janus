@@ -1,10 +1,19 @@
 import type Database from "better-sqlite3";
+import { count, notInArray, or } from "drizzle-orm";
+import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import * as schema from "./Schema.ts";
 import {
   checkForeignKeys,
   formatForeignKeyViolations,
   openSqliteConnection,
   type ForeignKeyViolation,
 } from "./SqliteConnection.server.ts";
+
+const { lineups, lineupWatchlists, watchlistItems, watchlists } = schema;
+
+type OrphanQueryClient =
+  | BetterSQLite3Database<typeof schema>
+  | Parameters<Parameters<BetterSQLite3Database<typeof schema>["transaction"]>[0]>[0];
 
 export interface OrphanCounts {
   watchlistItems: number;
@@ -24,37 +33,50 @@ export interface ScrubOrphansOptions {
   apply?: boolean;
 }
 
+function orphanWatchlistItemsCondition(db: OrphanQueryClient) {
+  return notInArray(watchlistItems.watchlistId, db.select({ id: watchlists.id }).from(watchlists));
+}
+
+function orphanLineupMembershipsCondition(db: OrphanQueryClient) {
+  return or(
+    notInArray(lineupWatchlists.lineupId, db.select({ id: lineups.id }).from(lineups)),
+    notInArray(lineupWatchlists.watchlistId, db.select({ id: watchlists.id }).from(watchlists)),
+  );
+}
+
 function countOrphans(sqlite: Database.Database): OrphanCounts {
-  const watchlistItems = (
-    sqlite
-      .prepare(
-        "SELECT COUNT(*) AS count FROM watchlist_items WHERE watchlist_id NOT IN (SELECT id FROM watchlists)",
-      )
-      .get() as { count: number }
-  ).count;
-  const lineupWatchlists = (
-    sqlite
-      .prepare(
-        "SELECT COUNT(*) AS count FROM lineup_watchlists WHERE lineup_id NOT IN (SELECT id FROM lineups) OR watchlist_id NOT IN (SELECT id FROM watchlists)",
-      )
-      .get() as { count: number }
-  ).count;
-  return { watchlistItems, lineupWatchlists };
+  const db = drizzle(sqlite, { schema });
+  const orphanedItems =
+    db
+      .select({ count: count() })
+      .from(watchlistItems)
+      .where(orphanWatchlistItemsCondition(db))
+      .get()?.count ?? 0;
+  const orphanedMemberships =
+    db
+      .select({ count: count() })
+      .from(lineupWatchlists)
+      .where(orphanLineupMembershipsCondition(db))
+      .get()?.count ?? 0;
+  return { watchlistItems: orphanedItems, lineupWatchlists: orphanedMemberships };
 }
 
 function deleteOrphans(sqlite: Database.Database): OrphanCounts {
-  const remove = sqlite.transaction(() => {
-    const watchlistItems = sqlite
-      .prepare("DELETE FROM watchlist_items WHERE watchlist_id NOT IN (SELECT id FROM watchlists)")
-      .run().changes;
-    const lineupWatchlists = sqlite
-      .prepare(
-        "DELETE FROM lineup_watchlists WHERE lineup_id NOT IN (SELECT id FROM lineups) OR watchlist_id NOT IN (SELECT id FROM watchlists)",
-      )
-      .run().changes;
-    return { watchlistItems, lineupWatchlists };
-  });
-  return remove.immediate();
+  const db = drizzle(sqlite, { schema });
+  return db.transaction(
+    (transaction) => {
+      const removedItems = transaction
+        .delete(watchlistItems)
+        .where(orphanWatchlistItemsCondition(transaction))
+        .run().changes;
+      const removedMemberships = transaction
+        .delete(lineupWatchlists)
+        .where(orphanLineupMembershipsCondition(transaction))
+        .run().changes;
+      return { watchlistItems: removedItems, lineupWatchlists: removedMemberships };
+    },
+    { behavior: "immediate" },
+  );
 }
 
 function dryRunOrphanScrub(sqlite: Database.Database, databasePath: string): OrphanScrubReport {
