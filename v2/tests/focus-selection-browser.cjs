@@ -30,29 +30,33 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       await page.goto(`${server.baseURL}/watchlists/100`);
       await page.waitForFunction(() => customElements.get("watchlist-focus-card"));
       await page.evaluate(() => {
-        window.originalRow = document.querySelector('[data-item-id="1001"]');
+        window.originalRow = document.querySelector('[data-item-id="10012"]');
       });
       const responsePromise = page.waitForResponse(
         (response) => response.request().headers()["hx-request"] === "true",
       );
-      await page.locator("#focus-item-1002").click();
+      await page.locator("#focus-item-10024").click();
       const response = await responsePromise;
       await page.waitForFunction(
-        () => document.querySelector(".queue-focus h3")?.textContent === "Layout item 1.3",
+        () => document.querySelector(".queue-focus h3")?.textContent === "Layout item 1.25",
+      );
+      await page.waitForFunction(
+        () => document.querySelector("#focus-item-10024")?.getAttribute("aria-pressed") === "true",
       );
       assert.equal(
         await page.evaluate(
-          () => window.originalRow === document.querySelector('[data-item-id="1001"]'),
+          () => window.originalRow === document.querySelector('[data-item-id="10012"]'),
         ),
         true,
         "Changing Focus must preserve the existing timeline rows",
       );
       assert.doesNotMatch(await response.text(), /class="timeline"/);
-      await page.locator("#focus-item-1001").click();
+      await page.locator("#focus-item-10012").click();
       await page.waitForFunction(
-        () => document.querySelector("#focus-item-1001")?.getAttribute("aria-pressed") === "true",
+        () => document.querySelector("#focus-item-10012")?.getAttribute("aria-pressed") === "true",
       );
       assert.equal(await page.locator('.queue-pick[aria-pressed="true"]').count(), 1);
+      await page.evaluate(() => scrollTo(0, document.querySelector(".timeline").scrollHeight));
       await page.waitForFunction(() =>
         document.querySelector("watchlist-focus-card")?.hasAttribute("data-collapsed"),
       );
