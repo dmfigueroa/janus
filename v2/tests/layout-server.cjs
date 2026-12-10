@@ -12,7 +12,7 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function createFixture(databasePath) {
+async function createFixture(databasePath, timelineItems) {
   execFileSync(process.execPath, [path.join(__dirname, "create_v1_fixture.cjs"), databasePath], {
     cwd: root,
     stdio: "inherit",
@@ -27,14 +27,14 @@ async function createFixture(databasePath) {
       "INSERT INTO watchlist_items(id,watchlist_id,tmdb_id,source,media_type,title,is_watched,release_date) VALUES(?,?,?,'tmdb','movie',?,?,?)",
     );
     function insertItems(watchlistId, index) {
-      for (let item = 0; item < 3; item += 1) {
+      for (let item = 0; item < (index === 0 ? timelineItems : 3); item += 1) {
         insertItem.run(
-          watchlistId * 10 + item,
+          item < 3 ? watchlistId * 10 + item : 10000 + item,
           watchlistId,
           `layout-${watchlistId}-${item}`,
           `Layout item ${index + 1}.${item + 1}`,
           Number(item === 0),
-          `2020-0${item + 1}-01`,
+          `2020-${String((item % 12) + 1).padStart(2, "0")}-01`,
         );
       }
     }
@@ -115,12 +115,12 @@ function cargoBuild() {
   });
 }
 
-async function startServer() {
+async function startServer({ timelineItems = 3 } = {}) {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "janus-layout-"));
   let child;
   try {
     const databasePath = path.join(temporaryDirectory, "v1.sqlite");
-    await createFixture(databasePath);
+    await createFixture(databasePath, timelineItems);
     cargoBuild();
     const port = await availablePort();
     const baseURL = `http://127.0.0.1:${port}`;
