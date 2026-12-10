@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { checkWatchlistUpdates } from "./check-v2-rust-invariants.mjs";
+import {
+  checkComposeProviderKeys,
+  checkWatchlistUpdates,
+  extractProviderEnvKeys,
+} from "./check-v2-rust-invariants.mjs";
 
 describe("V2 watchlist update timestamp invariants", () => {
   it("rejects raw UPDATE watchlists SQL from PR #403 and PR #420", () => {
@@ -30,5 +34,28 @@ describe("V2 watchlist update timestamp invariants", () => {
   it("allows UPDATE watchlists inside the single owner storage.rs", () => {
     const owner = `format!("UPDATE watchlists SET {set_clause} WHERE {where_clause}")`;
     expect(checkWatchlistUpdates("features/watchlists/storage.rs", owner)).toEqual([]);
+  });
+});
+
+describe("V2 provider key forwarding in deploy/compose.yaml", () => {
+  it("rejects provider keys missing from services.v2.environment as in PR #457 and PR #458", () => {
+    const providerKeys = extractProviderEnvKeys([
+      'api_key: ApiKey::Environment("TMDB_API_KEY")',
+      'api_key: ApiKey::Environment("RAWG_API_KEY")',
+      'api_key: ApiKey::Environment("GOOGLE_BOOKS_API_KEY")',
+      'api_key: ApiKey::Environment("COMICVINE_API_KEY")',
+    ]);
+    const pastCompose = `services:\n  v1:\n    environment:\n      TMDB_API_KEY: \${TMDB_API_KEY:-}\n      RAWG_API_KEY: \${RAWG_API_KEY:-}\n      GOOGLE_BOOKS_API_KEY: \${GOOGLE_BOOKS_API_KEY:-}\n      COMICVINE_API_KEY: \${COMICVINE_API_KEY:-}\n  v2:\n    environment:\n      DATABASE_URL: /app/storage/sqlite.db\n      TMDB_API_KEY: \${TMDB_API_KEY:-}\n    volumes:\n      - database:/app/storage\n`;
+    const violations = checkComposeProviderKeys(providerKeys, pastCompose);
+    expect(violations).toHaveLength(3);
+    expect(violations[0]).toContain("RAWG_API_KEY");
+    expect(violations[1]).toContain("GOOGLE_BOOKS_API_KEY");
+    expect(violations[2]).toContain("COMICVINE_API_KEY");
+    expect(violations[0]).toContain("services.v2.environment");
+  });
+
+  it("passes when every ApiKey::Environment key is forwarded to services.v2.environment", () => {
+    const fixedCompose = `services:\n  v2:\n    environment:\n      TMDB_API_KEY: \${TMDB_API_KEY:-}\n      RAWG_API_KEY: \${RAWG_API_KEY:-}\n    volumes:\n      - database:/app/storage\n`;
+    expect(checkComposeProviderKeys(["TMDB_API_KEY", "RAWG_API_KEY"], fixedCompose)).toEqual([]);
   });
 });
