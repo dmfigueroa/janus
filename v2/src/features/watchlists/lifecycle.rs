@@ -69,10 +69,9 @@ impl Watchlists {
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         let updated = self
             .0
-            .query_one_raw(super::storage::statement(
-                "UPDATE watchlists \
-                 SET paused_at=COALESCE(paused_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP \
-                 WHERE id=? RETURNING id",
+            .query_one_raw(super::storage::update_watchlist_statement(
+                "paused_at=COALESCE(paused_at, CURRENT_TIMESTAMP)",
+                "id=? RETURNING id",
                 vec![watchlist_id.into()],
             ))
             .await?;
@@ -87,9 +86,9 @@ impl Watchlists {
     pub async fn resume_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         let updated = self
             .0
-            .query_one_raw(super::storage::statement(
-                "UPDATE watchlists SET paused_at=NULL, updated_at=CURRENT_TIMESTAMP \
-                 WHERE id=? RETURNING id",
+            .query_one_raw(super::storage::update_watchlist_statement(
+                "paused_at=NULL",
+                "id=? RETURNING id",
                 vec![watchlist_id.into()],
             ))
             .await?;
@@ -118,11 +117,9 @@ impl Watchlists {
             return Ok(SkipOutcome::Paused);
         }
         transaction
-            .execute_raw(super::storage::statement(
-                &format!(
-                    "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
-                     updated_at=CURRENT_TIMESTAMP WHERE id=? AND paused_at IS NULL"
-                ),
+            .execute_raw(super::storage::update_watchlist_statement(
+                &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
+                "id=? AND paused_at IS NULL",
                 vec![watchlist_id.into()],
             ))
             .await?;
@@ -184,11 +181,9 @@ impl Watchlists {
                 .await?;
         }
         let updated = transaction
-            .query_one_raw(super::storage::statement(
-                &format!(
-                    "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
-                     updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING last_watched_at"
-                ),
+            .query_one_raw(super::storage::update_watchlist_statement(
+                &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
+                "id=? RETURNING last_watched_at",
                 vec![command.watchlist_id.into()],
             ))
             .await?
@@ -251,8 +246,9 @@ impl Watchlists {
                 .await?;
         }
         transaction
-            .execute_raw(super::storage::statement(
-                "UPDATE watchlists SET last_watched_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            .execute_raw(super::storage::update_watchlist_statement(
+                "last_watched_at=?",
+                "id=?",
                 vec![
                     optional_text(receipt.previous_position),
                     receipt.watchlist_id.into(),

@@ -85,9 +85,9 @@ pub(super) async fn merge_custom(
         insert_ranked(connection, target_id, item, (index + 1) as i64).await?;
     }
     connection
-        .execute_raw(statement(
-            "UPDATE watchlists SET item_order_mode = 'custom', updated_at = CURRENT_TIMESTAMP \
-             WHERE id = ?",
+        .execute_raw(super::super::storage::update_watchlist_statement(
+            "item_order_mode = 'custom'",
+            "id = ?",
             vec![target_id.into()],
         ))
         .await?;

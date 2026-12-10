@@ -123,7 +123,7 @@ impl Watchlists {
                 .await?;
         }
 
-        let mut assignments = vec!["updated_at=CURRENT_TIMESTAMP"];
+        let mut assignments = Vec::new();
         let mut values = Vec::new();
         if let Some(name) = changes.name {
             assignments.push("name=?");
@@ -142,11 +142,9 @@ impl Watchlists {
         }
         values.push(changes.watchlist_id.into());
         transaction
-            .execute_raw(super::storage::statement(
-                &format!(
-                    "UPDATE watchlists SET {} WHERE id=?",
-                    assignments.join(", ")
-                ),
+            .execute_raw(super::storage::update_watchlist_statement(
+                &assignments.join(", "),
+                "id=?",
                 values,
             ))
             .await?;
@@ -195,11 +193,9 @@ impl Watchlists {
             .await?;
         if command.is_watched && command.update_watchlist_recency {
             transaction
-                .execute_raw(super::storage::statement(
-                    &format!(
-                        "UPDATE watchlists SET last_watched_at={NEXT_ROTATION_POSITION}, \
-                         updated_at=CURRENT_TIMESTAMP WHERE id=?"
-                    ),
+                .execute_raw(super::storage::update_watchlist_statement(
+                    &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
+                    "id=?",
                     vec![watchlist_id.into()],
                 ))
                 .await?;
