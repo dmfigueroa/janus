@@ -20,6 +20,14 @@ async function assertFocusSurvivesMutations(page, baseURL) {
   assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
 }
 
+function focusIsCompact(page) {
+  return page.evaluate(() => {
+    const focus = document.querySelector(".queue-focus");
+    if (!(focus instanceof HTMLElement)) return false;
+    return getComputedStyle(focus).boxShadow !== "none";
+  });
+}
+
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
   test(`${browserName}: selecting Focus in a 1600-item timeline preserves rows and navigation`, async () => {
     const server = await startServer({ timelineItems: 1600 });
@@ -28,7 +36,10 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       browser = await launchPinnedBrowser(browserName);
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       await page.goto(`${server.baseURL}/watchlists/100`);
-      await page.waitForFunction(() => customElements.get("watchlist-focus-card"));
+      await page.waitForSelector(".queue-focus-sticky");
+      const supportsScrollState = await page.evaluate(() =>
+        CSS.supports("container-type", "scroll-state"),
+      );
       await page.evaluate(() => {
         window.originalRow = document.querySelector('[data-item-id="10012"]');
       });
@@ -57,15 +68,24 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       );
       assert.equal(await page.locator('.queue-pick[aria-pressed="true"]').count(), 1);
       await page.evaluate(() => scrollTo(0, document.querySelector(".timeline").scrollHeight));
-      await page.waitForFunction(() =>
-        document.querySelector("watchlist-focus-card")?.hasAttribute("data-collapsed"),
-      );
+      if (supportsScrollState) {
+        await page.waitForFunction(() => {
+          const focus = document.querySelector(".queue-focus");
+          return focus instanceof HTMLElement && getComputedStyle(focus).boxShadow !== "none";
+        });
+        assert.equal(await focusIsCompact(page), true);
+      } else {
+        assert.equal(await focusIsCompact(page), false);
+      }
       assert.equal(await page.locator(".queue-watch").isVisible(), true);
       assert.equal(await page.locator(".queue-focus .poster-slot").isVisible(), true);
       await page.evaluate(() => scrollTo(0, 0));
-      await page.waitForFunction(
-        () => !document.querySelector("watchlist-focus-card")?.hasAttribute("data-collapsed"),
-      );
+      if (supportsScrollState) {
+        await page.waitForFunction(() => {
+          const focus = document.querySelector(".queue-focus");
+          return focus instanceof HTMLElement && getComputedStyle(focus).boxShadow === "none";
+        });
+      }
       await page.locator('.bottom-nav a[href="/watchlists"]').click({ timeout: 5000 });
       await page.waitForURL(`${server.baseURL}/watchlists`);
       await assertFocusSurvivesMutations(page, server.baseURL);
