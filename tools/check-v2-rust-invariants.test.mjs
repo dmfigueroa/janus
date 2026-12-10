@@ -25,14 +25,25 @@ describe("V2 watchlist update timestamp invariants", () => {
     );
     const watchedViolations = checkWatchlistUpdates("features/watchlists/write.rs", watchedMistake);
     expect(additionViolations).toHaveLength(1);
-    expect(additionViolations[0]).toContain("update_watchlist_statement");
+    expect(additionViolations[0]).toContain("update_watchlists");
     expect(additionViolations[0]).toContain("updated_at = CURRENT_TIMESTAMP");
     expect(watchedViolations).toHaveLength(1);
-    expect(watchedViolations[0]).toContain("update_watchlist_statement");
+    expect(watchedViolations[0]).toContain("update_watchlists");
   });
 
-  it("allows UPDATE watchlists inside the single owner storage.rs", () => {
-    const owner = `format!("UPDATE watchlists SET {set_clause} WHERE {where_clause}")`;
+  it("rejects direct SeaORM watchlists updates outside storage.rs", () => {
+    const directEntityUpdate = `
+      watchlists::Entity::update_many()
+        .col_expr(watchlists::Column::Name, Expr::val("Renamed"))
+        .exec(transaction).await?;
+    `;
+    const violations = checkWatchlistUpdates("features/watchlists/write.rs", directEntityUpdate);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("update_watchlists");
+  });
+
+  it("allows watchlist updates inside the single owner storage.rs", () => {
+    const owner = `watchlists::Entity::update_many().col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())`;
     expect(checkWatchlistUpdates("features/watchlists/storage.rs", owner)).toEqual([]);
   });
 });

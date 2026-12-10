@@ -3,9 +3,13 @@
 //! Callers finish provider HTTP before [`persist_items`]. The write transaction
 //! re-reads the destination and does not span a network call.
 
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
+use crate::database::entities::watchlist_items;
+use sea_orm::{
+    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
+    QuerySelect, Set, TransactionTrait, TryInsertResult, sea_query::Expr,
+};
 
-use super::super::storage::stamp_last_added;
+use super::super::storage::{item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
 use super::order::{CustomOrderPlan, PendingInsert, StoredOrderItem, plan_custom_order};
@@ -44,7 +48,7 @@ pub(super) async fn order_mode(
     lists: &Watchlists,
     watchlist_id: i64,
 ) -> Result<Option<ItemOrderMode>, DbErr> {
-    read_order_mode(&lists.0, watchlist_id).await
+    item_order_mode(&lists.0, watchlist_id).await
 }
 
 pub(super) async fn existing_episode_ids(
@@ -53,17 +57,17 @@ pub(super) async fn existing_episode_ids(
     show_id: u64,
 ) -> Result<std::collections::HashSet<String>, DbErr> {
     let parent_id = format!("tmdb:{show_id}");
-    lists
-        .0
-        .query_all_raw(statement(
-            "SELECT tmdb_id FROM watchlist_items \
-             WHERE watchlist_id = ? AND media_type = 'episode' AND source = 'tmdb' AND parent_id = ?",
-            vec![watchlist_id.into(), parent_id.into()],
-        ))
-        .await?
-        .iter()
-        .map(|row| row.try_get::<String>("", "tmdb_id"))
-        .collect()
+    let ids: Vec<String> = watchlist_items::Entity::find()
+        .select_only()
+        .column(watchlist_items::Column::TmdbId)
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::MediaType.eq("episode"))
+        .filter(watchlist_items::Column::Source.eq("tmdb"))
+        .filter(watchlist_items::Column::ParentId.eq(parent_id))
+        .into_tuple()
+        .all(&lists.0)
+        .await?;
+    Ok(ids.into_iter().collect())
 }
 
 pub(super) async fn movie_exists(
@@ -80,18 +84,16 @@ pub(super) async fn media_exists(
     provider_id: &str,
     media_type: MediaType,
 ) -> Result<bool, DbErr> {
-    let row = lists
-        .0
-        .query_one_raw(statement(
-            "SELECT id FROM watchlist_items WHERE watchlist_id = ? AND tmdb_id = ? AND media_type = ? LIMIT 1",
-            vec![
-                watchlist_id.into(),
-                provider_id.to_owned().into(),
-                media_type.as_str().to_owned().into(),
-            ],
-        ))
+    let found: Option<i64> = watchlist_items::Entity::find()
+        .select_only()
+        .column(watchlist_items::Column::Id)
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::TmdbId.eq(provider_id))
+        .filter(watchlist_items::Column::MediaType.eq(media_type.as_str()))
+        .into_tuple()
+        .one(&lists.0)
         .await?;
-    Ok(row.is_some())
+    Ok(found.is_some())
 }
 
 /// Inserts `items` and, when at least one row lands, stamps `last_item_added_at`.
@@ -129,7 +131,7 @@ async fn write_items(
     items: &[NewItem],
     insertion: &InsertionIntent,
 ) -> Result<PersistResult, DbErr> {
-    let mode = read_order_mode(transaction, watchlist_id).await?;
+    let mode = item_order_mode(transaction, watchlist_id).await?;
     if let Err(failure) = validate_addition_destination(mode, insertion.position) {
         return Ok(PersistResult::Destination(failure));
     }
@@ -162,23 +164,6 @@ async fn write_items(
     Ok(inserted)
 }
 
-async fn read_order_mode(
-    connection: &impl ConnectionTrait,
-    watchlist_id: i64,
-) -> Result<Option<ItemOrderMode>, DbErr> {
-    let Some(row) = connection
-        .query_one_raw(statement(
-            "SELECT item_order_mode FROM watchlists WHERE id = ?",
-            vec![watchlist_id.into()],
-        ))
-        .await?
-    else {
-        return Ok(None);
-    };
-    let stored: String = row.try_get("", "item_order_mode")?;
-    Ok(Some(ItemOrderMode::from_stored(&stored)?))
-}
-
 async fn insert_release(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
@@ -186,19 +171,16 @@ async fn insert_release(
 ) -> Result<PersistResult, DbErr> {
     let mut inserted = 0u32;
     for item in items {
-        let row = transaction
-            .query_one_raw(statement(
-                "INSERT INTO watchlist_items (\
-                    watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                    season, episode, poster_path, release_date, vote_average, runtime, authors, \
-                    is_watched, custom_rank\
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL) \
-                 ON CONFLICT(watchlist_id, tmdb_id, media_type) DO NOTHING RETURNING id",
-                item_values(watchlist_id, item),
-            ))
+        let result = watchlist_items::Entity::insert(new_item_model(watchlist_id, item, None))
+            .on_conflict_do_nothing_on([
+                watchlist_items::Column::WatchlistId,
+                watchlist_items::Column::TmdbId,
+                watchlist_items::Column::MediaType,
+            ])
+            .exec_without_returning(transaction)
             .await?;
-        if row.is_some() {
-            inserted += 1;
+        if let TryInsertResult::Inserted(count) = result {
+            inserted += count as u32;
         }
     }
     Ok(PersistResult::Inserted(inserted))
@@ -230,25 +212,20 @@ async fn insert_custom(
             let count = inserts.len() as u32;
             for insert in inserts {
                 let item = &items[insert.pending_index];
-                let mut values = item_values(watchlist_id, item);
-                values.push(Some(insert.rank).into());
-                transaction
-                    .execute_raw(statement(
-                        "INSERT INTO watchlist_items (\
-                            watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                            season, episode, poster_path, release_date, vote_average, runtime, authors, \
-                            is_watched, custom_rank\
-                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
-                        values,
-                    ))
-                    .await?;
+                watchlist_items::Entity::insert(new_item_model(
+                    watchlist_id,
+                    item,
+                    Some(insert.rank),
+                ))
+                .exec_without_returning(transaction)
+                .await?;
             }
             for update in updates {
-                transaction
-                    .execute_raw(statement(
-                        "UPDATE watchlist_items SET custom_rank = ? WHERE id = ? AND watchlist_id = ?",
-                        vec![update.rank.into(), update.id.into(), watchlist_id.into()],
-                    ))
+                watchlist_items::Entity::update_many()
+                    .col_expr(watchlist_items::Column::CustomRank, Expr::val(update.rank))
+                    .filter(watchlist_items::Column::Id.eq(update.id))
+                    .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+                    .exec(transaction)
                     .await?;
             }
             Ok(PersistResult::Inserted(count))
@@ -260,62 +237,67 @@ async fn load_custom_items(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
 ) -> Result<Vec<StoredOrderItem>, DbErr> {
-    let sql = format!(
-        "SELECT id, tmdb_id, media_type, release_date, custom_rank FROM watchlist_items \
-         WHERE watchlist_id = ? ORDER BY {}",
-        ItemOrderMode::Custom.order_sql()
-    );
-    transaction
-        .query_all_raw(statement(&sql, vec![watchlist_id.into()]))
-        .await?
-        .iter()
-        .map(|row| {
-            Ok(StoredOrderItem {
-                id: row.try_get("", "id")?,
-                tmdb_id: row.try_get("", "tmdb_id")?,
-                media_type: MediaType::from_stored(&row.try_get::<String>("", "media_type")?)?,
-                release_date: row.try_get("", "release_date")?,
-                custom_rank: row.try_get("", "custom_rank")?,
-            })
-        })
+    type CustomOrderRow = (i64, String, String, Option<String>, Option<i64>);
+    let rows: Vec<CustomOrderRow> = ItemOrderMode::Custom
+        .apply_order(
+            watchlist_items::Entity::find()
+                .select_only()
+                .columns([
+                    watchlist_items::Column::Id,
+                    watchlist_items::Column::TmdbId,
+                    watchlist_items::Column::MediaType,
+                    watchlist_items::Column::ReleaseDate,
+                    watchlist_items::Column::CustomRank,
+                ])
+                .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id)),
+        )
+        .into_tuple()
+        .all(transaction)
+        .await?;
+    rows.into_iter()
+        .map(
+            |(id, tmdb_id, media_type, release_date, custom_rank)| -> Result<_, DbErr> {
+                Ok(StoredOrderItem {
+                    id,
+                    tmdb_id,
+                    media_type: MediaType::from_stored(&media_type)?,
+                    release_date,
+                    custom_rank,
+                })
+            },
+        )
         .collect()
 }
 
-fn item_values(watchlist_id: i64, item: &NewItem) -> Vec<sea_orm::Value> {
-    vec![
-        watchlist_id.into(),
-        item.tmdb_id.clone().into(),
-        item.source.to_owned().into(),
-        item.media_type.as_str().to_owned().into(),
-        item.title.clone().into(),
-        item.parent_id.clone().into(),
-        item.parent_title.clone().into(),
-        item.season.into(),
-        item.episode.clone().into(),
-        item.poster_path.clone().into(),
-        item.release_date.clone().into(),
-        vote_value(item.vote_average),
-        item.runtime.into(),
-        authors_value(&item.authors),
-    ]
-}
-
-fn vote_value(vote_average: Option<f64>) -> sea_orm::Value {
-    match vote_average {
-        Some(value) => value.into(),
-        None => None::<f64>.into(),
+fn new_item_model(
+    watchlist_id: i64,
+    item: &NewItem,
+    custom_rank: Option<i64>,
+) -> watchlist_items::ActiveModel {
+    watchlist_items::ActiveModel {
+        id: NotSet,
+        watchlist_id: Set(watchlist_id),
+        tmdb_id: Set(item.tmdb_id.clone()),
+        source: Set(item.source.to_owned()),
+        media_type: Set(item.media_type.as_str().to_owned()),
+        title: Set(item.title.clone()),
+        parent_id: Set(item.parent_id.clone()),
+        parent_title: Set(item.parent_title.clone()),
+        season: Set(item.season),
+        episode: Set(item.episode.clone()),
+        poster_path: Set(item.poster_path.clone()),
+        release_date: Set(item.release_date.clone()),
+        vote_average: Set(item.vote_average),
+        runtime: Set(Some(item.runtime)),
+        custom_rank: Set(custom_rank),
+        is_watched: Set(false),
+        authors: Set(authors_json(&item.authors)),
+        added_at: NotSet,
     }
 }
 
-fn authors_value(authors: &Option<Vec<String>>) -> sea_orm::Value {
-    match authors {
-        Some(values) => serde_json::to_string(values)
-            .unwrap_or_else(|_| "[]".to_owned())
-            .into(),
-        None => Option::<String>::None.into(),
-    }
-}
-
-fn statement(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
-    Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
+fn authors_json(authors: &Option<Vec<String>>) -> Option<String> {
+    authors
+        .as_ref()
+        .map(|values| serde_json::to_string(values).unwrap_or_else(|_| "[]".to_owned()))
 }

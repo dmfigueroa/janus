@@ -4,9 +4,18 @@
 //! Inserts and updates preserve v1's lifecycle defaults and Drizzle's
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
-use super::storage::{NEXT_ROTATION_POSITION, immediate};
+use super::storage::{immediate, next_rotation_position, update_watchlists};
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use crate::database::Watchlist as WatchlistRow;
+use crate::database::entities::{watchlist_items, watchlists};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
+    TransactionTrait,
+    sea_query::{
+        Alias, CommonTableExpression, Expr, ExprTrait, Func, Query, SimpleExpr, SubQueryStatement,
+        WindowStatement,
+    },
+};
 
 /// A validated new watchlist. Omitted optional values keep v1's insert defaults.
 #[derive(Debug)]
@@ -55,31 +64,34 @@ impl Watchlists {
     /// Returns database failures, including lock contention and failed commits.
     pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
         let transaction = self.0.begin().await?;
-        let (sql, values) = match input.item_order_mode {
-            Some(mode) => (
-                format!(
-                    "INSERT INTO watchlists (name, description, item_order_mode, updated_at, last_watched_at) \
-                     VALUES (?, ?, ?, CURRENT_TIMESTAMP, {NEXT_ROTATION_POSITION}) RETURNING *"
-                ),
-                vec![
-                    input.name.into(),
-                    input.description.into(),
-                    mode.as_str().into(),
-                ],
-            ),
-            None => (
-                format!(
-                    "INSERT INTO watchlists (name, description, updated_at, last_watched_at) \
-                     VALUES (?, ?, CURRENT_TIMESTAMP, {NEXT_ROTATION_POSITION}) RETURNING *"
-                ),
-                vec![input.name.into(), input.description.into()],
-            ),
-        };
+        let mut columns = vec![
+            watchlists::Column::Name,
+            watchlists::Column::Description,
+            watchlists::Column::UpdatedAt,
+            watchlists::Column::LastWatchedAt,
+        ];
+        let mut exprs: Vec<SimpleExpr> = vec![
+            Expr::val(input.name),
+            Expr::val(input.description),
+            Expr::current_timestamp(),
+            next_rotation_position(),
+        ];
+        if let Some(mode) = input.item_order_mode {
+            columns.push(watchlists::Column::ItemOrderMode);
+            exprs.push(Expr::val(mode.as_str()));
+        }
+        let mut insert = Query::insert();
+        insert
+            .into_table(watchlists::Entity)
+            .columns(columns)
+            .values(exprs)
+            .map_err(|error| DbErr::Custom(error.to_string()))?
+            .returning_all();
         let row = transaction
-            .query_one_raw(super::storage::statement(&sql, values))
+            .query_one(&insert)
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
-        let record = super::storage::record(&row)?;
+        let record = super::storage::record(WatchlistRow::from_query_result(&row, "")?)?;
         transaction.commit().await?;
         Ok(record)
     }
@@ -101,53 +113,24 @@ impl Watchlists {
         }
 
         if changes.item_order_mode == Some(ItemOrderMode::Custom) {
-            transaction
-                .execute_raw(super::storage::statement(
-                    &format!(
-                        "WITH release_order AS (\
-                           SELECT id, ROW_NUMBER() OVER (ORDER BY {}) AS rank \
-                           FROM watchlist_items WHERE watchlist_id=?\
-                         ) \
-                         UPDATE watchlist_items \
-                         SET custom_rank=(SELECT rank FROM release_order WHERE release_order.id=watchlist_items.id) \
-                         WHERE watchlist_id=? \
-                           AND NOT EXISTS (SELECT 1 FROM watchlist_items WHERE watchlist_id=? AND custom_rank IS NOT NULL)",
-                        ItemOrderMode::Release.order_sql()
-                    ),
-                    vec![
-                        changes.watchlist_id.into(),
-                        changes.watchlist_id.into(),
-                        changes.watchlist_id.into(),
-                    ],
-                ))
-                .await?;
+            backfill_custom_ranks(&transaction, changes.watchlist_id).await?;
         }
 
-        let mut assignments = Vec::new();
-        let mut values = Vec::new();
+        let mut update =
+            update_watchlists().filter(watchlists::Column::Id.eq(changes.watchlist_id));
         if let Some(name) = changes.name {
-            assignments.push("name=?");
-            values.push(name.into());
+            update = update.col_expr(watchlists::Column::Name, Expr::val(name));
         }
         if let Some(value) = changes
             .description
             .into_sql_value(|value| (!value.is_empty()).then_some(value))
         {
-            assignments.push("description=?");
-            values.push(value);
+            update = update.col_expr(watchlists::Column::Description, Expr::val(value));
         }
         if let Some(mode) = changes.item_order_mode {
-            assignments.push("item_order_mode=?");
-            values.push(mode.as_str().into());
+            update = update.col_expr(watchlists::Column::ItemOrderMode, Expr::val(mode.as_str()));
         }
-        values.push(changes.watchlist_id.into());
-        transaction
-            .execute_raw(super::storage::update_watchlist_statement(
-                &assignments.join(", "),
-                "id=?",
-                values,
-            ))
-            .await?;
+        update.exec(&transaction).await?;
         transaction.commit().await?;
         Ok(UpdateOutcome::Updated)
     }
@@ -162,17 +145,20 @@ impl Watchlists {
     /// Returns database failures, including lock contention and a rejected recency write.
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some(row) = transaction
-            .query_one_raw(super::storage::statement(
-                "SELECT watchlist_id, is_watched FROM watchlist_items WHERE id=?",
-                vec![command.item_id.into()],
-            ))
-            .await?
+        let Some((watchlist_id, stored_watched)) =
+            watchlist_items::Entity::find_by_id(command.item_id)
+                .select_only()
+                .columns([
+                    watchlist_items::Column::WatchlistId,
+                    watchlist_items::Column::IsWatched,
+                ])
+                .into_tuple::<(i64, bool)>()
+                .one(&transaction)
+                .await?
         else {
             transaction.rollback().await?;
             return Ok(SetWatchedOutcome::NotFound);
         };
-        let watchlist_id = row.try_get::<i64>("", "watchlist_id")?;
         if command
             .expect_watchlist_id
             .is_some_and(|expected| expected != watchlist_id)
@@ -180,27 +166,73 @@ impl Watchlists {
             transaction.rollback().await?;
             return Ok(SetWatchedOutcome::NotFound);
         }
-        let stored_watched = row.try_get::<i64>("", "is_watched")? == 1;
         if stored_watched == command.is_watched {
             transaction.rollback().await?;
             return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
         }
-        transaction
-            .execute_raw(super::storage::statement(
-                "UPDATE watchlist_items SET is_watched=? WHERE id=?",
-                vec![i64::from(command.is_watched).into(), command.item_id.into()],
-            ))
+        watchlist_items::Entity::update_many()
+            .col_expr(
+                watchlist_items::Column::IsWatched,
+                Expr::val(command.is_watched),
+            )
+            .filter(watchlist_items::Column::Id.eq(command.item_id))
+            .exec(&transaction)
             .await?;
         if command.is_watched && command.update_watchlist_recency {
-            transaction
-                .execute_raw(super::storage::update_watchlist_statement(
-                    &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
-                    "id=?",
-                    vec![watchlist_id.into()],
-                ))
+            update_watchlists()
+                .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
+                .filter(watchlists::Column::Id.eq(watchlist_id))
+                .exec(&transaction)
                 .await?;
         }
         transaction.commit().await?;
         Ok(SetWatchedOutcome::Updated { watchlist_id })
     }
+}
+
+async fn backfill_custom_ranks<C: ConnectionTrait>(
+    transaction: &C,
+    watchlist_id: i64,
+) -> Result<(), DbErr> {
+    let mut window = WindowStatement::new();
+    ItemOrderMode::Release.apply_window_order(&mut window);
+    let cte_select = Query::select()
+        .column(watchlist_items::Column::Id)
+        .expr_window_as(Func::cust("row_number"), window, Alias::new("rank"))
+        .from(watchlist_items::Entity)
+        .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
+        .to_owned();
+    let cte = CommonTableExpression::new()
+        .table_name(Alias::new("release_order"))
+        .query(cte_select)
+        .to_owned();
+    let rank_subquery = Query::select()
+        .column(Alias::new("rank"))
+        .from(Alias::new("release_order"))
+        .and_where(
+            Expr::col((Alias::new("release_order"), watchlist_items::Column::Id))
+                .equals((watchlist_items::Entity, watchlist_items::Column::Id)),
+        )
+        .to_owned();
+    let ranked_exists = Query::select()
+        .expr(Expr::val(1))
+        .from(watchlist_items::Entity)
+        .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
+        .and_where(Expr::col(watchlist_items::Column::CustomRank).is_not_null())
+        .to_owned();
+    let update = Query::update()
+        .table(watchlist_items::Entity)
+        .value(
+            watchlist_items::Column::CustomRank,
+            SimpleExpr::SubQuery(
+                None,
+                Box::new(SubQueryStatement::SelectStatement(rank_subquery)),
+            ),
+        )
+        .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
+        .and_where(Expr::exists(ranked_exists).not())
+        .to_owned()
+        .with(Query::with().cte(cte).to_owned());
+    transaction.execute(&update).await?;
+    Ok(())
 }

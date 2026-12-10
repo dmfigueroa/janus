@@ -22,13 +22,3 @@ fn item_order_mode_rejects_unknown_stored_values() {
         "{error}"
     );
 }
-
-#[test]
-fn custom_order_keeps_null_ranks_last_and_falls_back_to_release_date_and_id() {
-    let order = ItemOrderMode::Custom.order_sql();
-    assert!(
-        order.starts_with("custom_rank IS NULL,custom_rank"),
-        "{order}"
-    );
-    assert!(order.ends_with("release_date,id"), "{order}");
-}

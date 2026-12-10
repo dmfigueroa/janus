@@ -1,5 +1,11 @@
 use super::super::item_order::ItemOrderMode;
-use sea_orm::{ConnectionTrait, DbErr, QueryResult};
+use super::super::storage::update_watchlists;
+use crate::database::entities::{watchlist_items, watchlists};
+use sea_orm::{
+    ActiveValue::NotSet,
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter, Set,
+    sea_query::{Alias, Expr, ExprTrait, Func, OnConflict, Query},
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Participant {
@@ -8,29 +14,10 @@ pub(super) struct Participant {
 }
 
 impl Participant {
-    pub(super) fn from_row(row: &QueryResult) -> Result<(i64, bool), DbErr> {
-        let id = row.try_get("", "id")?;
-        let mode = ItemOrderMode::from_stored(&row.try_get::<String>("", "item_order_mode")?)?;
+    pub(super) fn from_stored((id, mode): (i64, String)) -> Result<(i64, bool), DbErr> {
+        let mode = ItemOrderMode::from_stored(&mode)?;
         Ok((id, mode == ItemOrderMode::Custom))
     }
-}
-
-struct CopiedItem {
-    tmdb_id: String,
-    source: String,
-    media_type: String,
-    title: String,
-    parent_id: Option<String>,
-    parent_title: Option<String>,
-    season: Option<i64>,
-    episode: Option<String>,
-    poster_path: Option<String>,
-    release_date: Option<String>,
-    vote_average: Option<f64>,
-    runtime: Option<i64>,
-    is_watched: bool,
-    authors: Option<String>,
-    added_at: String,
 }
 
 pub(super) async fn merge_release(
@@ -38,34 +25,72 @@ pub(super) async fn merge_release(
     source_ids: &[i64],
     target_id: i64,
 ) -> Result<bool, DbErr> {
+    use watchlist_items::Column;
     if source_ids.is_empty() {
         return Ok(false);
     }
-    let placeholders = vec!["?"; source_ids.len()].join(",");
-    let mut values = vec![sea_orm::Value::from(target_id)];
-    values.extend(source_ids.iter().copied().map(sea_orm::Value::from));
-    let rows = connection
-        .query_all_raw(statement(
-            &format!(
-                "INSERT INTO watchlist_items (\
-                    id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                    season, episode, poster_path, release_date, vote_average, runtime, custom_rank, \
-                    is_watched, authors, added_at\
-                 ) \
-                 SELECT NULL, ?, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                    season, episode, poster_path, release_date, vote_average, runtime, NULL, \
-                    COALESCE(is_watched, 0), authors, added_at \
-                 FROM watchlist_items WHERE watchlist_id IN ({placeholders}) \
-                 ON CONFLICT(watchlist_id, tmdb_id, media_type) DO UPDATE SET \
-                    is_watched = MAX(\
-                        COALESCE(watchlist_items.is_watched, 0), \
-                        COALESCE(excluded.is_watched, 0)\
-                    ) \
-                 RETURNING id"
-            ),
-            values,
-        ))
-        .await?;
+    let select = Query::select()
+        .expr(Expr::val(target_id))
+        .columns([
+            Column::TmdbId,
+            Column::Source,
+            Column::MediaType,
+            Column::Title,
+            Column::ParentId,
+            Column::ParentTitle,
+            Column::Season,
+            Column::Episode,
+            Column::PosterPath,
+            Column::ReleaseDate,
+            Column::VoteAverage,
+            Column::Runtime,
+        ])
+        .expr(Expr::val(Option::<i64>::None))
+        .expr(Func::coalesce([Expr::col(Column::IsWatched), Expr::val(0)]))
+        .columns([Column::Authors, Column::AddedAt])
+        .from(watchlist_items::Entity)
+        .and_where(Expr::col(Column::WatchlistId).is_in(source_ids.iter().copied()))
+        .to_owned();
+    let merged_watched = Func::cust("MAX")
+        .arg(Func::coalesce([
+            Expr::col((watchlist_items::Entity, Column::IsWatched)),
+            Expr::val(0),
+        ]))
+        .arg(Func::coalesce([
+            Expr::col((Alias::new("excluded"), Column::IsWatched)),
+            Expr::val(0),
+        ]));
+    let mut insert = Query::insert();
+    insert
+        .into_table(watchlist_items::Entity)
+        .columns([
+            Column::WatchlistId,
+            Column::TmdbId,
+            Column::Source,
+            Column::MediaType,
+            Column::Title,
+            Column::ParentId,
+            Column::ParentTitle,
+            Column::Season,
+            Column::Episode,
+            Column::PosterPath,
+            Column::ReleaseDate,
+            Column::VoteAverage,
+            Column::Runtime,
+            Column::CustomRank,
+            Column::IsWatched,
+            Column::Authors,
+            Column::AddedAt,
+        ])
+        .select_from(select)
+        .map_err(|error| DbErr::Custom(error.to_string()))?
+        .on_conflict(
+            OnConflict::columns([Column::WatchlistId, Column::TmdbId, Column::MediaType])
+                .value(Column::IsWatched, merged_watched)
+                .to_owned(),
+        )
+        .returning_col(Column::Id);
+    let rows = connection.query_all(&insert).await?;
     Ok(!rows.is_empty())
 }
 
@@ -75,21 +100,17 @@ pub(super) async fn merge_custom(
     target_id: i64,
 ) -> Result<bool, DbErr> {
     let merged = combine(connection, participants).await?;
-    connection
-        .execute_raw(statement(
-            "DELETE FROM watchlist_items WHERE watchlist_id = ?",
-            vec![target_id.into()],
-        ))
+    watchlist_items::Entity::delete_many()
+        .filter(watchlist_items::Column::WatchlistId.eq(target_id))
+        .exec(connection)
         .await?;
     for (index, item) in merged.iter().enumerate() {
         insert_ranked(connection, target_id, item, (index + 1) as i64).await?;
     }
-    connection
-        .execute_raw(super::super::storage::update_watchlist_statement(
-            "item_order_mode = 'custom'",
-            "id = ?",
-            vec![target_id.into()],
-        ))
+    update_watchlists()
+        .col_expr(watchlists::Column::ItemOrderMode, Expr::val("custom"))
+        .filter(watchlists::Column::Id.eq(target_id))
+        .exec(connection)
         .await?;
     Ok(!merged.is_empty())
 }
@@ -97,8 +118,8 @@ pub(super) async fn merge_custom(
 async fn combine(
     connection: &impl ConnectionTrait,
     participants: &[Participant],
-) -> Result<Vec<CopiedItem>, DbErr> {
-    let mut merged: Vec<CopiedItem> = Vec::new();
+) -> Result<Vec<watchlist_items::Model>, DbErr> {
+    let mut merged: Vec<watchlist_items::Model> = Vec::new();
     let mut positions = std::collections::HashMap::<(String, String), usize>::new();
     for participant in participants {
         let mode = if participant.custom {
@@ -123,88 +144,27 @@ async fn load_items(
     connection: &impl ConnectionTrait,
     watchlist_id: i64,
     mode: ItemOrderMode,
-) -> Result<Vec<CopiedItem>, DbErr> {
-    connection
-        .query_all_raw(statement(
-            &format!(
-                "SELECT * FROM watchlist_items WHERE watchlist_id = ? ORDER BY {}",
-                mode.order_sql()
-            ),
-            vec![watchlist_id.into()],
-        ))
-        .await?
-        .iter()
-        .map(CopiedItem::from_row)
-        .collect()
+) -> Result<Vec<watchlist_items::Model>, DbErr> {
+    mode.apply_order(
+        watchlist_items::Entity::find()
+            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id)),
+    )
+    .all(connection)
+    .await
 }
 
 async fn insert_ranked(
     connection: &impl ConnectionTrait,
     watchlist_id: i64,
-    item: &CopiedItem,
+    item: &watchlist_items::Model,
     rank: i64,
 ) -> Result<(), DbErr> {
-    connection
-        .execute_raw(statement(
-            "INSERT INTO watchlist_items (\
-                watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
-                season, episode, poster_path, release_date, vote_average, runtime, custom_rank, \
-                is_watched, authors, added_at\
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            vec![
-                watchlist_id.into(),
-                item.tmdb_id.clone().into(),
-                item.source.clone().into(),
-                item.media_type.clone().into(),
-                item.title.clone().into(),
-                item.parent_id.clone().into(),
-                item.parent_title.clone().into(),
-                item.season.into(),
-                item.episode.clone().into(),
-                item.poster_path.clone().into(),
-                item.release_date.clone().into(),
-                optional_real(item.vote_average),
-                item.runtime.into(),
-                rank.into(),
-                i64::from(item.is_watched).into(),
-                item.authors.clone().into(),
-                item.added_at.clone().into(),
-            ],
-        ))
+    let mut active = item.clone().into_active_model();
+    active.id = NotSet;
+    active.watchlist_id = Set(watchlist_id);
+    active.custom_rank = Set(Some(rank));
+    watchlist_items::Entity::insert(active)
+        .exec_without_returning(connection)
         .await?;
     Ok(())
-}
-
-fn optional_real(value: Option<f64>) -> sea_orm::Value {
-    match value {
-        Some(value) => value.into(),
-        None => None::<f64>.into(),
-    }
-}
-
-fn statement(sql: &str, values: Vec<sea_orm::Value>) -> sea_orm::Statement {
-    super::super::storage::statement(sql, values)
-}
-
-impl CopiedItem {
-    fn from_row(row: &QueryResult) -> Result<Self, DbErr> {
-        let watched: Option<i64> = row.try_get("", "is_watched")?;
-        Ok(Self {
-            tmdb_id: row.try_get("", "tmdb_id")?,
-            source: row.try_get("", "source")?,
-            media_type: row.try_get("", "media_type")?,
-            title: row.try_get("", "title")?,
-            parent_id: row.try_get("", "parent_id")?,
-            parent_title: row.try_get("", "parent_title")?,
-            season: row.try_get("", "season")?,
-            episode: row.try_get("", "episode")?,
-            poster_path: row.try_get("", "poster_path")?,
-            release_date: row.try_get("", "release_date")?,
-            vote_average: row.try_get("", "vote_average")?,
-            runtime: row.try_get("", "runtime")?,
-            is_watched: watched == Some(1),
-            authors: row.try_get("", "authors")?,
-            added_at: row.try_get("", "added_at")?,
-        })
-    }
 }

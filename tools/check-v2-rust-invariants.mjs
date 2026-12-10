@@ -6,13 +6,15 @@ const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
 const composeFilePath = fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
 const WATCHLIST_STORAGE_PATH = "features/watchlists/storage.rs";
 const RAW_WATCHLIST_UPDATE = /\bUPDATE\s+watchlists\s+SET\b/i;
+const DIRECT_ORM_WATCHLIST_UPDATE =
+  /\bwatchlists::Entity::update(?:_many)?\b|\bQuery::update\(\)[\s\S]{0,120}\.table\(\s*watchlists::Entity\s*\)/;
 const PROVIDER_KEY_PATTERN = /ApiKey::Environment\(\s*"([A-Z0-9_]+)"\s*\)/g;
 
 export function checkWatchlistUpdates(relativePath, source) {
   if (relativePath === WATCHLIST_STORAGE_PATH) return [];
-  if (!RAW_WATCHLIST_UPDATE.test(source)) return [];
+  if (!RAW_WATCHLIST_UPDATE.test(source) && !DIRECT_ORM_WATCHLIST_UPDATE.test(source)) return [];
   return [
-    `v2/src/${relativePath}: Route UPDATE watchlists writes through features::watchlists::storage::update_watchlist_statement (or stamp_last_added) so updated_at = CURRENT_TIMESTAMP is never omitted.`,
+    `v2/src/${relativePath}: Route watchlist UPDATE writes through features::watchlists::storage::update_watchlists (or stamp_last_added) so updated_at = CURRENT_TIMESTAMP is never omitted.`,
   ];
 }
 
