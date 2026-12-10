@@ -54,7 +54,14 @@ impl FetchPoster for ReqwestFetch {
             .get(url.as_str())
             .send()
             .await
-            .map_err(|_| ImgError::Upstream)?;
+            .map_err(|error| {
+                eprintln!(
+                    "Image proxy transport failed: host={} error={:?}",
+                    url.host(),
+                    error.without_url()
+                );
+                ImgError::Upstream
+            })?;
         let status = response.status();
         if status != StatusCode::OK {
             return Ok(Fetched {
@@ -120,11 +127,16 @@ async fn read_limited(mut response: reqwest::Response) -> Result<Vec<u8>, ImgErr
         .content_length()
         .is_some_and(|length| length > MAX_BODY as u64)
     {
+        eprintln!("Image proxy body exceeds {MAX_BODY} bytes");
         return Err(ImgError::Upstream);
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| ImgError::Upstream)? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        eprintln!("Image proxy body read failed: {:?}", error.without_url());
+        ImgError::Upstream
+    })? {
         if body.len().saturating_add(chunk.len()) > MAX_BODY {
+            eprintln!("Image proxy body exceeds {MAX_BODY} bytes");
             return Err(ImgError::Upstream);
         }
         body.extend_from_slice(&chunk);

@@ -264,6 +264,15 @@ async fn upstream_failures_are_not_stored() {
             StatusCode::BAD_GATEWAY,
         ),
         (
+            "upstream blocked request",
+            Fetched {
+                status: StatusCode::FORBIDDEN,
+                content_type: "text/html".into(),
+                body: b"Request blocked".to_vec(),
+            },
+            StatusCode::BAD_GATEWAY,
+        ),
+        (
             "missing",
             Fetched {
                 status: StatusCode::NOT_FOUND,

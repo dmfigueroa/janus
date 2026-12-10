@@ -6,13 +6,18 @@ const MAX_DIMENSION: u32 = 8192;
 const WEBP_QUALITY: u8 = 80;
 
 pub fn resize(content_type: &str, bytes: &[u8], size: ThumbSize) -> Result<Vec<u8>, ImgError> {
-    let format = image_format(content_type).ok_or(ImgError::Upstream)?;
+    let format = image_format(content_type).ok_or_else(|| {
+        eprintln!("Image proxy unsupported content type: {content_type:?}");
+        ImgError::Upstream
+    })?;
     if !magic_matches(bytes, format) {
+        eprintln!("Image proxy content does not match declared format: {format:?}");
         return Err(ImgError::Upstream);
     }
     let image = decode(bytes, format)?;
     let (width, height) = (image.width(), image.height());
     if width == 0 || height == 0 || width > MAX_DIMENSION || height > MAX_DIMENSION {
+        eprintln!("Image proxy dimensions exceed limits: width={width} height={height}");
         return Err(ImgError::Upstream);
     }
     let target = size.width();
@@ -60,7 +65,10 @@ fn decode(bytes: &[u8], format: ImageFormat) -> Result<DynamicImage, ImgError> {
     limits.max_alloc = Some(u64::from(MAX_DIMENSION) * u64::from(MAX_DIMENSION) * 4);
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     reader.limits(limits);
-    reader.decode().map_err(|_| ImgError::Upstream)
+    reader.decode().map_err(|error| {
+        eprintln!("Image proxy decode failed: format={format:?} error={error}");
+        ImgError::Upstream
+    })
 }
 
 fn scaled_height(width: u32, height: u32, target: u32) -> u32 {
@@ -83,7 +91,10 @@ fn encode(image: DynamicImage) -> Result<Vec<u8>, ImgError> {
             rgba.height(),
             image_webp::ColorType::Rgba8,
         )
-        .map_err(|_| ImgError::Upstream)?;
+        .map_err(|error| {
+            eprintln!("Image proxy WebP encode failed: {error}");
+            ImgError::Upstream
+        })?;
     Ok(buffer)
 }
 
