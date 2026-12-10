@@ -47,7 +47,7 @@
       popovertarget="{{card.menu_id}}"
       aria-label="Watchlist actions for {{card.name}}"
       hx-get="{{card.menu_url()}}"
-      hx-trigger="click once"
+      hx-trigger="click[!document.getElementById('{{card.menu_id}}')?.childElementCount]"
       hx-target="#{{card.menu_id}}"
       hx-swap="innerHTML"
       hx-sync="#{{card.menu_id}}:replace"

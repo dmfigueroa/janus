@@ -15,7 +15,7 @@ const {
   timeline,
   whenReorderSettled,
 } = require("./reorder-browser-fixtures.cjs");
-const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
+const { evalDialogEntry, pageEvents, source } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function whenHtmxLoaded(window) {
@@ -56,7 +56,7 @@ async function verifyReorder({ failPost, methods, status }) {
     const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
     window.eval(fs.readFileSync(path.join(root, "static/vendor/Sortable.min.js"), "utf8"));
-    window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+    window.eval(`${pageEvents()}\n${source("static/app.js")}`);
     installReorderModules(window);
     await htmxReady;
     const settled = whenReorderSettled(window, status);

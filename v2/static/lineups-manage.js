@@ -1,6 +1,6 @@
 const ARROW_OFFSETS = { ArrowUp: -1, ArrowDown: 1 };
 
-function dispatchReorder(source, values) {
+function dispatchReorder(source, values, signal) {
   source.setAttribute("hx-vals", JSON.stringify(values));
   return new Promise((resolve) => {
     source.addEventListener(
@@ -9,7 +9,7 @@ function dispatchReorder(source, values) {
         source.removeAttribute("hx-vals");
         resolve();
       },
-      { once: true },
+      { once: true, signal },
     );
     source.dispatchEvent(new CustomEvent("reorder", { bubbles: true }));
   });
@@ -147,7 +147,11 @@ class LineupReorder extends HTMLElement {
       .map((entry) => entry.dataset.lineupRef)
       .join(",");
     try {
-      await dispatchReorder(this, { references, moved: item.dataset.lineupRef });
+      await dispatchReorder(
+        this,
+        { references, moved: item.dataset.lineupRef },
+        this.#events?.signal,
+      );
     } finally {
       this.#busy = false;
       this.#sortable?.option("disabled", false);

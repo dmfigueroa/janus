@@ -2,11 +2,12 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
+const { pageEvents, source } = require("./dialog-browser-modules.cjs");
 const { patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
 
 const root = path.resolve(__dirname, "..");
 const htmxSource = fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8");
-const appSource = fs.readFileSync(path.join(root, "static/app.js"), "utf8");
+const appSource = `${pageEvents()}\n${source("static/app.js")}`;
 const documentStart =
   '<!doctype html><html><head><meta name="htmx-config" content=\'{"disableInheritance":true}\' /></head><body>';
 const syncAttribute = 'hx-sync="#list-requests:queue all"';

@@ -9,6 +9,7 @@ const {
   patchHtmlDialogElement,
   patchXPathEvaluate,
 } = require("./jsdom-polyfills.cjs");
+const { pageEvents, source } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
@@ -70,7 +71,7 @@ async function withPage(handler, run) {
     patchHtmlDialogElement(dom.window);
     patchCssEscape(dom.window);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
-    dom.window.eval(readStatic("static/app.js"));
+    dom.window.eval(`${pageEvents()}\n${source("static/app.js")}`);
     dom.window.eval(readStatic("static/watchlist-merge.js"));
     await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
     await run(dom.window, dom.window.document);

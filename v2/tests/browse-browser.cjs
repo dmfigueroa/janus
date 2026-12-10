@@ -89,7 +89,7 @@ test("merge selection restores on cards lazy-loaded inside a collapsed section",
           .end(mergeHarness.card(41, "Alpha"));
         return;
       }
-      const section = `<details id="watchlist-section-completed" hx-get="/watchlists/sections/completed" hx-trigger="toggle[this.open] once" hx-target="#watchlist-section-body-completed" hx-swap="innerHTML"><summary>Completed (1)</summary><div id="watchlist-section-body-completed"></div></details>`;
+      const section = `<details id="watchlist-section-completed" hx-get="/watchlists/sections/completed" hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]" hx-target="#watchlist-section-body-completed" hx-swap="innerHTML"><summary>Completed (1)</summary><div id="watchlist-section-body-completed"><p class="section-loading">Loading…</p></div></details>`;
       response
         .writeHead(200, { "content-type": "text/html" })
         .end(

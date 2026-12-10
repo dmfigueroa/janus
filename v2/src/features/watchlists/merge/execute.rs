@@ -28,7 +28,7 @@ pub(super) async fn apply(
         items::merge_release(connection, &source_ids, target_id).await?
     };
     if changed {
-        stamp_last_item_added(connection, target_id).await?;
+        super::super::storage::stamp_last_added(connection, target_id).await?;
     }
     delete_sources(connection, &source_ids).await?;
     Ok(MergeOutcome::Merged {
@@ -110,20 +110,6 @@ async fn copy_memberships(
                  ON CONFLICT(lineup_id, watchlist_id) DO NOTHING"
             ),
             values,
-        ))
-        .await?;
-    Ok(())
-}
-
-async fn stamp_last_item_added(
-    connection: &impl ConnectionTrait,
-    target_id: i64,
-) -> Result<(), DbErr> {
-    connection
-        .execute_raw(statement(
-            "UPDATE watchlists SET last_item_added_at = CURRENT_TIMESTAMP, \
-             updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            vec![target_id.into()],
         ))
         .await?;
     Ok(())

@@ -39,15 +39,30 @@ pub(super) const NEXT_ROTATION_POSITION: &str = "strftime('%Y-%m-%d %H:%M:%f', M
   COALESCE((SELECT MAX(julianday(last_watched_at)) FROM watchlists), 0) + 1.0 / 86400000\
 ))";
 
+pub(super) fn update_watchlist_statement(
+    assignments: &str,
+    where_clause: &str,
+    values: Vec<sea_orm::Value>,
+) -> Statement {
+    let set_clause = if assignments.trim().is_empty() {
+        "updated_at = CURRENT_TIMESTAMP".to_owned()
+    } else {
+        format!("{assignments}, updated_at = CURRENT_TIMESTAMP")
+    };
+    statement(
+        &format!("UPDATE watchlists SET {set_clause} WHERE {where_clause}"),
+        values,
+    )
+}
+
 pub(super) async fn stamp_last_added(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
-    // Match v1: Drizzle `$onUpdate` advances `updated_at` whenever
-    // `last_item_added_at` is written. SeaORM raw SQL must set both.
     transaction
-        .execute_raw(statement(
-            "UPDATE watchlists SET last_item_added_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        .execute_raw(update_watchlist_statement(
+            "last_item_added_at = CURRENT_TIMESTAMP",
+            "id = ?",
             vec![watchlist_id.into()],
         ))
         .await?;

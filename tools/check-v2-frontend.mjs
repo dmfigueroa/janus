@@ -5,8 +5,10 @@ import {
   checkContainedSwapSync,
   dynamicSwapTargetsFromSource,
 } from "./check-v2-contained-sync.mjs";
+import { checkLazyTriggerOnce } from "./check-v2-lazy-triggers.mjs";
+import { checkListeners } from "./check-v2-listeners.mjs";
 
-export { checkContainedSwapSync, dynamicSwapTargetsFromSource };
+export { checkContainedSwapSync, checkLazyTriggerOnce, dynamicSwapTargetsFromSource };
 
 const v2Directory = fileURLToPath(new URL("../v2/", import.meta.url));
 
@@ -48,18 +50,28 @@ export function checkScriptSource(filePath, source) {
   const sourceViolations = JS_RULES.filter((rule) => rule.pattern.test(source)).map(
     (rule) => `${filePath}: ${rule.message}`,
   );
-  return [...nameViolations, ...sourceViolations];
+  return [...nameViolations, ...sourceViolations, ...checkListeners(filePath, source)];
 }
 
 export function checkLayoutHtmxConfig(layoutSource) {
+  const violations = [];
   const metaMatch = layoutSource.match(/<meta\b[^>]*name=["']htmx-config["'][^>]*>/);
   const disablesInheritance = Boolean(
     metaMatch && /"disableInheritance"\s*:\s*true/.test(metaMatch[0]),
   );
-  if (disablesInheritance) return [];
-  return [
-    'v2/templates/layout.html: Keep <meta name="htmx-config" content=\'{"disableInheritance":true}\' /> so container hx-* attributes never leak into nested controls.',
-  ];
+  if (!disablesInheritance) {
+    violations.push(
+      'v2/templates/layout.html: Keep <meta name="htmx-config" content=\'{"disableInheritance":true}\' /> so container hx-* attributes never leak into nested controls.',
+    );
+  }
+  const importMapIndex = layoutSource.search(/<script\b[^>]*type=["']importmap["']/);
+  const firstModuleIndex = layoutSource.search(/<script\b[^>]*type=["']module["']/);
+  if (importMapIndex >= 0 && firstModuleIndex >= 0 && firstModuleIndex < importMapIndex) {
+    violations.push(
+      'v2/templates/layout.html: Place <script type="importmap"> before every <script type="module"> so WebKit resolves @janus/* bare specifiers.',
+    );
+  }
+  return violations;
 }
 
 function expandIncludes(source, templatesByName, depth = 0) {
@@ -111,8 +123,9 @@ function owningElementId(source, index) {
 }
 
 function disabledEltExample(elementId) {
-  if (!elementId) return '"#form-id input, #form-id button"';
-  return `"#${elementId} input, #${elementId} button"`;
+  return elementId
+    ? `"#${elementId} input, #${elementId} button"`
+    : '"#form-id input, #form-id button"';
 }
 
 export function checkDisabledElt(templateName, source) {
@@ -156,55 +169,40 @@ async function listFiles(directory) {
   return nested.flat();
 }
 
+async function readDirectoryFiles(directory, filter) {
+  const files = (await listFiles(directory)).filter(filter);
+  return Promise.all(files.map(async (filePath) => [filePath, await readFile(filePath, "utf8")]));
+}
+
 async function runChecks() {
-  const [staticFiles, templateFiles] = await Promise.all([
-    listFiles(join(v2Directory, "static")),
-    listFiles(join(v2Directory, "templates")),
+  const staticDirectory = join(v2Directory, "static");
+  const templatesDirectory = join(v2Directory, "templates");
+  const [scripts, templates, rustFiles] = await Promise.all([
+    readDirectoryFiles(
+      staticDirectory,
+      (filePath) =>
+        filePath.endsWith(".js") && !relative(staticDirectory, filePath).startsWith("vendor/"),
+    ),
+    readDirectoryFiles(templatesDirectory, () => true),
+    readDirectoryFiles(join(v2Directory, "src"), (filePath) => filePath.endsWith(".rs")),
   ]);
-  const scriptFiles = staticFiles.filter(
-    (filePath) =>
-      filePath.endsWith(".js") &&
-      !relative(join(v2Directory, "static"), filePath).startsWith("vendor/"),
+  const templatesByName = new Map(
+    templates.map(([filePath, source]) => [relative(templatesDirectory, filePath), source]),
   );
-  const scriptViolations = (
-    await Promise.all(
-      scriptFiles.map(async (filePath) =>
-        checkScriptSource(relative(v2Directory, filePath), await readFile(filePath, "utf8")),
-      ),
-    )
-  ).flat();
-
-  const templateEntries = await Promise.all(
-    templateFiles.map(async (filePath) => [
-      relative(join(v2Directory, "templates"), filePath),
-      await readFile(filePath, "utf8"),
-    ]),
-  );
-  const templatesByName = new Map(templateEntries);
-  const layoutViolations = checkLayoutHtmxConfig(templatesByName.get("layout.html") ?? "");
-  const refreshViolations = Array.from(templatesByName.keys()).flatMap((templateName) =>
-    checkRefreshOobCoverage(templateName, templatesByName),
-  );
-  const disabledEltViolations = templateEntries.flatMap(([templateName, source]) =>
-    checkDisabledElt(templateName, source),
-  );
-  const rustFiles = (await listFiles(join(v2Directory, "src"))).filter((filePath) =>
-    filePath.endsWith(".rs"),
-  );
-  const rustSource = (
-    await Promise.all(rustFiles.map((filePath) => readFile(filePath, "utf8")))
-  ).join("\n");
-  const syncViolations = checkContainedSwapSync(
-    templatesByName,
-    dynamicSwapTargetsFromSource(rustSource),
-  );
-
   const violations = [
-    ...scriptViolations,
-    ...layoutViolations,
-    ...refreshViolations,
-    ...disabledEltViolations,
-    ...syncViolations,
+    ...scripts.flatMap(([filePath, source]) =>
+      checkScriptSource(relative(v2Directory, filePath), source),
+    ),
+    ...checkLayoutHtmxConfig(templatesByName.get("layout.html") ?? ""),
+    ...Array.from(templatesByName.entries()).flatMap(([name, source]) => [
+      ...checkRefreshOobCoverage(name, templatesByName),
+      ...checkDisabledElt(name, source),
+      ...checkLazyTriggerOnce(name, source),
+    ]),
+    ...checkContainedSwapSync(
+      templatesByName,
+      dynamicSwapTargetsFromSource(rustFiles.map(([, source]) => source).join("\n")),
+    ),
   ];
   if (violations.length > 0) {
     console.error(violations.join("\n"));

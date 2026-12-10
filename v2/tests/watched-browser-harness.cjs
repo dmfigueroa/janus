@@ -5,6 +5,8 @@ const path = require("node:path");
 const { patchCssEscape, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
 const { page } = require("./watched-browser-page.cjs");
 
+const { pageEvents, source } = require("./dialog-browser-modules.cjs");
+
 const root = path.resolve(__dirname, "..");
 const pageUrl = "/watchlists/41?unwatched=false";
 
@@ -58,7 +60,7 @@ async function openPage(respond, html = page(false)) {
   patchXPathEvaluate(window);
   const ready = whenHtmxLoaded(window);
   window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
+  window.eval(`${pageEvents()}\n${source("static/app.js")}`);
   await ready;
   return {
     window,

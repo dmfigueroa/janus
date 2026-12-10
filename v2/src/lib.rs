@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
 mod assets;
 mod database;
 pub mod integrations;

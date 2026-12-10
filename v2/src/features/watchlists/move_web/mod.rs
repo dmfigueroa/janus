@@ -14,8 +14,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use present::{
-    Destination, MoveError, MoveForm, MoveOptions, MoveQuery, ascii_json, error, internal_error,
-    render_status, vary,
+    Destination, MoveError, MoveForm, MoveOptions, MoveQuery, error, internal_error, render_status,
+    vary,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -218,10 +218,8 @@ pub(crate) async fn submit<const PARENT: bool>(
         "affectedCount": result.affected_count(),
     });
     let response = if crate::http::is_htmx_request(&headers) {
-        let event = ascii_json(
-            &json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" })
-                .to_string(),
-        );
+        let event = json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" })
+            .to_string();
         crate::http::htmx_notice_response(Some(&event), &result.message())
     } else if format.representation() == Representation::Json {
         Json(outcome).into_response()

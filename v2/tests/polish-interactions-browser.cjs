@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
 const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
+const { pageEvents, source: moduleSource } = require("./dialog-browser-modules.cjs");
 
 const root = path.resolve(__dirname, "..");
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -76,7 +77,7 @@ test("mobile search sheet reserves swipe surface, dismisses on downward flick, a
   patchHtmlDialogElement(window);
   let desktop = false;
   window.matchMedia = () => ({ matches: desktop });
-  window.eval(readStatic("static/search-sheet-swipe.js"));
+  window.eval(`${pageEvents()}\n${moduleSource("static/search-sheet-swipe.js")}`);
 
   const dialog = window.document.getElementById("search-dialog");
   let scrollHeight = 800;

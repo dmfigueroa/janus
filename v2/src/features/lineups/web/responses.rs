@@ -104,13 +104,7 @@ pub(super) fn render_htmx_fragment<T: Template>(
 }
 
 pub(super) fn trigger_no_content(trigger: Value) -> Response {
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Ok(value) = HeaderValue::from_str(&trigger.to_string()) {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), value);
-    }
-    with_api_vary(response)
+    crate::http::htmx_trigger_no_content(&trigger)
 }
 
 pub(super) fn json_response(status: StatusCode, body: impl Serialize) -> Response {
