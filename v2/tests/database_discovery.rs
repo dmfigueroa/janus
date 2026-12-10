@@ -922,7 +922,7 @@ async fn typed_reads_decode_stored_values_and_preserve_order_token_semantics() {
     assert!(!detail.items[1].is_watched);
     assert_eq!(detail.items[1].parent_title.as_deref(), Some("A Show"));
     assert_eq!(detail.items[2].parent_title, None);
-    assert_eq!(detail.items[2].authors, Some(Vec::new()));
+    assert_eq!(detail.items[2].authors, Some(Vec::new().into()));
     assert_eq!(
         detail.items[1].authors.as_deref(),
         Some(&["Écrivain".to_owned(), "著者".to_owned()][..])

@@ -1,6 +1,9 @@
 use super::{ItemOrderMode, Watchlists};
+use crate::database::entities::watchlist_items;
 use sea_orm::{
-    ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect,
+    SqliteTransactionMode, TransactionOptions, TransactionTrait,
+    sea_query::{CaseStatement, Expr, ExprTrait},
 };
 use serde::Deserialize;
 
@@ -77,23 +80,19 @@ impl Watchlists {
         if mode != ItemOrderMode::Custom {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::NotCustomMode));
         }
-        let mut items = transaction
-            .query_all_raw(super::storage::statement(
-                &format!(
-                    "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id=? ORDER BY {}",
-                    mode.order_sql()
-                ),
-                vec![id.into()],
-            ))
-            .await?
-            .iter()
-            .map(|row| {
-                Ok((
-                    row.try_get::<i64>("", "id")?,
-                    row.try_get::<Option<i64>>("", "custom_rank")?,
-                ))
-            })
-            .collect::<Result<Vec<_>, DbErr>>()?;
+        let mut items: Vec<(i64, Option<i64>)> = mode
+            .apply_order(
+                watchlist_items::Entity::find()
+                    .select_only()
+                    .columns([
+                        watchlist_items::Column::Id,
+                        watchlist_items::Column::CustomRank,
+                    ])
+                    .filter(watchlist_items::Column::WatchlistId.eq(id)),
+            )
+            .into_tuple()
+            .all(&transaction)
+            .await?;
         let Some(source_index) = items
             .iter()
             .position(|(item_id, _)| *item_id == input.moved_item_id)
@@ -112,9 +111,8 @@ impl Watchlists {
         items.insert(destination_index, moved);
         let changed_ranks = items
             .iter()
-            .enumerate()
-            .filter_map(|(index, (item_id, current_rank))| {
-                let next_rank = (index + 1) as i64;
+            .zip(1_i64..)
+            .filter_map(|((item_id, current_rank), next_rank)| {
                 (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
             })
             .collect::<Vec<_>>();
@@ -132,21 +130,15 @@ async fn assign_custom_ranks<C: ConnectionTrait>(
     if ranks.is_empty() {
         return Ok(());
     }
-    let case_arms = vec!["WHEN ? THEN ?"; ranks.len()].join(" ");
-    let placeholders = vec!["?"; ranks.len()].join(",");
-    let sql = format!(
-        "UPDATE watchlist_items SET custom_rank=CASE id {case_arms} END \
-         WHERE watchlist_id=? AND id IN ({placeholders})"
-    );
-    let mut values = Vec::with_capacity(ranks.len() * 3 + 1);
-    for (item_id, rank) in ranks {
-        values.push((*item_id).into());
-        values.push((*rank).into());
+    let mut case = CaseStatement::new();
+    for &(item_id, rank) in ranks {
+        case = case.case(Expr::col(watchlist_items::Column::Id).eq(item_id), rank);
     }
-    values.push(watchlist_id.into());
-    values.extend(ranks.iter().map(|(item_id, _)| (*item_id).into()));
-    database
-        .execute_raw(super::storage::statement(&sql, values))
+    watchlist_items::Entity::update_many()
+        .col_expr(watchlist_items::Column::CustomRank, case.into())
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::Id.is_in(ranks.iter().map(|&(item_id, _)| item_id)))
+        .exec(database)
         .await?;
     Ok(())
 }

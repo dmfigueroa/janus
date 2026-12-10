@@ -21,11 +21,7 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-pub(crate) fn format_count(value: usize) -> String {
-    format_u64_count(value as u64)
-}
-
-pub(crate) fn format_u64_count(value: u64) -> String {
+pub(crate) fn format_count(value: impl std::fmt::Display) -> String {
     let digits = value.to_string();
     let len = digits.len();
     if len <= 3 {
@@ -45,12 +41,12 @@ pub(crate) fn format_runtime(minutes: Option<i64>) -> String {
     let Some(minutes) = minutes.filter(|&minutes| minutes > 0) else {
         return String::new();
     };
-    let hours = (minutes / 60) as u64;
+    let hours = minutes / 60;
     let remainder = minutes % 60;
     if hours > 0 && remainder > 0 {
-        format!("{}h {remainder}m", format_u64_count(hours))
+        format!("{}h {remainder}m", format_count(hours))
     } else if hours > 0 {
-        format!("{}h", format_u64_count(hours))
+        format!("{}h", format_count(hours))
     } else {
         format!("{remainder}m")
     }

@@ -1,18 +1,29 @@
+mod constrained_tables;
 mod m20251205_baseline;
+mod m20261210_constraints;
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
+use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, Set};
 use sea_orm_migration::prelude::*;
+use sea_orm_migration::seaql_migrations;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(m20251205_baseline::Migration)]
+        vec![
+            Box::new(m20251205_baseline::Migration),
+            Box::new(m20261210_constraints::Migration),
+        ]
     }
 }
 
-const BASELINE_TABLE_COUNT: i64 = 4;
+const BASELINE_TABLES: [&str; 4] = [
+    "watchlists",
+    "watchlist_items",
+    "lineups",
+    "lineup_watchlists",
+];
 
 pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
@@ -24,7 +35,7 @@ pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     if applied.is_empty() {
         match application_table_count(database).await? {
             0 => {}
-            BASELINE_TABLE_COUNT => {
+            count if count == BASELINE_TABLES.len() => {
                 stamp(database, m20251205_baseline::Migration.name()).await?;
             }
             _ => {
@@ -42,28 +53,24 @@ async fn stamp(database: &DatabaseConnection, version: &str) -> Result<(), DbErr
         .duration_since(UNIX_EPOCH)
         .map_err(|error| DbErr::Custom(error.to_string()))?
         .as_secs() as i64;
-    database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "INSERT INTO seaql_migrations (version, applied_at) VALUES (?, ?)",
-            [version.into(), applied_at.into()],
-        ))
-        .await?;
+    seaql_migrations::ActiveModel {
+        version: Set(version.to_owned()),
+        applied_at: Set(applied_at),
+    }
+    .insert(database)
+    .await?;
     Ok(())
 }
 
-async fn application_table_count(database: &DatabaseConnection) -> Result<i64, DbErr> {
-    let row = database
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "SELECT COUNT(*) AS total FROM sqlite_master \
-             WHERE type = 'table' AND name IN \
-             ('watchlists','watchlist_items','lineups','lineup_watchlists')"
-                .to_owned(),
-        ))
-        .await?
-        .ok_or_else(|| DbErr::Custom("Missing sqlite_master count".into()))?;
-    row.try_get::<i64>("", "total")
+async fn application_table_count(database: &DatabaseConnection) -> Result<usize, DbErr> {
+    let manager = SchemaManager::new(database);
+    let mut count = 0;
+    for table in BASELINE_TABLES {
+        if manager.has_table(table).await? {
+            count += 1;
+        }
+    }
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -110,15 +117,15 @@ mod tests {
         run(&database).await.unwrap();
         assert_eq!(
             application_table_count(&database).await.unwrap(),
-            BASELINE_TABLE_COUNT
+            BASELINE_TABLES.len()
         );
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 1);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test]
-    async fn matching_schema_is_stamped_without_recreate() {
+    async fn existing_schema_is_stamped_and_upgraded() {
         let path = temp_db();
         let database = connect(&path).await;
         database
@@ -128,7 +135,7 @@ mod tests {
         run(&database).await.unwrap();
         run(&database).await.unwrap();
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 1);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 }

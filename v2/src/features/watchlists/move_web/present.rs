@@ -14,7 +14,7 @@ use serde_json::json;
 pub(super) struct Destination {
     pub(super) id: i64,
     pub(super) name: String,
-    pub(super) total_items: usize,
+    pub(super) total_items: i64,
     pub(super) custom: bool,
 }
 

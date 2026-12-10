@@ -11,7 +11,7 @@ pub struct Model {
     pub updated_at: Option<String>,
     pub last_watched_at: Option<String>,
     pub last_item_added_at: Option<String>,
-    pub item_order_mode: String,
+    pub item_order_mode: super::item_order_mode::ItemOrderMode,
     pub paused_at: Option<String>,
 }
 

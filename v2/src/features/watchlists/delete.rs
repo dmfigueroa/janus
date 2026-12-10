@@ -1,5 +1,6 @@
-use super::{Watchlists, storage};
-use sea_orm::{ConnectionTrait, DbErr};
+use super::Watchlists;
+use crate::database::entities::watchlists;
+use sea_orm::{DbErr, EntityTrait};
 
 /// Outcome of deleting one watchlist row.
 ///
@@ -18,14 +19,10 @@ impl Watchlists {
     ///
     /// Returns database failures. A missing id is [`DeleteOutcome::NotFound`], not an error.
     pub async fn delete_watchlist(&self, watchlist_id: i64) -> Result<DeleteOutcome, DbErr> {
-        let deleted = self
-            .0
-            .query_one_raw(storage::statement(
-                "DELETE FROM watchlists WHERE id=? RETURNING id",
-                vec![watchlist_id.into()],
-            ))
+        let deleted = watchlists::Entity::delete_by_id(watchlist_id)
+            .exec(&self.0)
             .await?;
-        Ok(if deleted.is_some() {
+        Ok(if deleted.rows_affected > 0 {
             DeleteOutcome::Deleted
         } else {
             DeleteOutcome::NotFound

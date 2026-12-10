@@ -7,7 +7,6 @@
 use super::dialog::WatchlistForm;
 use super::format::{
     display_year, format_authors, format_count, format_release_date, format_runtime,
-    format_u64_count,
 };
 use super::{ItemOrderMode, MediaType, RemovalLabels, WatchlistDetail, WatchlistItem};
 use askama::Template;
@@ -55,8 +54,8 @@ pub struct TimelineView {
     description_expandable: bool,
     custom: bool,
     progress: u64,
-    watched: u64,
-    total: u64,
+    watched: i64,
+    total: i64,
     query: String,
     unwatched: bool,
     runs: Vec<Run>,
@@ -67,11 +66,11 @@ pub struct TimelineView {
 
 impl TimelineView {
     pub fn watched_label(&self) -> String {
-        format_u64_count(self.watched)
+        format_count(self.watched)
     }
 
     pub fn total_label(&self) -> String {
-        format_u64_count(self.total)
+        format_count(self.total)
     }
 
     pub fn complete(&self) -> bool {
@@ -79,8 +78,8 @@ impl TimelineView {
     }
 
     pub fn progress_ratio(&self) -> String {
-        let clamped = u32::try_from(self.progress.min(100)).unwrap_or(100);
-        format!("{:.2}", f64::from(clamped) / 100.0)
+        let clamped = self.progress.min(100);
+        format!("{}.{:02}", clamped / 100, clamped % 100)
     }
 
     /// Applies filters to one typed detail snapshot without reordering items.
@@ -108,8 +107,8 @@ impl TimelineView {
             description_expandable,
             custom,
             progress: stats.progress,
-            watched: stats.watched_items as u64,
-            total: stats.total_items as u64,
+            watched: stats.watched_items,
+            total: stats.total_items,
             query: filters.query.clone(),
             unwatched: filters.unwatched,
             runs: runs(

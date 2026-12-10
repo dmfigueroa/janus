@@ -67,6 +67,6 @@ fn book_item(google_books_id: String, details: Book) -> NewItem {
         release_date: details.release_date,
         vote_average: details.rating,
         runtime: 0,
-        authors: details.authors,
+        authors: details.authors.map(Into::into),
     }
 }

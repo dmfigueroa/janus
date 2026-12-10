@@ -1,10 +1,8 @@
-mod entities;
+pub mod entities;
 mod migrate;
 
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr};
+use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};
 use std::{path::Path, time::Duration};
-
-pub use entities::{Lineup, LineupWatchlist, Watchlist, WatchlistItem};
 
 /// Open `path`, applying v2 migrations when needed.
 ///
@@ -32,8 +30,10 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
                 .busy_timeout(Duration::from_secs(5))
         });
     let database = Database::connect(options).await?;
-    migrate::run(&database).await?;
-    validate_values(&database).await?;
+    if let Err(error) = migrate::run(&database).await {
+        database.close().await?;
+        return Err(error);
+    }
     Ok(database)
 }
 
@@ -53,35 +53,5 @@ fn prepare_database_file(path: &Path) -> Result<(), DbErr> {
     }
     std::fs::File::create(path)
         .map_err(|error| DbErr::Custom(format!("Failed to create DATABASE_URL file: {error}")))?;
-    Ok(())
-}
-
-async fn validate_values(database: &DatabaseConnection) -> Result<(), DbErr> {
-    let checks = [
-        "SELECT count(*) AS invalid FROM watchlists WHERE id <= 0 OR typeof(name) != 'text' OR item_order_mode NOT IN ('release','custom') OR typeof(created_at) != 'text' OR typeof(updated_at) NOT IN ('text','null') OR typeof(last_watched_at) NOT IN ('text','null') OR typeof(last_item_added_at) NOT IN ('text','null') OR typeof(paused_at) NOT IN ('text','null')",
-        "SELECT count(*) AS invalid FROM watchlist_items WHERE id <= 0 OR typeof(tmdb_id) != 'text' OR typeof(source) != 'text' OR typeof(title) != 'text' OR media_type NOT IN ('movie','episode','game','book','comic','anime','manga') OR typeof(is_watched) != 'integer' OR is_watched NOT IN (0,1) OR typeof(added_at) != 'text' OR (authors IS NOT NULL AND CASE WHEN json_valid(authors) THEN json_type(authors) != 'array' OR EXISTS (SELECT 1 FROM json_each(authors) WHERE type != 'text') ELSE 1 END)",
-        "SELECT count(*) AS invalid FROM lineups WHERE id <= 0 OR typeof(kind) != 'text' OR kind NOT IN ('system','custom') OR (kind = 'system' AND (system_key IS NULL OR typeof(system_key) != 'text' OR system_key NOT IN ('movie','television','game','book','comic'))) OR (kind = 'custom' AND system_key IS NOT NULL) OR typeof(name) != 'text' OR typeof(enabled) != 'integer' OR enabled NOT IN (0,1) OR typeof(rank) != 'integer'",
-    ];
-    for sql in checks {
-        let row = database
-            .query_one_raw(sea_orm::Statement::from_string(
-                sea_orm::DbBackend::Sqlite,
-                sql.to_owned(),
-            ))
-            .await?
-            .ok_or_else(|| DbErr::Custom("Invalid stored database values".into()))?;
-        if row.try_get::<i64>("", "invalid")? != 0 {
-            return Err(DbErr::Custom("Invalid stored database values".into()));
-        }
-    }
-    let foreign_key_violations = database
-        .query_all_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            "PRAGMA foreign_key_check".to_owned(),
-        ))
-        .await?;
-    if !foreign_key_violations.is_empty() {
-        return Err(DbErr::Custom("Invalid stored database values".into()));
-    }
     Ok(())
 }

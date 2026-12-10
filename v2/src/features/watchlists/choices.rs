@@ -3,7 +3,7 @@ use sea_orm::{DbErr, TransactionTrait};
 
 pub(crate) struct CountedWatchlist {
     pub watchlist: WatchlistRecord,
-    pub total_items: usize,
+    pub total_items: i64,
 }
 
 impl Watchlists {

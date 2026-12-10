@@ -1,8 +1,9 @@
 use super::format::MAX_ITEM_TITLE_CHARS;
 use super::write::UpdateOutcome;
 use super::{FieldPatch, Watchlists};
+use crate::database::entities::watchlist_items;
 use chrono::NaiveDate;
-use sea_orm::{ConnectionTrait, DbErr};
+use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, sea_query::Expr};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemMetadataError {
     TitleRequired,
@@ -239,43 +240,29 @@ impl Watchlists {
         &self,
         changes: WatchlistItemChanges,
     ) -> Result<UpdateOutcome, DbErr> {
-        let mut assignments = Vec::with_capacity(3);
-        let mut values = Vec::with_capacity(5);
+        let mut update = watchlist_items::Entity::update_many()
+            .filter(watchlist_items::Column::Id.eq(changes.item_id))
+            .filter(watchlist_items::Column::WatchlistId.eq(changes.watchlist_id));
         if let Some(title) = changes.title {
-            assignments.push("title=?");
-            values.push(title.into_inner().into());
+            update = update.col_expr(
+                watchlist_items::Column::Title,
+                Expr::val(title.into_inner()),
+            );
         }
-        for (assignment, value) in [
-            (
-                "release_date=?",
-                changes
-                    .release_date
-                    .into_sql_value(|date| Some(date.into_inner())),
-            ),
-            (
-                "poster_path=?",
-                changes
-                    .poster_path
-                    .into_sql_value(|path| Some(path.into_inner())),
-            ),
-        ] {
-            if let Some(value) = value {
-                assignments.push(assignment);
-                values.push(value);
-            }
+        if let Some(value) = changes
+            .release_date
+            .into_sql_value(|date| Some(date.into_inner()))
+        {
+            update = update.col_expr(watchlist_items::Column::ReleaseDate, Expr::val(value));
         }
-        values.push(changes.item_id.into());
-        values.push(changes.watchlist_id.into());
-
-        let sql = format!(
-            "UPDATE watchlist_items SET {} WHERE id=? AND watchlist_id=? RETURNING id",
-            assignments.join(", ")
-        );
-        let updated = self
-            .0
-            .query_one_raw(super::storage::statement(&sql, values))
-            .await?;
-        Ok(if updated.is_some() {
+        if let Some(value) = changes
+            .poster_path
+            .into_sql_value(|path| Some(path.into_inner()))
+        {
+            update = update.col_expr(watchlist_items::Column::PosterPath, Expr::val(value));
+        }
+        let updated = update.exec(&self.0).await?;
+        Ok(if updated.rows_affected > 0 {
             UpdateOutcome::Updated
         } else {
             UpdateOutcome::NotFound

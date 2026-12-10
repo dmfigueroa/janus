@@ -212,8 +212,8 @@ async fn persist_order(
     transaction: &DatabaseTransaction,
     ordered_ids: &[i64],
 ) -> Result<(), LineupError> {
-    for (rank, &lineup_id) in ordered_ids.iter().enumerate() {
-        storage::set_lineup_rank(transaction, lineup_id, rank as i64).await?;
+    for (&lineup_id, rank) in ordered_ids.iter().zip(0_i64..) {
+        storage::set_lineup_rank(transaction, lineup_id, rank).await?;
     }
     Ok(())
 }

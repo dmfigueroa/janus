@@ -154,38 +154,6 @@ async fn open_database_enforces_shared_sqlite_pragmas() {
 }
 
 #[tokio::test]
-async fn open_database_rejects_orphaned_foreign_key_rows_in_all_tables() {
-    for action in [
-        "orphan-watchlist-item",
-        "orphan-lineup-watchlist",
-        "orphan-lineup-parent",
-    ] {
-        let fixture = Fixture::v1().await;
-        change_v1(&fixture, action);
-        let error = janus_v2::open_database(&fixture.0)
-            .await
-            .expect_err(&format!("{action} must fail startup validation"));
-        assert!(
-            error.to_string().contains("Invalid stored database values"),
-            "{action} returned unexpected error: {error}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn open_database_rejects_invalid_is_watched_values() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "invalid-is-watched");
-    let error = janus_v2::open_database(&fixture.0)
-        .await
-        .expect_err("invalid is_watched value must fail startup validation");
-    assert!(
-        error.to_string().contains("Invalid stored database values"),
-        "unexpected error: {error}"
-    );
-}
-
-#[tokio::test]
 async fn open_database_accepts_database_after_v1_cascading_deletes() {
     let fixture = Fixture::v1().await;
     change_v1(&fixture, "v1-cascading-deletes");

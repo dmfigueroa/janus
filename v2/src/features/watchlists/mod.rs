@@ -3,6 +3,7 @@ use sea_orm::DatabaseConnection;
 #[derive(Clone)]
 pub struct Watchlists(pub DatabaseConnection);
 
+pub use crate::database::entities::media_type::MediaType;
 pub use delete::DeleteOutcome;
 pub use field_patch::FieldPatch;
 pub use item_metadata::{
@@ -13,7 +14,6 @@ pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoCard,
     UndoOutcome,
 };
-pub use media_type::MediaType;
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::all_summaries_in;
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord};
@@ -27,7 +27,6 @@ mod choices;
 mod delete;
 mod field_patch;
 mod item_order;
-mod media_type;
 pub mod merge;
 mod remove;
 mod snapshot;

@@ -1,5 +1,9 @@
-use super::{MediaType, WatchlistItem, Watchlists, storage};
-use sea_orm::{ConnectionTrait, DbErr};
+use super::{MediaType, WatchlistItem, Watchlists};
+use crate::database::entities::watchlist_items;
+use sea_orm::{
+    ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect,
+    sea_query::{Expr, ExprTrait, Func},
+};
 
 pub const ITEM_REMOVE_FAILED_MESSAGE: &str = "Failed to remove item";
 pub const PARENT_REMOVE_FAILED_MESSAGE: &str = "Failed to remove group";
@@ -92,10 +96,10 @@ impl RemovalLabels {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sea_orm::FromQueryResult)]
 pub struct ParentRemovalPreview {
-    pub count: u64,
-    pub watched_count: u64,
+    pub count: i64,
+    pub watched_count: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,15 +125,13 @@ impl Watchlists {
         watchlist_id: i64,
         item_id: i64,
     ) -> Result<RemovalResult, DbErr> {
-        let deleted = self
-            .0
-            .query_all_raw(storage::statement(
-                "DELETE FROM watchlist_items WHERE watchlist_id=? AND id=? RETURNING id",
-                vec![watchlist_id.into(), item_id.into()],
-            ))
+        let deleted = watchlist_items::Entity::delete_many()
+            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+            .filter(watchlist_items::Column::Id.eq(item_id))
+            .exec(&self.0)
             .await?;
         Ok(RemovalResult {
-            removed_count: deleted.len() as u64,
+            removed_count: deleted.rows_affected,
         })
     }
 
@@ -139,15 +141,13 @@ impl Watchlists {
         watchlist_id: i64,
         parent_id: &str,
     ) -> Result<RemovalResult, DbErr> {
-        let deleted = self
-            .0
-            .query_all_raw(storage::statement(
-                "DELETE FROM watchlist_items WHERE watchlist_id=? AND parent_id=? RETURNING id",
-                vec![watchlist_id.into(), parent_id.into()],
-            ))
+        let deleted = watchlist_items::Entity::delete_many()
+            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+            .filter(watchlist_items::Column::ParentId.eq(parent_id))
+            .exec(&self.0)
             .await?;
         Ok(RemovalResult {
-            removed_count: deleted.len() as u64,
+            removed_count: deleted.rows_affected,
         })
     }
 
@@ -155,28 +155,19 @@ impl Watchlists {
         &self,
         watchlist_id: i64,
         parent_id: &str,
-    ) -> Result<ParentRemovalPreview, DbErr> {
-        let row = self
-            .0
-            .query_one_raw(storage::statement(
-                "SELECT COUNT(*) AS count, \
-                 COALESCE(SUM(CASE WHEN is_watched = 1 THEN 1 ELSE 0 END), 0) AS watched_count \
-                 FROM watchlist_items WHERE watchlist_id=? AND parent_id=?",
-                vec![watchlist_id.into(), parent_id.into()],
-            ))
-            .await?;
-        let Some(row) = row else {
-            return Ok(ParentRemovalPreview {
-                count: 0,
-                watched_count: 0,
-            });
-        };
-        let count = row.try_get::<i64>("", "count")?;
-        let watched_count = row.try_get::<i64>("", "watched_count")?;
-        Ok(ParentRemovalPreview {
-            count: u64::try_from(count).unwrap_or(0),
-            watched_count: u64::try_from(watched_count).unwrap_or(0),
-        })
+    ) -> Result<Option<ParentRemovalPreview>, DbErr> {
+        let watched_case =
+            Expr::case(Expr::col(watchlist_items::Column::IsWatched).eq(true), 1).finally(0);
+        let watched_count = Func::coalesce([Expr::from(Func::sum(watched_case)), Expr::val(0)]);
+        watchlist_items::Entity::find()
+            .select_only()
+            .column_as(watchlist_items::Column::Id.count(), "count")
+            .expr_as(watched_count, "watched_count")
+            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+            .filter(watchlist_items::Column::ParentId.eq(parent_id))
+            .into_model()
+            .one(&self.0)
+            .await
     }
 }
 

@@ -1,7 +1,12 @@
 use super::items::{self, Participant};
 use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
-use crate::features::watchlists::storage::NEXT_ROTATION_POSITION;
-use sea_orm::{ConnectionTrait, DbErr, SqliteTransactionMode, TransactionOptions};
+use crate::database::entities::{lineup_watchlists, watchlists};
+use crate::features::watchlists::storage::{next_rotation_position, stamp_last_added};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, SqliteTransactionMode,
+    TransactionOptions,
+    sea_query::{Expr, ExprTrait, OnConflict, Query},
+};
 
 pub(super) fn immediate() -> TransactionOptions {
     TransactionOptions {
@@ -18,7 +23,9 @@ pub(super) async fn apply(
     let Some(participants) = participants else {
         return Ok(MergeOutcome::Rejected(super::MergeRejection::not_found()));
     };
-    let custom = participants.iter().any(|participant| participant.custom);
+    let custom = participants
+        .iter()
+        .any(|participant| participant.item_order_mode == super::super::ItemOrderMode::Custom);
     let target_id = resolve_target(connection, &request.target).await?;
     let source_ids = deleted_source_ids(request, target_id);
     copy_memberships(connection, &source_ids, target_id).await?;
@@ -28,7 +35,7 @@ pub(super) async fn apply(
         items::merge_release(connection, &source_ids, target_id).await?
     };
     if changed {
-        super::super::storage::stamp_last_added(connection, target_id).await?;
+        stamp_last_added(connection, target_id).await?;
     }
     delete_sources(connection, &source_ids).await?;
     Ok(MergeOutcome::Merged {
@@ -41,17 +48,15 @@ async fn load_participants(
     connection: &impl ConnectionTrait,
     ids: &[i64],
 ) -> Result<Option<Vec<Participant>>, DbErr> {
-    let (placeholders, values) = in_clause(ids);
-    let rows = connection
-        .query_all_raw(statement(
-            &format!("SELECT id, item_order_mode FROM watchlists WHERE id IN ({placeholders})"),
-            values,
-        ))
+    let rows: Vec<Participant> = watchlists::Entity::find()
+        .filter(watchlists::Column::Id.is_in(ids.iter().copied()))
+        .into_partial_model()
+        .all(connection)
         .await?;
-    let modes = rows
-        .iter()
-        .map(Participant::from_row)
-        .collect::<Result<std::collections::HashMap<_, _>, _>>()?;
+    let modes: std::collections::HashMap<_, _> = rows
+        .into_iter()
+        .map(|participant| (participant.id, participant))
+        .collect();
     if modes.len() != ids.len() {
         return Ok(None);
     }
@@ -60,7 +65,6 @@ async fn load_participants(
             modes
                 .get(id)
                 .copied()
-                .map(|custom| Participant { id: *id, custom })
                 .ok_or_else(|| DbErr::Custom(format!("Missing merge participant {id}")))
         })
         .collect::<Result<Vec<_>, _>>()
@@ -81,12 +85,25 @@ async fn insert_merged_watchlist(
     connection: &impl ConnectionTrait,
     name: &str,
 ) -> Result<i64, DbErr> {
-    let sql = format!(
-        "INSERT INTO watchlists (name, description, paused_at, last_watched_at) \
-         VALUES (?, 'Merged watchlist', NULL, {NEXT_ROTATION_POSITION}) RETURNING id"
-    );
+    let mut insert = Query::insert();
+    insert
+        .into_table(watchlists::Entity)
+        .columns([
+            watchlists::Column::Name,
+            watchlists::Column::Description,
+            watchlists::Column::PausedAt,
+            watchlists::Column::LastWatchedAt,
+        ])
+        .values([
+            Expr::val(name),
+            Expr::val("Merged watchlist"),
+            Expr::val(Option::<String>::None),
+            next_rotation_position(),
+        ])
+        .map_err(|error| DbErr::Custom(error.to_string()))?
+        .returning_col(watchlists::Column::Id);
     let row = connection
-        .query_one_raw(statement(&sql, vec![name.into()]))
+        .query_one(&insert)
         .await?
         .ok_or_else(|| DbErr::Custom("Missing merged watchlist row".to_owned()))?;
     row.try_get("", "id")
@@ -100,18 +117,32 @@ async fn copy_memberships(
     if source_ids.is_empty() {
         return Ok(());
     }
-    let (placeholders, mut values) = in_clause(source_ids);
-    values.insert(0, target_id.into());
-    connection
-        .execute_raw(statement(
-            &format!(
-                "INSERT INTO lineup_watchlists (lineup_id, watchlist_id) \
-                 SELECT lineup_id, ? FROM lineup_watchlists WHERE watchlist_id IN ({placeholders}) \
-                 ON CONFLICT(lineup_id, watchlist_id) DO NOTHING"
-            ),
-            values,
-        ))
-        .await?;
+    let select = Query::select()
+        .column(lineup_watchlists::Column::LineupId)
+        .expr(Expr::val(target_id))
+        .from(lineup_watchlists::Entity)
+        .and_where(
+            Expr::col(lineup_watchlists::Column::WatchlistId).is_in(source_ids.iter().copied()),
+        )
+        .to_owned();
+    let mut insert = Query::insert();
+    insert
+        .into_table(lineup_watchlists::Entity)
+        .columns([
+            lineup_watchlists::Column::LineupId,
+            lineup_watchlists::Column::WatchlistId,
+        ])
+        .select_from(select)
+        .map_err(|error| DbErr::Custom(error.to_string()))?
+        .on_conflict(
+            OnConflict::columns([
+                lineup_watchlists::Column::LineupId,
+                lineup_watchlists::Column::WatchlistId,
+            ])
+            .do_nothing()
+            .to_owned(),
+        );
+    connection.execute(&insert).await?;
     Ok(())
 }
 
@@ -122,23 +153,9 @@ async fn delete_sources(
     if source_ids.is_empty() {
         return Ok(());
     }
-    let (placeholders, values) = in_clause(source_ids);
-    connection
-        .execute_raw(statement(
-            &format!("DELETE FROM watchlists WHERE id IN ({placeholders})"),
-            values,
-        ))
+    watchlists::Entity::delete_many()
+        .filter(watchlists::Column::Id.is_in(source_ids.iter().copied()))
+        .exec(connection)
         .await?;
     Ok(())
-}
-
-fn in_clause(ids: &[i64]) -> (String, Vec<sea_orm::Value>) {
-    (
-        vec!["?"; ids.len()].join(","),
-        ids.iter().copied().map(sea_orm::Value::from).collect(),
-    )
-}
-
-fn statement(sql: &str, values: Vec<sea_orm::Value>) -> sea_orm::Statement {
-    super::super::storage::statement(sql, values)
 }

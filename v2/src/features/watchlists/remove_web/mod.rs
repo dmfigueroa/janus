@@ -121,7 +121,8 @@ pub async fn remove_parent_form(
         .inspect_err(|error| {
             eprintln!("Parent removal preview failed for {watchlist_id}/{parent_id}: {error}");
         })
-        .ok();
+        .ok()
+        .flatten();
     if client.is_json() {
         let labels = RemovalLabels::for_media_type(item.media_type);
         return Ok(json_response(

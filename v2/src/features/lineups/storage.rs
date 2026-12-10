@@ -1,8 +1,10 @@
 use super::{LineupIdentity, SystemLineupKey};
-use crate::database::{Lineup as LineupRow, LineupWatchlist as LineupWatchlistRow};
+use crate::database::entities::lineup_kind::LineupKind;
+use crate::database::entities::{lineup_watchlists, lineups, watchlists};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, FromQueryResult, QueryResult,
-    SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait, Value,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait, sea_query::Expr,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -28,10 +30,6 @@ impl StoredLineup {
     }
 }
 
-fn statement(sql: &str, values: Vec<Value>) -> Statement {
-    Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
-}
-
 pub(super) fn immediate() -> TransactionOptions {
     TransactionOptions {
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
@@ -42,16 +40,21 @@ pub(super) fn immediate() -> TransactionOptions {
 pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
     connection: &C,
 ) -> Result<(), DbErr> {
-    for (rank, (key, name)) in SystemLineupKey::DEFAULTS.into_iter().enumerate() {
-        connection
-            .execute_raw(statement(
-                "INSERT INTO lineups (kind, system_key, name, enabled, rank) \
-                 VALUES ('system', ?, ?, 1, ?) \
-                 ON CONFLICT(system_key) DO NOTHING",
-                vec![key.as_str().into(), name.into(), (rank as i64).into()],
-            ))
-            .await?;
-    }
+    let models = SystemLineupKey::DEFAULTS
+        .into_iter()
+        .zip(0_i64..)
+        .map(|((key, name), rank)| lineups::ActiveModel {
+            kind: Set(LineupKind::System),
+            system_key: Set(Some(key)),
+            name: Set(name.to_owned()),
+            enabled: Set(true),
+            rank: Set(rank),
+            ..Default::default()
+        });
+    lineups::Entity::insert_many(models)
+        .on_conflict_do_nothing_on([lineups::Column::SystemKey])
+        .exec_without_returning(connection)
+        .await?;
     Ok(())
 }
 
@@ -67,31 +70,26 @@ pub(super) async fn ensure_system_lineups_seeded(
 }
 
 async fn system_defaults_present<C: ConnectionTrait>(database: &C) -> Result<bool, DbErr> {
-    let rows = database
-        .query_all_raw(statement(
-            "SELECT system_key FROM lineups WHERE system_key IS NOT NULL",
-            vec![],
-        ))
+    let rows: Vec<Option<SystemLineupKey>> = lineups::Entity::find()
+        .select_only()
+        .column(lineups::Column::SystemKey)
+        .filter(lineups::Column::SystemKey.is_not_null())
+        .into_tuple()
+        .all(database)
         .await?;
-    let mut keys = HashSet::with_capacity(rows.len());
-    for row in rows {
-        let raw = row.try_get::<String>("", "system_key")?;
-        keys.insert(SystemLineupKey::from_stored(&raw)?);
-    }
+    let keys: HashSet<_> = rows.into_iter().flatten().collect();
     Ok(SystemLineupKey::ALL.iter().all(|key| keys.contains(key)))
 }
 
 pub(super) async fn configured_lineups<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<StoredLineup>, DbErr> {
-    database
-        .query_all_raw(statement(
-            "SELECT id, kind, system_key, name, enabled, rank \
-             FROM lineups ORDER BY rank ASC, id ASC",
-            vec![],
-        ))
+    lineups::Entity::find()
+        .order_by_asc(lineups::Column::Rank)
+        .order_by_asc(lineups::Column::Id)
+        .all(database)
         .await?
-        .iter()
+        .into_iter()
         .map(decode_lineup)
         .collect()
 }
@@ -99,15 +97,9 @@ pub(super) async fn configured_lineups<C: ConnectionTrait>(
 pub(super) async fn memberships<C: ConnectionTrait>(
     database: &C,
 ) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
-    let rows = database
-        .query_all_raw(statement(
-            "SELECT lineup_id, watchlist_id FROM lineup_watchlists",
-            vec![],
-        ))
-        .await?;
+    let rows = lineup_watchlists::Entity::find().all(database).await?;
     let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
-    for row in rows {
-        let membership = LineupWatchlistRow::from_query_result(&row, "")?;
+    for membership in rows {
         grouped
             .entry(membership.lineup_id)
             .or_default()
@@ -119,19 +111,14 @@ pub(super) async fn memberships<C: ConnectionTrait>(
 pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(
     connection: &C,
     watchlist_ids: &[i64],
-) -> Result<usize, DbErr> {
+) -> Result<u64, DbErr> {
     if watchlist_ids.is_empty() {
         return Ok(0);
     }
-    let placeholders = vec!["?"; watchlist_ids.len()].join(", ");
-    let sql = format!("SELECT COUNT(*) AS total FROM watchlists WHERE id IN ({placeholders})");
-    let values = watchlist_ids.iter().copied().map(Value::from).collect();
-    let row = connection.query_one_raw(statement(&sql, values)).await?;
-    let total = row
-        .map(|record| record.try_get::<i64>("", "total"))
-        .transpose()?
-        .unwrap_or(0);
-    Ok(total.max(0) as usize)
+    watchlists::Entity::find()
+        .filter(watchlists::Column::Id.is_in(watchlist_ids.iter().copied()))
+        .count(connection)
+        .await
 }
 
 pub(super) async fn insert_custom_lineup<C: ConnectionTrait>(
@@ -139,14 +126,15 @@ pub(super) async fn insert_custom_lineup<C: ConnectionTrait>(
     name: &str,
     rank: i64,
 ) -> Result<i64, DbErr> {
-    let row = connection
-        .query_one_raw(statement(
-            "INSERT INTO lineups (kind, name, rank) VALUES ('custom', ?, ?) RETURNING id",
-            vec![name.into(), rank.into()],
-        ))
-        .await?
-        .ok_or_else(|| DbErr::Custom("Lineup insert returned no id".into()))?;
-    row.try_get::<i64>("", "id")
+    let inserted = lineups::ActiveModel {
+        kind: Set(LineupKind::Custom),
+        name: Set(name.to_owned()),
+        rank: Set(rank),
+        ..Default::default()
+    }
+    .insert(connection)
+    .await?;
+    Ok(inserted.id)
 }
 
 pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
@@ -155,22 +143,17 @@ pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
     name: Option<&str>,
     enabled: Option<bool>,
 ) -> Result<(), DbErr> {
-    let mut assignments = Vec::new();
-    let mut values: Vec<Value> = Vec::new();
-    if let Some(name) = name {
-        assignments.push("name = ?");
-        values.push(name.into());
-    }
-    if let Some(enabled) = enabled {
-        assignments.push("enabled = ?");
-        values.push(i64::from(enabled).into());
-    }
-    if assignments.is_empty() {
+    if name.is_none() && enabled.is_none() {
         return Ok(());
     }
-    values.push(id.into());
-    let sql = format!("UPDATE lineups SET {} WHERE id = ?", assignments.join(", "));
-    connection.execute_raw(statement(&sql, values)).await?;
+    let mut update = lineups::Entity::update_many().filter(lineups::Column::Id.eq(id));
+    if let Some(name) = name {
+        update = update.col_expr(lineups::Column::Name, Expr::val(name));
+    }
+    if let Some(enabled) = enabled {
+        update = update.col_expr(lineups::Column::Enabled, Expr::val(enabled));
+    }
+    update.exec(connection).await?;
     Ok(())
 }
 
@@ -179,18 +162,19 @@ pub(super) async fn replace_members<C: ConnectionTrait>(
     lineup_id: i64,
     watchlist_ids: &[i64],
 ) -> Result<(), DbErr> {
-    connection
-        .execute_raw(statement(
-            "DELETE FROM lineup_watchlists WHERE lineup_id = ?",
-            vec![lineup_id.into()],
-        ))
+    lineup_watchlists::Entity::delete_many()
+        .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
+        .exec(connection)
         .await?;
-    for &watchlist_id in watchlist_ids {
-        connection
-            .execute_raw(statement(
-                "INSERT INTO lineup_watchlists (lineup_id, watchlist_id) VALUES (?, ?)",
-                vec![lineup_id.into(), watchlist_id.into()],
-            ))
+    if !watchlist_ids.is_empty() {
+        let models = watchlist_ids
+            .iter()
+            .map(|&watchlist_id| lineup_watchlists::ActiveModel {
+                lineup_id: Set(lineup_id),
+                watchlist_id: Set(watchlist_id),
+            });
+        lineup_watchlists::Entity::insert_many(models)
+            .exec_without_returning(connection)
             .await?;
     }
     Ok(())
@@ -200,12 +184,7 @@ pub(super) async fn delete_lineup_row<C: ConnectionTrait>(
     connection: &C,
     id: i64,
 ) -> Result<(), DbErr> {
-    connection
-        .execute_raw(statement(
-            "DELETE FROM lineups WHERE id = ?",
-            vec![id.into()],
-        ))
-        .await?;
+    lineups::Entity::delete_by_id(id).exec(connection).await?;
     Ok(())
 }
 
@@ -214,37 +193,29 @@ pub(super) async fn set_lineup_rank<C: ConnectionTrait>(
     id: i64,
     rank: i64,
 ) -> Result<(), DbErr> {
-    connection
-        .execute_raw(statement(
-            "UPDATE lineups SET rank = ? WHERE id = ?",
-            vec![rank.into(), id.into()],
-        ))
+    lineups::Entity::update_many()
+        .col_expr(lineups::Column::Rank, Expr::val(rank))
+        .filter(lineups::Column::Id.eq(id))
+        .exec(connection)
         .await?;
     Ok(())
 }
 
-fn decode_lineup(row: &QueryResult) -> Result<StoredLineup, DbErr> {
-    let stored = LineupRow::from_query_result(row, "")?;
-    if stored.id <= 0 {
-        return Err(DbErr::Custom(format!(
-            "Unsupported lineup id: {}",
-            stored.id
-        )));
-    }
+fn decode_lineup(stored: lineups::Model) -> Result<StoredLineup, DbErr> {
     let identity = LineupIdentity {
         id: stored.id,
         name: stored.name,
         enabled: stored.enabled,
         rank: stored.rank,
     };
-    match (stored.kind.as_str(), stored.system_key) {
-        ("system", Some(key)) => Ok(StoredLineup::System {
+    match (stored.kind, stored.system_key) {
+        (LineupKind::System, Some(key)) => Ok(StoredLineup::System {
             identity,
-            system_key: SystemLineupKey::from_stored(&key)?,
+            system_key: key,
         }),
-        ("custom", None) => Ok(StoredLineup::Custom { identity }),
+        (LineupKind::Custom, None) => Ok(StoredLineup::Custom { identity }),
         (kind, _) => Err(DbErr::Custom(format!(
-            "Unsupported lineup kind/system_key combination: {kind}"
+            "Unsupported lineup kind/system_key combination: {kind:?}"
         ))),
     }
 }

@@ -37,8 +37,8 @@ fn summary(
     created: &str,
     last_watched: Option<&str>,
     paused: bool,
-    total: usize,
-    watched: usize,
+    total: i64,
+    watched: i64,
 ) -> WatchlistSummary {
     WatchlistSummary {
         watchlist: WatchlistRecord {

@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
+import { isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { watchlistItems } from "./Schema.ts";
 
 export const SQLITE_BUSY_TIMEOUT_MS = 5000;
 
@@ -71,7 +73,11 @@ function backfillNullIsWatched(sqlite: Database.Database): void {
     notnull: number;
   }>;
   if (columns.some((column) => column.name === "is_watched" && column.notnull === 0)) {
-    sqlite.prepare("UPDATE watchlist_items SET is_watched = 0 WHERE is_watched IS NULL").run();
+    drizzle(sqlite)
+      .update(watchlistItems)
+      .set({ isWatched: false })
+      .where(isNull(watchlistItems.isWatched))
+      .run();
   }
 }
 

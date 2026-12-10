@@ -1,7 +1,10 @@
-use super::storage::{NEXT_ROTATION_POSITION, immediate};
+use super::storage::{immediate, next_rotation_position, update_watchlists};
 use super::{ItemOrderMode, Watchlists};
-use sea_orm::sea_query::Value;
-use sea_orm::{ConnectionTrait, DbErr, QueryResult, TransactionTrait};
+use crate::database::entities::{watchlist_items, watchlists};
+use sea_orm::{
+    ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
+    sea_query::{Expr, Func},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleOutcome {
@@ -67,15 +70,16 @@ impl Watchlists {
     ///
     /// Returns database failures.
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
-        let updated = self
-            .0
-            .query_one_raw(super::storage::update_watchlist_statement(
-                "paused_at=COALESCE(paused_at, CURRENT_TIMESTAMP)",
-                "id=? RETURNING id",
-                vec![watchlist_id.into()],
-            ))
+        let paused_at = Func::coalesce([
+            Expr::col(watchlists::Column::PausedAt),
+            Expr::current_timestamp(),
+        ]);
+        let updated = update_watchlists()
+            .col_expr(watchlists::Column::PausedAt, paused_at.into())
+            .filter(watchlists::Column::Id.eq(watchlist_id))
+            .exec(&self.0)
             .await?;
-        Ok(lifecycle_outcome(updated.is_some()))
+        Ok(lifecycle_outcome(updated.rows_affected > 0))
     }
 
     /// Clears `paused_at` and leaves `last_watched_at` where it is.
@@ -84,15 +88,15 @@ impl Watchlists {
     ///
     /// Returns database failures.
     pub async fn resume_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
-        let updated = self
-            .0
-            .query_one_raw(super::storage::update_watchlist_statement(
-                "paused_at=NULL",
-                "id=? RETURNING id",
-                vec![watchlist_id.into()],
-            ))
+        let updated = update_watchlists()
+            .col_expr(
+                watchlists::Column::PausedAt,
+                Expr::val(Option::<String>::None),
+            )
+            .filter(watchlists::Column::Id.eq(watchlist_id))
+            .exec(&self.0)
             .await?;
-        Ok(lifecycle_outcome(updated.is_some()))
+        Ok(lifecycle_outcome(updated.rows_affected > 0))
     }
 
     /// Moves an unpaused watchlist to the back of the rotation. Items stay unwatched.
@@ -102,26 +106,25 @@ impl Watchlists {
     /// Returns database failures, including a rejected recency write.
     pub async fn skip_watchlist(&self, watchlist_id: i64) -> Result<SkipOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some(row) = transaction
-            .query_one_raw(super::storage::statement(
-                "SELECT paused_at FROM watchlists WHERE id=?",
-                vec![watchlist_id.into()],
-            ))
+        let Some(paused_at) = watchlists::Entity::find_by_id(watchlist_id)
+            .select_only()
+            .column(watchlists::Column::PausedAt)
+            .into_tuple::<Option<String>>()
+            .one(&transaction)
             .await?
         else {
             transaction.rollback().await?;
             return Ok(SkipOutcome::NotFound);
         };
-        if nullable(&row, "paused_at")?.is_some() {
+        if paused_at.is_some() {
             transaction.rollback().await?;
             return Ok(SkipOutcome::Paused);
         }
-        transaction
-            .execute_raw(super::storage::update_watchlist_statement(
-                &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
-                "id=? AND paused_at IS NULL",
-                vec![watchlist_id.into()],
-            ))
+        update_watchlists()
+            .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
+            .filter(watchlists::Column::Id.eq(watchlist_id))
+            .filter(watchlists::Column::PausedAt.is_null())
+            .exec(&transaction)
             .await?;
         transaction.commit().await?;
         Ok(SkipOutcome::Skipped)
@@ -137,65 +140,64 @@ impl Watchlists {
     /// Returns database failures, including a rejected recency write.
     pub async fn rotate_card(&self, command: RotateCard) -> Result<RotateOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some(watchlist) = transaction
-            .query_one_raw(super::storage::statement(
-                "SELECT paused_at, last_watched_at, item_order_mode FROM watchlists WHERE id=?",
-                vec![command.watchlist_id.into()],
-            ))
-            .await?
+        let Some((paused_at, previous_position, mode)) =
+            watchlists::Entity::find_by_id(command.watchlist_id)
+                .select_only()
+                .columns([
+                    watchlists::Column::PausedAt,
+                    watchlists::Column::LastWatchedAt,
+                    watchlists::Column::ItemOrderMode,
+                ])
+                .into_tuple::<(Option<String>, Option<String>, ItemOrderMode)>()
+                .one(&transaction)
+                .await?
         else {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Inactive);
         };
-        if nullable(&watchlist, "paused_at")?.is_some() {
+        if paused_at.is_some() {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Inactive);
         }
-        let mode =
-            ItemOrderMode::from_stored(&watchlist.try_get::<String>("", "item_order_mode")?)?;
-        let next_item = transaction
-            .query_one_raw(super::storage::statement(
-                &format!(
-                    "SELECT id FROM watchlist_items \
-                     WHERE watchlist_id=? AND is_watched=0 \
-                     ORDER BY {} LIMIT 1",
-                    mode.order_sql()
-                ),
-                vec![command.watchlist_id.into()],
-            ))
+        let next_id = mode
+            .apply_order(
+                watchlist_items::Entity::find()
+                    .select_only()
+                    .column(watchlist_items::Column::Id)
+                    .filter(watchlist_items::Column::WatchlistId.eq(command.watchlist_id))
+                    .filter(watchlist_items::Column::IsWatched.eq(false)),
+            )
+            .into_tuple::<i64>()
+            .one(&transaction)
             .await?;
-        let next_id = next_item
-            .as_ref()
-            .map(|row| row.try_get::<i64>("", "id"))
-            .transpose()?;
         if next_id != Some(command.item_id) {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Stale);
         }
         if command.action == CardAction::Watched {
-            transaction
-                .execute_raw(super::storage::statement(
-                    "UPDATE watchlist_items SET is_watched=1 WHERE id=? AND watchlist_id=?",
-                    vec![command.item_id.into(), command.watchlist_id.into()],
-                ))
+            watchlist_items::Entity::update_many()
+                .col_expr(watchlist_items::Column::IsWatched, Expr::val(true))
+                .filter(watchlist_items::Column::Id.eq(command.item_id))
+                .filter(watchlist_items::Column::WatchlistId.eq(command.watchlist_id))
+                .exec(&transaction)
                 .await?;
         }
-        let updated = transaction
-            .query_one_raw(super::storage::update_watchlist_statement(
-                &format!("last_watched_at={NEXT_ROTATION_POSITION}"),
-                "id=? RETURNING last_watched_at",
-                vec![command.watchlist_id.into()],
-            ))
+        let updated = update_watchlists()
+            .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
+            .filter(watchlists::Column::Id.eq(command.watchlist_id))
+            .exec_with_returning(&transaction)
             .await?
+            .into_iter()
+            .next()
             .ok_or_else(|| DbErr::Custom("Rotation update returned no watchlist".to_owned()))?;
         let applied_position = updated
-            .try_get::<String>("", "last_watched_at")
-            .map_err(|_| DbErr::Custom("Rotation update returned no position".to_owned()))?;
+            .last_watched_at
+            .ok_or_else(|| DbErr::Custom("Rotation update returned no position".to_owned()))?;
         let receipt = CardReceipt {
             watchlist_id: command.watchlist_id,
             item_id: command.item_id,
             action: command.action,
-            previous_position: nullable(&watchlist, "last_watched_at")?,
+            previous_position,
             applied_position,
         };
         transaction.commit().await?;
@@ -209,51 +211,49 @@ impl Watchlists {
     /// Returns database failures.
     pub async fn undo_card(&self, receipt: UndoCard) -> Result<UndoOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some(watchlist) = transaction
-            .query_one_raw(super::storage::statement(
-                "SELECT last_watched_at FROM watchlists WHERE id=?",
-                vec![receipt.watchlist_id.into()],
-            ))
+        let Some(last_watched_at) = watchlists::Entity::find_by_id(receipt.watchlist_id)
+            .select_only()
+            .column(watchlists::Column::LastWatchedAt)
+            .into_tuple::<Option<String>>()
+            .one(&transaction)
             .await?
         else {
             transaction.rollback().await?;
             return Ok(UndoOutcome::Unavailable);
         };
-        let Some(item) = transaction
-            .query_one_raw(super::storage::statement(
-                "SELECT is_watched FROM watchlist_items WHERE id=? AND watchlist_id=?",
-                vec![receipt.item_id.into(), receipt.watchlist_id.into()],
-            ))
+        let Some(is_watched) = watchlist_items::Entity::find_by_id(receipt.item_id)
+            .filter(watchlist_items::Column::WatchlistId.eq(receipt.watchlist_id))
+            .select_only()
+            .column(watchlist_items::Column::IsWatched)
+            .into_tuple::<bool>()
+            .one(&transaction)
             .await?
         else {
             transaction.rollback().await?;
             return Ok(UndoOutcome::Unavailable);
         };
-        let position_matches = nullable(&watchlist, "last_watched_at")?.as_deref()
-            == Some(receipt.applied_position.as_str());
-        let item_matches =
-            receipt.action == CardAction::Skip || item.try_get::<i64>("", "is_watched")? == 1;
+        let position_matches =
+            last_watched_at.as_deref() == Some(receipt.applied_position.as_str());
+        let item_matches = receipt.action == CardAction::Skip || is_watched;
         if !position_matches || !item_matches {
             transaction.rollback().await?;
             return Ok(UndoOutcome::Unavailable);
         }
         if receipt.action == CardAction::Watched {
-            transaction
-                .execute_raw(super::storage::statement(
-                    "UPDATE watchlist_items SET is_watched=0 WHERE id=? AND watchlist_id=?",
-                    vec![receipt.item_id.into(), receipt.watchlist_id.into()],
-                ))
+            watchlist_items::Entity::update_many()
+                .col_expr(watchlist_items::Column::IsWatched, Expr::val(false))
+                .filter(watchlist_items::Column::Id.eq(receipt.item_id))
+                .filter(watchlist_items::Column::WatchlistId.eq(receipt.watchlist_id))
+                .exec(&transaction)
                 .await?;
         }
-        transaction
-            .execute_raw(super::storage::update_watchlist_statement(
-                "last_watched_at=?",
-                "id=?",
-                vec![
-                    optional_text(receipt.previous_position),
-                    receipt.watchlist_id.into(),
-                ],
-            ))
+        update_watchlists()
+            .col_expr(
+                watchlists::Column::LastWatchedAt,
+                Expr::val(receipt.previous_position),
+            )
+            .filter(watchlists::Column::Id.eq(receipt.watchlist_id))
+            .exec(&transaction)
             .await?;
         transaction.commit().await?;
         Ok(UndoOutcome::Restored)
@@ -266,12 +266,4 @@ fn lifecycle_outcome(updated: bool) -> LifecycleOutcome {
     } else {
         LifecycleOutcome::NotFound
     }
-}
-
-fn nullable(row: &QueryResult, column: &str) -> Result<Option<String>, DbErr> {
-    row.try_get("", column)
-}
-
-fn optional_text(value: Option<String>) -> Value {
-    value.into()
 }

@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import type Database from "better-sqlite3";
+import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "./Schema.ts";
 import { openSqliteConnection } from "./SqliteConnection.server.ts";
@@ -164,9 +165,7 @@ function main() {
 
 export function seedInto(sqlite: Database.Database) {
   const db = drizzle(sqlite, { schema });
-  const existing = sqlite.prepare("SELECT COUNT(*) AS count FROM watchlists").get() as {
-    count: number;
-  };
+  const existing = db.select({ count: count() }).from(watchlists).get() ?? { count: 0 };
   if (existing.count > 0) {
     console.log(`Seed skipped: ${existing.count} watchlist(s) already present.`);
     return;

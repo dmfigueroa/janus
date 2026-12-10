@@ -5,7 +5,8 @@
 
 use std::collections::HashSet;
 
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
+use crate::database::entities::watchlist_items;
+use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect};
 
 use crate::integrations::comicvine::{ComicIssue, ComicvineCatalog};
 
@@ -138,7 +139,7 @@ async fn persist_issues(
     }
 }
 
-fn added_message(count: u32, existing_count: usize) -> String {
+fn added_message(count: u64, existing_count: usize) -> String {
     let prefix = if existing_count > 0 { "new " } else { "" };
     let label = if count == 1 { "issue" } else { "issues" };
     format!("Added {count} {prefix}{label} to watchlist")
@@ -162,16 +163,15 @@ async fn existing_issue_ids(
     volume_id: &str,
 ) -> Result<HashSet<String>, DbErr> {
     let parent_id = format!("comicvine:{volume_id}");
-    lists
-        .0
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT tmdb_id FROM watchlist_items \
-             WHERE watchlist_id = ? AND media_type = 'comic' AND source = 'comicvine' AND parent_id = ?",
-            vec![watchlist_id.into(), parent_id.into()],
-        ))
-        .await?
-        .iter()
-        .map(|row| row.try_get::<String>("", "tmdb_id"))
-        .collect()
+    let ids: Vec<String> = watchlist_items::Entity::find()
+        .select_only()
+        .column(watchlist_items::Column::TmdbId)
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::MediaType.eq(MediaType::Comic))
+        .filter(watchlist_items::Column::Source.eq("comicvine"))
+        .filter(watchlist_items::Column::ParentId.eq(parent_id))
+        .into_tuple()
+        .all(&lists.0)
+        .await?;
+    Ok(ids.into_iter().collect())
 }
