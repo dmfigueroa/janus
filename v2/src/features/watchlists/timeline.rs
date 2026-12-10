@@ -4,6 +4,8 @@
 //! the page and fragment markup shared by web responses. It has no Axum or
 //! database dependency, so behavior is exercised directly from snapshots.
 
+mod focus;
+
 use super::dialog::WatchlistForm;
 use super::format::{
     display_year, format_authors, format_count, format_release_date, format_runtime,
@@ -123,11 +125,6 @@ impl TimelineView {
     }
 
     fn focused_row(&self) -> Option<&Row> {
-        let mut visible = self
-            .runs
-            .iter()
-            .filter(|run| !run.collapsed)
-            .flat_map(|run| &run.rows);
         self.focus
             .and_then(|id| {
                 self.runs
@@ -135,7 +132,18 @@ impl TimelineView {
                     .flat_map(|run| &run.rows)
                     .find(|row| row.id == id)
             })
-            .or_else(|| visible.clone().find(|row| !row.watched))
+            .or_else(|| self.default_focused_row())
+    }
+
+    fn default_focused_row(&self) -> Option<&Row> {
+        let mut visible = self
+            .runs
+            .iter()
+            .filter(|run| !run.collapsed)
+            .flat_map(|run| &run.rows);
+        visible
+            .clone()
+            .find(|row| !row.watched)
             .or_else(|| visible.next())
     }
 

@@ -19,48 +19,18 @@ test("toast lifecycle uses OOB outerHTML swaps and CSS animation pause on hover 
   assert.ok(css.includes("animation-play-state: paused;"));
 });
 
-test("mobile focus card collapses via IntersectionObserver sentinel without FLIP morph JS", () => {
-  const dom = new JSDOM(
-    `<!doctype html><html><body>
-      <main class="watchlist">
-        <form class="watchlist-toolbar"></form>
-        <div class="watchlist-queue">
-          <div id="queue-focus">
-            <div class="queue-focus-sentinel"></div>
-            <watchlist-focus-card><aside class="queue-focus"></aside></watchlist-focus-card>
-          </div>
-        </div>
-      </main>
-    </body></html>`,
-    { url: "https://janus.example/watchlists/1", runScripts: "outside-only" },
-  );
-  const { window } = dom;
-  let observerCallback = null;
-  window.matchMedia = () => ({ matches: true });
-  window.IntersectionObserver = class {
-    constructor(callback) {
-      observerCallback = callback;
-    }
-    observe() {}
-    disconnect() {}
-  };
-  window.document.querySelector(".watchlist-toolbar").getBoundingClientRect = () => ({
-    height: 64,
-  });
-  window.document.querySelector("watchlist-focus-card").getBoundingClientRect = () => ({
-    height: 140,
-  });
-  window.eval(readStatic("static/watchlist-focus-card.js"));
-
-  const card = window.document.querySelector("watchlist-focus-card");
-  assert.equal(card.hasAttribute("data-collapsed"), false);
-  observerCallback([{ isIntersecting: false, boundingClientRect: { top: 40 } }]);
-  assert.equal(card.hasAttribute("data-collapsed"), true);
-  observerCallback([{ isIntersecting: true, boundingClientRect: { top: 80 } }]);
-  assert.equal(card.hasAttribute("data-collapsed"), false);
+test("mobile focus card collapses with CSS scroll-state stuck queries", () => {
+  const css = readStatic("static/watchlist-queue.css");
+  const template = fs.readFileSync(path.join(root, "templates/watchlist-queue-focus.html"), "utf8");
+  assert.ok(template.includes('class="queue-focus-sticky"'));
+  assert.equal(template.includes("watchlist-focus-card"), false);
+  assert.equal(template.includes("queue-focus-sentinel"), false);
+  assert.ok(css.includes("container-type: scroll-state"));
+  assert.ok(css.includes("scroll-state(stuck: block-start)"));
+  assert.ok(css.includes("@supports (container-type: scroll-state)"));
+  assert.equal(fs.existsSync(path.join(root, "static/watchlist-focus-card.js")), false);
   assert.equal(fs.existsSync(path.join(root, "static/watchlist-focus-morph.js")), false);
   assert.equal(fs.existsSync(path.join(root, "static/watched.js")), false);
-  dom.window.close();
 });
 
 function pointerEvent(window, type, props) {

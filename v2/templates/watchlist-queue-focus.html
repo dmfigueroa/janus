@@ -1,7 +1,7 @@
 <div id="queue-focus"{% if view.focused_row().is_none() %} hidden{% endif %}>
   {% if let Some(row) = view.focused_row() %}
-  <div class="queue-focus-sentinel" aria-hidden="true"></div>
-  <watchlist-focus-card>
+  <input type="hidden" id="timeline-focus" name="focus" value="{{row.id}}"{% if view.focus.is_none() %} disabled{% endif %} />
+  <div class="queue-focus-sticky">
     <aside class="queue-focus" aria-label="Focused item">
       <p class="queue-focus-label">{% if row.watched || view.focus.is_some() %}Selected item{% else %}Next to watch{% endif %}</p>
       <div class="queue-focus-item">
@@ -125,6 +125,6 @@
         hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
       >{% if row.watched %}Mark unwatched{% else %}Mark watched{% endif %}</button>
     </aside>
-  </watchlist-focus-card>
+  </div>
   {% endif %}
 </div>

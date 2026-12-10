@@ -70,6 +70,8 @@ and presentation contracts.
 - `/watchlists/{id}`: existing items in release/custom order, text filtering, release-year
   grouping, expandable watched runs, stable IDs and nullable metadata. The edit dialog updates
   name, description and order mode, then refreshes the header in place.
+  `GET /watchlists/{id}/focus/{item_id}` updates only the Focus card and the old/new
+  selection buttons through HTMX, preserving the existing timeline rows.
 - `POST /watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
   semantics.
 - `POST /rotations/move`: moves one lineup up or down against the current order inside
@@ -186,8 +188,8 @@ check.
 V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
 `v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
 `v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/pwa-browser.cjs`,
-and `v2/tests/mobile-native-browser.cjs`. Each suite reads `PLAYWRIGHT_BROWSERS` and defaults
-to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
+`v2/tests/focus-selection-browser.cjs`, and `v2/tests/mobile-native-browser.cjs`. Each suite
+reads `PLAYWRIGHT_BROWSERS` and defaults to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
 `PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
 the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch
 with the playwright-core default executable. Install those browsers once with

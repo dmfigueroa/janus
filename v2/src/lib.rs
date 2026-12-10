@@ -157,6 +157,10 @@ pub fn database_router_with_providers(
                 get(features::watchlists::web::detail).post(features::watchlists::web::update),
             )
             .route(
+                "/watchlists/{id}/focus/{item_id}",
+                get(features::watchlists::web::select_focus),
+            )
+            .route(
                 "/watchlists/{id}/menu",
                 get(features::watchlists::web::card_menu),
             )
