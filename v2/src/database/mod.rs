@@ -1,10 +1,15 @@
-mod entities;
+pub mod entities;
 mod migrate;
 
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr};
+use entities::{lineups, watchlist_items, watchlists};
+use sea_orm::{
+    ColumnTrait, Condition, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr,
+    EntityTrait, PaginatorTrait, QueryFilter,
+    sea_query::{Alias, Expr, ExprTrait, Func, Query, SimpleExpr},
+};
 use std::{path::Path, time::Duration};
 
-pub use entities::{Lineup, LineupWatchlist, Watchlist, WatchlistItem};
+pub use entities::{Watchlist, WatchlistItem};
 
 /// Open `path`, applying v2 migrations when needed.
 ///
@@ -57,22 +62,20 @@ fn prepare_database_file(path: &Path) -> Result<(), DbErr> {
 }
 
 async fn validate_values(database: &DatabaseConnection) -> Result<(), DbErr> {
-    let checks = [
-        "SELECT count(*) AS invalid FROM watchlists WHERE id <= 0 OR typeof(name) != 'text' OR item_order_mode NOT IN ('release','custom') OR typeof(created_at) != 'text' OR typeof(updated_at) NOT IN ('text','null') OR typeof(last_watched_at) NOT IN ('text','null') OR typeof(last_item_added_at) NOT IN ('text','null') OR typeof(paused_at) NOT IN ('text','null')",
-        "SELECT count(*) AS invalid FROM watchlist_items WHERE id <= 0 OR typeof(tmdb_id) != 'text' OR typeof(source) != 'text' OR typeof(title) != 'text' OR media_type NOT IN ('movie','episode','game','book','comic','anime','manga') OR typeof(is_watched) != 'integer' OR is_watched NOT IN (0,1) OR typeof(added_at) != 'text' OR (authors IS NOT NULL AND CASE WHEN json_valid(authors) THEN json_type(authors) != 'array' OR EXISTS (SELECT 1 FROM json_each(authors) WHERE type != 'text') ELSE 1 END)",
-        "SELECT count(*) AS invalid FROM lineups WHERE id <= 0 OR typeof(kind) != 'text' OR kind NOT IN ('system','custom') OR (kind = 'system' AND (system_key IS NULL OR typeof(system_key) != 'text' OR system_key NOT IN ('movie','television','game','book','comic'))) OR (kind = 'custom' AND system_key IS NOT NULL) OR typeof(name) != 'text' OR typeof(enabled) != 'integer' OR enabled NOT IN (0,1) OR typeof(rank) != 'integer'",
-    ];
-    for sql in checks {
-        let row = database
-            .query_one_raw(sea_orm::Statement::from_string(
-                sea_orm::DbBackend::Sqlite,
-                sql.to_owned(),
-            ))
-            .await?
-            .ok_or_else(|| DbErr::Custom("Invalid stored database values".into()))?;
-        if row.try_get::<i64>("", "invalid")? != 0 {
-            return Err(DbErr::Custom("Invalid stored database values".into()));
-        }
+    let invalid_watchlists = watchlists::Entity::find()
+        .filter(invalid_watchlists_condition())
+        .count(database)
+        .await?;
+    let invalid_items = watchlist_items::Entity::find()
+        .filter(invalid_watchlist_items_condition())
+        .count(database)
+        .await?;
+    let invalid_lineups = lineups::Entity::find()
+        .filter(invalid_lineups_condition())
+        .count(database)
+        .await?;
+    if invalid_watchlists != 0 || invalid_items != 0 || invalid_lineups != 0 {
+        return Err(DbErr::Custom("Invalid stored database values".into()));
     }
     let foreign_key_violations = database
         .query_all_raw(sea_orm::Statement::from_string(
@@ -84,4 +87,88 @@ async fn validate_values(database: &DatabaseConnection) -> Result<(), DbErr> {
         return Err(DbErr::Custom("Invalid stored database values".into()));
     }
     Ok(())
+}
+
+fn typeof_expr<C: ColumnTrait>(column: C) -> SimpleExpr {
+    Func::cust("typeof").arg(Expr::col(column)).into()
+}
+
+fn invalid_watchlists_condition() -> Condition {
+    use watchlists::Column;
+    Condition::any()
+        .add(Column::Id.lte(0))
+        .add(typeof_expr(Column::Name).ne("text"))
+        .add(Column::ItemOrderMode.is_not_in(["release", "custom"]))
+        .add(typeof_expr(Column::CreatedAt).ne("text"))
+        .add(typeof_expr(Column::UpdatedAt).is_not_in(["text", "null"]))
+        .add(typeof_expr(Column::LastWatchedAt).is_not_in(["text", "null"]))
+        .add(typeof_expr(Column::LastItemAddedAt).is_not_in(["text", "null"]))
+        .add(typeof_expr(Column::PausedAt).is_not_in(["text", "null"]))
+}
+
+fn invalid_watchlist_items_condition() -> Condition {
+    use watchlist_items::Column;
+    let author_entry = Alias::new("author_entry");
+    let non_text_author = Query::select()
+        .expr(Expr::val(1))
+        .from_function(
+            Func::cust("json_each").arg(Expr::col(Column::Authors)),
+            author_entry.clone(),
+        )
+        .and_where(Expr::col((author_entry, Alias::new("type"))).ne("text"))
+        .to_owned();
+    let invalid_authors = Expr::case(
+        SimpleExpr::from(Func::cust("json_valid").arg(Expr::col(Column::Authors))),
+        SimpleExpr::from(Func::cust("json_type").arg(Expr::col(Column::Authors)))
+            .ne("array")
+            .or(Expr::exists(non_text_author)),
+    )
+    .finally(1);
+    Condition::any()
+        .add(Column::Id.lte(0))
+        .add(typeof_expr(Column::TmdbId).ne("text"))
+        .add(typeof_expr(Column::Source).ne("text"))
+        .add(typeof_expr(Column::Title).ne("text"))
+        .add(Column::MediaType.is_not_in([
+            "movie", "episode", "game", "book", "comic", "anime", "manga",
+        ]))
+        .add(typeof_expr(Column::IsWatched).ne("integer"))
+        .add(Expr::col(Column::IsWatched).is_not_in([0_i64, 1_i64]))
+        .add(typeof_expr(Column::AddedAt).ne("text"))
+        .add(
+            Condition::all()
+                .add(Column::Authors.is_not_null())
+                .add(Into::<SimpleExpr>::into(invalid_authors)),
+        )
+}
+
+fn invalid_lineups_condition() -> Condition {
+    use lineups::Column;
+    Condition::any()
+        .add(Column::Id.lte(0))
+        .add(typeof_expr(Column::Kind).ne("text"))
+        .add(Column::Kind.is_not_in(["system", "custom"]))
+        .add(
+            Condition::all().add(Column::Kind.eq("system")).add(
+                Condition::any()
+                    .add(Column::SystemKey.is_null())
+                    .add(typeof_expr(Column::SystemKey).ne("text"))
+                    .add(Column::SystemKey.is_not_in([
+                        "movie",
+                        "television",
+                        "game",
+                        "book",
+                        "comic",
+                    ])),
+            ),
+        )
+        .add(
+            Condition::all()
+                .add(Column::Kind.eq("custom"))
+                .add(Column::SystemKey.is_not_null()),
+        )
+        .add(typeof_expr(Column::Name).ne("text"))
+        .add(typeof_expr(Column::Enabled).ne("integer"))
+        .add(Expr::col(Column::Enabled).is_not_in([0_i64, 1_i64]))
+        .add(typeof_expr(Column::Rank).ne("integer"))
 }
