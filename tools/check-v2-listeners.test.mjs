@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkScriptSource } from "./check-v2-frontend.mjs";
+import { checkLayoutHtmxConfig, checkScriptSource } from "./check-v2-frontend.mjs";
 import { checkPageHideTeardown } from "./check-v2-listeners.mjs";
 
 describe("V2 pagehide listener teardown", () => {
@@ -59,5 +59,26 @@ describe("V2 AbortSignal listener enforcement", () => {
       signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     `;
     expect(checkScriptSource("static/app.js", valid)).toEqual([]);
+  });
+});
+
+describe("V2 layout importmap ordering", () => {
+  it("rejects <script type=module> before <script type=importmap> (WebKit module resolution failure)", () => {
+    const broken = `
+      <meta name="htmx-config" content='{"disableInheritance":true}' />
+      <script type="module" src="/static/app.js"></script>
+      <script type="importmap">{"imports":{"@janus/page-events":"/static/page-events.js"}}</script>
+    `;
+    const violations = checkLayoutHtmxConfig(broken);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("importmap");
+    expect(violations[0]).toContain("WebKit");
+
+    const fixed = `
+      <meta name="htmx-config" content='{"disableInheritance":true}' />
+      <script type="importmap">{"imports":{"@janus/page-events":"/static/page-events.js"}}</script>
+      <script type="module" src="/static/app.js"></script>
+    `;
+    expect(checkLayoutHtmxConfig(fixed)).toEqual([]);
   });
 });

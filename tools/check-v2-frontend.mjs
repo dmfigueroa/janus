@@ -54,14 +54,24 @@ export function checkScriptSource(filePath, source) {
 }
 
 export function checkLayoutHtmxConfig(layoutSource) {
+  const violations = [];
   const metaMatch = layoutSource.match(/<meta\b[^>]*name=["']htmx-config["'][^>]*>/);
   const disablesInheritance = Boolean(
     metaMatch && /"disableInheritance"\s*:\s*true/.test(metaMatch[0]),
   );
-  if (disablesInheritance) return [];
-  return [
-    'v2/templates/layout.html: Keep <meta name="htmx-config" content=\'{"disableInheritance":true}\' /> so container hx-* attributes never leak into nested controls.',
-  ];
+  if (!disablesInheritance) {
+    violations.push(
+      'v2/templates/layout.html: Keep <meta name="htmx-config" content=\'{"disableInheritance":true}\' /> so container hx-* attributes never leak into nested controls.',
+    );
+  }
+  const importMapIndex = layoutSource.search(/<script\b[^>]*type=["']importmap["']/);
+  const firstModuleIndex = layoutSource.search(/<script\b[^>]*type=["']module["']/);
+  if (importMapIndex >= 0 && firstModuleIndex >= 0 && firstModuleIndex < importMapIndex) {
+    violations.push(
+      'v2/templates/layout.html: Place <script type="importmap"> before every <script type="module"> so WebKit resolves @janus/* bare specifiers.',
+    );
+  }
+  return violations;
 }
 
 function expandIncludes(source, templatesByName, depth = 0) {
