@@ -119,24 +119,18 @@ async fn enable_mutation_response(
         return manage_mutation_response(lists, client, "Enable lineup failed", outcome).await;
     }
     match outcome {
-        Ok(()) => render_manage_list_response(lists, StatusCode::OK, None, None).await,
+        Ok(()) => render_manage_list_response(lists, StatusCode::OK, None).await,
         Err(LineupError::Rejected(rejection)) => {
             let status = rejection_status(rejection.code);
-            render_manage_list_response(
-                lists,
-                status,
-                Some(reference_token),
-                Some(&rejection.message),
-            )
-            .await
+            render_manage_list_response(lists, status, Some((reference_token, &rejection.message)))
+                .await
         }
         Err(LineupError::Database(error)) => {
             eprintln!("Enable lineup failed: {error}");
             render_manage_list_response(
                 lists,
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Some(reference_token),
-                Some(GENERIC_SAVE_ERROR),
+                Some((reference_token, GENERIC_SAVE_ERROR)),
             )
             .await
         }
@@ -254,9 +248,7 @@ async fn manage_mutation_response(
 ) -> Response {
     match outcome {
         Ok(()) => match client {
-            ClientKind::Htmx => {
-                render_manage_list_response(lists, StatusCode::OK, None, None).await
-            }
+            ClientKind::Htmx => render_manage_list_response(lists, StatusCode::OK, None).await,
             ClientKind::HtmlPage => see_other("/rotations"),
             ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
         },
@@ -275,16 +267,19 @@ async fn manage_mutation_response(
 async fn render_manage_list_response(
     lists: &Watchlists,
     status: StatusCode,
-    error_reference: Option<&str>,
-    error_message: Option<&str>,
+    row_error: Option<(&str, &str)>,
 ) -> Response {
     match read_lineups(lists).await {
         Ok(lineups) => {
-            let view = ManageLineupsView::from_lineups_with_error(
-                &lineups,
-                error_reference,
-                error_message,
-            );
+            let mut view = ManageLineupsView::from_lineups(&lineups);
+            if let Some((reference, message)) = row_error
+                && let Some(row) = view
+                    .rows
+                    .iter_mut()
+                    .find(|row| row.reference_token == reference)
+            {
+                row.row_error = Some(message.to_owned());
+            }
             render_htmx_fragment(
                 &ManageLineupsFragment { view: &view },
                 status,
@@ -295,7 +290,7 @@ async fn render_manage_list_response(
             eprintln!("Manage Lineups reload failed: {error}");
             htmx_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                error_message.unwrap_or(GENERIC_SAVE_ERROR),
+                row_error.map_or(GENERIC_SAVE_ERROR, |(_, message)| message),
             )
         }
     }

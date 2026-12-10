@@ -24,27 +24,11 @@ pub struct ManageLineupsView {
 
 impl ManageLineupsView {
     pub fn from_lineups(lineups: &[Lineup]) -> Self {
-        Self::from_lineups_with_error(lineups, None, None)
-    }
-
-    pub fn from_lineups_with_error(
-        lineups: &[Lineup],
-        error_reference: Option<&str>,
-        error_message: Option<&str>,
-    ) -> Self {
         let count = lineups.len();
         let rows = lineups
             .iter()
             .enumerate()
-            .map(|(index, lineup)| {
-                let mut row = row_from_lineup(lineup, index, count);
-                if let (Some(target), Some(message)) = (error_reference, error_message)
-                    && row.reference_token == target
-                {
-                    row.row_error = Some(message.to_owned());
-                }
-                row
-            })
+            .map(|(index, lineup)| row_from_lineup(lineup, index, count))
             .collect();
         Self { rows }
     }
