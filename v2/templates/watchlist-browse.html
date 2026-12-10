@@ -11,7 +11,7 @@
     class="watchlist-section"
     id="watchlist-section-{{section.key}}"
     hx-get="/watchlists/sections/{{section.key}}"
-    hx-trigger="toggle[this.open] once"
+    hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]"
     hx-target="#watchlist-section-body-{{section.key}}"
     hx-swap="innerHTML"
     hx-sync="#list-requests:queue all"
