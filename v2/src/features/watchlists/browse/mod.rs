@@ -46,8 +46,8 @@ pub struct BrowseSection {
 pub struct BrowseCard {
     pub id: i64,
     pub name: String,
-    pub watched: usize,
-    pub total: usize,
+    pub watched: i64,
+    pub total: i64,
     pub progress: u64,
     pub complete: bool,
     pub show_progress: bool,
@@ -228,7 +228,7 @@ fn totals_line(summaries: &[WatchlistSummary]) -> String {
     let items = summaries
         .iter()
         .map(|summary| summary.stats.total_items)
-        .sum::<usize>();
+        .sum::<i64>();
     format!(
         "{} watchlist{}, {} item{}",
         format_count(watchlists),

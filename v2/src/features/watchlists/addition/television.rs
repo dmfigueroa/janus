@@ -230,7 +230,7 @@ fn unchanged(wording: Wording) -> WatchlistWriteResult {
     }
 }
 
-fn counted(count: u32, wording: Wording) -> WatchlistWriteResult {
+fn counted(count: u64, wording: Wording) -> WatchlistWriteResult {
     match wording {
         Wording::Show => WatchlistWriteResult::from_count(
             count,
@@ -245,7 +245,7 @@ fn counted(count: u32, wording: Wording) -> WatchlistWriteResult {
     }
 }
 
-fn episode_added_message(count: u32) -> String {
+fn episode_added_message(count: u64) -> String {
     let label = if count == 1 {
         "new episode"
     } else {

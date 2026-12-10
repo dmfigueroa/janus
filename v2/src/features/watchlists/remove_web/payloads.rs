@@ -52,8 +52,8 @@ pub(super) struct ParentDialogJson<'a> {
     pub(super) parent_id: &'a str,
     pub(super) parent_title: &'a str,
     pub(super) label: &'static str,
-    pub(super) count: Option<u64>,
-    pub(super) watched_count: Option<u64>,
+    pub(super) count: Option<i64>,
+    pub(super) watched_count: Option<i64>,
 }
 
 #[derive(Serialize)]

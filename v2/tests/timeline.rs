@@ -27,7 +27,7 @@ fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> Watc
 }
 
 fn detail(mode: ItemOrderMode, items: Vec<WatchlistItem>) -> WatchlistDetail {
-    let watched_items = items.iter().filter(|row| row.is_watched).count();
+    let watched_items = items.iter().map(|row| i64::from(row.is_watched)).sum();
     WatchlistDetail {
         watchlist: WatchlistSummary {
             watchlist: WatchlistRecord {
@@ -42,7 +42,7 @@ fn detail(mode: ItemOrderMode, items: Vec<WatchlistItem>) -> WatchlistDetail {
                 paused_at: None,
             },
             stats: WatchlistStats {
-                total_items: items.len(),
+                total_items: items.iter().map(|_| 1_i64).sum(),
                 watched_items,
                 progress: 0,
                 next_unwatched: None,
@@ -305,13 +305,16 @@ fn runtimes_render_in_item_meta() {
 fn many_book_authors_collapse_with_full_title_tooltip() {
     let mut book = item(2, "Anthology", None, false);
     book.media_type = MediaType::Book;
-    book.authors = Some(vec![
-        "Author One".into(),
-        "Author Two".into(),
-        "Author Three".into(),
-        "Author Four".into(),
-        "Author Five".into(),
-    ]);
+    book.authors = Some(
+        vec![
+            "Author One".into(),
+            "Author Two".into(),
+            "Author Three".into(),
+            "Author Four".into(),
+            "Author Five".into(),
+        ]
+        .into(),
+    );
     let html = fragment(&view(
         ItemOrderMode::Custom,
         vec![book],

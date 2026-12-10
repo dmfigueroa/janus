@@ -9,16 +9,14 @@ use sea_orm::{
 use std::collections::HashMap;
 
 use crate::database::entities::{watchlist_items, watchlists};
-use crate::database::{Watchlist as WatchlistRow, WatchlistItem as WatchlistItemRow};
 
 use super::ItemOrderMode;
-use super::MediaType;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
 
 #[derive(Clone, Copy)]
 pub(super) struct ItemCounts {
-    pub total_items: usize,
-    pub watched_items: usize,
+    pub total_items: i64,
+    pub watched_items: i64,
 }
 
 pub(super) struct SelectedSummary {
@@ -83,22 +81,13 @@ pub(super) async fn watchlist<C: ConnectionTrait>(
     database: &C,
     id: i64,
 ) -> Result<Option<WatchlistRecord>, DbErr> {
-    watchlists::Entity::find_by_id(id)
-        .one(database)
-        .await?
-        .map(record)
-        .transpose()
+    watchlists::Entity::find_by_id(id).one(database).await
 }
 
 pub(super) async fn all_watchlists<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<WatchlistRecord>, DbErr> {
-    watchlists::Entity::find()
-        .all(database)
-        .await?
-        .into_iter()
-        .map(record)
-        .collect()
+    watchlists::Entity::find().all(database).await
 }
 
 pub(super) async fn item_in_watchlist<C: ConnectionTrait>(
@@ -109,9 +98,7 @@ pub(super) async fn item_in_watchlist<C: ConnectionTrait>(
     watchlist_items::Entity::find_by_id(item_id)
         .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
         .one(database)
-        .await?
-        .map(item)
-        .transpose()
+        .await
 }
 
 pub(super) async fn items<C: ConnectionTrait>(
@@ -123,10 +110,7 @@ pub(super) async fn items<C: ConnectionTrait>(
         watchlist_items::Entity::find().filter(watchlist_items::Column::WatchlistId.eq(id)),
     )
     .all(database)
-    .await?
-    .into_iter()
-    .map(item)
-    .collect()
+    .await
 }
 
 pub(super) async fn counts_for<C: ConnectionTrait>(
@@ -137,7 +121,7 @@ pub(super) async fn counts_for<C: ConnectionTrait>(
         return Ok(HashMap::new());
     }
     let watched_case = Expr::case(Expr::col(watchlist_items::Column::IsWatched), 1).finally(0);
-    let rows: Vec<(i64, i64, Option<i64>)> = watchlist_items::Entity::find()
+    let rows: Vec<(i64, i64, i64)> = watchlist_items::Entity::find()
         .select_only()
         .column(watchlist_items::Column::WatchlistId)
         .column_as(watchlist_items::Column::Id.count(), "total")
@@ -153,8 +137,8 @@ pub(super) async fn counts_for<C: ConnectionTrait>(
             (
                 watchlist_id,
                 ItemCounts {
-                    total_items: total as usize,
-                    watched_items: watched.unwrap_or(0) as usize,
+                    total_items: total,
+                    watched_items: watched,
                 },
             )
         })
@@ -165,16 +149,12 @@ pub(super) async fn item_order_mode<C: ConnectionTrait>(
     database: &C,
     id: i64,
 ) -> Result<Option<ItemOrderMode>, DbErr> {
-    let Some(stored) = watchlists::Entity::find_by_id(id)
+    watchlists::Entity::find_by_id(id)
         .select_only()
         .column(watchlists::Column::ItemOrderMode)
-        .into_tuple::<String>()
+        .into_tuple::<ItemOrderMode>()
         .one(database)
-        .await?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(ItemOrderMode::from_stored(&stored)?))
+        .await
 }
 
 pub(super) async fn summary_selections<C: ConnectionTrait>(
@@ -209,9 +189,9 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
         .await?
         .iter()
         .map(|row| {
-            let stored = WatchlistItemRow::from_query_result(row, "")?;
+            let stored = watchlist_items::Model::from_query_result(row, "")?;
             let watchlist_id = stored.watchlist_id;
-            let cover_item = item(stored)?;
+            let cover_item = stored;
             let next_unwatched = cover_item.is_unwatched().then(|| cover_item.clone());
             Ok((
                 watchlist_id,
@@ -222,47 +202,4 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
             ))
         })
         .collect()
-}
-
-pub(super) fn record(stored: WatchlistRow) -> Result<WatchlistRecord, DbErr> {
-    Ok(WatchlistRecord {
-        id: stored.id,
-        name: stored.name,
-        description: stored.description,
-        item_order_mode: ItemOrderMode::from_stored(&stored.item_order_mode)?,
-        created_at: stored.created_at,
-        updated_at: stored.updated_at,
-        last_watched_at: stored.last_watched_at,
-        last_item_added_at: stored.last_item_added_at,
-        paused_at: stored.paused_at,
-    })
-}
-
-fn item(stored: WatchlistItemRow) -> Result<WatchlistItem, DbErr> {
-    let authors = match stored.authors {
-        Some(value) => {
-            Some(serde_json::from_str(&value).map_err(|error| DbErr::Custom(error.to_string()))?)
-        }
-        None => None,
-    };
-    Ok(WatchlistItem {
-        id: stored.id,
-        watchlist_id: stored.watchlist_id,
-        tmdb_id: stored.tmdb_id,
-        source: stored.source,
-        media_type: MediaType::from_stored(&stored.media_type)?,
-        title: stored.title,
-        parent_id: stored.parent_id,
-        parent_title: stored.parent_title,
-        season: stored.season,
-        episode: stored.episode,
-        poster_path: stored.poster_path,
-        release_date: stored.release_date,
-        vote_average: stored.vote_average,
-        runtime: stored.runtime,
-        custom_rank: stored.custom_rank,
-        is_watched: stored.is_watched,
-        authors,
-        added_at: stored.added_at,
-    })
 }

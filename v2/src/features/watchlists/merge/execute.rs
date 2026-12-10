@@ -3,8 +3,8 @@ use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, partici
 use crate::database::entities::{lineup_watchlists, watchlists};
 use crate::features::watchlists::storage::{next_rotation_position, stamp_last_added};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect,
-    SqliteTransactionMode, TransactionOptions,
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, SqliteTransactionMode,
+    TransactionOptions,
     sea_query::{Expr, ExprTrait, OnConflict, Query},
 };
 
@@ -23,7 +23,9 @@ pub(super) async fn apply(
     let Some(participants) = participants else {
         return Ok(MergeOutcome::Rejected(super::MergeRejection::not_found()));
     };
-    let custom = participants.iter().any(|participant| participant.custom);
+    let custom = participants
+        .iter()
+        .any(|participant| participant.item_order_mode == super::super::ItemOrderMode::Custom);
     let target_id = resolve_target(connection, &request.target).await?;
     let source_ids = deleted_source_ids(request, target_id);
     copy_memberships(connection, &source_ids, target_id).await?;
@@ -46,17 +48,15 @@ async fn load_participants(
     connection: &impl ConnectionTrait,
     ids: &[i64],
 ) -> Result<Option<Vec<Participant>>, DbErr> {
-    let rows: Vec<(i64, String)> = watchlists::Entity::find()
-        .select_only()
-        .columns([watchlists::Column::Id, watchlists::Column::ItemOrderMode])
+    let rows: Vec<Participant> = watchlists::Entity::find()
         .filter(watchlists::Column::Id.is_in(ids.iter().copied()))
-        .into_tuple()
+        .into_partial_model()
         .all(connection)
         .await?;
-    let modes = rows
+    let modes: std::collections::HashMap<_, _> = rows
         .into_iter()
-        .map(Participant::from_stored)
-        .collect::<Result<std::collections::HashMap<_, _>, _>>()?;
+        .map(|participant| (participant.id, participant))
+        .collect();
     if modes.len() != ids.len() {
         return Ok(None);
     }
@@ -65,7 +65,6 @@ async fn load_participants(
             modes
                 .get(id)
                 .copied()
-                .map(|custom| Participant { id: *id, custom })
                 .ok_or_else(|| DbErr::Custom(format!("Missing merge participant {id}")))
         })
         .collect::<Result<Vec<_>, _>>()

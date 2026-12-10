@@ -96,10 +96,10 @@ impl RemovalLabels {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sea_orm::FromQueryResult)]
 pub struct ParentRemovalPreview {
-    pub count: u64,
-    pub watched_count: u64,
+    pub count: i64,
+    pub watched_count: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,29 +155,19 @@ impl Watchlists {
         &self,
         watchlist_id: i64,
         parent_id: &str,
-    ) -> Result<ParentRemovalPreview, DbErr> {
+    ) -> Result<Option<ParentRemovalPreview>, DbErr> {
         let watched_case =
             Expr::case(Expr::col(watchlist_items::Column::IsWatched).eq(true), 1).finally(0);
         let watched_count = Func::coalesce([Expr::from(Func::sum(watched_case)), Expr::val(0)]);
-        let row: Option<(i64, i64)> = watchlist_items::Entity::find()
+        watchlist_items::Entity::find()
             .select_only()
             .column_as(watchlist_items::Column::Id.count(), "count")
             .expr_as(watched_count, "watched_count")
             .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
             .filter(watchlist_items::Column::ParentId.eq(parent_id))
-            .into_tuple()
+            .into_model()
             .one(&self.0)
-            .await?;
-        let Some((count, watched_count)) = row else {
-            return Ok(ParentRemovalPreview {
-                count: 0,
-                watched_count: 0,
-            });
-        };
-        Ok(ParentRemovalPreview {
-            count: u64::try_from(count).unwrap_or(0),
-            watched_count: u64::try_from(watched_count).unwrap_or(0),
-        })
+            .await
     }
 }
 

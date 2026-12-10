@@ -8,7 +8,7 @@ pub struct Model {
     pub watchlist_id: i64,
     pub tmdb_id: String,
     pub source: String,
-    pub media_type: String,
+    pub media_type: super::media_type::MediaType,
     pub title: String,
     pub parent_id: Option<String>,
     pub parent_title: Option<String>,
@@ -20,7 +20,7 @@ pub struct Model {
     pub runtime: Option<i64>,
     pub custom_rank: Option<i64>,
     pub is_watched: bool,
-    pub authors: Option<String>,
+    pub authors: Option<super::authors::Authors>,
     pub added_at: String,
 }
 

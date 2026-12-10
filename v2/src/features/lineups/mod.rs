@@ -12,81 +12,14 @@ pub use write::{
 };
 
 use crate::features::watchlists::{
-    MediaType, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
+    WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
 };
 use sea_orm::{DbErr, TransactionTrait};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SystemLineupKey {
-    Movie,
-    Television,
-    Game,
-    Book,
-    Comic,
-}
-
-impl SystemLineupKey {
-    pub const ALL: [Self; 5] = [
-        Self::Movie,
-        Self::Television,
-        Self::Game,
-        Self::Book,
-        Self::Comic,
-    ];
-
-    pub const DEFAULTS: [(Self, &'static str); 5] = [
-        (Self::Movie, "Movies"),
-        (Self::Television, "TV"),
-        (Self::Game, "Games"),
-        (Self::Book, "Books"),
-        (Self::Comic, "Comics"),
-    ];
-
-    pub fn all_as_str() -> [&'static str; 5] {
-        Self::ALL.map(Self::as_str)
-    }
-
-    pub fn for_media_type(media_type: MediaType) -> Self {
-        match media_type {
-            MediaType::Movie => Self::Movie,
-            MediaType::Episode | MediaType::Anime => Self::Television,
-            MediaType::Game => Self::Game,
-            MediaType::Book => Self::Book,
-            MediaType::Comic | MediaType::Manga => Self::Comic,
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "movie" => Self::Movie,
-            "television" => Self::Television,
-            "game" => Self::Game,
-            "book" => Self::Book,
-            "comic" => Self::Comic,
-            _ => return None,
-        })
-    }
-
-    pub fn from_stored(value: &str) -> Result<Self, DbErr> {
-        Self::parse(value)
-            .ok_or_else(|| DbErr::Custom(format!("Unsupported system lineup key: {value}")))
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Movie => "movie",
-            Self::Television => "television",
-            Self::Game => "game",
-            Self::Book => "book",
-            Self::Comic => "comic",
-        }
-    }
-}
+pub use crate::database::entities::system_lineup_key::SystemLineupKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {

@@ -4,8 +4,6 @@ mod migrate;
 use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};
 use std::{path::Path, time::Duration};
 
-pub use entities::{Watchlist, WatchlistItem};
-
 /// Open `path`, applying v2 migrations when needed.
 ///
 /// Missing files are created empty, then baselined. Existing databases that already

@@ -6,7 +6,11 @@
 use super::super::MediaType;
 use super::destination::InsertionPosition;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, sea_orm::DerivePartialModel)]
+#[sea_orm(
+    entity = "crate::database::entities::watchlist_items::Entity",
+    from_query_result
+)]
 pub struct StoredOrderItem {
     pub id: i64,
     pub tmdb_id: String,
@@ -193,8 +197,7 @@ fn reference_index(slots: &[Slot], reference_item_id: Option<i64>) -> Result<usi
 fn assign_ranks(slots: &[Slot]) -> CustomOrderPlan {
     let mut inserts = Vec::new();
     let mut updates = Vec::new();
-    for (offset, slot) in slots.iter().enumerate() {
-        let rank = (offset + 1) as i64;
+    for (slot, rank) in slots.iter().zip(1_i64..) {
         match slot {
             Slot::Pending(index) => inserts.push(RankedInsert {
                 pending_index: *index,

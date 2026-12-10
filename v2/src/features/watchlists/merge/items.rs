@@ -7,17 +7,11 @@ use sea_orm::{
     sea_query::{Alias, Expr, ExprTrait, Func, OnConflict, Query},
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, sea_orm::DerivePartialModel)]
+#[sea_orm(entity = "watchlists::Entity", from_query_result)]
 pub(super) struct Participant {
     pub id: i64,
-    pub custom: bool,
-}
-
-impl Participant {
-    pub(super) fn from_stored((id, mode): (i64, String)) -> Result<(i64, bool), DbErr> {
-        let mode = ItemOrderMode::from_stored(&mode)?;
-        Ok((id, mode == ItemOrderMode::Custom))
-    }
+    pub item_order_mode: ItemOrderMode,
 }
 
 pub(super) async fn merge_release(
@@ -104,11 +98,14 @@ pub(super) async fn merge_custom(
         .filter(watchlist_items::Column::WatchlistId.eq(target_id))
         .exec(connection)
         .await?;
-    for (index, item) in merged.iter().enumerate() {
-        insert_ranked(connection, target_id, item, (index + 1) as i64).await?;
+    for (rank, item) in (1_i64..).zip(&merged) {
+        insert_ranked(connection, target_id, item, rank).await?;
     }
     update_watchlists()
-        .col_expr(watchlists::Column::ItemOrderMode, Expr::val("custom"))
+        .col_expr(
+            watchlists::Column::ItemOrderMode,
+            Expr::val(ItemOrderMode::Custom),
+        )
         .filter(watchlists::Column::Id.eq(target_id))
         .exec(connection)
         .await?;
@@ -120,15 +117,11 @@ async fn combine(
     participants: &[Participant],
 ) -> Result<Vec<watchlist_items::Model>, DbErr> {
     let mut merged: Vec<watchlist_items::Model> = Vec::new();
-    let mut positions = std::collections::HashMap::<(String, String), usize>::new();
+    let mut positions =
+        std::collections::HashMap::<(String, super::super::MediaType), usize>::new();
     for participant in participants {
-        let mode = if participant.custom {
-            ItemOrderMode::Custom
-        } else {
-            ItemOrderMode::Release
-        };
-        for item in load_items(connection, participant.id, mode).await? {
-            let key = (item.tmdb_id.clone(), item.media_type.clone());
+        for item in load_items(connection, participant.id, participant.item_order_mode).await? {
+            let key = (item.tmdb_id.clone(), item.media_type);
             if let Some(position) = positions.get(&key).copied() {
                 merged[position].is_watched |= item.is_watched;
             } else {

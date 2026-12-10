@@ -212,7 +212,7 @@ impl LineupEditorView {
     pub(crate) fn from_entries(
         lineup_id: Option<i64>,
         draft: LineupEditorDraft,
-        watchlists: impl IntoIterator<Item = (i64, String, usize)>,
+        watchlists: impl IntoIterator<Item = (i64, String, i64)>,
         name_error: Option<String>,
         general_error: Option<String>,
     ) -> Self {

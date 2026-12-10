@@ -197,7 +197,10 @@ pub(super) async fn valid_watchlists<C: ConnectionTrait>(
     {
         return Ok(false);
     }
-    Ok(storage::existing_watchlist_count(connection, watchlist_ids).await? == watchlist_ids.len())
+    Ok(
+        storage::existing_watchlist_count(connection, watchlist_ids).await?
+            == watchlist_ids.len() as u64,
+    )
 }
 
 pub(super) fn resolve_complete_order(

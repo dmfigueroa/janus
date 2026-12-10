@@ -140,7 +140,7 @@ impl Watchlists {
     /// Returns database failures, including a rejected recency write.
     pub async fn rotate_card(&self, command: RotateCard) -> Result<RotateOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some((paused_at, previous_position, stored_mode)) =
+        let Some((paused_at, previous_position, mode)) =
             watchlists::Entity::find_by_id(command.watchlist_id)
                 .select_only()
                 .columns([
@@ -148,7 +148,7 @@ impl Watchlists {
                     watchlists::Column::LastWatchedAt,
                     watchlists::Column::ItemOrderMode,
                 ])
-                .into_tuple::<(Option<String>, Option<String>, String)>()
+                .into_tuple::<(Option<String>, Option<String>, ItemOrderMode)>()
                 .one(&transaction)
                 .await?
         else {
@@ -159,7 +159,6 @@ impl Watchlists {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Inactive);
         }
-        let mode = ItemOrderMode::from_stored(&stored_mode)?;
         let next_id = mode
             .apply_order(
                 watchlist_items::Entity::find()

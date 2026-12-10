@@ -5,8 +5,8 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i64,
-    pub kind: String,
-    pub system_key: Option<String>,
+    pub kind: super::lineup_kind::LineupKind,
+    pub system_key: Option<super::system_lineup_key::SystemLineupKey>,
     pub name: String,
     pub enabled: bool,
     pub rank: i64,

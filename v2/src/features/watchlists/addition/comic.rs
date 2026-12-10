@@ -139,7 +139,7 @@ async fn persist_issues(
     }
 }
 
-fn added_message(count: u32, existing_count: usize) -> String {
+fn added_message(count: u64, existing_count: usize) -> String {
     let prefix = if existing_count > 0 { "new " } else { "" };
     let label = if count == 1 { "issue" } else { "issues" };
     format!("Added {count} {prefix}{label} to watchlist")
@@ -167,7 +167,7 @@ async fn existing_issue_ids(
         .select_only()
         .column(watchlist_items::Column::TmdbId)
         .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::MediaType.eq("comic"))
+        .filter(watchlist_items::Column::MediaType.eq(MediaType::Comic))
         .filter(watchlist_items::Column::Source.eq("comicvine"))
         .filter(watchlist_items::Column::ParentId.eq(parent_id))
         .into_tuple()

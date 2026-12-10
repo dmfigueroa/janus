@@ -9,24 +9,13 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 use super::ItemOrderMode;
-use super::MediaType;
 use super::Watchlists;
 use super::storage;
 use super::summary::{self, SummarySelection, WatchlistSummary};
 
-/// One watchlist row without derived statistics.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WatchlistRecord {
-    pub id: i64,
-    pub name: String,
-    pub description: Option<String>,
-    pub item_order_mode: ItemOrderMode,
-    pub created_at: String,
-    pub updated_at: Option<String>,
-    pub last_watched_at: Option<String>,
-    pub last_item_added_at: Option<String>,
-    pub paused_at: Option<String>,
-}
+pub use crate::database::entities::{
+    watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord,
+};
 
 impl WatchlistRecord {
     pub(crate) fn compare_recency(&self, other: &Self) -> std::cmp::Ordering {
@@ -40,29 +29,6 @@ impl WatchlistRecord {
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()
     }
-}
-
-/// One stored watchlist item with watched state and metadata decoded.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WatchlistItem {
-    pub id: i64,
-    pub watchlist_id: i64,
-    pub tmdb_id: String,
-    pub source: String,
-    pub media_type: MediaType,
-    pub title: String,
-    pub parent_id: Option<String>,
-    pub parent_title: Option<String>,
-    pub season: Option<i64>,
-    pub episode: Option<String>,
-    pub poster_path: Option<String>,
-    pub release_date: Option<String>,
-    pub vote_average: Option<f64>,
-    pub runtime: Option<i64>,
-    pub custom_rank: Option<i64>,
-    pub is_watched: bool,
-    pub authors: Option<Vec<String>>,
-    pub added_at: String,
 }
 
 impl WatchlistItem {

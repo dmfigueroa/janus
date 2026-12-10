@@ -21,8 +21,8 @@ pub enum WatchlistLifecycle {
 /// Derived counts, progress, next unwatched item and cover metadata.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistStats {
-    pub total_items: usize,
-    pub watched_items: usize,
+    pub total_items: i64,
+    pub watched_items: i64,
     pub progress: u64,
     pub next_unwatched: Option<WatchlistItem>,
     pub cover_image: Option<String>,
@@ -93,8 +93,8 @@ impl SummarySelection {
 
 /// Builds summary state from stored counts and selected items.
 pub fn build_stats(
-    total_items: usize,
-    watched_items: usize,
+    total_items: i64,
+    watched_items: i64,
     selection: SummarySelection,
 ) -> WatchlistStats {
     WatchlistStats {
@@ -109,16 +109,18 @@ pub fn build_stats(
 
 /// Derives summary state from an already loaded detail item snapshot.
 pub fn stats_from_items(items: &[WatchlistItem]) -> WatchlistStats {
-    let watched_items = items.iter().filter(|item| item.is_watched).count();
+    let (total_items, watched_items) = items.iter().fold((0, 0), |(total, watched), item| {
+        (total + 1, watched + i64::from(item.is_watched))
+    });
     let next_unwatched = items.iter().find(|item| item.is_unwatched()).cloned();
     build_stats(
-        items.len(),
+        total_items,
         watched_items,
         SummarySelection::new(next_unwatched, items.first()),
     )
 }
 
-pub fn progress(total_items: usize, watched_items: usize) -> u64 {
+pub fn progress(total_items: i64, watched_items: i64) -> u64 {
     if total_items == 0 {
         0
     } else if total_items == watched_items {

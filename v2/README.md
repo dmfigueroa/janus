@@ -36,6 +36,11 @@ SQLite busy timeout. V2 owns migrations via `sea-orm-migration` and runs queries
 entities and `sea_query` builders (keeping raw SQL for the frozen `baseline.sql` DDL and
 authors triggers: SQLite CHECK constraints forbid subqueries, and sea-query has no trigger builder). The database directory must be mounted, including WAL/SHM sidecars.
 
+Watchlist records and items reuse SeaORM entity models. Media types, item order modes, lineup
+kinds, and system keys are active enums; authors use a typed JSON collection. SQLite aggregate
+columns remain `i64`; SeaORM count and affected-row results remain `u64` through their feature
+and presentation contracts.
+
 - `/`: Watch Now when the database is ready, rendering a Split Index & Decision Board over enabled automatic and custom lineups in configured `rank` order with pure HTML/HTMX links and CSS (no custom Watch Now JS): a lineup picker with 3-poster previews (sticky left rail on desktop, 2-column launcher with `All lineups` back link on mobile), a focused 3-option decision stage for the active lineup (featured Top Pick card with explicit `Mark watched` / `Skip turn` actions plus Options 2–3, collapsible upcoming chips for positions 4–6, custom heading links, `View all` when a custom lineup has more than six eligible lists), `?lineup=` selection pushed via `hx-push-url` and preserved across HTMX watch/skip/undo swaps, and a `Customize` link to `/rotations`. The smoke page remains only when no database is configured.
 - `/rotations`: Manage Lineups page for creating, editing, enabling/disabling, deleting, and reordering automatic and custom lineups (`GET/POST /rotations`, `GET /rotations/new`, `POST /rotations/enable`, `POST /rotations/reorder`, `GET/POST /rotations/custom/{id}/edit`, `GET/POST /rotations/custom/{id}/delete`) with pointer, keyboard, and arrow controls, live status announcements, and failed-save reconciliation.
 - `/rotations/custom/{id}`: custom lineup detail showing all eligible members in global recency order with `Edit lineup` dialog and HTMX card rotation, pause, skip, and undo (`404` for system, non-positive, or missing IDs).
@@ -121,7 +126,7 @@ Sortable lifecycle and swap protection scoped to its subtree. Release-order page
 timeline markup and do not register reorder behavior.
 
 Watchlist read state is split by responsibility. `item_order.rs` owns stored order-mode
-decoding and the ordering SQL shared by reads and reorder; private `storage.rs` decodes rows
+decoding and the ordering SQL shared by reads and reorder; private `storage.rs` returns typed SeaORM entity models
 and runs focused item queries; `summary.rs` owns progress, next-unwatched and cover
 selection; `snapshot.rs` composes typed records, detail snapshots and summary reads and owns
 their transactions. Summary reads use counts plus selected rows instead of loading every

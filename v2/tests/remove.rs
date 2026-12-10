@@ -257,27 +257,27 @@ async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_cus
 
     assert_eq!(
         lists.parent_removal_preview(41, "show-1").await.unwrap(),
-        ParentRemovalPreview {
+        Some(ParentRemovalPreview {
             count: 2,
             watched_count: 1,
-        }
+        })
     );
     assert_eq!(
         lists.parent_removal_preview(42, "vol-77").await.unwrap(),
-        ParentRemovalPreview {
+        Some(ParentRemovalPreview {
             count: 2,
             watched_count: 1,
-        }
+        })
     );
     assert_eq!(
         lists
             .parent_removal_preview(42, custom_parent)
             .await
             .unwrap(),
-        ParentRemovalPreview {
+        Some(ParentRemovalPreview {
             count: 2,
             watched_count: 1,
-        }
+        })
     );
 
     assert_eq!(
@@ -291,10 +291,10 @@ async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_cus
     // Watchlist 42's show-1 item remains untouched.
     assert_eq!(
         lists.parent_removal_preview(42, "show-1").await.unwrap(),
-        ParentRemovalPreview {
+        Some(ParentRemovalPreview {
             count: 1,
             watched_count: 1,
-        }
+        })
     );
 
     assert_eq!(

@@ -6,7 +6,6 @@
 
 use super::storage::{immediate, next_rotation_position, update_watchlists};
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
-use crate::database::Watchlist as WatchlistRow;
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
@@ -78,7 +77,7 @@ impl Watchlists {
         ];
         if let Some(mode) = input.item_order_mode {
             columns.push(watchlists::Column::ItemOrderMode);
-            exprs.push(Expr::val(mode.as_str()));
+            exprs.push(Expr::val(mode));
         }
         let mut insert = Query::insert();
         insert
@@ -91,7 +90,7 @@ impl Watchlists {
             .query_one(&insert)
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
-        let record = super::storage::record(WatchlistRow::from_query_result(&row, "")?)?;
+        let record = watchlists::Model::from_query_result(&row, "")?;
         transaction.commit().await?;
         Ok(record)
     }
@@ -128,7 +127,7 @@ impl Watchlists {
             update = update.col_expr(watchlists::Column::Description, Expr::val(value));
         }
         if let Some(mode) = changes.item_order_mode {
-            update = update.col_expr(watchlists::Column::ItemOrderMode, Expr::val(mode.as_str()));
+            update = update.col_expr(watchlists::Column::ItemOrderMode, Expr::val(mode));
         }
         update.exec(&transaction).await?;
         transaction.commit().await?;

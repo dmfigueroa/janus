@@ -111,9 +111,8 @@ impl Watchlists {
         items.insert(destination_index, moved);
         let changed_ranks = items
             .iter()
-            .enumerate()
-            .filter_map(|(index, (item_id, current_rank))| {
-                let next_rank = (index + 1) as i64;
+            .zip(1_i64..)
+            .filter_map(|((item_id, current_rank), next_rank)| {
                 (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
             })
             .collect::<Vec<_>>();

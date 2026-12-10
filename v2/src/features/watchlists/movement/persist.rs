@@ -3,12 +3,12 @@ use std::collections::HashSet;
 use crate::database::entities::watchlist_items;
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    QueryFilter, QuerySelect, Set, sea_query::Expr,
+    QueryFilter, Set, sea_query::Expr,
 };
 
 use super::{MoveFailure, MoveSource};
 use crate::features::watchlists::{
-    ItemOrderMode, WatchlistRecord,
+    ItemOrderMode, MediaType, WatchlistRecord,
     addition::{InsertionIntent, InsertionPosition},
     storage::stamp_last_added,
 };
@@ -76,11 +76,13 @@ async fn select_parent(
     Ok(Ok(rows))
 }
 
+#[derive(sea_orm::DerivePartialModel)]
+#[sea_orm(entity = "watchlist_items::Entity", from_query_result)]
 struct DestinationRow {
     id: i64,
-    rank: Option<i64>,
+    custom_rank: Option<i64>,
     tmdb_id: String,
-    media_type: String,
+    media_type: MediaType,
 }
 
 pub(super) async fn move_rows(
@@ -89,37 +91,21 @@ pub(super) async fn move_rows(
     items: &[watchlist_items::Model],
     insertion: &InsertionIntent,
 ) -> Result<Result<(), MoveFailure>, DbErr> {
-    let rows: Vec<(i64, Option<i64>, String, String)> = ItemOrderMode::Custom
+    let existing: Vec<DestinationRow> = ItemOrderMode::Custom
         .apply_order(
             watchlist_items::Entity::find()
-                .select_only()
-                .columns([
-                    watchlist_items::Column::Id,
-                    watchlist_items::Column::CustomRank,
-                    watchlist_items::Column::TmdbId,
-                    watchlist_items::Column::MediaType,
-                ])
                 .filter(watchlist_items::Column::WatchlistId.eq(destination.id)),
         )
-        .into_tuple()
+        .into_partial_model()
         .all(transaction)
         .await?;
-    let existing: Vec<DestinationRow> = rows
-        .into_iter()
-        .map(|(id, rank, tmdb_id, media_type)| DestinationRow {
-            id,
-            rank,
-            tmdb_id,
-            media_type,
-        })
-        .collect();
     let identities: HashSet<_> = existing
         .iter()
-        .map(|row| (row.tmdb_id.as_str(), row.media_type.as_str()))
+        .map(|row| (row.tmdb_id.as_str(), row.media_type))
         .collect();
     if items
         .iter()
-        .any(|item| identities.contains(&(item.tmdb_id.as_str(), item.media_type.as_str())))
+        .any(|item| identities.contains(&(item.tmdb_id.as_str(), item.media_type)))
     {
         return Ok(Err(MoveFailure::Duplicate));
     }
@@ -134,12 +120,12 @@ pub(super) async fn move_rows(
     } else {
         None
     };
-    for (offset, item) in items.iter().enumerate() {
+    for (offset, item) in (0_i64..).zip(items) {
         transfer(
             transaction,
             item,
             destination.id,
-            first_rank.map(|rank| rank + offset as i64),
+            first_rank.map(|rank| rank + offset),
         )
         .await?;
     }
@@ -157,7 +143,9 @@ fn insertion_index(
         InsertionPosition::End => Ok(existing.len()),
         InsertionPosition::Before | InsertionPosition::After => existing
             .iter()
-            .position(|row| Some(row.id) == insertion.reference_item_id && row.rank.is_some())
+            .position(|row| {
+                Some(row.id) == insertion.reference_item_id && row.custom_rank.is_some()
+            })
             .map(|index| index + usize::from(position == InsertionPosition::After))
             .ok_or(MoveFailure::InvalidReference(insertion.reference_item_id)),
     }
@@ -171,7 +159,7 @@ async fn renumber(
 ) -> Result<(), DbErr> {
     for (index, row) in existing.iter().enumerate() {
         let rank = (index + 1 + if index >= insertion_index { count } else { 0 }) as i64;
-        if row.rank != Some(rank) {
+        if row.custom_rank != Some(rank) {
             watchlist_items::Entity::update_many()
                 .col_expr(watchlist_items::Column::CustomRank, Expr::val(rank))
                 .filter(watchlist_items::Column::Id.eq(row.id))

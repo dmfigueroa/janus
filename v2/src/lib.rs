@@ -5,7 +5,10 @@ mod database;
 pub mod integrations;
 mod pwa;
 pub use assets::{EmbeddedAsset, asset_url, static_assets};
-pub use database::open_database;
+pub use database::{
+    entities::{authors::Authors, lineup_kind::LineupKind},
+    open_database,
+};
 pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;

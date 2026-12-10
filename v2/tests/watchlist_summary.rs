@@ -26,7 +26,7 @@ fn item(id: i64, watched: bool, poster: Option<&str>, media: MediaType) -> Watch
     }
 }
 
-fn summary(total_items: usize, watched_items: usize, paused_at: Option<&str>) -> WatchlistSummary {
+fn summary(total_items: i64, watched_items: i64, paused_at: Option<&str>) -> WatchlistSummary {
     WatchlistSummary {
         watchlist: WatchlistRecord {
             id: 1,

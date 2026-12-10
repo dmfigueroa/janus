@@ -81,7 +81,7 @@ impl WriteFailure {
 pub enum WatchlistWriteResult {
     Added {
         message: String,
-        affected_count: u32,
+        affected_count: u64,
     },
     Duplicate {
         message: String,
@@ -118,7 +118,7 @@ impl WatchlistWriteResult {
         }
     }
 
-    pub fn affected_count(&self) -> u32 {
+    pub fn affected_count(&self) -> u64 {
         match self {
             Self::Added { affected_count, .. } => *affected_count,
             _ => 0,
@@ -134,7 +134,7 @@ impl WatchlistWriteResult {
 
     /// v1 `addedItemsResult`. A zero count uses `unchanged` instead of `added`.
     pub fn from_count(
-        affected_count: u32,
+        affected_count: u64,
         added_message: impl Into<String>,
         unchanged: Unchanged,
     ) -> Self {

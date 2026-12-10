@@ -3,45 +3,13 @@
 
 use crate::database::entities::watchlist_items;
 use sea_orm::{
-    DbErr, EntityTrait, Order, QueryOrder, Select,
+    EntityTrait, Order, QueryOrder, Select,
     sea_query::{Expr, ExprTrait, SimpleExpr, WindowStatement},
 };
 
-/// Stored `item_order_mode`, validated at startup to be one of two values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemOrderMode {
-    Release,
-    Custom,
-}
+pub use crate::database::entities::item_order_mode::ItemOrderMode;
 
 impl ItemOrderMode {
-    /// Decodes a stored `item_order_mode` value.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the stored text is neither `release` nor `custom`.
-    pub fn from_stored(value: &str) -> Result<Self, DbErr> {
-        Self::parse(value)
-            .ok_or_else(|| DbErr::Custom(format!("Unsupported watchlist item order mode: {value}")))
-    }
-
-    /// Parses an order mode supplied by a web or MCP caller.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "release" => Some(Self::Release),
-            "custom" => Some(Self::Custom),
-            _ => None,
-        }
-    }
-
-    /// The stored value for this mode.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Release => "release",
-            Self::Custom => "custom",
-        }
-    }
-
     pub(crate) fn order_exprs(self) -> Vec<SimpleExpr> {
         let release_date_missing = Expr::case(
             Expr::col(watchlist_items::Column::ReleaseDate)
