@@ -1,0 +1,26 @@
+<div id="item-move-options-wrap">
+  {% if destinations.is_empty() %}
+  <p class="item-move-empty" id="item-move-no-matches" role="status">
+    {% if query.is_empty() %}No other watchlists available{% else %}No matching watchlists{% endif %}
+  </p>
+  {% else %}
+  <div class="item-move-options" role="group" aria-label="Destination watchlists">
+    {% for destination in destinations %}
+    <label data-move-destination="{{ destination.name }}">
+      <input
+        type="radio"
+        name="destinationWatchlistId"
+        value="{{ destination.id }}"
+        data-custom="{{ destination.custom }}"
+        {% if destination.is_selected(selected_id) %}checked{% endif %}
+        required
+      />
+      <span>
+        <strong dir="auto" title="{{ destination.name }}">{{ destination.name }}</strong>
+        <small>{{ destination.total_items_label() }} item{% if destination.total_items != 1 %}s{% endif %}</small>
+      </span>
+    </label>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

@@ -85,6 +85,7 @@ pub(super) struct DetailView {
     notice_items: String,
     has_notice: bool,
     watchlists: Vec<ListChoice>,
+    selected_id: Option<i64>,
     has_lists: bool,
 }
 
@@ -232,7 +233,7 @@ pub(super) fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -
         .parse::<f64>()
         .ok()
         .filter(|rating| *rating > 0.0);
-    let watchlists = last_added_choices(summaries);
+    let watchlists = last_added_choices(summaries.iter().map(|summary| &summary.watchlist));
     let (notice_media, notice_items) = addition_notice(&query.media_type);
     DetailView {
         provider: query.provider.clone(),
@@ -262,6 +263,7 @@ pub(super) fn detail_view(query: &DetailQuery, summaries: &[WatchlistSummary]) -
         notice_media: notice_media.unwrap_or("").to_owned(),
         notice_items: notice_items.unwrap_or("").to_owned(),
         has_lists: !watchlists.is_empty(),
+        selected_id: None,
         watchlists,
     }
 }

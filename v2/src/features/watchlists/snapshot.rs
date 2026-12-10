@@ -29,6 +29,13 @@ pub struct WatchlistRecord {
 }
 
 impl WatchlistRecord {
+    pub(crate) fn compare_recency(&self, other: &Self) -> std::cmp::Ordering {
+        self.last_watched_at
+            .cmp(&other.last_watched_at)
+            .then_with(|| self.created_at.cmp(&other.created_at))
+            .then_with(|| self.id.cmp(&other.id))
+    }
+
     /// Whether this watchlist is currently paused.
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()

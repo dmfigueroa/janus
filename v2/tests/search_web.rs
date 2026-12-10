@@ -172,7 +172,7 @@ async fn search_web_nav_shell_no_tmdb_calls() {
     assert!(page.contains("hx-sync=\"#search-screen:replace\""));
     assert!(page.contains("Movies"));
     assert!(page.contains("aria-selected=\"true\""));
-    assert!(page.contains("/static/search-dialog.js"));
+    assert!(page.contains("/static/search-sheet-swipe.js"));
     assert!(page.contains("type=\"module\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
@@ -336,14 +336,15 @@ async fn search_web_detail_sheet_tv_markup() {
     assert!(detail.contains("all available episodes"));
     assert!(detail.contains("hx-post=\"/search/add\""));
     assert!(detail.contains("commandfor=\"search-dialog\""));
-    assert!(detail.contains("data-watchlist-combobox"));
-    assert!(detail.contains("role=\"combobox\""));
-    assert!(detail.contains("id=\"search-watchlist-listbox\""));
+    assert!(detail.contains("id=\"search-watchlist-input\""));
+    assert!(detail.contains("hx-get=\"/search/watchlists\""));
+    assert!(detail.contains("id=\"search-watchlist-options\""));
     assert!(detail.contains("name=\"watchlistId\""));
     assert!(detail.contains("search-meta-badge"));
     assert!(detail.contains("search-meta-star"));
-    assert!(!detail.contains("aria-selected=\"true\""));
-    assert!(detail.contains("search-add-submit\" disabled"));
+    let options_start = detail.find("id=\"search-watchlist-options\"").unwrap();
+    assert!(!detail[options_start..].contains("checked"));
+    assert!(detail.contains("search-add-submit\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 
@@ -381,10 +382,36 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let custom_option = detail.find("data-value=\"41\"").unwrap();
-    let release_option = detail.find("data-value=\"42\"").unwrap();
+    let custom_option = detail.find("value=\"41\"").unwrap();
+    let release_option = detail.find("value=\"42\"").unwrap();
     assert!(release_option < custom_option, "last added list first");
-    assert!(!detail.contains("aria-selected=\"true\""));
+    let options_start = detail.find("id=\"search-watchlist-options\"").unwrap();
+    assert!(!detail[options_start..].contains("checked"));
+
+    let (status, _, filtered) = send(
+        &harness.app,
+        "GET",
+        "/search/watchlists?q=caf%C3%A9&watchlistId=41",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(filtered.contains("Café"));
+    assert!(filtered.contains("value=\"41\""));
+    assert!(filtered.contains("checked"));
+    assert!(!filtered.contains("value=\"42\""));
+
+    let (status, _, none_found) = send(
+        &harness.app,
+        "GET",
+        "/search/watchlists?q=nomatch",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(none_found.contains("No watchlists match."));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 
@@ -457,8 +484,10 @@ async fn search_web_add_htmx_success_and_db_row() {
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(body.is_empty());
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-reswap"], "none");
+    assert!(body.contains("Added to watchlist"));
+    assert!(body.contains("hx-swap-oob=\"outerHTML\""));
     let trigger = headers["hx-trigger"].to_str().unwrap();
     assert!(trigger.contains("search-added"));
     assert!(trigger.contains("Added to watchlist"));
@@ -501,7 +530,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(harness.transport.calls().len(), 1);
 
     let (status, _, duplicate) = send(
@@ -687,7 +716,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
         &form_body,
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(
         headers["hx-trigger"]
             .to_str()

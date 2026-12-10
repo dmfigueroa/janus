@@ -1,0 +1,44 @@
+{% include "lineup-editor-watchlists.html" %}
+<p
+  id="lineup-selected-count"
+  class="lineup-watchlists-count"
+  aria-live="polite"
+  data-lineup-selected-count
+  hx-swap-oob="outerHTML"
+>
+  {{ form.selected_count }} selected
+</p>
+{% if reset_filters %}
+<input
+  id="lineup-watchlist-search"
+  name="search"
+  type="search"
+  form="lineup-watchlist-filter-form"
+  value=""
+  placeholder="Search your lists"
+  autocomplete="off"
+  enterkeyhint="search"
+  data-lineup-search
+  hx-get="/rotations/editor-watchlists"
+  hx-trigger="input changed delay:150ms, search"
+  hx-target="#lineup-watchlists-results"
+  hx-swap="outerHTML"
+  hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-selected-only"
+  hx-sync="#lineup-watchlists-results:abort"
+  hx-swap-oob="outerHTML"
+/>
+<input
+  id="lineup-selected-only"
+  name="selectedOnly"
+  value="true"
+  type="checkbox"
+  data-lineup-selected-only
+  hx-get="/rotations/editor-watchlists"
+  hx-trigger="change"
+  hx-target="#lineup-watchlists-results"
+  hx-swap="outerHTML"
+  hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search"
+  hx-sync="#lineup-watchlists-results:abort"
+  hx-swap-oob="outerHTML"
+/>
+{% endif %}

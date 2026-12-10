@@ -3,7 +3,7 @@ use crate::http::{Representation, ResponseFormat};
 use askama::Template;
 use axum::{
     Json,
-    http::{HeaderName, HeaderValue, StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use serde_json::json;
@@ -60,14 +60,33 @@ fn json_status(result: &WatchlistWriteResult) -> StatusCode {
 }
 
 fn saved(message: &str) -> Response {
-    let trigger = json!({"search-added": {"message": message}}).to_string();
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Ok(header_value) = HeaderValue::from_str(&trigger) {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), header_value);
+    let trigger = json!({
+        "dialog-close": "#search-dialog",
+        "search-added": {"message": message}
+    })
+    .to_string();
+    crate::http::htmx_notice_response(Some(&trigger), message)
+}
+
+pub(super) fn render_status(
+    format: ResponseFormat,
+    status: StatusCode,
+    template: impl Template,
+) -> Response {
+    match template.render() {
+        Ok(markup) => vary(format, (status, Html(markup)).into_response()),
+        Err(error) => {
+            eprintln!("Search render failed: {error}");
+            vary(
+                format,
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Unable to render search.",
+                )
+                    .into_response(),
+            )
+        }
     }
-    response
 }
 
 pub(super) fn render(format: ResponseFormat, template: impl Template) -> Response {

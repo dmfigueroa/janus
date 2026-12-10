@@ -101,8 +101,16 @@ pub fn database_router_with_providers(
                 get(features::lineups::web::new_lineup_form),
             )
             .route(
+                "/rotations/editor-watchlists",
+                get(features::lineups::web::editor_watchlists),
+            )
+            .route(
                 "/rotations/enable",
                 axum::routing::post(features::lineups::web::enable_lineup_submit),
+            )
+            .route(
+                "/rotations/move",
+                axum::routing::post(features::lineups::web::move_lineup_submit),
             )
             .route(
                 "/rotations/reorder",
@@ -125,6 +133,10 @@ pub fn database_router_with_providers(
             .route(
                 "/watchlists",
                 get(features::watchlists::web::list).post(features::watchlists::web::create),
+            )
+            .route(
+                "/watchlists/poster-preview",
+                get(features::watchlists::web::poster_preview),
             )
             .route(
                 "/watchlists/sections/{section}",
@@ -206,6 +218,7 @@ pub fn database_router_with_providers(
             )
             .route("/search", get(features::search::web::search))
             .route("/search/detail", get(features::search::web::detail))
+            .route("/search/watchlists", get(features::search::web::watchlists))
             .route(
                 "/search/custom",
                 axum::routing::post(features::search::web::prepare_custom_item),

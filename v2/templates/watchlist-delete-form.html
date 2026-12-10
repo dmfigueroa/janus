@@ -27,6 +27,8 @@
         class="delete-copy-button"
         aria-label="Copy watchlist name"
         data-watchlist-delete-copy
+        data-copy-text="{{ form.name }}"
+        data-copy-status="#watchlist-delete-copy-status"
       >
         <svg
           class="copy-icon"
@@ -59,7 +61,7 @@
         </svg>
       </button>
     </div>
-    <p class="delete-copy-status" role="status" data-watchlist-delete-copy-status></p>
+    <p id="watchlist-delete-copy-status" class="delete-copy-status" role="status" data-watchlist-delete-copy-status></p>
     <div class="form-field">
       <label for="watchlist-delete-confirm">Type the watchlist name to confirm</label>
       <input
@@ -69,12 +71,16 @@
         autocorrect="off"
         spellcheck="false"
         enterkeyhint="done"
+        required
+        pattern="{{ form.confirm_pattern }}"
+        title="Type the exact watchlist name to confirm."
         autofocus
         data-watchlist-delete-confirm
       />
     </div>
   </div>
   <p
+    id="watchlist-delete-error"
     class="form-error"
     role="alert"
     data-watchlist-delete-error
@@ -90,7 +96,7 @@
     >
       Cancel
     </button>
-    <button type="submit" class="button-danger" data-watchlist-delete-submit disabled>
+    <button type="submit" class="button-danger" data-watchlist-delete-submit>
       <span class="submit-label-idle">Delete watchlist</span>
       <span class="submit-label-busy" aria-hidden="true">Deleting…</span>
     </button>

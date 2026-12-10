@@ -5,13 +5,13 @@ use super::super::dialog::{
 use super::super::write::UpdateOutcome;
 use super::{failure, json_response};
 use crate::http::{
-    FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other, see_other_owned,
-    with_api_vary,
+    FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request, see_other,
+    see_other_owned, with_api_vary,
 };
 use askama::Template;
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 #[derive(Template)]
@@ -22,15 +22,11 @@ struct FormFragment<'a> {
 
 fn saved_response(title: &'static str, mode: &'static str) -> Response {
     let trigger = serde_json::json!({
-        "watchlist-saved": {"mode": mode, "message": title}
+        "watchlist-saved": {"mode": mode, "message": title},
+        "dialog-close": "#watchlist-dialog"
     })
     .to_string();
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-trigger"),
-        HeaderValue::from_str(&trigger).unwrap(),
-    );
-    with_api_vary(response)
+    htmx_notice_response(Some(&trigger), title)
 }
 
 fn form_failure(form: WatchlistForm, status: StatusCode) -> Response {

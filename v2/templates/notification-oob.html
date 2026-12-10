@@ -1,4 +1,10 @@
-<div id="notification" hx-swap-oob="innerHTML">
+<div
+  id="notification"
+  class="notification{% if notice.undo.is_some() %} has-undo{% endif %}"
+  role="status"
+  aria-live="polite"
+  hx-swap-oob="outerHTML"
+>
   <span
     class="notification-content"
     data-dismiss-ms="{% if notice.undo.is_some() %}8000{% else %}5000{% endif %}"

@@ -1,5 +1,5 @@
 const postUrl = "/watchlists/41/items/101/watched?unwatched=false";
-const requestAttributes = `hx-post="${postUrl}" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML" hx-sync="closest .timeline:queue"`;
+const requestAttributes = `hx-post="${postUrl}" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML" hx-sync="closest .timeline:queue" hx-indicator="closest .timeline" hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"`;
 
 const states = {
   true: {
@@ -40,7 +40,8 @@ function progress(label) {
 function page(watched) {
   const recovery =
     '<span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML" hx-sync=".timeline:queue"></span>';
-  return `<main>${progress(states[watched].progress)}${recovery}${timeline(watched)}</main>`;
+  const banner = '<p id="request-error" role="alert" hidden></p>';
+  return `<main>${progress(states[watched].progress)}${recovery}${timeline(watched)}${banner}</main>`;
 }
 
 function fragment(watched) {

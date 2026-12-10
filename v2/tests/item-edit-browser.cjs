@@ -5,12 +5,16 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
-const { patchHtmlDialogElement, patchXPathEvaluate } = require("./jsdom-polyfills.cjs");
-const { dialogModules } = require("./dialog-browser-modules.cjs");
+const {
+  patchCssEscape,
+  patchHtmlDialogElement,
+  patchXPathEvaluate,
+} = require("./jsdom-polyfills.cjs");
+const { evalDialogEntry } = require("./dialog-browser-modules.cjs");
 const root = path.resolve(__dirname, "..");
 
 function itemRow(id, title) {
-  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
+  return `<article data-item-id="${id}"><div class="item-content"><h3>${title}</h3></div><div class="item-controls"><div class="item-actions" data-item-actions="${id}"><button type="button" class="item-actions-trigger" data-item-actions-trigger="${id}" aria-label="More actions for ${title}" popovertarget="item-actions-menu-${id}">...</button><div id="item-actions-menu-${id}" class="item-actions-menu" popover="auto"><button type="button" class="item-action-button" commandfor="item-edit-dialog" command="show-modal" data-item-edit-open="${id}" popovertarget="item-actions-menu-${id}" popovertargetaction="hide" hx-get="/watchlists/41/items/${id}/edit" hx-target="#item-edit-form" hx-select="#item-edit-form" hx-swap="outerHTML" hx-sync="#item-edit-dialog:replace" hx-vals="unset">Edit</button></div></div></div></article>`;
 }
 
 function detailHtml(rowsHtml, query = "") {
@@ -18,66 +22,46 @@ function detailHtml(rowsHtml, query = "") {
 }
 
 function editFormHtml() {
-  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/101" hx-post="/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" placeholder="YYYY-MM-DD or YYYY" /><button type="button" data-clear-release-date>Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" /><div data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/current.jpg" alt="Poster preview for Movie" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button><button type="submit">Save</button></footer></form>`;
+  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/101" hx-post="/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" /><button type="button" data-clear-release-date data-clear-target="#item-edit-release-date">Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" hx-get="/watchlists/poster-preview" hx-trigger="input" hx-target="#item-edit-poster-preview" hx-swap="outerHTML" /><div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/current.jpg" alt="Poster preview" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close">Cancel</button><button type="submit">Save</button></footer></form>`;
 }
 
 function patchDom(window) {
+  patchCssEscape(window);
   patchXPathEvaluate(window);
   patchHtmlDialogElement(window);
 }
 
-function installItemEditModules(window) {
-  window.eval(dialogModules("static/item-edit-fields.js", "static/item-edit-dialog.js"));
-}
-
-function openStandalone(markup) {
-  const dom = new JSDOM(markup, {
+test("edit dialog opens via commandfor, clears date, blocks cancel while pending, and restores menu trigger focus", () => {
+  const dom = new JSDOM(detailHtml(itemRow(101, "Movie")), {
     url: "https://janus.example/watchlists/41",
     runScripts: "outside-only",
   });
-  patchDom(dom.window);
-  installItemEditModules(dom.window);
-  const click = (element) =>
-    element.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
-  const emit = (type, detail) =>
-    dom.window.document.dispatchEvent(new dom.window.CustomEvent(type, { bubbles: true, detail }));
-  return { dom, window: dom.window, click, emit };
-}
-
-test("edit dialog opens with native autofocus, updates no-referrer preview, clears date, and restores trigger focus", () => {
-  const { dom, window, click, emit } = openStandalone(detailHtml(itemRow(101, "Movie")));
+  const { window } = dom;
+  patchDom(window);
+  evalDialogEntry(window);
   const trigger = window.document.querySelector('[data-item-actions-trigger="101"]');
-  click(window.document.querySelector('[data-item-edit-open="101"]'));
+  window.document.querySelector('[data-item-edit-open="101"]').click();
   window.document.getElementById("item-edit-form").outerHTML = editFormHtml();
-  emit("htmx:afterSwap", { target: window.document.getElementById("item-edit-form") });
+  window.document.dispatchEvent(
+    new window.CustomEvent("htmx:afterSwap", {
+      bubbles: true,
+      detail: { target: window.document.getElementById("item-edit-form") },
+    }),
+  );
 
   const dialog = window.document.getElementById("item-edit-dialog");
   assert.equal(dialog.open, true);
   assert.equal(window.document.activeElement.id, "item-edit-title");
 
-  const posterInput = window.document.getElementById("item-edit-poster");
-  const previewWrap = dialog.querySelector("[data-poster-preview-wrap]");
-  const previewImg = dialog.querySelector("[data-poster-preview]");
-  assert.equal(previewImg.getAttribute("referrerpolicy"), "no-referrer");
-
-  posterInput.value = "/replacement.jpg";
-  posterInput.dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.equal(previewWrap.hidden, false);
-  assert.equal(previewImg.getAttribute("src"), "https://image.tmdb.org/t/p/w500/replacement.jpg");
-
-  posterInput.value = "http://insecure.example/poster.jpg";
-  posterInput.dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.equal(previewWrap.hidden, true);
-  assert.equal(previewImg.hasAttribute("src"), false);
-
-  posterInput.value = "https://images.example/safe.jpg";
-  posterInput.dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.equal(previewWrap.hidden, false);
-  assert.equal(previewImg.getAttribute("src"), "https://images.example/safe.jpg");
-
-  click(dialog.querySelector("[data-clear-release-date]"));
+  dialog.querySelector("[data-clear-release-date]").click();
   assert.equal(window.document.getElementById("item-edit-release-date").value, "");
   assert.equal(window.document.activeElement.id, "item-edit-release-date");
+
+  const pending = window.document.getElementById("item-edit-form-pending");
+  pending.classList.add("htmx-request");
+  dialog.requestClose();
+  assert.equal(dialog.open, true);
+  pending.classList.remove("htmx-request");
 
   dialog.requestClose();
   assert.equal(dialog.open, false);
@@ -85,70 +69,47 @@ test("edit dialog opens with native autofocus, updates no-referrer preview, clea
   dom.window.close();
 });
 
-test("in-flight htmx-request blocks cancel and transport failure retains drafts with role=alert", () => {
-  const { dom, window, click, emit } = openStandalone(detailHtml(itemRow(101, "Movie")));
-  click(window.document.querySelector('[data-item-edit-open="101"]'));
-  window.document.getElementById("item-edit-form").outerHTML = editFormHtml();
-  const form = window.document.getElementById("item-edit-form");
-  emit("htmx:afterSwap", { target: form });
-
-  const dialog = window.document.getElementById("item-edit-dialog");
-  const pending = window.document.getElementById("item-edit-form-pending");
-  window.document.getElementById("item-edit-title").value = "Unsaved Draft";
-  pending.classList.add("htmx-request");
-  dialog.requestClose();
-  assert.equal(dialog.open, true);
-
-  pending.classList.remove("htmx-request");
-  emit("htmx:responseError", { elt: form });
-  assert.equal(dialog.open, true);
-  assert.equal(window.document.getElementById("item-edit-title").value, "Unsaved Draft");
-  assert.equal(
-    window.document.getElementById("item-edit-form-error").textContent,
-    "Failed to save changes. Please try again.",
-  );
-  dialog.requestClose();
-  assert.equal(dialog.open, false);
-  dom.window.close();
-});
-
-function createEditServer(refreshedRows, query) {
-  return http.createServer((request, response) => {
+test("real HTMX edit updates poster preview from server, closes via dialog-close, and refreshes detail view", async () => {
+  const server = http.createServer((request, response) => {
+    if (request.url.startsWith("/watchlists/poster-preview")) {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(
+        '<div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/replacement.jpg" referrerpolicy="no-referrer" /></div>',
+      );
+      return;
+    }
     if (request.url.endsWith("/edit")) {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(editFormHtml());
       return;
     }
     if (request.method === "POST") {
-      response.writeHead(204, {
+      response.writeHead(200, {
+        "Content-Type": "text/html",
+        "HX-Reswap": "none",
         "HX-Trigger": JSON.stringify({
-          "watchlist-item-saved": {
-            watchlistId: 41,
-            watchlistItemId: 101,
-            message: "Changes saved successfully",
-          },
+          "watchlist-item-saved": { watchlistId: 41, watchlistItemId: 101 },
+          "dialog-close": "#item-edit-dialog",
         }),
       });
-      response.end();
+      response.end(
+        '<div id="notification" hx-swap-oob="outerHTML">Changes saved successfully</div>',
+      );
       return;
     }
     response.writeHead(200, { "Content-Type": "text/html" });
-    response.end(detailHtml(refreshedRows, query));
+    response.end(detailHtml(itemRow(101, "Edited Movie")));
   });
-}
-
-async function runHtmxEdit({ refreshedRows, query, expectedFocusId }) {
-  const server = createEditServer(refreshedRows, query);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dom = new JSDOM(detailHtml(itemRow(101, "Movie"), query), {
-    url: `http://127.0.0.1:${server.address().port}/watchlists/41?query=${query}`,
+  const dom = new JSDOM(detailHtml(itemRow(101, "Movie")), {
+    url: `http://127.0.0.1:${server.address().port}/watchlists/41`,
     runScripts: "outside-only",
   });
   try {
     const { window } = dom;
     patchDom(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    installItemEditModules(window);
+    evalDialogEntry(window);
     await new Promise((resolve) => window.setTimeout(resolve, 20));
     const formSettled = new Promise((resolve) =>
       window.document.addEventListener("htmx:afterSettle", resolve, { once: true }),
@@ -156,6 +117,18 @@ async function runHtmxEdit({ refreshedRows, query, expectedFocusId }) {
     window.document.querySelector('[data-item-edit-open="101"]').click();
     await formSettled;
     assert.equal(window.document.getElementById("item-edit-dialog").open, true);
+
+    const previewSettled = new Promise((resolve) =>
+      window.document.addEventListener("htmx:afterSettle", resolve, { once: true }),
+    );
+    const posterInput = window.document.getElementById("item-edit-poster");
+    posterInput.value = "/replacement.jpg";
+    posterInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await previewSettled;
+    assert.equal(
+      window.document.querySelector("[data-poster-preview]").getAttribute("src"),
+      "https://image.tmdb.org/t/p/w500/replacement.jpg",
+    );
 
     const refreshSettled = new Promise((resolve) => {
       const listener = (event) => {
@@ -170,22 +143,14 @@ async function runHtmxEdit({ refreshedRows, query, expectedFocusId }) {
       .getElementById("item-edit-form")
       .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     await refreshSettled;
-    await new Promise((resolve) => window.setTimeout(resolve, 20));
     assert.equal(window.document.getElementById("item-edit-dialog").open, false);
-    const active = window.document.activeElement;
-    assert.equal(active.getAttribute("data-item-actions-trigger") || active.id, expectedFocusId);
+    assert.equal(
+      window.document.getElementById("notification").textContent,
+      "Changes saved successfully",
+    );
+    assert.equal(window.document.querySelector("h3").textContent, "Edited Movie");
   } finally {
     dom.window.close();
     await new Promise((resolve) => server.close(resolve));
   }
-}
-
-test("real HTMX save reconciles detail view and restores focus to edited row trigger", () =>
-  runHtmxEdit({ refreshedRows: itemRow(101, "Edited Movie"), query: "", expectedFocusId: "101" }));
-
-test("real HTMX save falls back to search input when edited row moves out of active filter", () =>
-  runHtmxEdit({
-    refreshedRows: '<p role="status">No items match these filters.</p>',
-    query: "Movie",
-    expectedFocusId: "query",
-  }));
+});

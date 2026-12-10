@@ -8,128 +8,57 @@ const { patchHtmlDialogElement } = require("./jsdom-polyfills.cjs");
 const root = path.resolve(__dirname, "..");
 const readStatic = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-function captureTimers(window) {
-  const scheduled = [];
-  window.setTimeout = (callback, delay) => {
-    const entry = { callback, delay, cleared: false };
-    scheduled.push(entry);
-    return scheduled.length;
-  };
-  window.clearTimeout = (id) => {
-    const entry = scheduled[id - 1];
-    if (entry) entry.cleared = true;
-  };
-  return scheduled;
-}
-
-function evalNotification(window) {
-  const source = readStatic("static/notification.js").replace(/^export\s+/gm, "");
-  return window.eval(`(() => {\n${source}\nreturn { showNotification };\n})()`);
-}
-
-test("toast pauses dismiss on hover, focus, and hidden tab, and stays mounted on innerHTML OOB swaps", () => {
-  const dom = new JSDOM(
-    '<!doctype html><html><body><div id="notification" class="notification" role="status" hidden></div></body></html>',
-    { url: "https://janus.example/", runScripts: "outside-only" },
-  );
-  const { window } = dom;
-  const scheduled = captureTimers(window);
-  let hiddenTab = false;
-  Object.defineProperty(window.document, "visibilityState", {
-    configurable: true,
-    get: () => (hiddenTab ? "hidden" : "visible"),
-  });
-  evalNotification(window);
-
-  const notification = window.document.getElementById("notification");
-  notification.innerHTML =
-    '<span class="notification-content" data-dismiss-ms="8000"><button id="undo">Undo</button></span>';
-  notification.dispatchEvent(new window.CustomEvent("htmx:oobAfterSwap", { bubbles: true }));
-  assert.equal(notification.hidden, false);
-  assert.equal(scheduled.at(-1).delay, 8000);
-
-  notification.dispatchEvent(new window.Event("pointerenter"));
-  assert.equal(scheduled.at(-1).cleared, true);
-  notification.dispatchEvent(new window.Event("pointerleave"));
-  assert.equal(scheduled.at(-1).cleared, false);
-
-  notification.dispatchEvent(new window.Event("focusin"));
-  assert.equal(scheduled.at(-1).cleared, true);
-  notification.dispatchEvent(new window.Event("focusout"));
-  assert.equal(scheduled.at(-1).cleared, false);
-
-  hiddenTab = true;
-  window.document.dispatchEvent(new window.Event("visibilitychange"));
-  assert.equal(scheduled.at(-1).cleared, true);
-  hiddenTab = false;
-  window.document.dispatchEvent(new window.Event("visibilitychange"));
-  assert.equal(scheduled.at(-1).cleared, false);
-
-  scheduled.at(-1).callback();
-  assert.equal(notification.hidden, true);
-  dom.window.close();
+test("toast lifecycle uses OOB outerHTML swaps and CSS animation pause on hover and focus", () => {
+  const template = fs.readFileSync(path.join(root, "templates/notification-oob.html"), "utf8");
+  const css = readStatic("static/app.css");
+  assert.ok(template.includes('hx-swap-oob="outerHTML"'));
+  assert.ok(template.includes("has-undo"));
+  assert.ok(css.includes("@keyframes notification-lifecycle"));
+  assert.ok(css.includes("#notification:hover,\n#notification:focus-within"));
+  assert.ok(css.includes("animation-play-state: paused;"));
 });
 
-test("watched progress bar previews optimistically and updates in place on OOB swap", () => {
+test("mobile focus card collapses via IntersectionObserver sentinel without FLIP morph JS", () => {
   const dom = new JSDOM(
     `<!doctype html><html><body>
-      <div id="watchlist-progress" data-watched="1" data-total="2">
-        <div class="watchlist-progress-labels"><span class="watchlist-progress-count">1/2 Watched</span><span class="watchlist-progress-percent">50% Complete</span></div>
-        <div class="progress-track" aria-valuenow="50"><div class="progress-fill" style="--progress: 0.50"></div></div>
-      </div>
-      <div class="timeline"><article data-item-id="9"><h3>Pilot</h3><button class="item-status" hx-vals='{"isWatched":true}'></button></article></div>
+      <main class="watchlist">
+        <form class="watchlist-toolbar"></form>
+        <div class="watchlist-queue">
+          <div id="queue-focus">
+            <div class="queue-focus-sentinel"></div>
+            <watchlist-focus-card><aside class="queue-focus"></aside></watchlist-focus-card>
+          </div>
+        </div>
+      </main>
     </body></html>`,
     { url: "https://janus.example/watchlists/1", runScripts: "outside-only" },
   );
   const { window } = dom;
-  window.eval(readStatic("static/watched.js"));
-  const fill = window.document.querySelector(".progress-fill");
-  const button = window.document.querySelector(".item-status");
-
-  window.document.dispatchEvent(
-    new window.CustomEvent("htmx:beforeRequest", { bubbles: true, detail: { elt: button } }),
-  );
-  assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
-  assert.equal(fill.classList.contains("complete"), true);
-  assert.equal(
-    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
-    "100",
-  );
-
-  window.document.dispatchEvent(
-    new window.CustomEvent("htmx:afterRequest", {
-      bubbles: true,
-      detail: { elt: button, successful: false },
-    }),
-  );
-  assert.equal(fill.style.getPropertyValue("--progress"), "0.50");
-  assert.equal(fill.classList.contains("complete"), false);
-  assert.equal(
-    window.document.querySelector(".progress-track").getAttribute("aria-valuenow"),
-    "50",
-  );
-
-  window.document.querySelector("article").classList.remove("is-watched");
-  window.document.dispatchEvent(
-    new window.CustomEvent("htmx:beforeRequest", { bubbles: true, detail: { elt: button } }),
-  );
-  assert.equal(fill.style.getPropertyValue("--progress"), "1.00");
-  assert.equal(fill.classList.contains("complete"), true);
-
-  const incoming = window.document.createElement("div");
-  incoming.innerHTML = `<div id="watchlist-progress" data-watched="2" data-total="2">
-    <div class="watchlist-progress-labels"><span>2/2 Watched</span><span>100% Complete</span></div>
-    <div class="progress-track" aria-valuenow="100"><div class="progress-fill complete" style="--progress: 1.00"></div></div>
-  </div>`;
-  const oob = new window.CustomEvent("htmx:oobBeforeSwap", {
-    bubbles: true,
-    cancelable: true,
-    detail: { target: window.document.getElementById("watchlist-progress"), fragment: incoming },
+  let observerCallback = null;
+  window.matchMedia = () => ({ matches: true });
+  window.IntersectionObserver = class {
+    constructor(callback) {
+      observerCallback = callback;
+    }
+    observe() {}
+    disconnect() {}
+  };
+  window.document.querySelector(".watchlist-toolbar").getBoundingClientRect = () => ({
+    height: 64,
   });
-  window.document.dispatchEvent(oob);
-  assert.equal(oob.defaultPrevented, true);
-  assert.equal(window.document.querySelector(".progress-fill"), fill);
-  assert.match(window.document.getElementById("watchlist-progress").textContent, /2\/2 Watched/);
+  window.document.querySelector("watchlist-focus-card").getBoundingClientRect = () => ({
+    height: 140,
+  });
+  window.eval(readStatic("static/watchlist-focus-card.js"));
+
+  const card = window.document.querySelector("watchlist-focus-card");
+  assert.equal(card.hasAttribute("data-collapsed"), false);
+  observerCallback([{ isIntersecting: false, boundingClientRect: { top: 40 } }]);
+  assert.equal(card.hasAttribute("data-collapsed"), true);
+  observerCallback([{ isIntersecting: true, boundingClientRect: { top: 80 } }]);
+  assert.equal(card.hasAttribute("data-collapsed"), false);
+  assert.equal(fs.existsSync(path.join(root, "static/watchlist-focus-morph.js")), false);
+  assert.equal(fs.existsSync(path.join(root, "static/watched.js")), false);
   dom.window.close();
 });
 

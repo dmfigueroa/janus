@@ -109,9 +109,12 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
         )
         .await
         .unwrap();
-    assert_eq!(moved.status(), StatusCode::NO_CONTENT);
-    let trigger = moved.headers()["hx-trigger"].to_str().unwrap();
-    let event: Value = serde_json::from_str(trigger).unwrap();
+    assert_eq!(moved.status(), StatusCode::OK);
+    assert_eq!(moved.headers()["hx-reswap"], "none");
+    let trigger = moved.headers()["hx-trigger"].to_str().unwrap().to_owned();
+    let html = body_text(moved).await;
+    assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
+    let event: Value = serde_json::from_str(&trigger).unwrap();
     assert!(
         event["watchlist-item-moved"]["message"]
             .as_str()

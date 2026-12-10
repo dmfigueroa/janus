@@ -76,7 +76,12 @@
       {% endfor %}
     </ol>
   </div>
-  <p class="merge-note" role="note" data-merge-note>{{form.note}}</p>
+  <p class="merge-note merge-note-new" role="note" data-merge-note="new">
+    Items will be combined into a new watchlist. All selected source watchlists will be removed.
+  </p>
+  <p class="merge-note merge-note-existing" role="note" data-merge-note="existing">
+    Items will be combined into the selected target. Other selected watchlists will be removed.
+  </p>
   <fieldset class="merge-destination">
     <label>
       <input type="radio" name="targetMode" value="new" {% if form.mode_new %}checked{% endif %} />

@@ -100,6 +100,8 @@
             hx-select-oob="#queue-focus"
             hx-swap="innerHTML"
             hx-sync="closest .timeline:queue"
+            hx-indicator="closest .timeline"
+            hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
             hx-vals='{"isWatched":true,"updateWatchlistRecency":false}'
           >
             Mark watched without updating list
@@ -108,6 +110,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-edit-dialog"
+            command="show-modal"
             data-item-edit-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
@@ -123,6 +127,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-remove-dialog"
+            command="show-modal"
             data-item-remove-open="item"
             data-item-remove-id="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
@@ -139,6 +145,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-move-dialog"
+            command="show-modal"
             data-item-move-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
@@ -155,6 +163,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-remove-dialog"
+            command="show-modal"
             data-item-remove-open="parent"
             data-item-remove-id="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
@@ -171,6 +181,8 @@
           <button
             type="button"
             class="item-action-button"
+            commandfor="item-move-dialog"
+            command="show-modal"
             data-item-move-open="{{row.id}}"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
@@ -197,6 +209,8 @@
         hx-select-oob="#queue-focus"
         hx-swap="innerHTML"
         hx-sync="closest .timeline:queue"
+        hx-indicator="closest .timeline"
+        hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
         hx-vals='{"isWatched":{% if row.watched %}false{% else %}true{% endif %},"updateWatchlistRecency":true}'
       >
         <svg

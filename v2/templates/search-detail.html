@@ -66,6 +66,15 @@
   <p>{{ view.overview }}</p>
   {% endif %} {% if view.has_lists %}
   <form
+    id="search-watchlist-filter"
+    hidden
+    hx-get="/search/watchlists"
+    hx-target="#search-watchlist-options"
+    hx-swap="outerHTML"
+    hx-include="#search-add-form input[name='watchlistId']:checked"
+    hx-sync="#search-watchlist-options:abort"
+  ></form>
+  <form
     id="search-add-form"
     class="search-add-form dialog-form"
     hx-post="/search/add"
@@ -82,102 +91,35 @@
     <input type="hidden" name="releaseDate" value="{{ view.release_date }}" />
     <p class="search-add-label">Add to Watchlist</p>
     <div class="search-add-row">
-      <div class="search-watchlist" data-watchlist-combobox>
+      <div class="search-watchlist">
         <label class="search-add-label" id="search-watchlist-field-label" for="search-watchlist-input"
           >Watchlist</label
         >
         <input
-          type="hidden"
-          id="search-watchlist"
-          name="watchlistId"
-          value=""
-          data-watchlist-value
-          data-order=""
-        />
-        <input
           id="search-watchlist-input"
-          type="text"
-          role="combobox"
-          data-watchlist-input
-          aria-labelledby="search-watchlist-field-label"
-          aria-autocomplete="list"
-          aria-expanded="false"
-          aria-controls="search-watchlist-listbox"
+          type="search"
+          name="q"
+          form="search-watchlist-filter"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Select a watchlist..."
+          enterkeyhint="search"
+          placeholder="Search watchlists..."
           value=""
+          hx-get="/search/watchlists"
+          hx-trigger="input changed delay:150ms, search"
+          hx-target="#search-watchlist-options"
+          hx-swap="outerHTML"
+          hx-include="#search-add-form input[name='watchlistId']:checked"
+          hx-sync="#search-watchlist-options:abort"
         />
-        <span class="search-watchlist-indicators">
-          <button
-            type="button"
-            class="search-watchlist-clear"
-            data-watchlist-clear
-            aria-label="Clear watchlist"
-            hidden
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            >
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="search-watchlist-trigger"
-            data-watchlist-trigger
-            aria-label="Open watchlist list"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
-          </button>
-        </span>
-        <ul
-          id="search-watchlist-listbox"
-          class="search-watchlist-listbox"
-          role="listbox"
-          data-watchlist-listbox
-          hidden
-        >
-          {% for list in view.watchlists %}
-          <li
-            role="option"
-            id="search-watchlist-option-{{ list.id }}"
-            data-value="{{ list.id }}"
-            data-order="{% if list.custom %}custom{% else %}release{% endif %}"
-            aria-selected="false"
-          >
-            {{ list.name }}
-          </li>
-          {% endfor %}
-        </ul>
-        <p class="search-watchlist-empty" data-watchlist-empty hidden>No watchlists match.</p>
+        {% let watchlists = &view.watchlists %}{% let selected_id = &view.selected_id %}{% include "search-watchlist-options.html" %}
       </div>
-      <button type="submit" class="button-primary search-add-submit" disabled>
+      <button type="submit" class="button-primary search-add-submit">
         <span class="search-submit-label">Add</span>
         <span id="search-add-indicator" class="htmx-indicator">Adding...</span>
       </button>
     </div>
-    <fieldset id="search-insertion" data-custom="false" hidden disabled>
+    <fieldset id="search-insertion">
       <legend>Insert in custom order</legend>
       <p>Choose where this item should land in the watchlist's manual sequence.</p>
       <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>

@@ -1,0 +1,16 @@
+<div
+  id="item-edit-poster-preview"
+  class="poster-preview-wrap"
+  data-poster-preview-wrap
+  {% if poster_preview_url.is_none() %}hidden{% endif %}
+>
+  <img
+    class="poster-preview"
+    data-poster-preview
+    {% if let Some(url) = poster_preview_url %}src="{{url}}"{% endif %}
+    alt="Poster preview"
+    width="96"
+    height="144"
+    referrerpolicy="no-referrer"
+  />
+</div>

@@ -21,7 +21,7 @@ function browse(cards) {
 }
 
 function page(cards) {
-  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main><watchlist-merge><header><h1 data-merge-title>My Lists</h1><button type="button" data-merge-enter>Merge lists</button><button type="button" data-merge-cancel hidden>Cancel</button><button type="button" data-merge-open hidden disabled>Merge</button><p data-merge-totals>2 watchlists, 3 items</p><p data-merge-hint hidden>Select watchlists to merge</p></header><watchlist-browser><form id="watchlist-search" hx-get="/watchlists" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML" hx-trigger="submit"><input id="query" name="query" /></form>${browse(cards)}</watchlist-browser><dialog id="watchlist-merge-dialog" class="dialog" closedby="any"><form id="watchlist-merge-loader" hidden method="get" action="/watchlists/merge" hx-get="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML"></form><form id="watchlist-merge-form" class="dialog-form"></form></dialog></watchlist-merge></main><span id="watchlist-refresh" hidden hx-get="/watchlists" hx-trigger="watchlist-saved from:body" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML"></span><div id="notification" role="status" hidden></div></body></html>`;
+  return `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body><main><watchlist-merge><header><h1 data-merge-title>My Lists</h1><button type="button" data-merge-enter>Merge lists</button><button type="button" data-merge-cancel>Cancel</button><button type="button" commandfor="watchlist-merge-dialog" command="show-modal" data-merge-open disabled>Merge</button><p data-merge-totals>2 watchlists, 3 items</p><p data-merge-hint>Select watchlists to merge</p></header><watchlist-browser><form id="watchlist-search" hx-get="/watchlists" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML" hx-trigger="submit"><input id="query" name="query" /></form>${browse(cards)}</watchlist-browser><dialog id="watchlist-merge-dialog" class="dialog" closedby="any"><form id="watchlist-merge-loader" hidden method="get" action="/watchlists/merge" hx-get="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML"></form><form id="watchlist-merge-form" class="dialog-form"></form></dialog></watchlist-merge></main><span id="watchlist-refresh" hidden hx-get="/watchlists" hx-trigger="watchlist-saved from:body" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML"></span><div id="notification" role="status" hidden></div></body></html>`;
 }
 
 function hxDisabledElt(templateName) {
@@ -58,17 +58,6 @@ function readBody(request) {
   });
 }
 
-function installCommand(win, doc) {
-  doc.addEventListener("click", (event) => {
-    const button =
-      event.target instanceof win.Element
-        ? event.target.closest("[command='request-close']")
-        : null;
-    if (!button) return;
-    doc.getElementById(button.getAttribute("commandfor"))?.requestClose();
-  });
-}
-
 async function withPage(handler, run) {
   const server = http.createServer((request, response) => handler(request, response));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -81,8 +70,8 @@ async function withPage(handler, run) {
     patchHtmlDialogElement(dom.window);
     patchCssEscape(dom.window);
     dom.window.eval(readStatic("static/vendor/htmx.min.js"));
+    dom.window.eval(readStatic("static/app.js"));
     dom.window.eval(readStatic("static/watchlist-merge.js"));
-    installCommand(dom.window, dom.window.document);
     await new Promise((resolve) => dom.window.setTimeout(resolve, 20));
     await run(dom.window, dom.window.document);
   } finally {

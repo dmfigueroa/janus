@@ -197,10 +197,16 @@ async fn web_edit_item_htmx_save_triggers_saved() {
         )
         .await
         .unwrap();
-    assert_eq!(htmx_saved.status(), StatusCode::NO_CONTENT);
+    assert_eq!(htmx_saved.status(), StatusCode::OK);
+    assert_eq!(htmx_saved.headers()["hx-reswap"], "none");
     assert_eq!(htmx_saved.headers()["vary"], "HX-Request, Accept");
     let trigger: Value =
         serde_json::from_str(htmx_saved.headers()["hx-trigger"].to_str().unwrap()).unwrap();
+    assert!(
+        body(htmx_saved)
+            .await
+            .contains("Changes saved successfully")
+    );
     assert_eq!(trigger["watchlist-item-saved"]["watchlistId"], 41);
     assert_eq!(trigger["watchlist-item-saved"]["watchlistItemId"], 101);
 
@@ -355,7 +361,7 @@ async fn web_edit_item_v1_reads_edited_items() {
         )
         .await
         .unwrap();
-    assert_eq!(htmx_saved.status(), StatusCode::NO_CONTENT);
+    assert_eq!(htmx_saved.status(), StatusCode::OK);
 
     let prg_clear = app
         .oneshot(

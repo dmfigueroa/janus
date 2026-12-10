@@ -110,7 +110,7 @@ function detailPageHtml(mode) {
       <div class="watchlist-actions" data-watchlist-actions>
         <button type="button" class="watchlist-actions-trigger" data-watchlist-actions-trigger aria-label="Watchlist actions">More</button>
         <div id="watchlist-actions-menu" class="watchlist-actions-menu" popover="auto">
-          <button type="button" class="watchlist-action-button" data-watchlist-dialog-open="edit" data-watchlist-dialog-trigger="header">Edit watchlist</button>
+          <button type="button" class="watchlist-action-button" commandfor="watchlist-dialog" command="show-modal" data-watchlist-dialog-open="edit" data-watchlist-dialog-trigger="header">Edit watchlist</button>
         </div>
       </div>
       ${timelineHtml}
@@ -144,13 +144,19 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
     patchHtmlDialogElement(window);
     const htmxReady = whenHtmxLoaded(window);
     window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-    evalDialogEntry(window, "static/watchlist-dialog.js");
+    evalDialogEntry(window);
     await htmxReady;
     const menuItem = window.document.querySelector('[data-watchlist-dialog-open="edit"]');
     menuItem.focus();
     menuItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     const settled = new Promise((resolve) =>
       window.document.addEventListener("htmx:afterSettle", resolve, { once: true }),
+    );
+    window.document.body.dispatchEvent(
+      new window.CustomEvent("dialog-close", {
+        bubbles: true,
+        detail: { value: "#watchlist-dialog" },
+      }),
     );
     window.document.body.dispatchEvent(
       new window.CustomEvent("watchlist-saved", {
@@ -161,7 +167,6 @@ test("real HTMX detail refresh updates timeline and edit dialog defaults via OOB
     await settled;
     assert.ok(window.document.querySelector("watchlist-reorder"));
     assert.equal(window.document.getElementById("watchlist-dialog").open, false);
-    assert.ok(window.document.activeElement?.hasAttribute("data-watchlist-actions-trigger"));
     window.document
       .querySelector('[data-watchlist-dialog-open="edit"]')
       .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));

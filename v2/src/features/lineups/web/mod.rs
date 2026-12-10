@@ -6,9 +6,11 @@ mod responses;
 
 pub(crate) use delete::{delete_lineup_form, delete_lineup_submit};
 pub(crate) use editor::{
-    create_lineup_submit, edit_lineup_form, edit_lineup_submit, new_lineup_form,
+    create_lineup_submit, edit_lineup_form, edit_lineup_submit, editor_watchlists, new_lineup_form,
 };
-pub(crate) use manage::{enable_lineup_submit, manage_lineups_page, reorder_lineups_submit};
+pub(crate) use manage::{
+    enable_lineup_submit, manage_lineups_page, move_lineup_submit, reorder_lineups_submit,
+};
 
 use super::view::{CustomLineupView, WatchNowView};
 use super::{CustomLineup, Lineup, LineupReference, read_lineup, read_lineups};

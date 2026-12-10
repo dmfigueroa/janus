@@ -49,7 +49,7 @@
         hx-target="#lineup-reorder"
         hx-swap="innerHTML"
         hx-sync="#lineup-reorder:queue all"
-        hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+        hx-disabled-elt="#lineup-reorder button"
         data-lineup-enable-form
       >
         <input type="hidden" name="reference" value="{{ row.reference_token }}" />
@@ -71,11 +71,19 @@
       </form>
       <div class="lineup-row-actions">
         <button
+          id="lineup-move-up-{{ row.key }}"
           type="button"
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} up"
           data-lineup-move="-1"
-          {% if !row.can_move_up %}disabled{% endif %}
+          {% if row.can_move_up %}
+          hx-post="/rotations/move"
+          hx-vals='{"reference":"{{ row.reference_token }}","direction":"up"}'
+          hx-target="#lineup-reorder"
+          hx-swap="innerHTML"
+          hx-sync="#lineup-reorder:queue all"
+          hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+          {% else %}disabled{% endif %}
         >
           <svg
             aria-hidden="true"
@@ -93,11 +101,19 @@
           </svg>
         </button>
         <button
+          id="lineup-move-down-{{ row.key }}"
           type="button"
           class="lineup-icon-button"
           aria-label="Move {{ row.name }} down"
           data-lineup-move="1"
-          {% if !row.can_move_down %}disabled{% endif %}
+          {% if row.can_move_down %}
+          hx-post="/rotations/move"
+          hx-vals='{"reference":"{{ row.reference_token }}","direction":"down"}'
+          hx-target="#lineup-reorder"
+          hx-swap="innerHTML"
+          hx-sync="#lineup-reorder:queue all"
+          hx-disabled-elt="#lineup-reorder input, #lineup-reorder button"
+          {% else %}disabled{% endif %}
         >
           <svg
             aria-hidden="true"
@@ -118,9 +134,12 @@
         <button
           type="button"
           class="lineup-edit-button"
+          commandfor="lineup-editor-dialog"
+          command="show-modal"
           hx-get="/rotations/custom/{{ row.custom_id }}/edit?surface=manage"
           hx-target="#lineup-editor-form"
           hx-swap="outerHTML"
+          hx-sync="#lineup-editor-dialog:replace"
           data-lineup-editor-open="edit-{{ row.custom_id }}"
         >
           Edit
@@ -128,16 +147,21 @@
         <button
           type="button"
           class="lineup-delete-button"
+          commandfor="lineup-delete-dialog"
+          command="show-modal"
           hx-get="/rotations/custom/{{ row.custom_id }}/delete"
           hx-target="#lineup-delete-form"
           hx-swap="outerHTML"
+          hx-sync="#lineup-delete-dialog:replace"
           data-lineup-delete-open="delete-{{ row.custom_id }}"
         >
           Delete
         </button>
         {% endif %}
       </div>
-      <p class="lineup-row-error" role="alert" data-lineup-row-error hidden></p>
+      {% if let Some(error) = row.row_error %}
+      <p class="lineup-row-error" role="alert" data-lineup-row-error>{{ error }}</p>
+      {% endif %}
     </div>
   </li>
   {% endfor %}

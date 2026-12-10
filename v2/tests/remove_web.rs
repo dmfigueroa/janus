@@ -153,7 +153,8 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
         )
         .await
         .unwrap();
-    assert_eq!(htmx_submit.status(), StatusCode::NO_CONTENT);
+    assert_eq!(htmx_submit.status(), StatusCode::OK);
+    assert_eq!(htmx_submit.headers()["hx-reswap"], "none");
     let trigger: Json = serde_json::from_str(
         htmx_submit
             .headers()
@@ -163,6 +164,11 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
             .unwrap(),
     )
     .unwrap();
+    assert!(
+        body_text(htmx_submit)
+            .await
+            .contains("Removed item from watchlist.")
+    );
     assert_eq!(
         trigger["watchlist-item-removed"]["message"],
         json!("Removed item from watchlist.")
@@ -277,7 +283,8 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
         )
         .await
         .unwrap();
-    assert_eq!(submit.status(), StatusCode::NO_CONTENT);
+    assert_eq!(submit.status(), StatusCode::OK);
+    assert_eq!(submit.headers()["hx-reswap"], "none");
     let trigger: Json = serde_json::from_str(
         submit
             .headers()
@@ -287,6 +294,11 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
             .unwrap(),
     )
     .unwrap();
+    assert!(
+        body_text(submit)
+            .await
+            .contains("Removed 2 items from watchlist.")
+    );
     assert_eq!(
         trigger["watchlist-item-removed"]["message"],
         json!("Removed 2 items from watchlist.")

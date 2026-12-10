@@ -25,7 +25,7 @@ test("selection survives a browse swap and the merge control stays disabled unde
       doc.querySelector("[data-merge-enter]").click();
       assert.equal(doc.querySelector("[data-merge-title]").textContent, "0 selected");
       assert.equal(doc.querySelector("[data-merge-open]").disabled, true);
-      assert.equal(doc.querySelector("[data-merge-hint]").hidden, false);
+      assert.equal(merge.hasAttribute("data-selecting"), true);
       doc.querySelector('.merge-toggle-input[value="41"]').click();
       assert.equal(doc.querySelector("[data-merge-open]").disabled, true);
       doc.querySelector('.merge-toggle-input[value="42"]').click();
@@ -42,7 +42,6 @@ test("selection survives a browse swap and the merge control stays disabled unde
 
       doc.querySelector("[data-merge-cancel]").click();
       assert.equal(doc.querySelector("[data-merge-title]").textContent, "My Lists");
-      assert.equal(doc.querySelector("[data-merge-enter]").hidden, false);
       assert.equal(merge.hasAttribute("data-selecting"), false);
     },
   );
@@ -76,7 +75,8 @@ test("dialog reorders, keeps a failed draft, locks pending controls, and reconci
         response
           .writeHead(200, {
             "content-type": "text/html",
-            "hx-trigger": '{"merge-finished":true,"watchlist-saved":{"mode":"merge"}}',
+            "hx-trigger":
+              '{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}',
           })
           .end(shell);
         return;
@@ -98,28 +98,7 @@ test("dialog reorders, keeps a failed draft, locks pending controls, and reconci
       assert.deepEqual(rows, ["42", "41"]);
       assert.equal(doc.querySelector('[aria-label="Move Beta up"]').disabled, true);
 
-      doc.querySelector("#watchlist-merge-form").requestSubmit();
-      assert.equal(
-        doc.querySelector("[data-merge-error]").textContent,
-        "Please enter a name for the new watchlist",
-      );
-      assert.equal(dialog.open, true);
-
       doc.querySelector("#new-watchlist-name").value = "Queue";
-      doc.querySelector('input[value="new"]').checked = false;
-      doc.querySelector('input[value="existing"]').checked = true;
-      doc.querySelector("#merge-target-watchlist").value = "";
-      doc
-        .querySelector("#watchlist-merge-form")
-        .dispatchEvent(new win.Event("change", { bubbles: true }));
-      doc.querySelector("#watchlist-merge-form").requestSubmit();
-      assert.equal(
-        doc.querySelector("[data-merge-error]").textContent,
-        "Please select a target watchlist",
-      );
-
-      doc.querySelector('input[value="existing"]').checked = false;
-      doc.querySelector('input[value="new"]').checked = true;
       const failed = settled(doc, (target) => target?.id === "watchlist-merge-form");
       doc.querySelector("#watchlist-merge-form").requestSubmit();
       await failed;
@@ -130,8 +109,9 @@ test("dialog reorders, keeps a failed draft, locks pending controls, and reconci
       const pending = settled(doc);
       doc.querySelector("#watchlist-merge-form").requestSubmit();
       await new Promise((resolve) => win.setTimeout(resolve, 20));
-      assert.equal(doc.querySelector("[data-merge-footer]").getAttribute("aria-busy"), "true");
-      assert.equal(dialog.getAttribute("closedby"), "none");
+      const cancel = new win.Event("cancel", { cancelable: true });
+      dialog.dispatchEvent(cancel);
+      assert.equal(cancel.defaultPrevented, true);
       const pendingControls = [
         ...doc.querySelectorAll(
           "#watchlist-merge-form input, #watchlist-merge-form button, #watchlist-merge-form select",

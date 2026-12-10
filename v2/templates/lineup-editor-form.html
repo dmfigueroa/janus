@@ -3,10 +3,10 @@
   class="dialog-form lineup-editor-form"
   method="post"
   action="{{ form.action }}"
-  novalidate
   hx-post="{{ form.action }}"
   hx-target="#lineup-editor-form"
   hx-swap="outerHTML"
+  hx-include="#lineup-watchlist-search"
   hx-disabled-elt="#lineup-editor-form input:not([disabled]), #lineup-editor-form button:not([disabled])"
   data-lineup-editor-form
 >
@@ -27,6 +27,8 @@
         placeholder="e.g., Weeknights"
         autocomplete="off"
         required
+        pattern=".*\S.*"
+        title="Enter a name for this lineup."
         autofocus
         {% if form.name_error.is_some() %}aria-invalid="true" aria-describedby="lineup-name-error"{% endif %}
       />
@@ -34,10 +36,15 @@
         {% if let Some(error) = form.name_error %}{{ error }}{% endif %}
       </p>
     </div>
-    <lineup-watchlist-filter class="lineup-watchlists-section" role="region" aria-label="Watchlists">
+    <div class="lineup-watchlists-section" role="region" aria-label="Watchlists">
       <div class="lineup-watchlists-header">
         <p class="lineup-watchlists-heading">Watchlists</p>
-        <p class="lineup-watchlists-count" aria-live="polite" data-lineup-selected-count>
+        <p
+          id="lineup-selected-count"
+          class="lineup-watchlists-count"
+          aria-live="polite"
+          data-lineup-selected-count
+        >
           {{ form.selected_count }} selected
         </p>
       </div>
@@ -50,11 +57,18 @@
           id="lineup-watchlist-search"
           name="search"
           type="search"
+          form="lineup-watchlist-filter-form"
           value="{{ form.search }}"
           placeholder="Search your lists"
           autocomplete="off"
           enterkeyhint="search"
           data-lineup-search
+          hx-get="/rotations/editor-watchlists"
+          hx-trigger="input changed delay:150ms, search"
+          hx-target="#lineup-watchlists-results"
+          hx-swap="outerHTML"
+          hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-selected-only"
+          hx-sync="#lineup-watchlists-results:abort"
         />
       </div>
       <label class="lineup-filter-toggle" for="lineup-selected-only">
@@ -65,53 +79,17 @@
           type="checkbox"
           {% if form.selected_only %}checked{% endif %}
           data-lineup-selected-only
+          hx-get="/rotations/editor-watchlists"
+          hx-trigger="change"
+          hx-target="#lineup-watchlists-results"
+          hx-swap="outerHTML"
+          hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search"
+          hx-sync="#lineup-watchlists-results:abort"
         />
         <span>Show selected only</span>
       </label>
-      <div class="lineup-choices-list" data-lineup-choices>
-        {% for choice in form.choices %}
-        <label
-          class="lineup-choice"
-          for="lineup-choice-{{ choice.id }}"
-          data-lineup-choice
-          data-choice-name="{{ choice.name }}"
-          {% if !choice.visible %}hidden{% endif %}
-        >
-          <input
-            id="lineup-choice-{{ choice.id }}"
-            type="checkbox"
-            name="watchlistIds"
-            value="{{ choice.id }}"
-            {% if choice.checked %}checked{% endif %}
-            data-lineup-choice-input
-          />
-          <span class="lineup-choice-text">
-            <span class="lineup-choice-label" dir="auto">{{ choice.name }}</span>
-            <small class="lineup-choice-meta">{{ choice.item_count_label }}</small>
-          </span>
-        </label>
-        {% endfor %}
-      </div>
-      {% if !form.has_watchlists %}
-      <p class="lineup-watchlists-empty">
-        No watchlists yet. You can create this lineup now and add lists later.
-      </p>
-      {% else %}
-      <div
-        class="lineup-choices-empty"
-        data-lineup-no-matches
-        {% if form.has_visible_choices %}hidden{% endif %}
-      >
-        <p class="lineup-watchlists-empty">No watchlists match your filters.</p>
-        <button type="button" class="lineup-clear-filters" data-lineup-clear-filters>
-          Clear filters
-        </button>
-      </div>
-      <p class="lineup-watchlists-later" data-lineup-add-later>
-        You can add watchlists later.
-      </p>
-      {% endif %}
-    </lineup-watchlist-filter>
+      {% include "lineup-editor-watchlists.html" %}
+    </div>
     <p
       id="lineup-editor-error"
       class="form-error"

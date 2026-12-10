@@ -259,7 +259,12 @@ textarea {
   background: var(--accent-strong);
 }
 
-.merge-lists-button[hidden] {
+.merge-lists-button[hidden],
+watchlist-merge:not([data-selecting]) [data-merge-cancel],
+watchlist-merge:not([data-selecting]) [data-merge-open],
+watchlist-merge:not([data-selecting]) [data-merge-hint],
+watchlist-merge[data-selecting] [data-merge-enter],
+watchlist-merge[data-selecting] [data-merge-totals] {
   display: none;
 }
 
@@ -457,7 +462,7 @@ textarea {
   transition: opacity var(--motion-duration) var(--ease-out);
 }
 
-.watchlist-browse[aria-busy="true"] {
+.watchlist-browse.htmx-request {
   opacity: 0.75;
 }
 
@@ -1162,9 +1167,12 @@ button.watchlist-action-button:active:not(:disabled) {
   padding: 0.75rem;
   border: 0.125rem dashed var(--border);
   border-radius: 1.125rem;
+  background: transparent;
   color: var(--fg-muted);
+  font: inherit;
   text-align: center;
   text-decoration: none;
+  cursor: pointer;
   transition:
     transform var(--motion-duration-fast) var(--ease-out),
     border-color var(--motion-duration) var(--ease-out),
@@ -1206,11 +1214,14 @@ button.watchlist-action-button:active:not(:disabled) {
   place-items: center;
   width: 3.5rem;
   height: 3.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-round);
   background: var(--accent);
   color: #ffffff;
   box-shadow: var(--shadow-lg);
   text-decoration: none;
+  cursor: pointer;
   transition:
     transform var(--motion-duration-fast) var(--ease-out),
     background-color var(--motion-duration) ease;
@@ -1439,6 +1450,18 @@ button.watchlist-action-button:active:not(:disabled) {
     padding: var(--size-3);
     border-radius: var(--size-2);
     background: var(--bg-subtle);
+  }
+
+  .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="true"]:checked))
+    .item-move-position,
+  .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="false"]:checked))
+    .item-move-release {
+    display: none;
+  }
+
+  .item-move-form:not(:has(input[name="destinationWatchlistId"]:checked)) .button-primary,
+  .watchlist-delete-form:has(#watchlist-delete-confirm:invalid) .button-danger {
+    opacity: var(--opacity-disabled);
   }
 
   .dialog-header {
@@ -1677,7 +1700,9 @@ button.watchlist-action-button:active:not(:disabled) {
   }
 
   .merge-form:not(:has(input[value="new"]:checked)) .merge-new,
-  .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing {
+  .merge-form:not(:has(input[value="new"]:checked)) .merge-note-new,
+  .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing,
+  .merge-form:not(:has(input[value="existing"]:checked)) .merge-note-existing {
     display: none;
   }
 
@@ -2092,6 +2117,66 @@ button.watchlist-action-button:active:not(:disabled) {
 @media (hover: hover) and (pointer: fine) {
   .notification-action:hover {
     background: var(--accent-strong);
+  }
+}
+
+@keyframes notification-lifecycle {
+  0% {
+    opacity: 0;
+    visibility: visible;
+    transform: translateY(var(--size-2));
+  }
+
+  4%,
+  92% {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(var(--size-2));
+  }
+}
+
+@keyframes notification-lifecycle-reduced {
+  0% {
+    opacity: 0;
+    visibility: visible;
+  }
+
+  4%,
+  92% {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+#notification:not([hidden]):not(:empty) {
+  animation: notification-lifecycle 5000ms var(--ease-out) forwards;
+}
+
+#notification.has-undo:not([hidden]):not(:empty) {
+  animation-duration: 8000ms;
+}
+
+#notification:hover,
+#notification:focus-within {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #notification:not([hidden]):not(:empty) {
+    animation-name: notification-lifecycle-reduced;
   }
 }
 

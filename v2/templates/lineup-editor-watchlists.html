@@ -1,0 +1,58 @@
+<div id="lineup-watchlists-results">
+  <div class="lineup-choices-list" data-lineup-choices>
+    {% for choice in form.choices %}
+    <label
+      class="lineup-choice"
+      for="lineup-choice-{{ choice.id }}"
+      data-lineup-choice
+      data-choice-name="{{ choice.name }}"
+      {% if !choice.visible %}hidden{% endif %}
+    >
+      <input
+        id="lineup-choice-{{ choice.id }}"
+        type="checkbox"
+        name="watchlistIds"
+        value="{{ choice.id }}"
+        {% if choice.checked %}checked{% endif %}
+        data-lineup-choice-input
+        hx-get="/rotations/editor-watchlists"
+        hx-trigger="change"
+        hx-target="#lineup-watchlists-results"
+        hx-swap="outerHTML"
+        hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search, #lineup-selected-only"
+        hx-sync="#lineup-watchlists-results:abort"
+      />
+      <span class="lineup-choice-text">
+        <span class="lineup-choice-label" dir="auto">{{ choice.name }}</span>
+        <small class="lineup-choice-meta">{{ choice.item_count_label }}</small>
+      </span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if !form.has_watchlists %}
+  <p class="lineup-watchlists-empty">
+    No watchlists yet. You can create this lineup now and add lists later.
+  </p>
+  {% else %}
+  <div
+    class="lineup-choices-empty"
+    data-lineup-no-matches
+    {% if form.has_visible_choices %}hidden{% endif %}
+  >
+    <p class="lineup-watchlists-empty">No watchlists match your filters.</p>
+    <button
+      type="button"
+      class="lineup-clear-filters"
+      data-lineup-clear-filters
+      hx-get="/rotations/editor-watchlists?clear=true"
+      hx-target="#lineup-watchlists-results"
+      hx-swap="outerHTML"
+      hx-include="#lineup-editor-form input[name='watchlistIds']"
+      hx-sync="#lineup-watchlists-results:abort"
+    >
+      Clear filters
+    </button>
+  </div>
+  <p class="lineup-watchlists-later" data-lineup-add-later>You can add watchlists later.</p>
+  {% endif %}
+</div>

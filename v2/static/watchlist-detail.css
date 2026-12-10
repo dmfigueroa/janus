@@ -200,13 +200,15 @@
   align-items: center;
   gap: var(--size-1);
   align-self: flex-start;
+  margin: 0;
   padding: var(--size-1);
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-field);
   background: color-mix(in srgb, var(--bg-subtle) 30%, transparent);
 }
 
-button.filter-button {
+.filter-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -225,17 +227,22 @@ button.filter-button {
     background-color var(--motion-duration) ease;
 }
 
-button.filter-button.is-active {
+.filter-button:has(input:focus-visible) {
+  outline: var(--border-size-2) solid var(--accent);
+  outline-offset: var(--border-size-2);
+}
+
+.filter-button:has(input:checked) {
   background: var(--accent-strong);
   color: var(--fg-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button.filter-button:hover {
+  .filter-button:hover {
     background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
 
-  button.filter-button.is-active:hover {
+  .filter-button:has(input:checked):hover {
     background: color-mix(in srgb, var(--accent-strong) 90%, #000000);
   }
 }

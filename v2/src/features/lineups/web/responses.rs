@@ -117,7 +117,7 @@ pub(super) fn json_response(status: StatusCode, body: impl Serialize) -> Respons
     with_api_vary((status, Json(body)).into_response())
 }
 
-fn rejection_status(code: LineupRejectionCode) -> StatusCode {
+pub(super) fn rejection_status(code: LineupRejectionCode) -> StatusCode {
     match code {
         LineupRejectionCode::ValidationError => StatusCode::BAD_REQUEST,
         LineupRejectionCode::NotFound => StatusCode::NOT_FOUND,

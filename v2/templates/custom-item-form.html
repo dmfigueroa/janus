@@ -8,7 +8,6 @@
   hx-swap="outerHTML"
   hx-disabled-elt="#custom-item-dialog button"
   hx-indicator="#custom-item-pending"
-  novalidate
 >
   <fieldset class="dialog-fields">
     <legend class="visually-hidden">Add custom item</legend>
@@ -23,6 +22,7 @@
         placeholder="e.g. My Favorite obscure movie"
         autocomplete="off"
         required
+        pattern=".*\S.*"
         {% if custom_form.year_error == "" %}autofocus{% endif %}
         {% if custom_form.title_error != "" %}aria-invalid="true" aria-describedby="custom-item-title-error"{% endif %}
       />

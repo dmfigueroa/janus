@@ -4,9 +4,6 @@
 %}
 <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::LINEUPS_MANAGE_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::LINEUP_ENABLE_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::LINEUP_EDITOR_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::LINEUP_WATCHLIST_FILTER_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main class="lineups-manage">
   <header class="lineups-manage-header">
@@ -19,9 +16,12 @@
   <button
     type="button"
     class="lineup-create-button"
+    commandfor="lineup-editor-dialog"
+    command="show-modal"
     hx-get="/rotations/new"
     hx-target="#lineup-editor-form"
     hx-swap="outerHTML"
+    hx-sync="#lineup-editor-dialog:replace"
     data-lineup-editor-open="create"
   >
     <svg
@@ -58,15 +58,6 @@
     hidden
     hx-get="/rotations"
     hx-trigger="lineup-saved from:body, lineup-deleted from:body"
-    hx-target="#lineup-reorder"
-    hx-swap="innerHTML"
-    hx-sync="#lineup-reorder:queue all"
-  ></div>
-  <div
-    id="lineups-recovery"
-    hidden
-    hx-get="/rotations"
-    hx-trigger="reconcile"
     hx-target="#lineup-reorder"
     hx-swap="innerHTML"
     hx-sync="#lineup-reorder:queue all"

@@ -13,7 +13,10 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
-    <meta name="htmx-config" content='{"disableInheritance":true}' />
+    <meta
+      name="htmx-config"
+      content='{"disableInheritance":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'
+    />
     <title>{% block title %}Janus{% endblock %}</title>
     <link rel="icon" type="image/png" sizes="48x48" href="{{ crate::assets::FAVICON_PNG_URL }}" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -22,18 +25,11 @@
     {% block styles %}{% endblock %}
     <script defer src="{{ crate::assets::VENDOR_HTMX_MIN_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::APP_JS_URL }}"></script>
-    <script type="module" src="{{ crate::assets::NOTIFICATION_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::PWA_JS_URL }}"></script>
     <script type="importmap">
       {
         "imports": {
-          "@janus/lazy-dialog": "{{ crate::assets::LAZY_DIALOG_JS_URL|safe }}",
-          "@janus/notification": "{{ crate::assets::NOTIFICATION_JS_URL|safe }}",
-          "@janus/request-element": "{{ crate::assets::REQUEST_ELEMENT_JS_URL|safe }}",
-          "@janus/watchlist-focus-morph": "{{ crate::assets::WATCHLIST_FOCUS_MORPH_JS_URL|safe }}",
-          "@janus/watchlist-reorder-groups": "{{ crate::assets::WATCHLIST_REORDER_GROUPS_JS_URL|safe }}",
-          "@janus/item-edit-fields": "{{ crate::assets::ITEM_EDIT_FIELDS_JS_URL|safe }}",
-          "@janus/search-watchlist-combobox": "{{ crate::assets::SEARCH_WATCHLIST_COMBOBOX_JS_URL|safe }}"
+          "@janus/watchlist-reorder-groups": "{{ crate::assets::WATCHLIST_REORDER_GROUPS_JS_URL|safe }}"
         }
       }
     </script>

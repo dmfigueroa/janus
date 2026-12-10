@@ -35,6 +35,8 @@
           <button
             type="button"
             class="watchlist-action-button"
+            commandfor="watchlist-dialog"
+            command="show-modal"
             data-watchlist-dialog-open="edit"
             data-watchlist-dialog-trigger="header"
             popovertarget="watchlist-actions-menu"
@@ -62,6 +64,8 @@
           <button
             type="button"
             class="watchlist-action-button watchlist-action-danger"
+            commandfor="watchlist-delete-dialog"
+            command="show-modal"
             data-watchlist-delete-open
             popovertarget="watchlist-actions-menu"
             popovertargetaction="hide"
@@ -121,7 +125,7 @@
     method="get"
     role="search"
     hx-get="/watchlists/{{view.id}}"
-    hx-trigger="submit, input changed delay:300ms from:#query"
+    hx-trigger="submit, input changed delay:300ms from:#query, change from:input[name='unwatched']"
     hx-target=".timeline"
     hx-select=".timeline"
     hx-select-oob="#queue-focus"
@@ -155,49 +159,30 @@
         enterkeyhint="search"
         aria-label="Search titles"
       />
-      <input
-        type="hidden"
-        id="unwatched-state"
-        name="unwatched"
-        value="{% if view.unwatched %}true{% else %}false{% endif %}"
-      />
     </div>
-    <div class="filter-toggle" role="group" aria-label="Watched filter">
-      <button
-        type="button"
-        class="filter-button{% if !view.unwatched %} is-active{% endif %}"
-        data-unwatched="false"
-        aria-pressed="{% if !view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/watchlists/{{view.id}}"
-        hx-include="#query"
-        hx-vals='{"unwatched":"false"}'
-        hx-target=".timeline"
-        hx-select=".timeline"
-        hx-select-oob="#queue-focus"
-        hx-swap="outerHTML"
-        hx-push-url="true"
-        hx-sync=".timeline:queue"
-      >
-        All
-      </button>
-      <button
-        type="button"
-        class="filter-button{% if view.unwatched %} is-active{% endif %}"
-        data-unwatched="true"
-        aria-pressed="{% if view.unwatched %}true{% else %}false{% endif %}"
-        hx-get="/watchlists/{{view.id}}"
-        hx-include="#query"
-        hx-vals='{"unwatched":"true"}'
-        hx-target=".timeline"
-        hx-select=".timeline"
-        hx-select-oob="#queue-focus"
-        hx-swap="outerHTML"
-        hx-push-url="true"
-        hx-sync=".timeline:queue"
-      >
-        Unwatched
-      </button>
-    </div>
+    <fieldset class="filter-toggle">
+      <legend class="visually-hidden">Watched filter</legend>
+      <label class="filter-button">
+        <input
+          type="radio"
+          name="unwatched"
+          value="false"
+          class="visually-hidden"
+          {% if !view.unwatched %}checked{% endif %}
+        />
+        <span>All</span>
+      </label>
+      <label class="filter-button">
+        <input
+          type="radio"
+          name="unwatched"
+          value="true"
+          class="visually-hidden"
+          {% if view.unwatched %}checked{% endif %}
+        />
+        <span>Unwatched</span>
+      </label>
+    </fieldset>
   </form>
   <span
     id="reorder-recovery"
@@ -228,12 +213,6 @@
 {% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %}
 {% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
 <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHED_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_FOCUS_CARD_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_EDIT_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_REMOVE_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::ITEM_MOVE_DIALOG_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_DELETE_DIALOG_JS_URL }}"></script>
 {% endblock %}

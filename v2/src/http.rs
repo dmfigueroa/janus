@@ -1,8 +1,9 @@
 //! Shared browser/API transport policy. Feature handlers own their representations.
+use askama::Template;
 use axum::{
     Form, Json,
     extract::{FromRequest, FromRequestParts, Request},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
     response::{Html, IntoResponse, Response},
 };
@@ -231,4 +232,65 @@ impl ResponseFormat {
         };
         Ok(([(header::VARY, self.vary)], response).into_response())
     }
+}
+
+pub struct UndoNotice<'a> {
+    pub href: &'a str,
+    pub target: &'a str,
+    pub surface: &'a str,
+    pub lineup_id: &'a str,
+    pub query: &'a str,
+    pub cursor: &'a str,
+    pub item_id: i64,
+    pub action_name: &'a str,
+    pub previous_position: &'a str,
+    pub applied_position: &'a str,
+}
+
+struct Notice<'a> {
+    message: &'a str,
+    undo: Option<UndoNotice<'a>>,
+}
+
+#[derive(Template)]
+#[template(path = "notification-oob.html")]
+struct NoticeFragment<'a> {
+    notice: &'a Notice<'a>,
+}
+
+pub fn render_notification_oob(
+    message: &str,
+    undo: Option<UndoNotice<'_>>,
+) -> Result<String, askama::Error> {
+    let notice = Notice { message, undo };
+    NoticeFragment { notice: &notice }.render()
+}
+
+pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
+    let html = match render_notification_oob(message, None) {
+        Ok(html) => html,
+        Err(error) => {
+            eprintln!("Notification render failed: {error}");
+            return with_api_vary(
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Unable to render notification.",
+                )
+                    .into_response(),
+            );
+        }
+    };
+    let mut response = (StatusCode::OK, Html(html)).into_response();
+    response.headers_mut().insert(
+        HeaderName::from_static("hx-reswap"),
+        HeaderValue::from_static("none"),
+    );
+    if let Some(trigger_value) = trigger
+        && let Ok(header_value) = HeaderValue::from_str(trigger_value)
+    {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("hx-trigger"), header_value);
+    }
+    with_api_vary(response)
 }

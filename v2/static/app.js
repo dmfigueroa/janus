@@ -1,3 +1,8 @@
+const COPY_RESET_MS = 2000;
+const htmxInternalData = "htmx-internal-data";
+const menuReturnTargets = new WeakMap();
+let expandedWatchedIds = null;
+
 function hideRequestError() {
   document.getElementById("request-error")?.setAttribute("hidden", "");
 }
@@ -9,9 +14,18 @@ function showRequestFailure(message) {
   banner.removeAttribute("hidden");
 }
 
-function showResponseError(event) {
-  const message = event.detail?.xhr?.getResponseHeader("x-janus-message");
-  showRequestFailure(message || "Request failed. Please try again.");
+function responseHeader(xhr, name) {
+  return typeof xhr?.getResponseHeader === "function" ? xhr.getResponseHeader(name) || "" : "";
+}
+
+function guardNonHtmlErrorSwap(event) {
+  const detail = event.detail;
+  if (!detail?.isError || !detail.xhr) return;
+  if (responseHeader(detail.xhr, "content-type").includes("text/html")) return;
+  detail.shouldSwap = false;
+  showRequestFailure(
+    responseHeader(detail.xhr, "x-janus-message") || "Request failed. Please try again.",
+  );
 }
 
 function showSendError() {
@@ -21,26 +35,6 @@ function showSendError() {
 function clearRequestErrorOnSuccess(event) {
   if (event.detail?.successful) hideRequestError();
 }
-
-function cardFromRequest(event) {
-  const source = event.detail?.elt;
-  if (!(source instanceof Element)) return null;
-  return source.closest(".watchlist-card");
-}
-
-function markCardBusy(event) {
-  const card = cardFromRequest(event);
-  if (!(card instanceof HTMLElement)) return;
-  card.setAttribute("aria-busy", "true");
-}
-
-function clearCardBusy(event) {
-  const card = cardFromRequest(event);
-  if (!(card instanceof HTMLElement)) return;
-  card.removeAttribute("aria-busy");
-}
-
-const htmxInternalData = "htmx-internal-data";
 
 // HTMX drains one queued callback after htmx:afterRequest, and a callback whose
 // trigger left the document returns before the rest of that queue runs.
@@ -57,25 +51,6 @@ function continueDetachedListQueue() {
 function scheduleDetachedListQueue() {
   queueMicrotask(continueDetachedListQueue);
 }
-
-function syncWatchlistFilterToggle(unwatched) {
-  const value = unwatched ? "true" : "false";
-  document.querySelectorAll(".filter-toggle .filter-button[data-unwatched]").forEach((button) => {
-    const active = button.dataset.unwatched === value;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
-  });
-  const state = document.getElementById("unwatched-state");
-  if (state) state.value = value;
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const button = target.closest(".filter-toggle .filter-button[data-unwatched]");
-  if (!button) return;
-  syncWatchlistFilterToggle(button.dataset.unwatched === "true");
-});
 
 function markImageBroken(image) {
   const episodeCover = image.closest(".cover-episode");
@@ -97,9 +72,7 @@ function markImageBroken(image) {
 }
 
 function handleBrokenImage(event) {
-  if (event.target instanceof HTMLImageElement) {
-    markImageBroken(event.target);
-  }
+  if (event.target instanceof HTMLImageElement) markImageBroken(event.target);
 }
 
 function sweepBrokenImages() {
@@ -110,11 +83,130 @@ function sweepBrokenImages() {
   });
 }
 
+function triggeredDialog(event) {
+  const selector = event.detail?.value ?? event.detail;
+  const dialog = typeof selector === "string" ? document.querySelector(selector) : null;
+  return dialog instanceof HTMLDialogElement ? dialog : null;
+}
+
+function closeTriggeredDialog(event) {
+  const dialog = triggeredDialog(event);
+  if (dialog?.open) dialog.close();
+}
+
+function openTriggeredDialog(event) {
+  const dialog = triggeredDialog(event);
+  if (dialog && !dialog.open) dialog.showModal();
+}
+
+function blockCancelWhileRequesting(event) {
+  const dialog = event.target;
+  if (dialog instanceof HTMLDialogElement && dialog.querySelector(".htmx-request")) {
+    event.preventDefault();
+  }
+}
+
+function resetDialogForm(dialog) {
+  dialog.querySelector("form")?.reset();
+  dialog.querySelectorAll(".form-error").forEach((el) => {
+    el.textContent = "";
+  });
+  dialog.querySelectorAll("[aria-invalid]").forEach((el) => {
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+  });
+}
+
+function handleDialogClose(event) {
+  const dialog = event.target;
+  if (!(dialog instanceof HTMLDialogElement)) return;
+  if (dialog.hasAttribute("data-reset-on-close")) resetDialogForm(dialog);
+  const trigger = menuReturnTargets.get(dialog);
+  menuReturnTargets.delete(dialog);
+  if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+}
+
+function rememberMenuTrigger(button) {
+  const dialogId = button.getAttribute("commandfor");
+  const dialog = dialogId ? document.getElementById(dialogId) : null;
+  if (!(dialog instanceof HTMLDialogElement)) return;
+  const menu = button.closest("[data-item-actions], [data-watchlist-actions]");
+  const trigger = menu?.querySelector(
+    "[data-item-actions-trigger], [data-watchlist-actions-trigger]",
+  );
+  if (trigger instanceof HTMLElement) menuReturnTargets.set(dialog, trigger);
+}
+
+async function copyText(button) {
+  const status = document.querySelector(button.dataset.copyStatus || "");
+  try {
+    await navigator.clipboard.writeText(button.dataset.copyText || "");
+    if (status) status.textContent = "Watchlist name copied";
+    button.classList.add("is-copied");
+    window.setTimeout(() => button.classList.remove("is-copied"), COPY_RESET_MS);
+  } catch {
+    if (status) {
+      status.textContent = "Could not copy the watchlist name. Please select and copy it manually.";
+    }
+    button.classList.remove("is-copied");
+  }
+}
+
+function handleDocumentClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const opener = target.closest('button[command="show-modal"][commandfor]');
+  if (opener) rememberMenuTrigger(opener);
+  const copyButton = target.closest("[data-copy-text]");
+  if (copyButton instanceof HTMLButtonElement) void copyText(copyButton);
+  const clearButton = target.closest("[data-clear-target]");
+  if (clearButton instanceof HTMLElement) {
+    const field = document.querySelector(clearButton.dataset.clearTarget || "");
+    if (field instanceof HTMLInputElement) {
+      field.value = "";
+      field.focus();
+    }
+  }
+}
+
+function captureExpandedRuns(event) {
+  const target = event.detail?.target;
+  if (!(target instanceof Element) || !target.matches(".watchlist")) return;
+  expandedWatchedIds = [...target.querySelectorAll("details.watched-run[open]")].flatMap((group) =>
+    [...group.querySelectorAll("article")].map((row) => row.dataset.itemId),
+  );
+}
+
+function restoreAfterSwap(event) {
+  const target = event.detail?.target;
+  if (!(target instanceof Element)) return;
+  const dialog = target.closest("dialog[open]");
+  if (dialog) {
+    const focusTarget =
+      dialog.querySelector('[aria-invalid="true"]') ?? dialog.querySelector("[autofocus]");
+    if (focusTarget instanceof HTMLElement) focusTarget.focus();
+  }
+  if (expandedWatchedIds && target.matches(".watchlist")) {
+    const ids = expandedWatchedIds;
+    expandedWatchedIds = null;
+    document.querySelectorAll(".watchlist details.watched-run").forEach((group) => {
+      group.open = [...group.querySelectorAll("article")].some((row) =>
+        ids.includes(row.dataset.itemId),
+      );
+    });
+  }
+}
+
 sweepBrokenImages();
 document.addEventListener("error", handleBrokenImage, true);
-document.addEventListener("htmx:responseError", showResponseError);
+document.addEventListener("click", handleDocumentClick);
+document.addEventListener("cancel", blockCancelWhileRequesting, true);
+document.addEventListener("close", handleDialogClose, true);
+document.addEventListener("dialog-close", closeTriggeredDialog);
+document.addEventListener("dialog-open", openTriggeredDialog);
+document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap);
+document.addEventListener("htmx:beforeSwap", captureExpandedRuns);
+document.addEventListener("htmx:afterSwap", restoreAfterSwap);
 document.addEventListener("htmx:sendError", showSendError);
-document.addEventListener("htmx:beforeRequest", markCardBusy);
-document.addEventListener("htmx:afterRequest", clearCardBusy);
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess);
 document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue);

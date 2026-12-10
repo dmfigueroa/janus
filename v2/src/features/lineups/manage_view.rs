@@ -14,6 +14,7 @@ pub struct ManageLineupRowView {
     pub enabled: bool,
     pub can_move_up: bool,
     pub can_move_down: bool,
+    pub row_error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +31,15 @@ impl ManageLineupsView {
             .map(|(index, lineup)| row_from_lineup(lineup, index, count))
             .collect();
         Self { rows }
+    }
+
+    pub fn moved_status(&self, reference: Option<&str>) -> Option<String> {
+        let target = reference?;
+        let total = self.rows.len();
+        self.rows.iter().enumerate().find_map(|(index, row)| {
+            (row.reference_token == target)
+                .then(|| format!("{} moved to position {} of {total}.", row.name, index + 1))
+        })
     }
 }
 
@@ -72,6 +82,7 @@ fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupR
         enabled: identity.enabled,
         can_move_up: index > 0,
         can_move_down: index + 1 < count,
+        row_error: None,
     }
 }
 
@@ -183,24 +194,40 @@ impl LineupEditorView {
         name_error: Option<String>,
         general_error: Option<String>,
     ) -> Self {
+        Self::from_entries(
+            lineup_id,
+            draft,
+            watchlists.iter().map(|summary| {
+                (
+                    summary.watchlist.id,
+                    summary.watchlist.name.clone(),
+                    summary.stats.total_items,
+                )
+            }),
+            name_error,
+            general_error,
+        )
+    }
+
+    pub(crate) fn from_entries(
+        lineup_id: Option<i64>,
+        draft: LineupEditorDraft,
+        watchlists: impl IntoIterator<Item = (i64, String, usize)>,
+        name_error: Option<String>,
+        general_error: Option<String>,
+    ) -> Self {
         let is_edit = lineup_id.is_some();
         let selected_set: HashSet<i64> = draft.selected_ids.iter().copied().collect();
         let search_lower = draft.search.to_lowercase();
         let choices: Vec<LineupWatchlistChoice> = watchlists
-            .iter()
-            .map(|summary| {
-                let id = summary.watchlist.id;
+            .into_iter()
+            .map(|(id, name, total)| {
                 let checked = selected_set.contains(&id);
-                let matches_search = search_lower.is_empty()
-                    || summary
-                        .watchlist
-                        .name
-                        .to_lowercase()
-                        .contains(&search_lower);
-                let total = summary.stats.total_items;
+                let matches_search =
+                    search_lower.is_empty() || name.to_lowercase().contains(&search_lower);
                 LineupWatchlistChoice {
                     id,
-                    name: summary.watchlist.name.clone(),
+                    name,
                     item_count_label: format!(
                         "{} item{}",
                         format_count(total),
@@ -236,7 +263,7 @@ impl LineupEditorView {
             search: draft.search,
             selected_only: draft.selected_only,
             selected_count,
-            has_watchlists: !watchlists.is_empty(),
+            has_watchlists: !choices.is_empty(),
             has_visible_choices,
             choices,
             name_error,

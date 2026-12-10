@@ -214,7 +214,7 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
     assert!(detail.contains("data-watchlist-delete-open"));
     assert!(detail.contains("Delete watchlist"));
     assert!(detail.contains("id=\"watchlist-delete-dialog\""));
-    assert!(detail.contains("watchlist-delete-dialog.js"));
+    assert!(detail.contains("commandfor=\"watchlist-delete-dialog\""));
     assert!(detail.contains("/watchlists/41/delete?surface=detail"));
     let home = body(
         send(
@@ -378,11 +378,13 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
         "surface=browse",
     )
     .await;
-    assert_eq!(home.status(), StatusCode::NO_CONTENT);
-    let trigger = home.headers()["hx-trigger"].to_str().unwrap();
+    assert_eq!(home.status(), StatusCode::OK);
+    assert_eq!(home.headers()["hx-reswap"], "none");
+    let trigger = home.headers()["hx-trigger"].to_str().unwrap().to_owned();
     assert!(trigger.contains("watchlist-deleted"));
     assert!(trigger.contains("watchlist-saved"));
     assert!(trigger.contains("Watchlist deleted"));
+    assert!(body(home).await.contains("Watchlist deleted"));
 
     let watch_now = send(
         &app,
@@ -399,7 +401,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
         watch_now.headers()["x-janus-message"],
         "Watchlist not found."
     );
-    assert_eq!(body(watch_now).await, "Watchlist not found.");
+    assert!(body(watch_now).await.contains("Watchlist not found."));
 
     let missing = send(
         &app,
@@ -546,4 +548,64 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
         1
     );
     assert!(lists.record(42).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn delete_confirmation_patterns_match_literal_names_with_punctuation() {
+    let fixture = Fixture::v1().await;
+    let lists = open(&fixture).await;
+    let app = janus_v2::database_router(lists.0.clone());
+    for name in [
+        "Sci-Fi",
+        "Movies (2026) [a-z] .+?",
+        "Books | Comics {new} \\ 🚀",
+        "A/B & <C>",
+    ] {
+        lists
+            .0
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE watchlists SET name=? WHERE id=41",
+                vec![name.into()],
+            ))
+            .await
+            .unwrap();
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41/delete")
+                    .header("accept", "text/html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body(response).await;
+        let output =
+            std::process::Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
+                .args([
+                    "-e",
+                    r#"
+                const assert = require('node:assert/strict');
+                const { JSDOM } = require('jsdom');
+                const document = new JSDOM(process.argv[1]).window.document;
+                const pattern = document.querySelector('#watchlist-delete-confirm').pattern;
+                const expression = new RegExp('^(?:' + pattern + ')$', 'v');
+                assert.ok(expression.test(process.argv[2]));
+                assert.ok(expression.test('  ' + process.argv[2] + '  '));
+                assert.ok(!expression.test('wrong name'));
+            "#,
+                ])
+                .arg(html)
+                .arg(name)
+                .output()
+                .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }

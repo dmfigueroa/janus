@@ -58,7 +58,7 @@ async function openPage(respond, html = page(false)) {
   patchXPathEvaluate(window);
   const ready = whenHtmxLoaded(window);
   window.eval(fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8"));
-  window.eval(fs.readFileSync(path.join(root, "static/watched.js"), "utf8"));
+  window.eval(fs.readFileSync(path.join(root, "static/app.js"), "utf8"));
   await ready;
   return {
     window,

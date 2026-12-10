@@ -2,7 +2,7 @@ const DRAG_DEADZONE = 8;
 const DISMISS_VELOCITY = 0.11;
 const DISMISS_DISTANCE_RATIO = 0.25;
 const MAX_DISMISS_DISTANCE = 120;
-const IGNORED_TARGET = 'input, textarea, select, [role="listbox"], button';
+const IGNORED_TARGET = 'input, textarea, select, [role="radiogroup"], button';
 const HANDLE_SELECTOR = "[data-sheet-swipe-handle]";
 
 function isMobileSheet() {

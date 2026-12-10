@@ -17,17 +17,25 @@ use crate::http::{ResponseFormat, see_other_owned};
 use askama::Template;
 use axum::{
     body::Bytes,
-    extract::{Path, Query, State},
+    extract::{Path, Query, RawQuery, State},
     http::{HeaderMap, StatusCode},
     response::{Html, Response},
 };
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashSet;
 
 #[derive(Template)]
 #[template(path = "lineup-editor-form.html")]
 struct LineupEditorFormFragment<'a> {
     form: &'a LineupEditorView,
+}
+
+#[derive(Template)]
+#[template(path = "lineup-editor-watchlists-response.html")]
+struct LineupEditorWatchlistsFragment<'a> {
+    form: &'a LineupEditorView,
+    reset_filters: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -82,6 +90,68 @@ pub(crate) async fn edit_lineup_form(
         &LineupEditorFormFragment { form: &form },
         "Edit lineup form render failed",
         "Unable to load lineup form.",
+    )
+}
+
+pub(crate) async fn editor_watchlists(
+    State(lists): State<Watchlists>,
+    RawQuery(raw_query): RawQuery,
+) -> Result<Html<String>, WebFailure> {
+    let mut search = String::new();
+    let mut selected_only = false;
+    let mut clear = false;
+    let mut selected_ids = Vec::new();
+    let mut seen = HashSet::new();
+    if let Some(query) = raw_query {
+        for (key, value) in form_urlencoded::parse(query.as_bytes()) {
+            match key.as_ref() {
+                "search" => search = value.into_owned(),
+                "selectedOnly" => selected_only = matches!(value.as_ref(), "true" | "1" | "on"),
+                "clear" => clear = matches!(value.as_ref(), "true" | "1"),
+                "watchlistIds" => {
+                    if let Ok(id) = value.parse::<i64>()
+                        && seen.insert(id)
+                    {
+                        selected_ids.push(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if clear {
+        search.clear();
+        selected_only = false;
+    }
+    let watchlists = lists.counted_records().await.map_err(|error| {
+        WebFailure::internal(
+            "Lineup watchlist filter read failed",
+            error,
+            "Unable to filter watchlists.",
+        )
+    })?;
+    let form = LineupEditorView::from_entries(
+        None,
+        LineupEditorDraft {
+            name: String::new(),
+            selected_ids,
+            search,
+            selected_only,
+            surface: LineupEditorSurface::Manage,
+        },
+        watchlists
+            .into_iter()
+            .map(|entry| (entry.watchlist.id, entry.watchlist.name, entry.total_items)),
+        None,
+        None,
+    );
+    render_html(
+        &LineupEditorWatchlistsFragment {
+            form: &form,
+            reset_filters: clear,
+        },
+        "Lineup watchlist filter render failed",
+        "Unable to filter watchlists.",
     )
 }
 
@@ -145,7 +215,8 @@ async fn save_lineup_submit(
                     "surface": surface.as_str(),
                     "id": saved_id,
                     "action": if lineup_id.is_some() { "edit" } else { "create" },
-                }
+                },
+                "dialog-close": "#lineup-editor-dialog"
             })),
             ClientKind::HtmlPage => see_other_owned(if surface == LineupEditorSurface::Detail {
                 format!("/rotations/custom/{saved_id}")

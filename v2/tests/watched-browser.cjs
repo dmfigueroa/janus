@@ -1,11 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { fragment, page, postUrl } = require("./watched-browser-page.cjs");
+const { fragment, postUrl } = require("./watched-browser-page.cjs");
 const {
   afterSettle,
   click,
   openPage,
-  pageUrl,
   pressed,
   progressText,
   waitFor,
@@ -19,17 +18,11 @@ test("status click sends the explicit flag, swaps the row, and replaces progress
   });
   try {
     click(session.window, ".item-status");
-    await waitFor(() => session.requests.length === 1 && pressed(session.window) === "true");
-    const button = session.window.document.querySelector(".item-status");
+    await waitFor(() => session.requests.length === 1);
     assert.equal(
-      button.getAttribute("hx-vals"),
-      '{"isWatched":true,"updateWatchlistRecency":true}',
-    );
-    assert.equal(
-      session.window.document.querySelector("article").classList.contains("is-watched"),
+      session.window.document.querySelector(".timeline").classList.contains("htmx-request"),
       true,
     );
-    assert.equal(session.window.document.querySelector(".item-quiet-watch").hidden, true);
     const settled = afterSettle(session.window);
     session.releases[0]();
     await settled;
@@ -69,63 +62,50 @@ test("quiet watch sends watched without recency", async () => {
   }
 });
 
-test("a second watch click is dropped while the first request is open", async () => {
+test("a second watch click is disabled by hx-disabled-elt while the first request is open", async () => {
   const session = await openPage((_request, response) => {
     response.writeHead(200, { "content-type": "text/html" });
     response.end(fragment(true));
   });
   try {
     click(session.window, ".item-status");
-    assert.equal(
-      session.window.document.querySelector(".timeline").getAttribute("aria-busy"),
-      "true",
-    );
-    assert.equal(session.window.document.querySelector(".item-quiet-watch").disabled, true);
     await waitFor(() => session.requests.length === 1);
+    assert.equal(session.window.document.querySelector(".item-quiet-watch").disabled, true);
+    assert.equal(session.window.document.querySelector(".item-status").disabled, true);
     click(session.window, ".item-quiet-watch");
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(session.requests.length, 1);
     const settled = afterSettle(session.window);
     session.releases[0]();
     await settled;
-    assert.notEqual(
-      session.window.document.querySelector(".timeline").getAttribute("aria-busy"),
-      "true",
+    assert.equal(
+      session.window.document.querySelector(".timeline").classList.contains("htmx-request"),
+      false,
     );
   } finally {
     await session.close();
   }
 });
 
-test("a failed watch reloads the timeline and drops the optimistic flag", async () => {
-  const session = await openPage((request, response) => {
-    if (request.method === "POST") {
-      response.writeHead(404, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({ success: false, code: "not_found", message: "Item not found." }),
-      );
-      return;
-    }
-    response.writeHead(200, { "content-type": "text/html" });
-    response.end(page(false));
+test("a failed watch preserves the server state and reports the error banner without watched.js", async () => {
+  const session = await openPage((_request, response) => {
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ success: false, code: "not_found", message: "Item not found." }));
   });
   try {
     click(session.window, ".item-status");
-    await waitFor(() => session.requests.length === 1 && pressed(session.window) === "true");
+    await waitFor(() => session.requests.length === 1);
+    const done = new Promise((resolve) => {
+      session.window.document.addEventListener("htmx:afterRequest", resolve, { once: true });
+    });
     session.releases[0]();
-    await waitFor(() => session.requests.length === 2 && typeof session.releases[1] === "function");
-    session.releases[1]();
-    await waitFor(() => pressed(session.window) === "false");
-    assert.deepEqual(
-      session.requests.map((request) => request.method),
-      ["POST", "GET"],
-    );
-    assert.equal(session.requests[1].url, pageUrl);
+    await done;
+    assert.equal(pressed(session.window), "false");
     assert.equal(
       session.window.document.querySelector("article").classList.contains("is-watched"),
       false,
     );
-    assert.equal(session.window.document.querySelector(".item-quiet-watch").hidden, false);
+    assert.equal(session.window.document.getElementById("request-error").hidden, false);
     assert.match(progressText(session.window), /0\/1 Watched/);
   } finally {
     await session.close();
