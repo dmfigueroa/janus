@@ -127,7 +127,7 @@ pub(crate) async fn form<const PARENT: bool>(
         media: item.media_type.as_str(),
         poster: poster_url(
             item.poster_path.as_deref().unwrap_or_default(),
-            "https://image.tmdb.org/t/p/w92/",
+            crate::images::ThumbSize::W92,
         ),
         destinations,
         query: query.q,

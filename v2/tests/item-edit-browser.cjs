@@ -22,7 +22,7 @@ function detailHtml(rowsHtml, query = "") {
 }
 
 function editFormHtml() {
-  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/101" hx-post="/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" /><button type="button" data-clear-release-date data-clear-target="#item-edit-release-date">Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" hx-get="/watchlists/poster-preview" hx-trigger="input" hx-target="#item-edit-poster-preview" hx-swap="outerHTML" /><div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/current.jpg" alt="Poster preview" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close">Cancel</button><button type="submit">Save</button></footer></form>`;
+  return `<form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/101" hx-post="/watchlists/41/items/101" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="101"><input id="item-edit-title" name="title" type="text" value="Movie" required autofocus /><input id="item-edit-release-date" name="releaseDate" type="text" value="2024-01-01" /><button type="button" data-clear-release-date data-clear-target="#item-edit-release-date">Clear date</button><input id="item-edit-poster" name="posterPath" type="text" value="/current.jpg" hx-get="/watchlists/poster-preview" hx-trigger="input" hx-target="#item-edit-poster-preview" hx-swap="outerHTML" /><div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="/img?s=w500&amp;u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fcurrent.jpg" alt="Poster preview" referrerpolicy="no-referrer" /></div><p id="item-edit-form-error" role="alert"></p><footer class="dialog-footer"><span id="item-edit-form-pending" class="htmx-indicator" role="status">Saving…</span><button type="button" commandfor="item-edit-dialog" command="request-close">Cancel</button><button type="submit">Save</button></footer></form>`;
 }
 
 function patchDom(window) {
@@ -74,7 +74,7 @@ test("real HTMX edit updates poster preview from server, closes via dialog-close
     if (request.url.startsWith("/watchlists/poster-preview")) {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(
-        '<div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="https://image.tmdb.org/t/p/w500/replacement.jpg" referrerpolicy="no-referrer" /></div>',
+        '<div id="item-edit-poster-preview" data-poster-preview-wrap><img data-poster-preview src="/img?s=w500&amp;u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Freplacement.jpg" referrerpolicy="no-referrer" /></div>',
       );
       return;
     }
@@ -127,7 +127,7 @@ test("real HTMX edit updates poster preview from server, closes via dialog-close
     await previewSettled;
     assert.equal(
       window.document.querySelector("[data-poster-preview]").getAttribute("src"),
-      "https://image.tmdb.org/t/p/w500/replacement.jpg",
+      "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Freplacement.jpg",
     );
 
     const refreshSettled = new Promise((resolve) => {

@@ -12,6 +12,7 @@ pub use database::{
 pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;
+pub mod images;
 mod redirects;
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
@@ -37,6 +38,7 @@ pub fn router() -> Router {
 
 fn base_router(database_ready: bool) -> Router {
     let router = Router::new()
+        .merge(images::image_router(images::ImageProxy::production()))
         .route("/health/live", get(|| async { "live" }))
         .route(
             "/health/ready",

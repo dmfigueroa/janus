@@ -72,8 +72,24 @@ fn poster_path_accepts_provider_paths() {
     let provider = PosterPath::parse("/provider/movie-poster.jpg").unwrap();
     assert_eq!(
         provider.preview_url(),
-        "https://image.tmdb.org/t/p/w500/provider/movie-poster.jpg"
+        "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fprovider%2Fmovie-poster.jpg"
     );
+}
+
+#[test]
+fn poster_path_rejects_display_proxy_urls() {
+    for value in [
+        "/img",
+        "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Fx.jpg",
+        "https://image.tmdb.org/img",
+        "https://images.example.com/img?s=w92",
+    ] {
+        assert_eq!(
+            PosterPath::parse(value).unwrap_err(),
+            ItemMetadataError::PosterPathScheme,
+            "{value}"
+        );
+    }
 }
 
 #[test]
