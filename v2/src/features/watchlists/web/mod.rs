@@ -1,7 +1,9 @@
+mod focus;
 mod form;
 mod item;
 mod lazy;
 
+pub use focus::select_focus;
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
 pub use lazy::{card_menu, section_cards};
@@ -151,6 +153,7 @@ pub struct ReorderRequest {
     moved_item_id: i64,
     reference_item_id: i64,
     position: String,
+    focus: Option<i64>,
 }
 
 pub async fn reorder(
@@ -160,10 +163,12 @@ pub async fn reorder(
     format: ResponseFormat,
     FormOrJson(request): FormOrJson<ReorderRequest>,
 ) -> Result<Response, Failure> {
+    let mut filters = filters.timeline();
+    filters.focus = request.focus.or(filters.focus);
     let result = reorder_result(&lists, id, request).await;
     format
         .respond(&result, async {
-            load_timeline(&lists, id, filters.timeline())
+            load_timeline(&lists, id, filters)
                 .await?
                 .render_fragment(result.message.unwrap_or("Order saved."))
                 .map(Html)
@@ -231,6 +236,7 @@ pub struct WatchedFields {
     is_watched: bool,
     #[serde(default = "recency_enabled")]
     update_watchlist_recency: bool,
+    focus: Option<i64>,
 }
 
 fn recency_enabled() -> bool {
@@ -274,6 +280,7 @@ pub async fn set_item_watched(
             format
                 .respond(&body, async {
                     let mut filters = filters.timeline();
+                    filters.focus = fields.focus.or(filters.focus);
                     if filters.unwatched && fields.is_watched && filters.focus == Some(item_id) {
                         filters.focus = None;
                     }

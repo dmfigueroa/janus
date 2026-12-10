@@ -1,5 +1,6 @@
 <div id="queue-focus"{% if view.focused_row().is_none() %} hidden{% endif %}>
   {% if let Some(row) = view.focused_row() %}
+  <input type="hidden" id="timeline-focus" name="focus" value="{{row.id}}"{% if view.focus.is_none() %} disabled{% endif %} />
   <div class="queue-focus-sentinel" aria-hidden="true"></div>
   <watchlist-focus-card>
     <aside class="queue-focus" aria-label="Focused item">

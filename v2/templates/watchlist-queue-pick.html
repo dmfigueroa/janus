@@ -1,0 +1,14 @@
+    <button
+      type="button"
+      class="queue-pick"
+      aria-label="Focus {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}"
+      id="focus-item-{{row.id}}"
+      {% if focus_oob %}hx-swap-oob="outerHTML"{% endif %}
+      aria-pressed="{% if row.is_focused(focused_id) %}true{% else %}false{% endif %}"
+      hx-get="/watchlists/{{view.id}}/focus/{{row.id}}?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+      hx-target="#queue-focus"
+      hx-select="#queue-focus"
+      hx-include="#timeline-focus"
+      hx-swap="outerHTML"
+      hx-sync="closest .timeline:queue"
+    ></button>

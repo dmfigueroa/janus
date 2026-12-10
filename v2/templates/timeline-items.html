@@ -48,19 +48,7 @@
         <circle cx="11" cy="13" r="1.25"></circle>
       </svg></button
     >{% endif %}
-    <button
-      type="button"
-      class="queue-pick"
-      aria-label="Focus {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}"
-      id="focus-item-{{row.id}}"
-      aria-pressed="{% if row.is_focused(focused_id) %}true{% else %}false{% endif %}"
-      hx-get="/watchlists/{{view.id}}?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}&amp;focus={{row.id}}"
-      hx-target="closest .timeline"
-      hx-select=".timeline > *"
-      hx-select-oob="#queue-focus"
-      hx-swap="innerHTML"
-      hx-sync="closest .timeline:queue"
-    ></button>
+    {% let focus_oob = false %}{% include "watchlist-queue-pick.html" %}
     {% include "watchlist-queue-item.html" %}
     <div class="item-controls">
       <div class="item-actions" data-item-actions="{{row.id}}">
@@ -94,7 +82,8 @@
             class="item-action-button item-quiet-watch"
             popovertarget="item-actions-menu-{{row.id}}"
             popovertargetaction="hide"
-            hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}{{view.focus_query()}}"
+            hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+            hx-include="#timeline-focus"
             hx-target=".timeline"
             hx-select=".timeline > *"
             hx-select-oob="#queue-focus"
@@ -203,7 +192,8 @@
         class="item-status{% if row.watched %} is-watched{% endif %}"
         aria-pressed="{% if row.watched %}true{% else %}false{% endif %}"
         aria-label="{% if row.watched %}Mark {{row.title}} unwatched{% else %}Mark {{row.title}} watched{% endif %}"
-        hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}{{view.focus_query()}}"
+        hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+        hx-include="#timeline-focus"
         hx-target=".timeline"
         hx-select=".timeline > *"
         hx-select-oob="#queue-focus"

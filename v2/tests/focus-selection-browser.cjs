@@ -4,6 +4,22 @@ const fs = require("node:fs");
 const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
+async function assertFocusSurvivesMutations(page, baseURL) {
+  await page.goto(`${baseURL}/watchlists/41?unwatched=false`);
+  await page.locator("#focus-item-103").click();
+  await page.waitForFunction(() => document.querySelector("#timeline-focus")?.value === "103");
+  await page.locator('[data-item-id="102"] .item-status').click();
+  await page.waitForFunction(
+    () => !document.querySelector('[data-item-id="102"]')?.classList.contains("is-watched"),
+  );
+  assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
+  await page.locator('[data-item-id="103"] .reorder-handle').press("Alt+ArrowUp");
+  await page.waitForFunction(
+    () => document.querySelector("#reorder-status")?.textContent === "Order saved.",
+  );
+  assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
+}
+
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
   test(`${browserName}: selecting Focus in a 1600-item timeline preserves rows and navigation`, async () => {
     const server = await startServer({ timelineItems: 1600 });
@@ -37,8 +53,18 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
         () => document.querySelector("#focus-item-1001")?.getAttribute("aria-pressed") === "true",
       );
       assert.equal(await page.locator('.queue-pick[aria-pressed="true"]').count(), 1);
+      await page.waitForFunction(() =>
+        document.querySelector("watchlist-focus-card")?.hasAttribute("data-collapsed"),
+      );
+      assert.equal(await page.locator(".queue-watch").isVisible(), true);
+      assert.equal(await page.locator(".queue-focus .poster-slot").isVisible(), true);
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(
+        () => !document.querySelector("watchlist-focus-card")?.hasAttribute("data-collapsed"),
+      );
       await page.locator('.bottom-nav a[href="/watchlists"]').click({ timeout: 5000 });
       await page.waitForURL(`${server.baseURL}/watchlists`);
+      await assertFocusSurvivesMutations(page, server.baseURL);
     } finally {
       if (browser) await browser.close();
       await stopServer(server.child);

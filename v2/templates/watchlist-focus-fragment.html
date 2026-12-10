@@ -1,0 +1,6 @@
+{% include "watchlist-queue-focus.html" %}
+{% let focus_oob = true %}
+{% let focused_id = view.focused_id() %}
+{% for row in view.focus_rows(previous_focus) %}
+{% include "watchlist-queue-pick.html" %}
+{% endfor %}
