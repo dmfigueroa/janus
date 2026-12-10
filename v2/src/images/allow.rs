@@ -93,7 +93,6 @@ pub(crate) async fn lookup_ips(host: &str) -> Result<Vec<IpAddr>, ImgError> {
     Ok(ips)
 }
 
-// One private, loopback, link-local, or non-unicast answer rejects the host.
 pub(crate) fn ensure_public(ips: &[IpAddr]) -> Result<(), ImgError> {
     if ips.is_empty() || ips.iter().any(|ip| !is_public_unicast(*ip)) {
         Err(ImgError::Rejected)
@@ -110,28 +109,36 @@ fn is_public_unicast(ip: IpAddr) -> bool {
 }
 
 fn is_public_v4(address: Ipv4Addr) -> bool {
-    if address.is_private()
+    !(address.is_private()
         || address.is_loopback()
         || address.is_link_local()
         || address.is_broadcast()
         || address.is_documentation()
         || address.is_unspecified()
         || address.is_multicast()
-    {
-        return false;
-    }
+        || is_shared(address)
+        || is_ietf_protocol_assignments(address)
+        || is_benchmarking(address)
+        || is_reserved(address))
+}
+
+fn is_shared(address: Ipv4Addr) -> bool {
+    let [first, second, ..] = address.octets();
+    first == 100 && (second & 0b1100_0000) == 0b0100_0000
+}
+
+fn is_ietf_protocol_assignments(address: Ipv4Addr) -> bool {
     let [first, second, third, _] = address.octets();
-    // 100.64.0.0/10 carrier-grade NAT, 192.0.0.0/24 IETF protocol, 198.18.0.0/15 benchmarking.
-    if first == 100 && (second & 0b1100_0000) == 0b0100_0000 {
-        return false;
-    }
-    if first == 192 && second == 0 && third == 0 {
-        return false;
-    }
-    if first == 198 && (second & 0b1111_1110) == 18 {
-        return false;
-    }
-    first < 240
+    first == 192 && second == 0 && third == 0
+}
+
+fn is_benchmarking(address: Ipv4Addr) -> bool {
+    let [first, second, ..] = address.octets();
+    first == 198 && (second & 0b1111_1110) == 18
+}
+
+fn is_reserved(address: Ipv4Addr) -> bool {
+    address.octets()[0] >= 240
 }
 
 fn is_public_v6(address: Ipv6Addr) -> bool {
@@ -142,8 +149,6 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
         return is_public_v4(mapped);
     }
     let segments = address.segments();
-    let unique_local = segments[0] & 0xfe00 == 0xfc00;
-    let link_local = segments[0] & 0xffc0 == 0xfe80;
     let documentation = segments[0] == 0x2001 && segments[1] == 0x0db8;
-    !(unique_local || link_local || documentation)
+    !(address.is_unique_local() || address.is_unicast_link_local() || documentation)
 }
