@@ -8,6 +8,10 @@ impl AllowedUrl {
         self.0.as_str()
     }
 
+    pub(crate) fn host(&self) -> &str {
+        self.0.host_str().unwrap_or("unknown")
+    }
+
     #[cfg(test)]
     pub(crate) fn from_raw(url: reqwest::Url) -> Self {
         Self(url)

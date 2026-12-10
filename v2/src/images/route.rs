@@ -85,13 +85,27 @@ where
     };
     let fetched = match proxy.fetch.fetch(&allowed).await {
         Ok(fetched) => fetched,
-        Err(ImgError::Rejected | ImgError::Upstream) => return fail(StatusCode::BAD_GATEWAY),
+        Err(error) => {
+            eprintln!(
+                "Image proxy fetch failed: host={} size={} error={error:?}",
+                allowed.host(),
+                query.size.as_str()
+            );
+            return fail(StatusCode::BAD_GATEWAY);
+        }
     };
-    if fetched.status == StatusCode::NOT_FOUND {
-        return fail(StatusCode::NOT_FOUND);
-    }
     if fetched.status != StatusCode::OK {
-        return fail(StatusCode::BAD_GATEWAY);
+        eprintln!(
+            "Image proxy upstream refused request: host={} size={} status={}",
+            allowed.host(),
+            query.size.as_str(),
+            fetched.status
+        );
+        return fail(if fetched.status == StatusCode::NOT_FOUND {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::BAD_GATEWAY
+        });
     }
     let content_type = fetched.content_type;
     let body = fetched.body;
@@ -99,7 +113,22 @@ where
     let bytes = match tokio::task::spawn_blocking(move || resize(&content_type, &body, size)).await
     {
         Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) | Err(_) => return fail(StatusCode::BAD_GATEWAY),
+        Ok(Err(error)) => {
+            eprintln!(
+                "Image proxy resize failed: host={} size={} error={error:?}",
+                allowed.host(),
+                size.as_str()
+            );
+            return fail(StatusCode::BAD_GATEWAY);
+        }
+        Err(error) => {
+            eprintln!(
+                "Image proxy resize worker failed: host={} size={} error={error}",
+                allowed.host(),
+                size.as_str()
+            );
+            return fail(StatusCode::BAD_GATEWAY);
+        }
     };
     let etag = crate::http::content_etag(&bytes);
     if crate::http::if_none_match_matches(headers.get(header::IF_NONE_MATCH), &etag) {
