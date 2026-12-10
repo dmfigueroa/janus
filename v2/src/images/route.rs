@@ -93,9 +93,13 @@ where
     if fetched.status != StatusCode::OK {
         return fail(StatusCode::BAD_GATEWAY);
     }
-    let bytes = match resize(&fetched.content_type, &fetched.body, query.size) {
-        Ok(bytes) => bytes,
-        Err(_) => return fail(StatusCode::BAD_GATEWAY),
+    let content_type = fetched.content_type;
+    let body = fetched.body;
+    let size = query.size;
+    let bytes = match tokio::task::spawn_blocking(move || resize(&content_type, &body, size)).await
+    {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) | Err(_) => return fail(StatusCode::BAD_GATEWAY),
     };
     let etag = crate::http::content_etag(&bytes);
     if crate::http::if_none_match_matches(headers.get(header::IF_NONE_MATCH), &etag) {
