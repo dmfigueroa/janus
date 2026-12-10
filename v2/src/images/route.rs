@@ -1,7 +1,7 @@
 use super::allow::{self, ResolveHost, SystemLookup};
 use super::codec::resize;
 use super::fetch::{FetchPoster, ReqwestFetch};
-use super::{ALLOWED_HOSTS, ImgError, ThumbSize};
+use super::{ImgError, ThumbSize};
 use axum::{
     Router,
     extract::{FromRequestParts, Query, State},
@@ -79,7 +79,7 @@ where
     F: FetchPoster,
     R: ResolveHost,
 {
-    let allowed = match allow::parse_with(&query.upstream, ALLOWED_HOSTS, &proxy.resolve).await {
+    let allowed = match allow::parse_with(&query.upstream, &proxy.resolve).await {
         Ok(url) => url,
         Err(ImgError::Rejected | ImgError::Upstream) => return fail(StatusCode::BAD_REQUEST),
     };

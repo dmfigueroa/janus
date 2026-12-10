@@ -226,7 +226,7 @@ fn provider_poster_path_renders_image_proxy_url() {
 }
 
 #[test]
-fn https_poster_path_renders_unchanged() {
+fn https_poster_path_renders_image_proxy_url() {
     let mut second = item(2, "Second", None, false);
     second.poster_path = Some("https://images.example/poster.jpg".into());
     let html = fragment(&view(
@@ -235,7 +235,7 @@ fn https_poster_path_renders_unchanged() {
         &TimelineFilters::default(),
     ));
     assert!(
-        html.contains("src=\"https://images.example/poster.jpg\""),
+        html.contains("src=\"/img?s=w200&#38;u=https%3A%2F%2Fimages.example%2Fposter.jpg\""),
         "{html}"
     );
 }

@@ -61,7 +61,7 @@ fn poster_path_accepts_https_urls() {
     let https = PosterPath::parse("https://images.example.com/posters/movie.jpg").unwrap();
     assert_eq!(
         https.preview_url(),
-        "https://images.example.com/posters/movie.jpg"
+        "/img?s=w500&u=https%3A%2F%2Fimages.example.com%2Fposters%2Fmovie.jpg"
     );
     assert!(PosterPath::parse("https://images.example.com:8443/p.jpg?w=500#top").is_ok());
     assert!(PosterPath::parse("https://[::1]/poster.jpg").is_ok());

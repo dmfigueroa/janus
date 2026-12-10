@@ -80,7 +80,7 @@ fn for_item_preview_url_follows_the_poster_shape() {
         (
             "https url",
             Some("https://images.example.com/custom.jpg"),
-            Some("https://images.example.com/custom.jpg"),
+            Some("/img?s=w500&u=https%3A%2F%2Fimages.example.com%2Fcustom.jpg"),
         ),
         (
             "http url",

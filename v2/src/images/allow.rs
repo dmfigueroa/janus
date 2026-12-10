@@ -30,23 +30,22 @@ impl ResolveHost for SystemLookup {
     }
 }
 
-pub async fn parse_upstream(raw: &str, hosts: &[&str]) -> Result<AllowedUrl, ImgError> {
-    parse_with(raw, hosts, &SystemLookup).await
+pub async fn parse_upstream(raw: &str) -> Result<AllowedUrl, ImgError> {
+    parse_with(raw, &SystemLookup).await
 }
 
 pub(crate) async fn parse_with(
     raw: &str,
-    hosts: &[&str],
     resolve: &impl ResolveHost,
 ) -> Result<AllowedUrl, ImgError> {
-    let url = syntax(raw, hosts)?;
+    let url = syntax(raw)?;
     let host = url.host_str().ok_or(ImgError::Rejected)?;
     let ips = resolve.lookup(host).await?;
     ensure_public(&ips)?;
     Ok(AllowedUrl(url))
 }
 
-pub(super) fn syntax(raw: &str, hosts: &[&str]) -> Result<reqwest::Url, ImgError> {
+pub(super) fn syntax(raw: &str) -> Result<reqwest::Url, ImgError> {
     let url = reqwest::Url::parse(raw).map_err(|_| ImgError::Rejected)?;
     if url.scheme() != "https"
         || authority_has_userinfo(raw)
@@ -54,7 +53,8 @@ pub(super) fn syntax(raw: &str, hosts: &[&str]) -> Result<reqwest::Url, ImgError
         || url.password().is_some()
         || url.port().is_some_and(|port| port != 443)
         || url.fragment().is_some()
-        || !allowed_host(&url, hosts)
+        || url.path() == "/img"
+        || !hostname_ok(&url)
     {
         return Err(ImgError::Rejected);
     }
@@ -70,16 +70,11 @@ fn authority_has_userinfo(raw: &str) -> bool {
         .is_some_and(|authority| authority.contains('@'))
 }
 
-fn allowed_host(url: &reqwest::Url, hosts: &[&str]) -> bool {
+fn hostname_ok(url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
-    if host.parse::<IpAddr>().is_ok() {
-        return false;
-    }
-    hosts
-        .iter()
-        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+    host.parse::<IpAddr>().is_err()
 }
 
 pub(crate) async fn lookup_ips(host: &str) -> Result<Vec<IpAddr>, ImgError> {

@@ -8,8 +8,6 @@ pub use codec::resize;
 pub use fetch::{FetchPoster, Fetched, ReqwestFetch};
 pub use route::{ImageProxy, image_router};
 
-pub const ALLOWED_HOSTS: &[&str] = &["image.tmdb.org", "media.rawg.io"];
-
 const TMDB_IMAGE_ORIGIN: &str = "https://image.tmdb.org/t/p";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,12 +64,15 @@ pub fn display_url(stored: &str, size: ThumbSize) -> String {
     if stored.is_empty() {
         return String::new();
     }
-    if stored.starts_with("https://") || stored.starts_with("http://") {
-        return if allow::syntax(stored, ALLOWED_HOSTS).is_ok() {
+    if stored.starts_with("https://") {
+        return if allow::syntax(stored).is_ok() {
             proxy_query(size, stored)
         } else {
             stored.to_owned()
         };
+    }
+    if stored.starts_with("http://") {
+        return stored.to_owned();
     }
     match tmdb_object(stored) {
         Some(object) => {

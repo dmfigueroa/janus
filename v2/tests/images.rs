@@ -182,9 +182,9 @@ async fn rejected_queries_do_not_fetch() {
         "/img?s=w500&u=http%3A%2F%2Fimage.tmdb.org%2Fa.jpg",
         "/img?s=w500&u=https%3A%2F%2Fuser%3Apass%40image.tmdb.org%2Fa.jpg",
         "/img?s=w500&u=https%3A%2F%2F1.1.1.1%2Fa.jpg",
-        "/img?s=w500&u=https%3A%2F%2Fexample.com%2Fa.jpg",
         "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%3A444%2Fa.jpg",
         "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Fa.jpg%23frag",
+        "/img?s=w500&u=https%3A%2F%2Fimage.tmdb.org%2Fimg",
     ];
     for uri in cases {
         let probe = public_probe();
@@ -325,6 +325,25 @@ fn display_url_wraps_saved_posters_and_leaves_other_strings() {
     );
     assert_eq!(
         display_url("https://images.example/poster.jpg", ThumbSize::W500),
-        "https://images.example/poster.jpg"
+        "/img?s=w500&u=https%3A%2F%2Fimages.example%2Fposter.jpg"
     );
+    assert_eq!(
+        display_url("https://cdn.example/cover.png", ThumbSize::W92),
+        "/img?s=w92&u=https%3A%2F%2Fcdn.example%2Fcover.png"
+    );
+}
+
+#[tokio::test]
+async fn custom_https_host_is_fetched_when_dns_is_public() {
+    let probe = public_probe();
+    let response = send(
+        &probe,
+        "/img?s=w500&u=https%3A%2F%2Fimages.example%2Fposter.jpg",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/webp");
+    assert_eq!(probe.lookups(), 1);
+    assert_eq!(probe.fetches(), 1);
 }
