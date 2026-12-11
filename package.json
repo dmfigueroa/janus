@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cargo run --manifest-path v2/Cargo.toml --locked",
-    "build": "cargo build --manifest-path v2/Cargo.toml --locked --release",
+    "dev": "cargo run --manifest-path Cargo.toml --locked",
+    "build": "cargo build --manifest-path Cargo.toml --locked --release",
     "test": "pnpm run test:v2",
-    "test:v2": "bash tools/pinned-node.sh cargo test --manifest-path v2/Cargo.toml --locked",
-    "test:v2:dom": "node --test v2/tests/htmx-browser.cjs v2/tests/reorder-browser.cjs v2/tests/item-edit-browser.cjs v2/tests/item-edit-concurrency-browser.cjs v2/tests/item-remove-browser.cjs v2/tests/browse-browser.cjs v2/tests/watchlist-form-browser.cjs v2/tests/watched-browser.cjs v2/tests/custom-item-browser.cjs v2/tests/lineups-browser.cjs v2/tests/watchlist-delete-browser.cjs v2/tests/watchlist-merge-browser.cjs v2/tests/list-sync-browser.cjs v2/tests/polish-interactions-browser.cjs v2/tests/page-events-browser.cjs",
-    "test:v2:browser": "node --test v2/tests/dialog-layout-browser.cjs v2/tests/layout-shift-browser.cjs v2/tests/watchlists-home-browser.cjs v2/tests/reorder-lifecycle-browser.cjs v2/tests/pwa-browser.cjs v2/tests/mobile-native-browser.cjs v2/tests/search-sheet-swipe-browser.cjs v2/tests/focus-selection-browser.cjs",
-    "test:v2:home": "node --test v2/tests/watchlists-home-browser.cjs",
+    "test:v2": "bash tools/pinned-node.sh cargo test --manifest-path Cargo.toml --locked",
+    "test:v2:dom": "node --test tests/htmx-browser.cjs tests/reorder-browser.cjs tests/item-edit-browser.cjs tests/item-edit-concurrency-browser.cjs tests/item-remove-browser.cjs tests/browse-browser.cjs tests/watchlist-form-browser.cjs tests/watched-browser.cjs tests/custom-item-browser.cjs tests/lineups-browser.cjs tests/watchlist-delete-browser.cjs tests/watchlist-merge-browser.cjs tests/list-sync-browser.cjs tests/polish-interactions-browser.cjs tests/page-events-browser.cjs",
+    "test:v2:browser": "node --test tests/dialog-layout-browser.cjs tests/layout-shift-browser.cjs tests/watchlists-home-browser.cjs tests/reorder-lifecycle-browser.cjs tests/pwa-browser.cjs tests/mobile-native-browser.cjs tests/search-sheet-swipe-browser.cjs tests/focus-selection-browser.cjs",
+    "test:v2:home": "node --test tests/watchlists-home-browser.cjs",
     "lint": "oxlint . && pnpm run lint:css && pnpm run check:v2-modules && pnpm run check:v2-frontend && pnpm run check:v2-css-tokens && pnpm run check:v2-rust-size && pnpm run check:v2-rust-invariants",
     "check:v2-modules": "node tools/check-v2-module-boundaries.mjs",
     "check:v2-frontend": "node tools/check-v2-frontend.mjs",
@@ -19,7 +19,7 @@
     "format": "oxfmt . --write",
     "format:check": "oxfmt . --check",
     "prepare": "node tools/install-git-hooks.cjs",
-    "lint:css": "stylelint \"v2/static/*.css\"",
+    "lint:css": "stylelint \"static/*.css\"",
     "test:tooling": "vitest run"
   },
   "devDependencies": {
@@ -41,9 +41,9 @@
     "Dockerfile": [
       "bash tools/lint-dockerfiles.sh"
     ],
-    "v2/**/*.rs": [
-      "cargo fmt --manifest-path v2/Cargo.toml -- --check",
-      "sh -c 'cargo check --locked --manifest-path v2/Cargo.toml'"
+    "*.rs": [
+      "cargo fmt --manifest-path Cargo.toml -- --check",
+      "sh -c 'cargo check --locked --manifest-path Cargo.toml'"
     ],
     "*.{js,ts,jsx,mjs,cjs}": [
       "oxlint --fix",

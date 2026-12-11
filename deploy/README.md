@@ -34,8 +34,9 @@ Authentication is provided by an external proxy. See [MCP authentication](../doc
 ## Publishing
 
 `.github/workflows/publish-v2.yml` publishes `latest` on relevant changes to `main`.
-The existing `v2/2.x.y` git tag convention is retained. Tagged releases also publish
-`2.x.y-beta` image tags. Generate notes with `bash tools/release-notes.sh v2`.
+Stable releases use `v2.x.y` git tags and publish `2.x.y`, `2.x`, `2` and
+`latest` image tags. Legacy `v2/2.x.y` tags publish only beta version aliases
+(`2.x.y-beta`, `2.x-beta`, `2-beta`) and do not update `latest`. Generate notes with `bash tools/release-notes.sh v2`.
 V1 images are no longer built or published.
 
 Deploying requires updating the existing Coolify image to `latest` and preserving

@@ -22,7 +22,7 @@ describe("contained swap sync", () => {
       </ul>`;
     const violations = checkContainedSwapSync(new Map([["rotations-list.html", pastList]]));
     expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("v2/templates/rotations-list.html");
+    expect(violations[0]).toContain("templates/rotations-list.html");
     expect(violations[0]).toContain("#lineups-list");
     expect(violations[0]).toContain(reference);
   });

@@ -4,15 +4,15 @@ Janus is a self-hosted media watchlist application for movies, TV episodes, game
 books and comics. It has release and custom timelines, provider search, configurable
 Watch Now lineups and an MCP server.
 
-The application is Rust, Axum, Askama, SeaORM and HTMX with SQLite. Source remains
-under `v2/`. Node is used only for development checks and test fixtures.
+The application is Rust, Axum, Askama, SeaORM and HTMX with SQLite. Source lives under `src/`, with `templates/`, `static/`, and `pwa/` at the
+repository root. Node is used only for development checks and test fixtures.
 
 ## Run locally
 
 Requires Rust 1.94 and a C compiler. From the repository root:
 
 ```sh
-DATABASE_URL=/absolute/path/to/janus.sqlite cargo run --manifest-path v2/Cargo.toml --locked
+DATABASE_URL=/absolute/path/to/janus.sqlite cargo run --manifest-path Cargo.toml --locked
 ```
 
 Open `http://127.0.0.1:3001`. A missing database is created and migrated at startup.
@@ -35,6 +35,6 @@ bash tools/pinned-node.sh pnpm run build
 ```
 
 `pnpm dev`, `pnpm build` and `pnpm test` target the Rust application.
-See [application documentation](v2/README.md) for routes, module ownership and
+See [application documentation](docs/application.md) for routes, module ownership and
 browser tests, [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards,
 [deployment](deploy/README.md) for containers and [MCP](docs/mcp.md) for authentication.

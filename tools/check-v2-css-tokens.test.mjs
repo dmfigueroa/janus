@@ -11,7 +11,7 @@ describe("V2 CSS semantic token guardrails", () => {
   transition: transform 120ms ease-out, background-color 150ms ease;
 }
 `;
-    const violations = checkCssSource("v2/static/app.css", pastMistake);
+    const violations = checkCssSource("static/app.css", pastMistake);
     expect(violations.length).toBeGreaterThanOrEqual(4);
     expect(violations.join("\n")).toContain("--control-size-lg");
     expect(violations.join("\n")).toContain("--radius-control");
@@ -28,7 +28,7 @@ describe("V2 CSS semantic token guardrails", () => {
   transition: transform var(--motion-duration-fast) ease-out;
 }
 `;
-    expect(checkCssSource("v2/static/app.css", tokenized)).toEqual([]);
+    expect(checkCssSource("static/app.css", tokenized)).toEqual([]);
   });
 
   it("allows rem and ms inside :root custom property definitions", () => {
@@ -42,7 +42,7 @@ describe("V2 CSS semantic token guardrails", () => {
   --letter-spacing-tight: -0.025em;
 }
 `;
-    expect(checkCssSource("v2/static/app.css", rootTokens)).toEqual([]);
+    expect(checkCssSource("static/app.css", rootTokens)).toEqual([]);
   });
 
   it("rejects bare type and press literals that already have Janus tokens", () => {
@@ -56,7 +56,7 @@ describe("V2 CSS semantic token guardrails", () => {
   transform: scale(0.97);
 }
 `;
-    const violations = checkCssSource("v2/static/app.css", pastMistake).join("\n");
+    const violations = checkCssSource("static/app.css", pastMistake).join("\n");
     expect(violations).toContain("--font-size-0");
     expect(violations).toContain("--font-weight-semibold");
     expect(violations).toContain("--letter-spacing-tight");

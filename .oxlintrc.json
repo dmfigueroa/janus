@@ -1,5 +1,5 @@
 {
-  "ignorePatterns": ["v2/static/vendor/**", "v2/target/**", ".pnpm-store/**"],
+  "ignorePatterns": ["static/vendor/**", "target/**", ".pnpm-store/**"],
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["unicorn", "oxc"],
   "categories": {},
@@ -111,10 +111,10 @@
   "overrides": [
     {
       "files": [
-        "v2/static/item-edit-fields.js",
-        "v2/static/search-dialog.js",
-        "v2/static/search-watchlist-combobox.js",
-        "v2/static/watchlist-reorder.js"
+        "static/item-edit-fields.js",
+        "static/search-dialog.js",
+        "static/search-watchlist-combobox.js",
+        "static/watchlist-reorder.js"
       ],
       "rules": {
         "complexity": "off"

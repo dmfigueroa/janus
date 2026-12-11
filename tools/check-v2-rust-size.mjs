@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
+const v2SourceDirectory = fileURLToPath(new URL("../src/", import.meta.url));
 const MAX_CODE_LINES = 300;
 
 const LEGACY_LINE_BUDGETS = {};
@@ -35,7 +35,7 @@ async function runCheck() {
         const lines = countRustCodeLines(await readFile(filePath, "utf8"));
         const limit = LEGACY_LINE_BUDGETS[relativePath] ?? MAX_CODE_LINES;
         if (lines <= limit) return null;
-        return `v2/src/${relativePath}: ${lines} code lines exceeds limit of ${limit}. Split by responsibility.`;
+        return `src/${relativePath}: ${lines} code lines exceeds limit of ${limit}. Split by responsibility.`;
       }),
     )
   ).filter(Boolean);

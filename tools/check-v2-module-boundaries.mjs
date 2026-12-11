@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const v2Directory = fileURLToPath(new URL("../v2/", import.meta.url));
+const v2Directory = fileURLToPath(new URL("../", import.meta.url));
 
 export function isReferencedAsModule(templateSources, assetPath) {
   const assetConstant = `${assetPath.replaceAll(/[^a-zA-Z0-9]/g, "_").toUpperCase()}_URL`;
