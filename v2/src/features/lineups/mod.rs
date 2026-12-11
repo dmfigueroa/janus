@@ -1,10 +1,14 @@
 pub mod manage_view;
+mod model;
 mod rules;
 mod storage;
 pub mod view;
 pub(crate) mod web;
 mod write;
 
+pub use model::{
+    CustomLineup, Lineup, LineupManagementData, LineupReference, SystemLineup, SystemLineupKey,
+};
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
     LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,
@@ -16,111 +20,6 @@ use crate::features::watchlists::{
 };
 use sea_orm::{DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
-use std::fmt;
-use std::str::FromStr;
-
-pub use crate::database::entities::system_lineup_key::SystemLineupKey;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LineupReference {
-    System(SystemLineupKey),
-    Custom(i64),
-}
-
-impl fmt::Display for LineupReference {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::System(key) => write!(formatter, "system:{}", key.as_str()),
-            Self::Custom(id) => write!(formatter, "custom:{id}"),
-        }
-    }
-}
-
-impl FromStr for LineupReference {
-    type Err = &'static str;
-
-    fn from_str(token: &str) -> Result<Self, Self::Err> {
-        let trimmed = token.trim();
-        if let Some(key) = trimmed.strip_prefix("system:") {
-            return SystemLineupKey::parse(key)
-                .map(Self::System)
-                .ok_or("Invalid lineup reference.");
-        }
-        let Some(raw_id) = trimmed.strip_prefix("custom:") else {
-            return Err("Invalid lineup reference.");
-        };
-        if !raw_id.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err("Invalid lineup reference.");
-        }
-        raw_id
-            .parse::<i64>()
-            .ok()
-            .filter(|&id| id > 0)
-            .map(Self::Custom)
-            .ok_or("Invalid lineup reference.")
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LineupIdentity {
-    pub id: i64,
-    pub name: String,
-    pub enabled: bool,
-    pub rank: i64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SystemLineup {
-    pub identity: LineupIdentity,
-    pub system_key: SystemLineupKey,
-    pub eligible_watchlists: Vec<WatchlistSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct CustomLineup {
-    pub identity: LineupIdentity,
-    pub configured_watchlists: Vec<WatchlistSummary>,
-    pub eligible_watchlists: Vec<WatchlistSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Lineup {
-    System(SystemLineup),
-    Custom(CustomLineup),
-}
-
-impl Lineup {
-    pub fn identity(&self) -> &LineupIdentity {
-        match self {
-            Self::System(lineup) => &lineup.identity,
-            Self::Custom(lineup) => &lineup.identity,
-        }
-    }
-
-    pub fn reference(&self) -> LineupReference {
-        match self {
-            Self::System(lineup) => LineupReference::System(lineup.system_key),
-            Self::Custom(lineup) => LineupReference::Custom(lineup.identity.id),
-        }
-    }
-
-    pub fn eligible_watchlists(&self) -> &[WatchlistSummary] {
-        match self {
-            Self::System(lineup) => &lineup.eligible_watchlists,
-            Self::Custom(lineup) => &lineup.eligible_watchlists,
-        }
-    }
-
-    pub fn is_visible_on_watch_now(&self) -> bool {
-        self.identity().enabled && !self.eligible_watchlists().is_empty()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LineupManagementData {
-    pub lineups: Vec<Lineup>,
-    pub watchlists: Vec<WatchlistSummary>,
-}
 
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;

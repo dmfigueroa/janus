@@ -6,9 +6,9 @@ use janus_v2::mcp::lineups::{
     batch_success_entry, command_envelope, contract, contracts, get_envelope, list_envelope,
 };
 use janus_v2::{
-    CustomLineup, ItemOrderMode, Lineup, LineupErrorField, LineupIdentity, LineupRejection,
-    LineupRejectionCode, MediaType, SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord,
-    WatchlistStats, WatchlistSummary,
+    CustomLineup, ItemOrderMode, Lineup, LineupErrorField, LineupRejection, LineupRejectionCode,
+    MediaType, SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord, WatchlistStats,
+    WatchlistSummary,
 };
 use serde_json::Value;
 
@@ -71,8 +71,10 @@ fn every_lineup_contract_accepts_exactly_its_declared_fields() {
 #[test]
 fn lineup_envelopes_satisfy_their_output_schemas() {
     let system = Lineup::System(SystemLineup {
-        identity: LineupIdentity {
+        identity: janus_v2::LineupModel {
             id: 1,
+            kind: janus_v2::LineupKind::System,
+            system_key: Some(SystemLineupKey::Movie),
             name: "Movies".into(),
             enabled: true,
             rank: 0,
@@ -81,8 +83,10 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
         eligible_watchlists: vec![summary()],
     });
     let custom = Lineup::Custom(CustomLineup {
-        identity: LineupIdentity {
+        identity: janus_v2::LineupModel {
             id: 6,
+            kind: janus_v2::LineupKind::Custom,
+            system_key: None,
             name: "Weekend".into(),
             enabled: false,
             rank: 5,
