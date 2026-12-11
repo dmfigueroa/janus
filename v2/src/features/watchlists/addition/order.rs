@@ -85,8 +85,8 @@ fn deduped_indexes(
     pending
         .iter()
         .enumerate()
-        .filter_map(|(index, item)| {
-            let key = item_key(item.0, item.1);
+        .filter_map(|(index, (provider_id, media_type, _))| {
+            let key = item_key(provider_id, *media_type);
             seen.insert(key).then_some(index)
         })
         .collect()
@@ -98,8 +98,11 @@ fn item_key(tmdb_id: &str, media_type: MediaType) -> String {
 
 fn release_order(pending: &[(&str, MediaType, Option<&str>)], indexes: &[usize]) -> Vec<usize> {
     let mut ordered = indexes.to_vec();
-    ordered
-        .sort_by(|left, right| compare_release(pending[*left].2, *left, pending[*right].2, *right));
+    ordered.sort_by(|left, right| {
+        let (_, _, left_date) = pending[*left];
+        let (_, _, right_date) = pending[*right];
+        compare_release(left_date, *left, right_date, *right)
+    });
     ordered
 }
 

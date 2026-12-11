@@ -842,7 +842,7 @@ async fn media_add_other_providers_not_configured() {
             MediaAddition::Game {
                 watchlist_id: 42,
                 rawg_id: "3498".into(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_not_configured",
             "RAWG additions are unavailable because the integration is not configured.",
@@ -851,7 +851,7 @@ async fn media_add_other_providers_not_configured() {
             MediaAddition::Book {
                 watchlist_id: 42,
                 google_books_id: "book-42".into(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_not_configured",
             "Google Books additions are unavailable because the integration is not configured.",
@@ -861,7 +861,7 @@ async fn media_add_other_providers_not_configured() {
                 watchlist_id: 42,
                 volume_id: "4050".into(),
                 title: String::new(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_not_configured",
             "Comic additions are unavailable because the ComicVine integration is not configured.",
@@ -908,7 +908,7 @@ async fn media_add_other_providers_unavailable() {
             MediaAddition::Game {
                 watchlist_id: 42,
                 rawg_id: "3498".into(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_unavailable",
             "RAWG is temporarily unavailable. Please try again later.",
@@ -917,7 +917,7 @@ async fn media_add_other_providers_unavailable() {
             MediaAddition::Book {
                 watchlist_id: 42,
                 google_books_id: "book-42".into(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_unavailable",
             "Google Books is temporarily unavailable. Please try again later.",
@@ -927,7 +927,7 @@ async fn media_add_other_providers_unavailable() {
                 watchlist_id: 42,
                 volume_id: "4050".into(),
                 title: "Saga".into(),
-                insertion: bare.clone(),
+                insertion: bare,
             },
             "provider_unavailable",
             "ComicVine is temporarily unavailable. Please try again later.",
