@@ -106,13 +106,20 @@ case "$line" in
   v2)
     include_paths=(
       --include-path 'v2/**'
+      --include-path 'src/**'
+      --include-path 'templates/**'
+      --include-path 'static/**'
+      --include-path 'pwa/**'
+      --include-path 'Cargo.toml'
+      --include-path 'Cargo.lock'
+      --include-path 'build.rs'
       --include-path 'Dockerfile'
       --include-path '.dockerignore'
       --include-path '.github/workflows/publish-v2.yml'
       --include-path '.github/workflows/v2.yml'
     )
     pathspec=(
-      v2 Dockerfile .dockerignore
+      v2 src templates static pwa Cargo.toml Cargo.lock build.rs Dockerfile .dockerignore
       .github/workflows/publish-v2.yml .github/workflows/v2.yml
     )
     ;;

@@ -22,7 +22,7 @@ Each verification run is isolated by `--run-id <id>`:
 
 Prerequisite: root dependencies must be installed once per checkout (`bash tools/pinned-node.sh pnpm install --frozen-lockfile` on the host, or `pnpm install --frozen-lockfile` inside the devcontainer). Playwright Chromium must exist in `~/.cache/ms-playwright` or `PLAYWRIGHT_CHROMIUM` (install once with `bash tools/pinned-node.sh pnpm exec playwright-core install chromium`).
 
-Start an isolated Rust stack from an empty disposable directory (applies `v2/src/database/baseline.sql`, seeds demo rows from `v2/tests/demo-fixture.cjs`, builds `v2/target/debug/janus-v2` with `cargo build --locked`, starts the Rust server detached, and waits for full readiness). V2 also migrates/stamps on process start:
+Start an isolated Rust stack from an empty disposable directory (applies `src/database/baseline.sql`, seeds demo rows from `tests/demo-fixture.cjs`, builds `target/debug/janus-v2` with `cargo build --locked`, starts the Rust server detached, and waits for full readiness). V2 also migrates/stamps on process start:
 
 ```bash
 .agents/skills/verify/scripts/verify-janus launch --run-id demo
@@ -30,7 +30,7 @@ Start an isolated Rust stack from an empty disposable directory (applies `v2/src
 
 Optional flags:
 
-- `--no-build`: reuse an existing `v2/target/debug/janus-v2` binary when Rust sources have not changed.
+- `--no-build`: reuse an existing `target/debug/janus-v2` binary when Rust sources have not changed.
 - `--empty-db`: run migrations without seeding the four demo watchlists.
 - `--evidence-dir <path>`: override the default `/tmp/janus-verify-evidence/<run-id>` output directory.
 
@@ -38,7 +38,7 @@ Optional flags:
 
 1. `v2` responds HTTP `200` on `/health/ready` with `Database compatibility validated`, AND `GET /watchlists` with `Accept: application/json` returns HTTP `200`.
 
-Seeded baseline watchlists (created by `v2/tests/demo-fixture.cjs` in ID order):
+Seeded baseline watchlists (created by `tests/demo-fixture.cjs` in ID order):
 
 1. `Marvel Cinematic Universe` (id `1`, `release`, 9 movies, 6 watched / 3 unwatched)
 2. `Star Wars` (id `2`, `release`, 7 movies, 3 watched / 4 unwatched)

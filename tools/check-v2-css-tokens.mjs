@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const v2StaticDirectory = fileURLToPath(new URL("../v2/static/", import.meta.url));
+const v2StaticDirectory = fileURLToPath(new URL("../static/", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 
 /**

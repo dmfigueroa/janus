@@ -5,7 +5,7 @@ WORKDIR /build
 
 ENV CARGO_PROFILE_RELEASE_STRIP=true
 
-COPY v2/Cargo.toml v2/Cargo.lock v2/build.rs ./
+COPY Cargo.toml Cargo.lock build.rs ./
 RUN mkdir -p src static/icons pwa \
   && echo 'fn main() {}' > src/main.rs \
   && echo '' > src/lib.rs \
@@ -17,10 +17,10 @@ RUN mkdir -p src static/icons pwa \
   && cargo build --locked --release \
   && rm -rf src
 
-COPY v2/src ./src
-COPY v2/templates ./templates
-COPY v2/static ./static
-COPY v2/pwa ./pwa
+COPY src ./src
+COPY templates ./templates
+COPY static ./static
+COPY pwa ./pwa
 # Cargo compares source mtimes with the stub artifacts. Git checkout files can be older
 # than the stub build, so touch the copied sources to force the application crate to
 # rebuild while keeping dependency artifacts cached.

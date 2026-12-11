@@ -41,7 +41,7 @@ async function resolvePort(options, flagName) {
 function applyBaselineAndSeed(databasePath, skipSeed) {
   const Database = require("better-sqlite3");
   const baselineSql = fs.readFileSync(
-    path.join(repoRoot, "v2", "src", "database", "baseline.sql"),
+    path.join(repoRoot, "src", "database", "baseline.sql"),
     "utf8",
   );
   fs.mkdirSync(path.dirname(databasePath), { recursive: true });
@@ -52,7 +52,7 @@ function applyBaselineAndSeed(databasePath, skipSeed) {
     sqlite.close();
   }
   if (!skipSeed) {
-    const { seedDemo } = require(path.join(repoRoot, "v2/tests/demo-fixture.cjs"));
+    const { seedDemo } = require(path.join(repoRoot, "tests/demo-fixture.cjs"));
     const database = new Database(databasePath);
     try {
       seedDemo(database);
@@ -64,14 +64,14 @@ function applyBaselineAndSeed(databasePath, skipSeed) {
 
 function buildV2Binary() {
   const cargo = process.env.CARGO || "cargo";
-  execFileSync(cargo, ["build", "--manifest-path", "v2/Cargo.toml", "--locked"], {
+  execFileSync(cargo, ["build", "--manifest-path", "Cargo.toml", "--locked"], {
     cwd: repoRoot,
     stdio: "inherit",
   });
 }
 
 function ensureV2Binary(skipBuild) {
-  const binaryPath = path.join(repoRoot, "v2", "target", "debug", "janus-v2");
+  const binaryPath = path.join(repoRoot, "target", "debug", "janus-v2");
   if (!skipBuild || !fs.existsSync(binaryPath)) buildV2Binary();
   return binaryPath;
 }
@@ -100,7 +100,7 @@ async function startV2(state, options) {
   state.v2Pid = spawnDetached(
     binaryPath,
     [],
-    path.join(repoRoot, "v2"),
+    repoRoot,
     { ...process.env, DATABASE_URL: state.databasePath, JANUS_V2_BIND: `127.0.0.1:${port}` },
     state.v2Log,
   );

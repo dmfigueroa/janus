@@ -5,7 +5,7 @@ node_modules
 dist
 coverage
 test-results
-v2/target
+target
 
 # VCS & env
 .git

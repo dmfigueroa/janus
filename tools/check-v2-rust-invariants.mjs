@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const v2SourceDirectory = fileURLToPath(new URL("../v2/src/", import.meta.url));
+const v2SourceDirectory = fileURLToPath(new URL("../src/", import.meta.url));
 const composeFilePath = fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
 const WATCHLIST_STORAGE_PATH = "features/watchlists/storage.rs";
 const RAW_WATCHLIST_UPDATE = /\bUPDATE\s+watchlists\s+SET\b/i;
@@ -14,7 +14,7 @@ export function checkWatchlistUpdates(relativePath, source) {
   if (relativePath === WATCHLIST_STORAGE_PATH) return [];
   if (!RAW_WATCHLIST_UPDATE.test(source) && !DIRECT_ORM_WATCHLIST_UPDATE.test(source)) return [];
   return [
-    `v2/src/${relativePath}: Route watchlist UPDATE writes through features::watchlists::storage::update_watchlists (or stamp_last_added) so updated_at = CURRENT_TIMESTAMP is never omitted.`,
+    `src/${relativePath}: Route watchlist UPDATE writes through features::watchlists::storage::update_watchlists (or stamp_last_added) so updated_at = CURRENT_TIMESTAMP is never omitted.`,
   ];
 }
 
@@ -53,7 +53,7 @@ export function checkComposeProviderKeys(providerKeys, composeSource) {
     .filter((key) => !presentKeys.has(key))
     .map(
       (key) =>
-        `deploy/compose.yaml: Provider key ${key} read via ApiKey::Environment("${key}") in v2/src/integrations/ must be forwarded under services.v2.environment (for example \`${key}: \${${key}:-}\`).`,
+        `deploy/compose.yaml: Provider key ${key} read via ApiKey::Environment("${key}") in src/integrations/ must be forwarded under services.v2.environment (for example \`${key}: \${${key}:-}\`).`,
     );
 }
 

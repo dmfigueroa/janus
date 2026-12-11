@@ -2,7 +2,7 @@ const VOID_TAGS = new Set(
   "area base br col embed hr img input link meta source track wbr".split(" "),
 );
 const REQUEST_ATTRIBUTE = /\bhx-(?:get|post|put|patch|delete)\s*=/;
-const REFERENCE = 'v2/templates/rotations-list.html (hx-sync="#lineup-reorder:queue all")';
+const REFERENCE = 'templates/rotations-list.html (hx-sync="#lineup-reorder:queue all")';
 
 function attributeValue(attributes, name) {
   const match = attributes.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
@@ -58,7 +58,7 @@ function requestAction(attributes) {
 
 function missingSyncMessage(templateName, target, action) {
   return [
-    `v2/templates/${templateName}: ${action} swaps ${target} from inside that target and has no hx-sync.`,
+    `templates/${templateName}: ${action} swaps ${target} from inside that target and has no hx-sync.`,
     "disableInheritance blocks inherited hx-sync, so set hx-sync on this request element.",
     `Reference pattern: ${REFERENCE}.`,
   ].join(" ");

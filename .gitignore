@@ -10,8 +10,8 @@ todos.json
 *.db-shm
 .agents/handoffs/
 
-/v2/target/
-/v2/tests/artifacts/
+/target/
+/tests/artifacts/
 .audit/
 
 .pnpm-store/

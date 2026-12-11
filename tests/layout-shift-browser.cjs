@@ -1,7 +1,7 @@
 const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
 const tolerance = 0.5;

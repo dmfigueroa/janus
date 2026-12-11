@@ -37,7 +37,13 @@ jobs:
         with:
           filters: |
             v2:
-              - v2/**
+              - src/**
+              - templates/**
+              - static/**
+              - pwa/**
+              - Cargo.toml
+              - Cargo.lock
+              - build.rs
               - Dockerfile
               - rust-toolchain.toml
               - .dockerignore

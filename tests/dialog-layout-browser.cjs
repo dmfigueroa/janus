@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 
 const root = path.resolve(__dirname, "..");
 const styles = [
