@@ -1,4 +1,3 @@
-# git-cliff config for Janus dual SemVer lines (v1/1.x.y and v2/2.x.y → 2.x.y-beta).
 # Path filters and the release heading live in tools/release-notes.sh.
 # https://git-cliff.org/docs/configuration
 

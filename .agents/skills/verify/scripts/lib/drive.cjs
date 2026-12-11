@@ -15,7 +15,7 @@ function parseViewport(rawViewport) {
 }
 
 function resolveBaseUrl(state, target) {
-  const url = target === "v2" ? state.v2Url : state.v1Url;
+  const url = target === "v2" ? state.v2Url : null;
   if (!url) {
     throw new Error(`Target "${target}" is not running in verification run "${state.runId}".`);
   }
@@ -71,7 +71,7 @@ function writeTranscript(featureDirectory, filename, payload) {
 async function drive(options) {
   const runId = requireRunId(options);
   const state = readState(runId);
-  const target = stringOption(options, "target", "v1");
+  const target = stringOption(options, "target", "v2");
   const viewport = parseViewport(stringOption(options, "viewport", "1280x800"));
   const feature = stringOption(options, "feature", "adhoc");
   const evidenceName = stringOption(options, "evidence-name", target);

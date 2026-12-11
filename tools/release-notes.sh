@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Generate path-filtered release notes for a Janus SemVer line (v1 or v2).
 #
 # Usage:
-#   bash tools/release-notes.sh <v1|v2> [to-ref]
+#   bash tools/release-notes.sh <v2> [to-ref]
 #
 # Examples:
-#   bash tools/release-notes.sh v1              # since previous v1/* tag .. HEAD
 #   bash tools/release-notes.sh v2 v2/2.0.0     # notes for that tag since the prior v2/* tag
-#   bash tools/release-notes.sh v1 v1/1.1.0 | gh release create v1/1.1.0 --verify-tag --notes-file -
 #
 # Path filters match the publish workflows so each line's notes track the
 # commits that affect that image. Requires git-cliff (or Docker).
@@ -20,8 +17,8 @@ cd "$root"
 line="${1:-}"
 to_ref="${2:-HEAD}"
 
-if [[ "$line" != "v1" && "$line" != "v2" ]]; then
-  printf 'Usage: %s <v1|v2> [to-ref]\n' "$(basename "$0")" >&2
+if [[ "$line" != "v2" ]]; then
+  printf 'Usage: %s <v2> [to-ref]\n' "$(basename "$0")" >&2
   exit 2
 fi
 
@@ -75,9 +72,7 @@ previous_same_line_tag() {
 }
 
 display_version() {
-  if [[ "$to_ref" == v1/* ]]; then
-    printf '%s\n' "${to_ref#v1/}"
-  elif [[ "$to_ref" == v2/* ]]; then
+  if [[ "$to_ref" == v2/* ]]; then
     # Image tags append -beta while v2 is prerelease.
     printf '%s-beta\n' "${to_ref#v2/}"
   else
@@ -106,40 +101,16 @@ previous="$(previous_same_line_tag || true)"
 
 include_paths=()
 case "$line" in
-  v1)
-    include_paths=(
-      --include-path 'Dockerfile'
-      --include-path '.dockerignore'
-      --include-path 'package.json'
-      --include-path 'pnpm-lock.yaml'
-      --include-path '.npmrc'
-      --include-path 'tsconfig.json'
-      --include-path 'vite.config.ts'
-      --include-path 'drizzle.config.ts'
-      --include-path 'src/**'
-      --include-path 'public/**'
-      --include-path 'drizzle/**'
-      --include-path 'test/**'
-      --include-path 'tools/**'
-      --include-path '.github/workflows/publish-v1.yml'
-      --include-path '.github/workflows/ci.yml'
-    )
-    pathspec=(
-      Dockerfile .dockerignore package.json pnpm-lock.yaml .npmrc
-      tsconfig.json vite.config.ts drizzle.config.ts
-      src public drizzle test tools
-      .github/workflows/publish-v1.yml .github/workflows/ci.yml
-    )
-    ;;
   v2)
     include_paths=(
       --include-path 'v2/**'
+      --include-path 'Dockerfile'
       --include-path '.dockerignore'
       --include-path '.github/workflows/publish-v2.yml'
       --include-path '.github/workflows/v2.yml'
     )
     pathspec=(
-      v2 .dockerignore
+      v2 Dockerfile .dockerignore
       .github/workflows/publish-v2.yml .github/workflows/v2.yml
     )
     ;;

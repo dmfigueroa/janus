@@ -1,4 +1,4 @@
-name: Publish v2 image
+name: Publish image
 
 on:
   push:
@@ -37,6 +37,8 @@ jobs:
           filters: |
             v2:
               - v2/**
+              - Dockerfile
+              - rust-toolchain.toml
               - .dockerignore
               - .github/workflows/publish-v2.yml
 
@@ -95,7 +97,7 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=sha,prefix=sha-v2-,format=short
-            type=raw,value=next,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v2/') }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v2/') }}
             type=raw,value=${{ steps.semver.outputs.tag }},enable=${{ steps.semver.outputs.tag != '' }}
             type=raw,value=${{ steps.semver.outputs.minor }},enable=${{ steps.semver.outputs.minor != '' }}
             type=raw,value=${{ steps.semver.outputs.major }},enable=${{ steps.semver.outputs.major != '' }}
@@ -104,7 +106,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: v2/Dockerfile
+          file: Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

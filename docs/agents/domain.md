@@ -3,7 +3,7 @@
 Janus is a single-context repository. Before exploring the codebase or proposing changes, read:
 
 - **[`CONTEXT.md`](../../CONTEXT.md)** at the repository root for domain vocabulary.
-- **[`docs/adr/`](../adr/)** for architecture decisions touching the area you are working in (for example, `0001-chakra-ui-foundation.md` for v1 UI and `0002-rust-v2.md` for the Rust v2 rewrite).
+- **[`docs/adr/`](../adr/)** for architecture decisions touching the area you are working in (for example, `0002-rust-v2.md` for the Rust application).
 
 ## Use the glossary's vocabulary
 

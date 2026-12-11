@@ -29,9 +29,6 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
-      - name: Type Check
-        run: pnpm run typecheck
-
       - name: Format Check
         run: pnpm run format:check
 
@@ -55,41 +52,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run Tests
-        run: pnpm run test
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .tool-versions
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm run build
-
-  image:
-    name: V1 Docker Image
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      # Builds every stage, so a broken dependency install, compile or COPY
-      # fails here instead of at Coolify deploy time.
-      - name: Build v1 image
-        run: docker build -f Dockerfile -t janus-v1:ci .
+        run: pnpm run test:tooling
 
   dockerfile-lint:
     name: Dockerfile Lint
@@ -103,4 +66,4 @@ jobs:
           docker run --rm
           -v "$GITHUB_WORKSPACE:/work" -w /work
           hadolint/hadolint:v2.12.0
-          hadolint Dockerfile v2/Dockerfile
+          hadolint Dockerfile

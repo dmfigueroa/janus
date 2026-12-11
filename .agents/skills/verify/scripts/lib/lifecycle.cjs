@@ -17,9 +17,8 @@ const {
 const { reserveFreePort, spawnDetached, stopRecordedPid, waitForReady } = require("./process.cjs");
 
 function assertDependenciesInstalled() {
-  const drizzleDirectory = path.join(repoRoot, "node_modules", "drizzle-orm");
-  const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
-  if (!fs.existsSync(drizzleDirectory) || !fs.existsSync(tsxBinary)) {
+  const sqliteDirectory = path.join(repoRoot, "node_modules", "better-sqlite3");
+  if (!fs.existsSync(sqliteDirectory)) {
     throw new Error(
       `Root dependencies are missing. Run "bash tools/pinned-node.sh pnpm install --frozen-lockfile" from ${repoRoot}.`,
     );
@@ -53,9 +52,13 @@ function applyBaselineAndSeed(databasePath, skipSeed) {
     sqlite.close();
   }
   if (!skipSeed) {
-    const tsxBinary = path.join(repoRoot, "node_modules", ".bin", "tsx");
-    const environment = { ...process.env, DATABASE_URL: databasePath, SEED_ON_STARTUP: "true" };
-    execFileSync(tsxBinary, ["src/db/Seed.ts"], { cwd: repoRoot, env: environment, stdio: "pipe" });
+    const { seedDemo } = require(path.join(repoRoot, "v2/tests/demo-fixture.cjs"));
+    const database = new Database(databasePath);
+    try {
+      seedDemo(database);
+    } finally {
+      database.close();
+    }
   }
 }
 
@@ -89,16 +92,7 @@ async function checkV2Ready(baseUrl) {
   return list.ok;
 }
 
-async function checkV1Ready(baseUrl, skipSeed) {
-  const page = await fetchText(`${baseUrl}/watchlists`, {});
-  if (!page.ok) return false;
-  return skipSeed
-    ? page.body.includes("My Lists")
-    : page.body.includes("Marvel Cinematic Universe");
-}
-
 async function startV2(state, options) {
-  if (booleanOption(options, "v1-only")) return;
   const binaryPath = ensureV2Binary(booleanOption(options, "no-build"));
   const port = await resolvePort(options, "v2-port");
   state.v2Url = `http://127.0.0.1:${port}`;
@@ -111,28 +105,6 @@ async function startV2(state, options) {
     state.v2Log,
   );
   await waitForReady("janus-v2", state.v2Pid, state.v2Log, () => checkV2Ready(state.v2Url), 30_000);
-}
-
-async function startV1(state, options, skipSeed) {
-  if (booleanOption(options, "v2-only")) return;
-  const port = await resolvePort(options, "v1-port");
-  const viteBinary = path.join(repoRoot, "node_modules", ".bin", "vite");
-  state.v1Url = `http://127.0.0.1:${port}`;
-  state.v1Log = path.join(state.runtimeDirectory, "v1.log");
-  state.v1Pid = spawnDetached(
-    viteBinary,
-    ["dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
-    repoRoot,
-    { ...process.env, DATABASE_URL: state.databasePath },
-    state.v1Log,
-  );
-  await waitForReady(
-    "janus-v1",
-    state.v1Pid,
-    state.v1Log,
-    () => checkV1Ready(state.v1Url, skipSeed),
-    60_000,
-  );
 }
 
 function initialState(options) {
@@ -148,11 +120,8 @@ function initialState(options) {
     runtimeDirectory,
     evidenceDirectory,
     databasePath: path.join(runtimeDirectory, "janus.sqlite"),
-    v1Url: null,
     v2Url: null,
-    v1Pid: null,
     v2Pid: null,
-    v1Log: null,
     v2Log: null,
   };
 }
@@ -164,11 +133,9 @@ async function launch(options) {
   try {
     applyBaselineAndSeed(state.databasePath, skipSeed);
     await startV2(state, options);
-    await startV1(state, options, skipSeed);
     writeState(state);
     return state;
   } catch (error) {
-    await stopRecordedPid(state.v1Pid);
     await stopRecordedPid(state.v2Pid);
     fs.rmSync(state.runtimeDirectory, { recursive: true, force: true });
     throw error;
@@ -187,7 +154,6 @@ async function cleanup(options) {
   const runId = requireRunId(options);
   const state = readState(runId);
   const stopped = {
-    v1Pid: (await stopRecordedPid(state.v1Pid)) ? state.v1Pid : null,
     v2Pid: (await stopRecordedPid(state.v2Pid)) ? state.v2Pid : null,
   };
   fs.rmSync(state.runtimeDirectory, { recursive: true, force: true });

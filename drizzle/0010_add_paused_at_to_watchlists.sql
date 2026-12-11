@@ -1,1 +1,0 @@
-ALTER TABLE `watchlists` ADD `paused_at` text;

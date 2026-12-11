@@ -9,7 +9,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
-    <title>Janus v2 · Development</title>
+    <title>Janus · Setup</title>
     <link rel="stylesheet" href="{{ crate::assets::APP_CSS_URL }}" />
     <script defer src="{{ crate::assets::VENDOR_HTMX_MIN_JS_URL }}"></script>
     <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
@@ -17,19 +17,15 @@
   </head>
   <body>
     <main>
-      <p>Janus · v2 development</p>
+      <p>Janus</p>
       <h1>Application is running</h1>
       <p>
         This smoke page confirms HTTP liveness. Database compatibility is reported separately by the
         readiness endpoint.
       </p>
       <p>
-        <a href="/watchlists">Browse existing watchlists</a>. Continue using v1 to make changes.
+        Set DATABASE_URL to a writable SQLite file and restart Janus to manage watchlists.
       </p>
-      <noscript
-        >The smoke page works without JavaScript. Future interactive workflows may require
-        it.</noscript
-      >
       <p id="request-error" role="alert" hidden>Request failed. Please try again.</p>
     </main>
   </body>

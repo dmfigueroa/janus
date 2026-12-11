@@ -73,7 +73,6 @@ async function doctor(options) {
   const state = readState(runId);
   const head = currentGitHead();
   const gitMatches = head === state.gitHead;
-  const v1 = await checkService(state.v1Url, state.v1Pid, "vite", "/watchlists", "My Lists");
   const v2 = await checkService(
     state.v2Url,
     state.v2Pid,
@@ -83,12 +82,11 @@ async function doctor(options) {
   );
   const database = checkDatabase(state.databasePath);
   const chromium = checkChromium();
-  const ok = [gitMatches, v1.ok, v2.ok, database.ok, chromium.ok].every(Boolean);
+  const ok = [gitMatches, v2.ok, database.ok, chromium.ok].every(Boolean);
   return {
     ok,
     runId,
     git: { ok: gitMatches, launchedHead: state.gitHead, currentHead: head },
-    v1,
     v2,
     database,
     chromium,

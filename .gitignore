@@ -1,15 +1,9 @@
 node_modules
 .DS_Store
 dist
-dist-ssr
 *.local
 count.txt
 .env
-.nitro
-.tanstack
-.wrangler
-.output
-.vinxi
 todos.json
 *.db
 *.db-wal
@@ -19,3 +13,5 @@ todos.json
 /v2/target/
 /v2/tests/artifacts/
 .audit/
+
+.pnpm-store/

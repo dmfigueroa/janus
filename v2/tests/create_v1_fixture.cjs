@@ -1,6 +1,6 @@
 // Run with the supported Node ABI; production migrations own this fixture schema.
 const assert = require("node:assert/strict");
-const { openSqliteConnection } = require("../../src/db/SqliteConnection.server.ts");
+const { openSqliteConnection } = require("./sqlite-fixture.cjs");
 const { bulkWatchlists } = require("./bulk-watchlists.cjs");
 const {
   releaseTieBreaks,
