@@ -3,7 +3,7 @@
 //! Callers finish provider HTTP before [`persist_items`]. The write transaction
 //! re-reads the destination and does not span a network call.
 
-use crate::database::entities::{authors::Authors, watchlist_items};
+use crate::database::entities::watchlist_items;
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
     QuerySelect, Set, TransactionTrait, TryInsertResult, sea_query::Expr,
@@ -11,25 +11,9 @@ use sea_orm::{
 
 use super::super::storage::{item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
-use super::destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
-use super::order::{CustomOrderPlan, PendingInsert, StoredOrderItem, plan_custom_order};
+use super::destination::{DestinationFailure, validate_addition_destination};
+use super::order::{CustomOrderPlan, StoredOrderItem, plan_custom_order};
 use super::request::InsertionIntent;
-
-pub(super) struct NewItem {
-    pub(super) tmdb_id: String,
-    pub(super) source: &'static str,
-    pub(super) media_type: MediaType,
-    pub(super) title: String,
-    pub(super) parent_id: Option<String>,
-    pub(super) parent_title: Option<String>,
-    pub(super) season: Option<i64>,
-    pub(super) episode: Option<String>,
-    pub(super) poster_path: Option<String>,
-    pub(super) release_date: Option<String>,
-    pub(super) vote_average: Option<f64>,
-    pub(super) runtime: i64,
-    pub(super) authors: Option<Authors>,
-}
 
 pub(super) enum PersistResult {
     Inserted(u64),
@@ -105,8 +89,8 @@ pub(super) async fn media_exists(
 pub(super) async fn persist_items(
     lists: &Watchlists,
     watchlist_id: i64,
-    items: &[NewItem],
-    insertion: &InsertionIntent,
+    items: &[watchlist_items::ActiveModel],
+    insertion: Option<InsertionIntent>,
 ) -> Result<PersistResult, DbErr> {
     if items.is_empty() {
         return Ok(PersistResult::Inserted(0));
@@ -128,11 +112,13 @@ pub(super) async fn persist_items(
 async fn write_items(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
-    items: &[NewItem],
-    insertion: &InsertionIntent,
+    items: &[watchlist_items::ActiveModel],
+    insertion: Option<InsertionIntent>,
 ) -> Result<PersistResult, DbErr> {
     let mode = item_order_mode(transaction, watchlist_id).await?;
-    if let Err(failure) = validate_addition_destination(mode, insertion.position) {
+    if let Err(failure) =
+        validate_addition_destination(mode, insertion.map(InsertionIntent::position))
+    {
         return Ok(PersistResult::Destination(failure));
     }
     let Some(mode) = mode else {
@@ -140,19 +126,12 @@ async fn write_items(
     };
     let inserted = match mode {
         ItemOrderMode::Custom => {
-            let Some(position) = insertion.position else {
+            let Some(insertion) = insertion else {
                 return Ok(PersistResult::Destination(
                     DestinationFailure::InsertionChoiceRequired,
                 ));
             };
-            insert_custom(
-                transaction,
-                watchlist_id,
-                items,
-                position,
-                insertion.reference_item_id,
-            )
-            .await?
+            insert_custom(transaction, watchlist_id, items, insertion).await?
         }
         ItemOrderMode::Release => insert_release(transaction, watchlist_id, items).await?,
     };
@@ -167,11 +146,11 @@ async fn write_items(
 async fn insert_release(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
-    items: &[NewItem],
+    items: &[watchlist_items::ActiveModel],
 ) -> Result<PersistResult, DbErr> {
     let mut inserted = 0u64;
     for item in items {
-        let result = watchlist_items::Entity::insert(new_item_model(watchlist_id, item, None))
+        let result = watchlist_items::Entity::insert(prepare_insert(watchlist_id, item, None))
             .on_conflict_do_nothing_on([
                 watchlist_items::Column::WatchlistId,
                 watchlist_items::Column::TmdbId,
@@ -189,20 +168,21 @@ async fn insert_release(
 async fn insert_custom(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
-    items: &[NewItem],
-    position: InsertionPosition,
-    reference_item_id: Option<i64>,
+    items: &[watchlist_items::ActiveModel],
+    insertion: InsertionIntent,
 ) -> Result<PersistResult, DbErr> {
     let existing = load_custom_items(transaction, watchlist_id).await?;
-    let pending: Vec<PendingInsert> = items
+    let pending: Vec<_> = items
         .iter()
-        .map(|item| PendingInsert {
-            tmdb_id: item.tmdb_id.clone(),
-            media_type: item.media_type,
-            release_date: item.release_date.clone(),
+        .map(|item| {
+            (
+                item.tmdb_id.as_ref().as_str(),
+                *item.media_type.as_ref(),
+                item.release_date.as_ref().as_deref(),
+            )
         })
         .collect();
-    let plan = plan_custom_order(&existing, &pending, position, reference_item_id);
+    let plan = plan_custom_order(&existing, &pending, insertion);
     match plan {
         CustomOrderPlan::Unchanged => Ok(PersistResult::Inserted(0)),
         CustomOrderPlan::InvalidReference { reference_item_id } => {
@@ -212,7 +192,7 @@ async fn insert_custom(
             let mut count = 0;
             for insert in inserts {
                 let item = &items[insert.pending_index];
-                let inserted = watchlist_items::Entity::insert(new_item_model(
+                let inserted = watchlist_items::Entity::insert(prepare_insert(
                     watchlist_id,
                     item,
                     Some(insert.rank),
@@ -248,29 +228,16 @@ async fn load_custom_items(
         .await
 }
 
-fn new_item_model(
+fn prepare_insert(
     watchlist_id: i64,
-    item: &NewItem,
+    item: &watchlist_items::ActiveModel,
     custom_rank: Option<i64>,
 ) -> watchlist_items::ActiveModel {
-    watchlist_items::ActiveModel {
-        id: NotSet,
-        watchlist_id: Set(watchlist_id),
-        tmdb_id: Set(item.tmdb_id.clone()),
-        source: Set(item.source.to_owned()),
-        media_type: Set(item.media_type),
-        title: Set(item.title.clone()),
-        parent_id: Set(item.parent_id.clone()),
-        parent_title: Set(item.parent_title.clone()),
-        season: Set(item.season),
-        episode: Set(item.episode.clone()),
-        poster_path: Set(item.poster_path.clone()),
-        release_date: Set(item.release_date.clone()),
-        vote_average: Set(item.vote_average),
-        runtime: Set(Some(item.runtime)),
-        custom_rank: Set(custom_rank),
-        is_watched: Set(false),
-        authors: Set(item.authors.clone()),
-        added_at: NotSet,
-    }
+    let mut item = item.clone();
+    item.id = NotSet;
+    item.watchlist_id = Set(watchlist_id);
+    item.custom_rank = Set(custom_rank);
+    item.is_watched = Set(false);
+    item.added_at = NotSet;
+    item
 }

@@ -4,7 +4,7 @@
 //! anchor trails the previous sibling. Ranks are rewritten as 1-based positions.
 
 use super::super::MediaType;
-use super::destination::InsertionPosition;
+use super::request::InsertionIntent;
 
 #[derive(Clone, Debug, PartialEq, Eq, sea_orm::DerivePartialModel)]
 #[sea_orm(
@@ -17,13 +17,6 @@ pub struct StoredOrderItem {
     pub media_type: MediaType,
     pub release_date: Option<String>,
     pub custom_rank: Option<i64>,
-}
-
-#[derive(Clone, Debug)]
-pub struct PendingInsert {
-    pub tmdb_id: String,
-    pub media_type: MediaType,
-    pub release_date: Option<String>,
 }
 
 pub struct RankedInsert {
@@ -49,9 +42,8 @@ pub enum CustomOrderPlan {
 
 pub fn plan_custom_order(
     existing: &[StoredOrderItem],
-    pending: &[PendingInsert],
-    position: InsertionPosition,
-    reference_item_id: Option<i64>,
+    pending: &[(&str, MediaType, Option<&str>)],
+    insertion: InsertionIntent,
 ) -> CustomOrderPlan {
     let pending_indexes = deduped_indexes(existing, pending);
     if pending_indexes.is_empty() {
@@ -65,16 +57,10 @@ pub fn plan_custom_order(
             custom_rank: item.custom_rank,
         })
         .collect();
-    let mut last_anchor: Option<(String, usize)> = None;
+    let mut last_anchor: Option<(InsertionIntent, usize)> = None;
     for pending_index in ordered {
-        let anchor_key = anchor_key(position, reference_item_id);
-        let splice_at = match splice_index(
-            &slots,
-            position,
-            reference_item_id,
-            anchor_key.as_deref(),
-            last_anchor.as_ref(),
-        ) {
+        let anchor_key = insertion.reference_item_id().map(|_| insertion);
+        let splice_at = match splice_index(&slots, insertion, anchor_key, last_anchor.as_ref()) {
             Ok(index) => index,
             Err(reference_item_id) => {
                 return CustomOrderPlan::InvalidReference { reference_item_id };
@@ -88,7 +74,10 @@ pub fn plan_custom_order(
     assign_ranks(&slots)
 }
 
-fn deduped_indexes(existing: &[StoredOrderItem], pending: &[PendingInsert]) -> Vec<usize> {
+fn deduped_indexes(
+    existing: &[StoredOrderItem],
+    pending: &[(&str, MediaType, Option<&str>)],
+) -> Vec<usize> {
     let mut seen = existing
         .iter()
         .map(|item| item_key(&item.tmdb_id, item.media_type))
@@ -97,7 +86,7 @@ fn deduped_indexes(existing: &[StoredOrderItem], pending: &[PendingInsert]) -> V
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            let key = item_key(&item.tmdb_id, item.media_type);
+            let key = item_key(item.0, item.1);
             seen.insert(key).then_some(index)
         })
         .collect()
@@ -107,16 +96,10 @@ fn item_key(tmdb_id: &str, media_type: MediaType) -> String {
     format!("{tmdb_id}::{}", media_type.as_str())
 }
 
-fn release_order(pending: &[PendingInsert], indexes: &[usize]) -> Vec<usize> {
+fn release_order(pending: &[(&str, MediaType, Option<&str>)], indexes: &[usize]) -> Vec<usize> {
     let mut ordered = indexes.to_vec();
-    ordered.sort_by(|left, right| {
-        compare_release(
-            pending[*left].release_date.as_deref(),
-            *left,
-            pending[*right].release_date.as_deref(),
-            *right,
-        )
-    });
+    ordered
+        .sort_by(|left, right| compare_release(pending[*left].2, *left, pending[*right].2, *right));
     ordered
 }
 
@@ -145,41 +128,27 @@ enum Slot {
     Pending(usize),
 }
 
-fn anchor_key(position: InsertionPosition, reference_item_id: Option<i64>) -> Option<String> {
-    if position.is_anchor() {
-        reference_item_id.map(|id| format!("{}:{id}", position.as_str()))
-    } else {
-        None
-    }
-}
-
 fn splice_index(
     slots: &[Slot],
-    position: InsertionPosition,
-    reference_item_id: Option<i64>,
-    anchor_key: Option<&str>,
-    last_anchor: Option<&(String, usize)>,
+    insertion: InsertionIntent,
+    anchor_key: Option<InsertionIntent>,
+    last_anchor: Option<&(InsertionIntent, usize)>,
 ) -> Result<usize, Option<i64>> {
     if let Some(key) = anchor_key
         && let Some((last_key, last_index)) = last_anchor
-        && last_key == key
+        && *last_key == key
     {
         return Ok(last_index + 1);
     }
-    match position {
-        InsertionPosition::Beginning => Ok(0),
-        InsertionPosition::End => Ok(slots.len()),
-        InsertionPosition::Before => reference_index(slots, reference_item_id),
-        InsertionPosition::After => {
-            reference_index(slots, reference_item_id).map(|index| index + 1)
-        }
+    match insertion {
+        InsertionIntent::Beginning => Ok(0),
+        InsertionIntent::End => Ok(slots.len()),
+        InsertionIntent::Before(id) => reference_index(slots, id),
+        InsertionIntent::After(id) => reference_index(slots, id).map(|index| index + 1),
     }
 }
 
-fn reference_index(slots: &[Slot], reference_item_id: Option<i64>) -> Result<usize, Option<i64>> {
-    let Some(reference_item_id) = reference_item_id else {
-        return Err(None);
-    };
+fn reference_index(slots: &[Slot], reference_item_id: i64) -> Result<usize, Option<i64>> {
     slots
         .iter()
         .position(|slot| {

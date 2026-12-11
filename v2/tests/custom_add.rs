@@ -4,8 +4,8 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use janus_v2::addition::{
-    CustomItemAddition, CustomItemKind, InsertionIntent, InsertionPosition, WatchlistWriteResult,
-    WriteFailure, add_custom_item, custom_parent_id,
+    CustomItemAddition, CustomItemKind, InsertionIntent, WatchlistWriteResult, WriteFailure,
+    add_custom_item, custom_parent_id,
 };
 use janus_v2::{ItemTitle, ReleaseDate, Watchlists};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
@@ -318,10 +318,7 @@ async fn custom_tv_checks_destination_before_unsupported() {
             kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
             draft_id: None,
-            insertion: InsertionIntent {
-                position: None,
-                reference_item_id: None,
-            },
+            insertion: None,
         },
     )
     .await;
@@ -335,10 +332,7 @@ async fn custom_tv_checks_destination_before_unsupported() {
             kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
             draft_id: None,
-            insertion: InsertionIntent {
-                position: None,
-                reference_item_id: None,
-            },
+            insertion: None,
         },
     )
     .await;
@@ -352,10 +346,7 @@ async fn custom_tv_checks_destination_before_unsupported() {
             kind: CustomItemKind::UnsupportedTelevision,
             release_date: None,
             draft_id: None,
-            insertion: InsertionIntent {
-                position: None,
-                reference_item_id: None,
-            },
+            insertion: None,
         },
     )
     .await;
@@ -376,10 +367,7 @@ async fn stable_custom_id_deduplicates_without_advancing_timestamp() {
         kind: CustomItemKind::Movie,
         release_date: Some(ReleaseDate::parse("2026-05-14").unwrap()),
         draft_id: Some("custom-11111111-1111-4111-8111-111111111111".into()),
-        insertion: InsertionIntent {
-            position: None,
-            reference_item_id: None,
-        },
+        insertion: None,
     };
 
     let first = add_custom_item(&lists, &addition).await;
@@ -453,10 +441,7 @@ async fn custom_order_rollback_leaves_existing_ranks_and_timestamps_intact() {
             kind: CustomItemKind::Movie,
             release_date: Some(ReleaseDate::parse("2026").unwrap()),
             draft_id: None,
-            insertion: InsertionIntent {
-                position: Some(InsertionPosition::Beginning),
-                reference_item_id: None,
-            },
+            insertion: Some(InsertionIntent::Beginning),
         },
     )
     .await;

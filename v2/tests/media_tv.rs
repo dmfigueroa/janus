@@ -324,11 +324,8 @@ async fn ids(database: &DatabaseConnection, watchlist_id: i64) -> Vec<String> {
         .collect()
 }
 
-fn bare() -> InsertionIntent {
-    InsertionIntent {
-        position: None,
-        reference_item_id: None,
-    }
+fn bare() -> Option<InsertionIntent> {
+    None
 }
 
 #[tokio::test]

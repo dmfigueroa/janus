@@ -72,7 +72,7 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
     }
 }
 
-fn insertion_intent(entry: &Map<String, Value>) -> Result<InsertionIntent, String> {
+fn insertion_intent(entry: &Map<String, Value>) -> Result<Option<InsertionIntent>, String> {
     let position = match entry.get("insertionPosition") {
         None | Some(Value::Null) => None,
         Some(Value::String(value)) => Some(
@@ -94,10 +94,7 @@ fn insertion_intent(entry: &Map<String, Value>) -> Result<InsertionIntent, Strin
             "referenceItemId may only be set when insertionPosition is before or after.".into(),
         );
     }
-    Ok(InsertionIntent {
-        position,
-        reference_item_id,
-    })
+    InsertionIntent::from_parts(position, reference_item_id).map_err(str::to_owned)
 }
 
 fn required_provider_id(provider_id: &str) -> Result<(), String> {
@@ -221,7 +218,7 @@ fn optional_non_empty(
 fn insertion_intent_with_message(
     entry: &Map<String, Value>,
     invalid_message: &str,
-) -> Result<InsertionIntent, String> {
+) -> Result<Option<InsertionIntent>, String> {
     let position = match entry.get("insertionPosition") {
         None => None,
         Some(Value::String(value)) => {
@@ -243,8 +240,5 @@ fn insertion_intent_with_message(
             "referenceItemId may only be set when insertionPosition is before or after.".into(),
         );
     }
-    Ok(InsertionIntent {
-        position,
-        reference_item_id,
-    })
+    InsertionIntent::from_parts(position, reference_item_id).map_err(str::to_owned)
 }

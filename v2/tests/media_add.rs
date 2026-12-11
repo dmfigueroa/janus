@@ -824,11 +824,8 @@ async fn missing_tmdb_key_does_not_call_or_write() {
     assert_eq!(movie_count(&harness.database, 42, "550").await, 0);
 }
 
-fn bare_insertion() -> InsertionIntent {
-    InsertionIntent {
-        position: None,
-        reference_item_id: None,
-    }
+fn bare_insertion() -> Option<InsertionIntent> {
+    None
 }
 
 #[tokio::test]

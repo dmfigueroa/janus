@@ -5,11 +5,47 @@
 
 use super::destination::InsertionPosition;
 
-/// Where the new rows go, once the caller has paired anchors with a reference.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InsertionIntent {
-    pub position: Option<InsertionPosition>,
-    pub reference_item_id: Option<i64>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertionIntent {
+    Beginning,
+    End,
+    Before(i64),
+    After(i64),
+}
+
+impl InsertionIntent {
+    pub fn from_parts(
+        position: Option<InsertionPosition>,
+        reference_item_id: Option<i64>,
+    ) -> Result<Option<Self>, &'static str> {
+        Ok(match position {
+            None => None,
+            Some(InsertionPosition::Beginning) => Some(Self::Beginning),
+            Some(InsertionPosition::End) => Some(Self::End),
+            Some(InsertionPosition::Before) => Some(Self::Before(
+                reference_item_id.ok_or("Reference item is required for anchored insertion.")?,
+            )),
+            Some(InsertionPosition::After) => Some(Self::After(
+                reference_item_id.ok_or("Reference item is required for anchored insertion.")?,
+            )),
+        })
+    }
+
+    pub fn position(self) -> InsertionPosition {
+        match self {
+            Self::Beginning => InsertionPosition::Beginning,
+            Self::End => InsertionPosition::End,
+            Self::Before(_) => InsertionPosition::Before,
+            Self::After(_) => InsertionPosition::After,
+        }
+    }
+
+    pub fn reference_item_id(self) -> Option<i64> {
+        match self {
+            Self::Before(id) | Self::After(id) => Some(id),
+            Self::Beginning | Self::End => None,
+        }
+    }
 }
 
 /// One provider addition the write path can execute.
@@ -18,46 +54,46 @@ pub enum MediaAddition {
     Movie {
         watchlist_id: i64,
         tmdb_id: u64,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     Television {
         watchlist_id: i64,
         show_id: u64,
         title: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     Episode {
         watchlist_id: i64,
         episode_id: u64,
         show_id: u64,
         show_title: Option<String>,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     Game {
         watchlist_id: i64,
         rawg_id: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     Book {
         watchlist_id: i64,
         google_books_id: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     ComicVolume {
         watchlist_id: i64,
         volume_id: String,
         title: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     ComicIssue {
         watchlist_id: i64,
         issue_id: String,
         parent: Option<ComicParent>,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
     Deprecated {
         watchlist_id: i64,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     },
 }
 
@@ -69,7 +105,11 @@ pub struct ComicParent {
 }
 
 impl MediaAddition {
-    pub(crate) fn movie(watchlist_id: i64, tmdb_id: u64, insertion: InsertionIntent) -> Self {
+    pub(crate) fn movie(
+        watchlist_id: i64,
+        tmdb_id: u64,
+        insertion: Option<InsertionIntent>,
+    ) -> Self {
         Self::Movie {
             watchlist_id,
             tmdb_id,
@@ -81,7 +121,7 @@ impl MediaAddition {
         watchlist_id: i64,
         show_id: u64,
         title: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> Self {
         Self::Television {
             watchlist_id,
@@ -96,7 +136,7 @@ impl MediaAddition {
         episode_id: u64,
         show_id: u64,
         show_title: Option<String>,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> Self {
         Self::Episode {
             watchlist_id,
@@ -107,7 +147,11 @@ impl MediaAddition {
         }
     }
 
-    pub(crate) fn game(watchlist_id: i64, rawg_id: String, insertion: InsertionIntent) -> Self {
+    pub(crate) fn game(
+        watchlist_id: i64,
+        rawg_id: String,
+        insertion: Option<InsertionIntent>,
+    ) -> Self {
         Self::Game {
             watchlist_id,
             rawg_id,
@@ -118,7 +162,7 @@ impl MediaAddition {
     pub(crate) fn book(
         watchlist_id: i64,
         google_books_id: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> Self {
         Self::Book {
             watchlist_id,
@@ -131,7 +175,7 @@ impl MediaAddition {
         watchlist_id: i64,
         volume_id: String,
         title: String,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> Self {
         Self::ComicVolume {
             watchlist_id,
@@ -145,7 +189,7 @@ impl MediaAddition {
         watchlist_id: i64,
         issue_id: String,
         parent: Option<ComicParent>,
-        insertion: InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> Self {
         Self::ComicIssue {
             watchlist_id,
@@ -155,7 +199,7 @@ impl MediaAddition {
         }
     }
 
-    pub(crate) fn deprecated(watchlist_id: i64, insertion: InsertionIntent) -> Self {
+    pub(crate) fn deprecated(watchlist_id: i64, insertion: Option<InsertionIntent>) -> Self {
         Self::Deprecated {
             watchlist_id,
             insertion,
@@ -175,7 +219,7 @@ impl MediaAddition {
         }
     }
 
-    pub(super) fn insertion(&self) -> &InsertionIntent {
+    pub(super) fn insertion(&self) -> Option<InsertionIntent> {
         match self {
             Self::Movie { insertion, .. }
             | Self::Television { insertion, .. }
@@ -184,7 +228,7 @@ impl MediaAddition {
             | Self::Book { insertion, .. }
             | Self::ComicVolume { insertion, .. }
             | Self::ComicIssue { insertion, .. }
-            | Self::Deprecated { insertion, .. } => insertion,
+            | Self::Deprecated { insertion, .. } => *insertion,
         }
     }
 }

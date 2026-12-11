@@ -3,15 +3,16 @@
 //! The existing-issue read, the volume title fetch, and the issue pages all
 //! finish before [`super::persist::persist_items`] opens its write transaction.
 
+use crate::database::entities::watchlist_items;
+use sea_orm::Set;
 use std::collections::HashSet;
 
-use crate::database::entities::watchlist_items;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect};
 
 use crate::integrations::comicvine::{ComicIssue, ComicvineCatalog};
 
 use super::super::MediaType;
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::{ComicParent, InsertionIntent};
 use super::{
     Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, comicvine_failure, internal_error,
@@ -23,7 +24,7 @@ pub(super) async fn add_volume(
     watchlist_id: i64,
     volume_id: &str,
     title: &str,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let existing = match existing_issue_ids(lists, watchlist_id, volume_id).await {
         Ok(existing) => existing,
@@ -52,7 +53,7 @@ pub(super) async fn add_issue(
     watchlist_id: i64,
     issue_id: &str,
     parent: Option<&ComicParent>,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let detail = match catalog.issue(issue_id).await {
         Ok(detail) => detail,
@@ -91,7 +92,7 @@ fn new_issues(
     existing: &HashSet<String>,
     parent_id: &str,
     parent_title: &str,
-) -> Vec<NewItem> {
+) -> Vec<watchlist_items::ActiveModel> {
     issues
         .into_iter()
         .filter(|issue| !existing.contains(&issue.id))
@@ -99,29 +100,34 @@ fn new_issues(
         .collect()
 }
 
-fn item(issue: ComicIssue, parent_id: String, parent_title: String) -> NewItem {
-    NewItem {
-        tmdb_id: issue.id,
-        source: "comicvine",
-        media_type: MediaType::Comic,
-        title: issue.title,
-        parent_id: Some(parent_id),
-        parent_title: Some(parent_title),
-        season: None,
-        episode: issue.issue_number,
-        poster_path: issue.poster,
-        release_date: issue.cover_date,
-        vote_average: Some(0.0),
-        runtime: 0,
-        authors: None,
+fn item(
+    issue: ComicIssue,
+    parent_id: String,
+    parent_title: String,
+) -> watchlist_items::ActiveModel {
+    watchlist_items::ActiveModel {
+        tmdb_id: Set(issue.id),
+        source: Set("comicvine".to_owned()),
+        media_type: Set(MediaType::Comic),
+        title: Set(issue.title),
+        parent_id: Set(Some(parent_id)),
+        parent_title: Set(Some(parent_title)),
+        season: Set(None),
+        episode: Set(issue.issue_number),
+        poster_path: Set(issue.poster),
+        release_date: Set(issue.cover_date),
+        vote_average: Set(Some(0.0)),
+        runtime: Set(Some(0)),
+        authors: Set(None),
+        ..Default::default()
     }
 }
 
 async fn persist_issues(
     lists: &Watchlists,
     watchlist_id: i64,
-    items: &[NewItem],
-    insertion: &InsertionIntent,
+    items: &[watchlist_items::ActiveModel],
+    insertion: Option<InsertionIntent>,
     existing_count: usize,
 ) -> WatchlistWriteResult {
     match persist::persist_items(lists, watchlist_id, items, insertion).await {

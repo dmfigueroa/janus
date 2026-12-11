@@ -159,6 +159,17 @@ pub(crate) async fn submit<const PARENT: bool>(
         Some(Some(position)) => Some(position),
         None => None,
     };
+    let insertion = match InsertionIntent::from_parts(position, fields.reference_item_id) {
+        Ok(insertion) => insertion,
+        Err(message) => {
+            return error(
+                format,
+                StatusCode::BAD_REQUEST,
+                "invalid_reference",
+                message,
+            );
+        }
+    };
     let source = if PARENT {
         MoveSource::ParentFromItem {
             watchlist_id,
@@ -171,14 +182,7 @@ pub(crate) async fn submit<const PARENT: bool>(
         }
     };
     let result = lists
-        .move_items(
-            source,
-            fields.destination_watchlist_id,
-            &InsertionIntent {
-                position,
-                reference_item_id: fields.reference_item_id,
-            },
-        )
+        .move_items(source, fields.destination_watchlist_id, insertion)
         .await;
 
     if !result.success() {

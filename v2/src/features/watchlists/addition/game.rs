@@ -1,10 +1,12 @@
 //! RAWG game addition. The duplicate read and the game fetch both finish
 //! before [`super::persist::persist_items`] opens its write transaction.
 
+use crate::database::entities::watchlist_items;
 use crate::integrations::rawg::{RawgCatalog, RawgGame};
+use sea_orm::Set;
 
 use super::super::MediaType;
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::InsertionIntent;
 use super::{
     Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, internal_error, rawg_failure,
@@ -15,7 +17,7 @@ pub(super) async fn add_game(
     catalog: &dyn RawgCatalog,
     watchlist_id: i64,
     rawg_id: &str,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let exists = match persist::media_exists(lists, watchlist_id, rawg_id, MediaType::Game).await {
         Ok(exists) => exists,
@@ -52,20 +54,21 @@ pub(super) async fn add_game(
     }
 }
 
-fn game_item(rawg_id: String, details: RawgGame) -> NewItem {
-    NewItem {
-        tmdb_id: rawg_id,
-        source: "rawg",
-        media_type: MediaType::Game,
-        title: details.title,
-        parent_id: None,
-        parent_title: None,
-        season: None,
-        episode: None,
-        poster_path: details.poster,
-        release_date: details.release_date,
-        vote_average: details.rating,
-        runtime: 0,
-        authors: None,
+fn game_item(rawg_id: String, details: RawgGame) -> watchlist_items::ActiveModel {
+    watchlist_items::ActiveModel {
+        tmdb_id: Set(rawg_id),
+        source: Set("rawg".to_owned()),
+        media_type: Set(MediaType::Game),
+        title: Set(details.title),
+        parent_id: Set(None),
+        parent_title: Set(None),
+        season: Set(None),
+        episode: Set(None),
+        poster_path: Set(details.poster),
+        release_date: Set(details.release_date),
+        vote_average: Set(details.rating),
+        runtime: Set(Some(0)),
+        authors: Set(None),
+        ..Default::default()
     }
 }

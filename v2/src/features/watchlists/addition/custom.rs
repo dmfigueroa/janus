@@ -2,10 +2,12 @@
 //! missing watchlists, custom-order missing positions, and release-mode anchors
 //! keep v1's precedence (`AddCustomItem.server.ts` -> `Mutation.server.ts`).
 
+use crate::database::entities::watchlist_items;
+use sea_orm::Set;
 use std::fmt::Write as _;
 
 use super::super::{ItemTitle, MediaType, ReleaseDate, Watchlists};
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::InsertionIntent;
 use super::{Unchanged, WatchlistWriteResult, WriteFailure, from_destination, internal_error};
 
@@ -80,7 +82,7 @@ pub struct CustomItemAddition {
     pub kind: CustomItemKind,
     pub release_date: Option<ReleaseDate>,
     pub draft_id: Option<String>,
-    pub insertion: InsertionIntent,
+    pub insertion: Option<InsertionIntent>,
 }
 
 pub fn new_custom_id() -> String {
@@ -102,7 +104,10 @@ pub async fn add_custom_item(
         Ok(mode) => mode,
         Err(error) => return internal_error(error),
     };
-    if let Err(failure) = super::validate_addition_destination(mode, addition.insertion.position) {
+    if let Err(failure) = super::validate_addition_destination(
+        mode,
+        addition.insertion.map(InsertionIntent::position),
+    ) {
         return from_destination(failure);
     }
     let Some(item) = build_item(addition) else {
@@ -111,7 +116,7 @@ pub async fn add_custom_item(
             UNSUPPORTED_TV_SOURCE_MESSAGE,
         );
     };
-    match persist::persist_items(lists, addition.watchlist_id, &[item], &addition.insertion).await {
+    match persist::persist_items(lists, addition.watchlist_id, &[item], addition.insertion).await {
         Ok(PersistResult::Inserted(count)) => WatchlistWriteResult::from_count(
             count,
             "Added to watchlist",
@@ -126,7 +131,7 @@ pub async fn add_custom_item(
     }
 }
 
-fn build_item(addition: &CustomItemAddition) -> Option<NewItem> {
+fn build_item(addition: &CustomItemAddition) -> Option<watchlist_items::ActiveModel> {
     let (media_type, parent_id, parent_title, episode) = match &addition.kind {
         CustomItemKind::Movie => (MediaType::Movie, None, None, None),
         CustomItemKind::Book => (MediaType::Book, None, None, None),
@@ -150,23 +155,24 @@ fn build_item(addition: &CustomItemAddition) -> Option<NewItem> {
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(new_custom_id);
-    Some(NewItem {
-        tmdb_id,
-        source: "custom",
-        media_type,
-        title: addition.title.as_str().to_owned(),
-        parent_id,
-        parent_title,
-        season: None,
-        episode,
-        poster_path: None,
-        release_date: addition
+    Some(watchlist_items::ActiveModel {
+        tmdb_id: Set(tmdb_id),
+        source: Set("custom".to_owned()),
+        media_type: Set(media_type),
+        title: Set(addition.title.as_str().to_owned()),
+        parent_id: Set(parent_id),
+        parent_title: Set(parent_title),
+        season: Set(None),
+        episode: Set(episode),
+        poster_path: Set(None),
+        release_date: Set(addition
             .release_date
             .as_ref()
-            .map(|date| date.as_str().to_owned()),
-        vote_average: None,
-        runtime: 0,
-        authors: None,
+            .map(|date| date.as_str().to_owned())),
+        vote_average: Set(None),
+        runtime: Set(Some(0)),
+        authors: Set(None),
+        ..Default::default()
     })
 }
 

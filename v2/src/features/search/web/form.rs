@@ -87,10 +87,7 @@ pub(super) fn parse_custom_web_addition(
         kind,
         release_date: release_date.or(year),
         draft_id: non_empty_trimmed(&form.provider_id),
-        insertion: InsertionIntent {
-            position,
-            reference_item_id,
-        },
+        insertion: InsertionIntent::from_parts(position, reference_item_id).map_err(validation)?,
     })
 }
 
@@ -113,49 +110,47 @@ pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWr
     if form.watchlist_id <= 0 {
         return Err(validation("Invalid media addition."));
     }
-    let insertion = InsertionIntent {
-        position: parse_position(&form.insertion_position)?,
-        reference_item_id: None,
-    };
+    let insertion = InsertionIntent::from_parts(parse_position(&form.insertion_position)?, None)
+        .map_err(|message| WatchlistWriteResult::failed(WriteFailure::InvalidReference, message));
     let provider = form.provider.as_str();
     let media_type = form.media_type.as_str();
     match (provider, media_type) {
         ("tmdb", "movie") => Ok(MediaAddition::movie(
             form.watchlist_id,
             tmdb_id(&form.provider_id)?,
-            insertion,
+            insertion?,
         )),
         ("tmdb", "tv") => Ok(MediaAddition::television(
             form.watchlist_id,
             tmdb_id(&form.provider_id)?,
             form.title,
-            insertion,
+            insertion?,
         )),
         ("rawg", "game") => Ok(MediaAddition::game(
             form.watchlist_id,
             valid_rawg_id(&form.provider_id)?,
-            insertion,
+            insertion?,
         )),
         ("google_books", "book") => Ok(MediaAddition::book(
             form.watchlist_id,
             valid_google_books_id(&form.provider_id)?,
-            insertion,
+            insertion?,
         )),
         ("comicvine", "comic") => Ok(MediaAddition::comic_volume(
             form.watchlist_id,
             valid_comicvine_id(&form.provider_id)?,
             form.title,
-            insertion,
+            insertion?,
         )),
         ("comicvine", "comic_issue") => Ok(MediaAddition::comic_issue(
             form.watchlist_id,
             valid_comicvine_id(&form.provider_id)?,
             None,
-            insertion,
+            insertion?,
         )),
         ("anilist", "anime" | "manga") => {
             required_id(&form.provider_id)?;
-            Ok(MediaAddition::deprecated(form.watchlist_id, insertion))
+            Ok(MediaAddition::deprecated(form.watchlist_id, insertion?))
         }
         _ => Err(validation("Invalid media addition.")),
     }

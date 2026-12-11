@@ -12,7 +12,7 @@ pub(super) fn parse(
     watchlist_id: i64,
     provider_id: &str,
     media_type: &str,
-    insertion: Result<InsertionIntent, String>,
+    insertion: Result<Option<InsertionIntent>, String>,
 ) -> Result<MediaAddition, String> {
     // Apply `insertion` only after the ComicVine id and parent parse, so those
     // failures stay ahead of anchor failures.
