@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
 async function assertFocusSurvivesMutations(page, baseURL) {

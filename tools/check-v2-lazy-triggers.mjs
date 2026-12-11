@@ -19,6 +19,6 @@ export function checkLazyTriggerOnce(templateName, source) {
     .filter(Boolean)
     .map(
       (value) =>
-        `v2/templates/${templateName}: hx-trigger "${value}" on an hx-get element permanently disables retries after a transient failure. Replace the once modifier with a boolean DOM-state filter (for example toggle[this.open && !!this.querySelector('.section-loading')] or click[!document.getElementById('...').childElementCount]).`,
+        `templates/${templateName}: hx-trigger "${value}" on an hx-get element permanently disables retries after a transient failure. Replace the once modifier with a boolean DOM-state filter (for example toggle[this.open && !!this.querySelector('.section-loading')] or click[!document.getElementById('...').childElementCount]).`,
     );
 }

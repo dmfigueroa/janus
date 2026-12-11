@@ -1,4 +1,4 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["v2/static/vendor/**", "v2/target/**", "v2/templates/**", ".pnpm-store/**"]
+  "ignorePatterns": ["static/vendor/**", "target/**", "templates/**", ".pnpm-store/**"]
 }

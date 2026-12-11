@@ -1,7 +1,7 @@
 const { describe, test, before, after } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { launchPinnedBrowser } = require("../../tools/playwright-browser.cjs");
+const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 const { measureHome } = require("./watchlists-home-geometry.cjs");
 const {

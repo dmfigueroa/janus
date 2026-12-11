@@ -6,7 +6,6 @@ Requires Rust 1.94.0 and a native C compiler.
 Production needs no Node runtime or frontend build.
 
 ```sh
-cd v2
 DATABASE_URL=/absolute/path/to/existing/sqlite.db cargo run --locked
 cargo check --locked
 cargo fmt --check
@@ -56,7 +55,7 @@ and presentation contracts.
   The manifest keeps v1's name, standalone display, `lang`, pink theme, dark background and
   icons while moving `start_url` and `scope` to `/`. The worker precaches only this
   build's content-addressed `/static/*` URLs under a `janus-v2-*` cache, leaves pages and
-  fragments network-only, and never introduces offline writes. `v2/static/pwa.js` registers
+  fragments network-only, and never introduces offline writes. `static/pwa.js` registers
   it under the `/` scope, shows a persistent `Update available` status for a waiting
   worker, and reloads after `SKIP_WAITING`. Janus owns the root service-worker scope.
 - `/watchlists`: v1-style home grid with covers, progress, next item, paused dates,
@@ -171,12 +170,12 @@ announce pending/failed requests, restore focus and refresh their list or detail
 through HTMX.
 
 V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
-The files are `v2/tests/htmx-browser.cjs`, `v2/tests/reorder-browser.cjs`,
-`v2/tests/item-edit-browser.cjs`, `v2/tests/item-edit-concurrency-browser.cjs`,
-`v2/tests/item-remove-browser.cjs`, `v2/tests/browse-browser.cjs`,
-`v2/tests/watchlist-form-browser.cjs`, `v2/tests/watched-browser.cjs`,
-`v2/tests/custom-item-browser.cjs`, `v2/tests/lineups-browser.cjs`, and
-`v2/tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
+The files are `tests/htmx-browser.cjs`, `tests/reorder-browser.cjs`,
+`tests/item-edit-browser.cjs`, `tests/item-edit-concurrency-browser.cjs`,
+`tests/item-remove-browser.cjs`, `tests/browse-browser.cjs`,
+`tests/watchlist-form-browser.cjs`, `tests/watched-browser.cjs`,
+`tests/custom-item-browser.cjs`, `tests/lineups-browser.cjs`, and
+`tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks
@@ -185,10 +184,10 @@ on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browse
 request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
 check.
 
-V2 browser regressions: `pnpm run test:v2:browser` runs `v2/tests/dialog-layout-browser.cjs`,
-`v2/tests/layout-shift-browser.cjs`, `v2/tests/watchlists-home-browser.cjs`,
-`v2/tests/reorder-lifecycle-browser.cjs`, `v2/tests/pwa-browser.cjs`,
-`v2/tests/focus-selection-browser.cjs`, and `v2/tests/mobile-native-browser.cjs`. Each suite
+V2 browser regressions: `pnpm run test:v2:browser` runs `tests/dialog-layout-browser.cjs`,
+`tests/layout-shift-browser.cjs`, `tests/watchlists-home-browser.cjs`,
+`tests/reorder-lifecycle-browser.cjs`, `tests/pwa-browser.cjs`,
+`tests/focus-selection-browser.cjs`, and `tests/mobile-native-browser.cjs`. Each suite
 reads `PLAYWRIGHT_BROWSERS` and defaults to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
 `PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
 the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch
@@ -215,7 +214,7 @@ disposable fixture database and v2 process, then renders `/watchlists` at `320x5
 density per width (two phone columns and four tablet/desktop columns, with the expected rows),
 horizontal overflow, a sort control, the hidden empty-search clear control, or the populated
 clear control's placement inside the search field regresses. Failed viewports write full-page
-screenshots to `v2/tests/artifacts/watchlists-home` (override the directory with
+screenshots to `tests/artifacts/watchlists-home` (override the directory with
 `JANUS_VISUAL_ARTIFACTS`), and CI uploads them as artifacts.
 
 For isolated end-to-end verification of Janus against a disposable SQLite database

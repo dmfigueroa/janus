@@ -21,9 +21,6 @@ jobs:
   format:
     name: Rust Format
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.94.0
@@ -34,9 +31,6 @@ jobs:
   clippy:
     name: Rust Clippy
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.94.0
@@ -44,7 +38,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "v2 -> target"
+          workspaces: ". -> target"
           shared-key: v2-debug
           save-if: "false"
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -52,15 +46,12 @@ jobs:
   test:
     name: Rust Tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.94.0
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "v2 -> target"
+          workspaces: ". -> target"
           shared-key: v2-debug
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -83,13 +74,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: v2-browser-failure-screenshots
-          path: v2/tests/artifacts
+          path: tests/artifacts
           if-no-files-found: ignore
           retention-days: 7
       - uses: Swatinem/rust-cache@v2
         if: github.event_name == 'push'
         with:
-          workspaces: "v2 -> target"
+          workspaces: ". -> target"
           shared-key: v2-release
       - run: cargo build --locked --release
         if: github.event_name == 'push'

@@ -4,7 +4,7 @@
 #   bash tools/release-notes.sh <v2> [to-ref]
 #
 # Examples:
-#   bash tools/release-notes.sh v2 v2/2.0.0     # notes for that tag since the prior v2/* tag
+#   bash tools/release-notes.sh v2 v2.0.0     # notes for that tag since the prior v2/* tag
 #
 # Path filters match the publish workflows so each line's notes track the
 # commits that affect that image. Requires git-cliff (or Docker).
@@ -39,7 +39,7 @@ ancestor_same_line_tags() {
     if [[ "$tag_commit" == "$to_commit" ]] || git merge-base --is-ancestor "$tag_commit" "$to_commit"; then
       printf '%s\n' "$tag"
     fi
-  done < <(git tag -l "${line}/*" --sort=-creatordate)
+  done < <(git tag -l "${line}/*" "v2.*" --sort=-creatordate)
 }
 
 # Previous tag on this line before to-ref, chosen from to-ref's ancestry.
@@ -72,7 +72,9 @@ previous_same_line_tag() {
 }
 
 display_version() {
-  if [[ "$to_ref" == v2/* ]]; then
+  if [[ "$to_ref" == v2.* ]]; then
+    printf '%s\n' "${to_ref#v}"
+  elif [[ "$to_ref" == v2/* ]]; then
     # Image tags append -beta while v2 is prerelease.
     printf '%s-beta\n' "${to_ref#v2/}"
   else
@@ -104,13 +106,20 @@ case "$line" in
   v2)
     include_paths=(
       --include-path 'v2/**'
+      --include-path 'src/**'
+      --include-path 'templates/**'
+      --include-path 'static/**'
+      --include-path 'pwa/**'
+      --include-path 'Cargo.toml'
+      --include-path 'Cargo.lock'
+      --include-path 'build.rs'
       --include-path 'Dockerfile'
       --include-path '.dockerignore'
       --include-path '.github/workflows/publish-v2.yml'
       --include-path '.github/workflows/v2.yml'
     )
     pathspec=(
-      v2 Dockerfile .dockerignore
+      v2 src templates static pwa Cargo.toml Cargo.lock build.rs Dockerfile .dockerignore
       .github/workflows/publish-v2.yml .github/workflows/v2.yml
     )
     ;;
