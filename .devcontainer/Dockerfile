@@ -1,5 +1,9 @@
 FROM docker.io/library/rust:1.94.0-bookworm
 
+# hadolint ignore=DL3008
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends procps \
+  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp
 ARG HADOLINT_VERSION=2.12.0
