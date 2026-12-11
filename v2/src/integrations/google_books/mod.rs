@@ -19,26 +19,12 @@ pub const BOOK_ID_MESSAGE: &str = "Provider ID must be a Google Books volume id.
 
 const PAGE_SIZE: u32 = 20;
 
-/// One search hit after the poster, year, and rating are derived.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GoogleBooksSearchHit {
-    pub id: String,
-    pub title: String,
-    pub poster: Option<String>,
-    pub year: Option<String>,
-    pub release_date: Option<String>,
-    pub rating: Option<f64>,
-    pub overview: Option<String>,
-    pub authors: Option<Vec<String>>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct GoogleBooksSearchPage {
-    pub hits: Vec<GoogleBooksSearchHit>,
+    pub hits: Vec<Book>,
     pub total_results: u32,
 }
 
-/// Canonical book fields persisted onto a watchlist item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Book {
     pub id: String,

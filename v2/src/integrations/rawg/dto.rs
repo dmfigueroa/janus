@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{RawgGame, RawgSearchHit, RawgSearchPage};
+use super::{RawgGame, RawgSearchPage};
 
 pub(super) fn parse_search(body: Value) -> Result<RawgSearchPage, ()> {
     let body: SearchBody = serde_json::from_value(body).map_err(|_| ())?;
@@ -15,21 +15,12 @@ pub(super) fn parse_search(body: Value) -> Result<RawgSearchPage, ()> {
 
 pub(super) fn parse_game(body: Value) -> Result<RawgGame, ()> {
     let game: GameBody = serde_json::from_value(body).map_err(|_| ())?;
-    let game = map_game(game);
-    Ok(RawgGame {
-        id: game.id,
-        title: game.title,
-        poster: game.poster,
-        year: game.year,
-        release_date: game.release_date,
-        rating: game.rating,
-        overview: game.overview,
-    })
+    Ok(map_game(game))
 }
 
-fn map_game(game: GameBody) -> RawgSearchHit {
+fn map_game(game: GameBody) -> RawgGame {
     let released = game.released.filter(|date| !date.is_empty());
-    RawgSearchHit {
+    RawgGame {
         id: game.id.to_string(),
         title: game.name,
         poster: game.background_image.filter(|image| !image.is_empty()),
