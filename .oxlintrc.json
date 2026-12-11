@@ -105,7 +105,8 @@
     "unicorn/no-useless-length-check": "warn",
     "unicorn/no-useless-spread": "warn",
     "unicorn/prefer-set-size": "warn",
-    "unicorn/prefer-string-starts-ends-with": "warn"
+    "unicorn/prefer-string-starts-ends-with": "warn",
+    "prefer-parameter-destructuring/prefer-parameter-destructuring": "error"
   },
   "overrides": [
     {
@@ -124,5 +125,6 @@
   "env": {
     "builtin": true
   },
-  "globals": {}
+  "globals": {},
+  "jsPlugins": ["./tools/oxlint/PreferParameterDestructuring.js"]
 }

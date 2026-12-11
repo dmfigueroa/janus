@@ -16,3 +16,9 @@ File structure and ownership rules live in [`v2/README.md`](v2/README.md).
 3. **Write modern JS and CSS.**
    - In `v2/static/`, use ES modules, `AbortController` (`{ signal }`) for event teardown instead of mirrored `removeEventListener` lists, private class fields (`#field`) in Light DOM custom elements when encapsulating local subtree state, and one cohesive responsibility per file (no `*-helpers.js` / `*-utils.js` grab-bags; enforced by `pnpm run check:v2-frontend`).
    - In `v2/static/app.css`, use `:has()`, `@scope`, `display: contents`, Open Props and Janus `:root` tokens, and relative units. Do not mirror CSS state with JS classes (`.is-selected`, manual `.hidden` toggles) when `:has()` or `.htmx-request` can express it directly.
+
+## Parameter destructuring
+
+When a function immediately object-destructures a parameter, put that destructure
+in its parameter list. `pnpm run lint` enforces this for JavaScript through
+`tools/oxlint/PreferParameterDestructuring.js`.
