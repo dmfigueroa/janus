@@ -17,7 +17,7 @@ async function createFixture(databasePath, timelineItems) {
     cwd: root,
     stdio: "inherit",
   });
-  const { openSqliteConnection } = require("../../src/db/SqliteConnection.server.ts");
+  const { openSqliteConnection } = require("./sqlite-fixture.cjs");
   const database = openSqliteConnection(databasePath);
   try {
     const insertWatchlist = database.prepare(

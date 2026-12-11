@@ -1,44 +1,10 @@
 # Production Coolify stack: pull pre-built images from GHCR (pull-to-deploy).
-# Runtime config (DATABASE_URL, provider keys, SEED_ON_STARTUP, binds) is injected
+# Runtime config (DATABASE_URL, provider keys, binds) is injected
 # by Coolify or the host environment. Never bake secrets into the images.
 # For local or PR-preview source builds, use compose.build.yaml instead.
 services:
-  v1:
-    image: ghcr.io/dmfigueroa/janus:latest
-    pull_policy: always
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: /app/storage/sqlite.db
-      TMDB_API_KEY: ${TMDB_API_KEY:-}
-      COMICVINE_API_KEY: ${COMICVINE_API_KEY:-}
-      RAWG_API_KEY: ${RAWG_API_KEY:-}
-      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
-      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}
-    volumes:
-      - database:/app/storage
-    expose:
-      - "3000"
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/v1/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.janus-v1.rule=Host(`janus.dmfigueroa.com`) && PathPrefix(`/v1`)
-      - traefik.http.routers.janus-v1.entrypoints=https
-      - traefik.http.routers.janus-v1.tls=true
-      - traefik.http.routers.janus-v1.priority=1000
-      - traefik.http.routers.janus-v1.service=janus-v1
-      - traefik.http.services.janus-v1.loadbalancer.server.port=3000
   v2:
-    image: ghcr.io/dmfigueroa/janus:next
+    image: ghcr.io/dmfigueroa/janus:latest
     pull_policy: always
     restart: unless-stopped
     environment:
@@ -54,7 +20,7 @@ services:
       - "3001"
     labels:
       - traefik.enable=true
-      - traefik.http.routers.janus-v2.rule=Host(`janus.dmfigueroa.com`) && !PathPrefix(`/v1`)
+      - traefik.http.routers.janus-v2.rule=Host(`janus.dmfigueroa.com`)
       - traefik.http.routers.janus-v2.entrypoints=https
       - traefik.http.routers.janus-v2.tls=true
       - traefik.http.routers.janus-v2.priority=100

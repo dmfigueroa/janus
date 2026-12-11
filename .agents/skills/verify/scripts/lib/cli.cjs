@@ -8,10 +8,10 @@ const usage = [
   "Usage: .agents/skills/verify/scripts/verify-janus <command> [options]",
   "",
   "Commands:",
-  "  launch   [--run-id <id>] [--v1-port <port>] [--v2-port <port>] [--v1-only] [--v2-only] [--empty-db] [--no-build] [--evidence-dir <dir>]",
+  "  launch   [--run-id <id>] [--v2-port <port>] [--empty-db] [--no-build] [--evidence-dir <dir>]",
   "  doctor   --run-id <id>",
-  "  drive    --run-id <id> [--target v1|v2] [--viewport 1280x800] [--feature <slug>] [--evidence-name <name>] [--steps-file <json> | --step '<json>' | stdin]",
-  "  http     --run-id <id> [--target v1|v2] [--method GET|POST|DELETE] [--header 'K: V'] [--body '<json>'] [--save <relpath>] <path>",
+  "  drive    --run-id <id> [--target v2] [--viewport 1280x800] [--feature <slug>] [--evidence-name <name>] [--steps-file <json> | --step '<json>' | stdin]",
+  "  http     --run-id <id> [--target v2] [--method GET|POST|DELETE] [--header 'K: V'] [--body '<json>'] [--save <relpath>] <path>",
   "  db       --run-id <id> [--save <relpath>] '<SELECT ...>'",
   "  cleanup  --run-id <id>",
 ].join("\n");

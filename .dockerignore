@@ -2,13 +2,7 @@
 node_modules
 
 # Build output / caches
-.output
-.nitro
-.tanstack
-.vinxi
-.wrangler
 dist
-dist-ssr
 coverage
 test-results
 v2/target
@@ -43,3 +37,5 @@ opencode.json
 .cta.json
 skills-lock.json
 .tool-versions
+
+.pnpm-store

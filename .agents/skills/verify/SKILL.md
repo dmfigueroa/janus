@@ -1,31 +1,28 @@
 ---
 name: verify
-description: Launch, drive, and verify Janus (v1 TanStack Start web UI, v2 Rust/HTMX web UI, shared SQLite state, and JSON/MCP endpoints) with isolated disposable instances and durable proof artifacts. Reach for this skill whenever proving a UI change, API/MCP behavior, persistence across v1 and v2, or a bug fix against the running app.
+description: Launch, drive, and verify Janus (Rust/HTMX web UI, SQLite state, and JSON/MCP endpoints) with isolated disposable instances and durable proof artifacts. Reach for this skill whenever proving a UI change, API/MCP behavior, persistence across Janus, or a bug fix against the running app.
 ---
 
 # Verify Janus
 
-Use this skill to prove user-facing behavior against a live, isolated Janus stack (both v1 and v2 sharing a disposable SQLite database) instead of relying on unit tests or source inspection alone.
+Use this skill to prove user-facing behavior against a live, isolated Rust application with a disposable SQLite database instead of relying on unit tests or source inspection alone.
 
 ## Surfaces and isolation
 
-Janus exposes two web applications backed by one SQLite database, plus content-negotiated JSON and MCP endpoints:
+Janus exposes a Rust web application backed by SQLite, plus content-negotiated JSON and MCP endpoints:
 
-- **Janus v1 (legacy TanStack Start / React / Chakra UI):** On its own port the paths match v2. `/` is Watch Now, `/watchlists` is My Lists, then `/watchlists/$watchlistId`, `/search`, `/rotations`, and `/mcp`. Production Traefik forwards `/v1` unchanged to an image built with `JANUS_V1_PUBLIC_BASE=/v1`. Local verify drives the v1 process at `/` when that variable is unset.
 - **Janus v2 (primary Rust / Axum / HTMX / Askama):** `/` (`Watch Now`), `/watchlists` (`My Lists`), `/watchlists/{id}`, `/search`, `/rotations`, `/mcp`, `/health/live`, and `/health/ready`. Legacy `/v2` and `/v2/*` permanently redirect to the matching root paths.
 
 Each verification run is isolated by `--run-id <id>`:
 
-- Disposable runtime directory: `/tmp/janus-verify-<id>/` (holds `janus.sqlite`, WAL/SHM sidecars, `state.json`, `v1.log`, `v2.log`).
+- Disposable runtime directory: `/tmp/janus-verify-<id>/` (holds `janus.sqlite`, WAL/SHM sidecars, `state.json`, `v2.log`).
 - Durable evidence directory: `/tmp/janus-verify-evidence/<id>/` (survives cleanup).
-- Ephemeral ports on `127.0.0.1` are allocated per run unless `--v1-port` or `--v2-port` is passed, so multiple runs can execute side by side without colliding.
-- **Port caveat:** v1 and v2 share path shapes. Always drive v2 via the run's `v2Url` (`--target v2`) and v1 via `v1Url`. Never drive a developer's existing port `3000`/`3001` session.
 
 ## Launch
 
 Prerequisite: root dependencies must be installed once per checkout (`bash tools/pinned-node.sh pnpm install --frozen-lockfile` on the host, or `pnpm install --frozen-lockfile` inside the devcontainer). Playwright Chromium must exist in `~/.cache/ms-playwright` or `PLAYWRIGHT_CHROMIUM` (install once with `bash tools/pinned-node.sh pnpm exec playwright-core install chromium`).
 
-Start an isolated v1 + v2 stack from an empty disposable directory (applies `v2/src/database/baseline.sql`, runs `src/db/Seed.ts` with `SEED_ON_STARTUP=true`, builds `v2/target/debug/janus-v2` with `cargo build --locked`, starts both servers detached, and waits for full readiness). V2 also migrates/stamps on process start:
+Start an isolated Rust stack from an empty disposable directory (applies `v2/src/database/baseline.sql`, seeds demo rows from `v2/tests/demo-fixture.cjs`, builds `v2/target/debug/janus-v2` with `cargo build --locked`, starts the Rust server detached, and waits for full readiness). V2 also migrates/stamps on process start:
 
 ```bash
 .agents/skills/verify/scripts/verify-janus launch --run-id demo
@@ -33,18 +30,15 @@ Start an isolated v1 + v2 stack from an empty disposable directory (applies `v2/
 
 Optional flags:
 
-- `--v1-only` or `--v2-only`: launch only one server when proving a single-surface change.
 - `--no-build`: reuse an existing `v2/target/debug/janus-v2` binary when Rust sources have not changed.
 - `--empty-db`: run migrations without seeding the four demo watchlists.
-- `--v1-port <port>` / `--v2-port <port>`: pin ports explicitly.
 - `--evidence-dir <path>`: override the default `/tmp/janus-verify-evidence/<run-id>` output directory.
 
 **Readiness contract:** `launch` does not return when a TCP socket opens. It waits until:
 
 1. `v2` responds HTTP `200` on `/health/ready` with `Database compatibility validated`, AND `GET /watchlists` with `Accept: application/json` returns HTTP `200`.
-2. `v1` responds HTTP `200` on `/watchlists` with rendered HTML containing `Marvel Cinematic Universe` (or `My Lists` under `--empty-db`), proving Vite SSR, Drizzle, and SQLite reads work end to end.
 
-Seeded baseline watchlists (created by `src/db/Seed.ts` in ID order):
+Seeded baseline watchlists (created by `v2/tests/demo-fixture.cjs` in ID order):
 
 1. `Marvel Cinematic Universe` (id `1`, `release`, 9 movies, 6 watched / 3 unwatched)
 2. `Star Wars` (id `2`, `release`, 7 movies, 3 watched / 4 unwatched)
@@ -65,8 +59,8 @@ Run this read-only check before driving or whenever behavior looks stale or unex
 
 - `/tmp/janus-verify-demo/state.json` exists.
 - Current `git rev-parse HEAD` matches the `gitHead` recorded at launch.
-- Each launched PID is alive and `/proc/<pid>/cmdline` matches `vite` (v1) or `janus-v2` (v2).
-- `v1` `/watchlists` and `v2` `/health/ready` respond HTTP `200` with expected markers.
+- Each launched PID is alive and `/proc/<pid>/cmdline` matches `janus-v2`.
+- `/health/ready` respond HTTP `200` with expected markers.
 - `janus.sqlite` opens read-only and reports watchlist and item counts.
 - Playwright Chromium executable exists on disk.
 
@@ -78,7 +72,7 @@ Follow the matching feature file under `features/`. All browser, HTTP, and read-
 
 ### Browser actions (`drive`)
 
-`drive` executes an ordered JSON array of steps on one Playwright Chromium page (preserving dialogs, HTMX swaps, React state, focus, and scroll) and writes a transcript plus requested screenshots and ARIA snapshots to `<evidenceDir>/<feature>/`:
+`drive` executes an ordered JSON array of steps on one Playwright Chromium page (preserving dialogs, HTMX swaps, focus, and scroll) and writes a transcript plus requested screenshots and ARIA snapshots to `<evidenceDir>/<feature>/`:
 
 ```bash
 .agents/skills/verify/scripts/verify-janus drive \
@@ -152,7 +146,7 @@ Proof standards:
 
 - Exercise the real user path (UI clicks, form inputs, keyboard shortcuts, or real HTTP/MCP requests). Do not mutate SQLite directly or call internal test-only setters to fake a journey.
 - Capture both the action and the resulting state: every `drive` run writes a `<name>.transcript.json` alongside `.aria.txt` snapshots and `.png` screenshots.
-- Verify persistent side effects alongside visible UI: reload the page (or view the mutation from the sibling v1/ surface) and confirm stored rows with `verify-janus db`.
+- Verify persistent side effects alongside visible UI: reload the page and confirm stored rows with `verify-janus db`.
 - Only mock external systems where a production boundary already isolates them. External search providers (`/search` TMDB/RAWG/ComicVine/Google Books) require real API keys in `.env`; if keys are absent, report the unmet precondition honestly instead of claiming external search passed.
 - If seeded data lacks a precondition a mapped journey requires, fail the journey and document the missing precondition in that feature's `Gotchas`. Never weaken assertions to make a journey pass.
 
@@ -181,11 +175,11 @@ What `cleanup` does:
 
 Use the mapped feature files directly (each starts from a clean baseline run unless its preconditions say otherwise):
 
-- [Browse and search watchlists](features/watchlists-browse-and-search.md) — v1 and v2 home grids, totals, v2 HTMX Unicode search, clear search, and opening a detail page.
+- [Browse and search watchlists](features/watchlists-browse-and-search.md) — Janus home grids, totals, v2 HTMX Unicode search, clear search, and opening a detail page.
 - [Create and edit a watchlist](features/create-and-edit-watchlist.md) — desktop tile, mobile floating button, v2 native dialog, validation/cancel, metadata/order edit, and cross-surface persistence.
-- [Watchlist timeline and progress](features/watchlist-timeline-and-progress.md) — v1 and v2 detail timelines, title search, watched-run disclosures, unwatched filters, and v1 watched-state toggling with DB and v2 verification.
+- [Watchlist timeline and progress](features/watchlist-timeline-and-progress.md) — Janus detail timelines, title search, watched-run disclosures, unwatched filters, and watched-state toggling with DB and v2 verification.
 - [Custom-order item reordering](features/custom-order-reorder.md) — custom-order keyboard reordering on v2 with HTMX updates, live status announcements, reload persistence, and SQLite rank verification.
-- [Watch Now and custom lineups](features/watch-now-and-lineups.md) — v1 Watch Now landing screen, Manage Lineups, creating a custom lineup, and SQLite verification.
+- [Watch Now and custom lineups](features/watch-now-and-lineups.md) — Watch Now landing screen, Manage Lineups, creating a custom lineup, and SQLite verification.
 
 ### Feature entry contract
 

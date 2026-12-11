@@ -1,1 +1,0 @@
-ALTER TABLE `watchlist_items` ADD `parent_id` text;

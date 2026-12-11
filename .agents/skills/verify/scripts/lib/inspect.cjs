@@ -23,7 +23,7 @@ function attachSavedPath(evidenceDirectory, relativePath, payload) {
 
 function buildRequestTarget(state, options, positionals) {
   const target = stringOption(options, "target", "v2");
-  const baseUrl = target === "v1" ? state.v1Url : state.v2Url;
+  const baseUrl = target === "v2" ? state.v2Url : null;
   const requestPath = positionals[0] || "/";
   return new URL(requestPath, baseUrl).toString();
 }

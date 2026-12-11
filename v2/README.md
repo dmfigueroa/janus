@@ -1,4 +1,4 @@
-# Janus v2
+# Janus application
 
 One Rust crate serves HTML, local assets and MCP. Dialog and layout values use
 [browser-ready Open Props tokens](https://open-props.style/) served from `static/vendor`.
@@ -24,7 +24,7 @@ command. Set `JANUS_TEST_NODE` yourself to override that choice, and point it at
 (`bash tools/pinned-node.sh node -p process.execPath`). Node is a test fixture dependency only.
 
 `JANUS_V2_BIND` defaults to `127.0.0.1:3001`. `DATABASE_URL` is a required filesystem path,
-as in v1. Missing files are created and baselined. Incompatible schema and unsupported stored
+Missing files are created and baselined. Incompatible schema and unsupported stored
 values fail migration. The connection supports create, update and reorder writes, enforces
 `foreign_keys = ON`, and leaves journal mode unchanged. The constraint migration atomically
 rebuilds the application tables, preserving rows, indexes, defaults, and autoincrement sequences.
@@ -58,7 +58,7 @@ and presentation contracts.
   build's content-addressed `/static/*` URLs under a `janus-v2-*` cache, leaves pages and
   fragments network-only, and never introduces offline writes. `v2/static/pwa.js` registers
   it under the `/` scope, shows a persistent `Update available` status for a waiting
-  worker, and reloads after `SKIP_WAITING`. V1 keeps `/` and its own Workbox caches.
+  worker, and reloads after `SKIP_WAITING`. Janus owns the root service-worker scope.
 - `/watchlists`: v1-style home grid with covers, progress, next item, paused dates,
   lifecycle sections, Unicode name search and continuation pages. Search swaps only the grid
   through HTMX and keeps the URL in sync. Create tile and mobile button open the native dialog.
@@ -104,7 +104,7 @@ MCP uses the official rmcp SDK with JSON responses, legacy session headers and a
 idle timeout. The adapter preserves v1's session-not-found text and successful DELETE status.
 Item cursors bind watchlist, page size, query and result view; summary cursors bind ordering
 and normalized search. Result envelopes carry both text and structured content. Order tokens
-use the same SHA-256 input as v1. Existing MCP clients remain on v1.
+use the same SHA-256 input as v1. MCP clients use `/mcp`.
 
 `src/database/baseline.sql` is the initial schema applied by the first SeaORM migration
 (existing databases that already have all four application tables are stamped without
@@ -218,7 +218,7 @@ clear control's placement inside the search field regresses. Failed viewports wr
 screenshots to `v2/tests/artifacts/watchlists-home` (override the directory with
 `JANUS_VISUAL_ARTIFACTS`), and CI uploads them as artifacts.
 
-For isolated end-to-end verification across both v1 and v2 against a disposable SQLite database
+For isolated end-to-end verification of Janus against a disposable SQLite database
 with saved transcripts, ARIA snapshots, and screenshots, use the `verify` skill
-(`.agents/skills/verify/SKILL.md`). Coding standards for both v1 and v2 live in
+(`.agents/skills/verify/SKILL.md`). Coding standards live in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md).

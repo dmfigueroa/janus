@@ -3,16 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3000",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "db:studio": "drizzle-kit studio",
-    "test": "vitest run",
+    "dev": "cargo run --manifest-path v2/Cargo.toml --locked",
+    "build": "cargo build --manifest-path v2/Cargo.toml --locked --release",
+    "test": "pnpm run test:v2",
     "test:v2": "bash tools/pinned-node.sh cargo test --manifest-path v2/Cargo.toml --locked",
     "test:v2:dom": "node --test v2/tests/htmx-browser.cjs v2/tests/reorder-browser.cjs v2/tests/item-edit-browser.cjs v2/tests/item-edit-concurrency-browser.cjs v2/tests/item-remove-browser.cjs v2/tests/browse-browser.cjs v2/tests/watchlist-form-browser.cjs v2/tests/watched-browser.cjs v2/tests/custom-item-browser.cjs v2/tests/lineups-browser.cjs v2/tests/watchlist-delete-browser.cjs v2/tests/watchlist-merge-browser.cjs v2/tests/list-sync-browser.cjs v2/tests/polish-interactions-browser.cjs v2/tests/page-events-browser.cjs",
     "test:v2:browser": "node --test v2/tests/dialog-layout-browser.cjs v2/tests/layout-shift-browser.cjs v2/tests/watchlists-home-browser.cjs v2/tests/reorder-lifecycle-browser.cjs v2/tests/pwa-browser.cjs v2/tests/mobile-native-browser.cjs v2/tests/search-sheet-swipe-browser.cjs v2/tests/focus-selection-browser.cjs",
     "test:v2:home": "node --test v2/tests/watchlists-home-browser.cjs",
-    "test:lint-plugin": "vitest run tools/oxlint/",
     "lint": "oxlint . && pnpm run lint:css && pnpm run check:v2-modules && pnpm run check:v2-frontend && pnpm run check:v2-css-tokens && pnpm run check:v2-rust-size && pnpm run check:v2-rust-invariants",
     "check:v2-modules": "node tools/check-v2-module-boundaries.mjs",
     "check:v2-frontend": "node tools/check-v2-frontend.mjs",
@@ -21,59 +18,12 @@
     "check:v2-rust-invariants": "node tools/check-v2-rust-invariants.mjs",
     "format": "oxfmt . --write",
     "format:check": "oxfmt . --check",
-    "typecheck": "tsc --noEmit",
     "prepare": "node tools/install-git-hooks.cjs",
-    "migrate": "pnpm dlx tsx --env-file=.env src/db/Migrate.ts",
-    "seed": "pnpm dlx tsx --env-file=.env src/db/Seed.ts",
-    "db:scrub-orphans": "node src/db/ScrubOrphans.ts",
-    "lint:css": "stylelint \"v2/static/*.css\""
-  },
-  "dependencies": {
-    "@chakra-ui/react": "^3.36.1",
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/modifiers": "^9.0.0",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
-    "@emotion/react": "^11.14.0",
-    "@internationalized/date": "3.12.2",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "@tanstack/react-devtools": "^0.7.0",
-    "@tanstack/react-query": "^5.0.0",
-    "@tanstack/react-router": "^1.170.32",
-    "@tanstack/react-router-devtools": "^1.150.0",
-    "@tanstack/react-router-ssr-query": "^1.150.0",
-    "@tanstack/react-start": "^1.168.49",
-    "@tanstack/react-virtual": "^3.14.26",
-    "@tanstack/router-core": "1.171.27",
-    "@tanstack/start-client-core": "1.170.27",
-    "better-sqlite3": "^12.6.0",
-    "date-fns": "^4.1.0",
-    "dompurify": "^3.3.1",
-    "drizzle-orm": "^0.45.1",
-    "ky": "^2.2.0",
-    "lucide-react": "^0.562.0",
-    "next-themes": "^0.4.6",
-    "nitro": "npm:nitro-nightly@latest",
-    "p-limit": "^7.3.0",
-    "pino": "^9.14.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-hook-form": "^7.85.0",
-    "zod": "^3.23.8"
+    "lint:css": "stylelint \"v2/static/*.css\"",
+    "test:tooling": "vitest run"
   },
   "devDependencies": {
-    "@tanstack/devtools-vite": "^0.3.11",
-    "@tanstack/intent": "^0.0.23",
-    "@testing-library/dom": "^10.4.0",
-    "@testing-library/react": "^16.2.0",
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/dompurify": "^3.0.5",
-    "@types/node": "^22.10.2",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^5.0.4",
-    "drizzle-kit": "^0.31.8",
-    "esbuild": "^0.28.2",
+    "better-sqlite3": "^12.6.0",
     "jsdom": "^27.0.0",
     "lint-staged": "^16.2.7",
     "oxfmt": "^0.24.0",
@@ -81,28 +31,19 @@
     "playwright-core": "1.65.1",
     "simple-git-hooks": "^2.13.1",
     "stylelint": "^18.0.0",
-    "typescript": "^5.7.2",
-    "vite": "^7.1.7",
-    "vite-plugin-pwa": "^1.2.0",
-    "vite-tsconfig-paths": "^6.0.2",
-    "vitest": "^3.0.5",
-    "workbox-window": "^7.4.1"
+    "vitest": "^3.0.5"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec lint-staged --concurrent 1",
     "pre-push": "sh -c 'if [ -d node_modules ]; then pnpm run format:check; else echo \"skipping format:check: no node_modules, run pnpm install\"; fi'"
   },
   "lint-staged": {
-    "{Dockerfile,v2/Dockerfile}": [
+    "Dockerfile": [
       "bash tools/lint-dockerfiles.sh"
     ],
     "v2/**/*.rs": [
       "cargo fmt --manifest-path v2/Cargo.toml -- --check",
       "sh -c 'cargo check --locked --manifest-path v2/Cargo.toml'"
-    ],
-    "*.tsx": [
-      "oxlint --fix",
-      "oxfmt --write"
     ],
     "*.{js,ts,jsx,mjs,cjs}": [
       "oxlint --fix",
@@ -110,9 +51,6 @@
     ],
     "*.{json,css,html,md}": [
       "oxfmt --write --no-error-on-unmatched-pattern"
-    ],
-    "*.{js,ts,jsx,tsx,mjs,cjs}": [
-      "vitest related --run --passWithNoTests"
     ],
     "*.css": [
       "stylelint --fix"
