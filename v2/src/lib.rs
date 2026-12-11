@@ -296,9 +296,9 @@ pub use features::watchlists::{
     CardAction, CardReceipt, DeleteOutcome, FieldPatch, ItemMetadataError, ItemOrderMode,
     ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate,
     RemovalLabels, RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
-    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoCard, UndoOutcome,
-    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
+    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoOutcome, WatchlistDetail,
+    WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord, WatchlistStats,
+    WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,

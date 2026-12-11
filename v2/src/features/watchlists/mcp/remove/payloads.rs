@@ -202,18 +202,6 @@ impl TryFrom<ParentRemovalInput> for ParentRemoval {
 }
 
 #[derive(Serialize)]
-pub(super) struct BatchEnvelope {
-    pub(super) results: Vec<BatchResult>,
-}
-
-#[derive(Serialize)]
-pub(super) struct BatchResult {
-    pub(super) index: usize,
-    #[serde(flatten)]
-    pub(super) outcome: RemovalOutcome,
-}
-
-#[derive(Serialize)]
 #[serde(untagged)]
 pub(super) enum ConfirmedTarget {
     #[serde(rename_all = "camelCase")]

@@ -1,3 +1,4 @@
+use super::super::batch::{BatchEnvelope, IndexedResult};
 use serde::Serialize;
 use serde_json::{Number, Value};
 
@@ -26,18 +27,6 @@ pub struct BatchEntry {
     reference_item_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     watchlist: Option<CreatedWatchlist>,
-}
-
-#[derive(Serialize)]
-struct BatchResultRow {
-    index: usize,
-    #[serde(flatten)]
-    entry: BatchEntry,
-}
-
-#[derive(Serialize)]
-struct BatchResponse {
-    results: Vec<BatchResultRow>,
 }
 
 impl BatchEntry {
@@ -99,9 +88,12 @@ pub fn render(entries: Vec<BatchEntry>) -> Value {
     let results = entries
         .into_iter()
         .enumerate()
-        .map(|(index, entry)| BatchResultRow { index, entry })
+        .map(|(index, entry)| IndexedResult {
+            index,
+            outcome: entry,
+        })
         .collect();
-    serde_json::to_value(BatchResponse { results }).expect("batch response serializes")
+    serde_json::to_value(BatchEnvelope { results }).expect("batch response serializes")
 }
 
 pub fn internal_error() -> BatchEntry {

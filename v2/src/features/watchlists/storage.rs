@@ -19,11 +19,6 @@ pub(super) struct ItemCounts {
     pub watched_items: i64,
 }
 
-pub(super) struct SelectedSummary {
-    pub next_unwatched: Option<WatchlistItem>,
-    pub cover_item: WatchlistItem,
-}
-
 pub(super) fn immediate() -> TransactionOptions {
     TransactionOptions {
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
@@ -161,7 +156,7 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],
     mode: ItemOrderMode,
-) -> Result<HashMap<i64, SelectedSummary>, DbErr> {
+) -> Result<HashMap<i64, WatchlistItem>, DbErr> {
     if watchlist_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -190,16 +185,7 @@ pub(super) async fn summary_selections<C: ConnectionTrait>(
         .iter()
         .map(|row| {
             let stored = watchlist_items::Model::from_query_result(row, "")?;
-            let watchlist_id = stored.watchlist_id;
-            let cover_item = stored;
-            let next_unwatched = cover_item.is_unwatched().then(|| cover_item.clone());
-            Ok((
-                watchlist_id,
-                SelectedSummary {
-                    next_unwatched,
-                    cover_item,
-                },
-            ))
+            Ok((stored.watchlist_id, stored))
         })
         .collect()
 }

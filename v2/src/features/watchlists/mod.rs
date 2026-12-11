@@ -11,8 +11,7 @@ pub use item_metadata::{
 };
 pub use item_order::ItemOrderMode;
 pub use lifecycle::{
-    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoCard,
-    UndoOutcome,
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::all_summaries_in;
