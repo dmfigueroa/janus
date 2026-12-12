@@ -17,49 +17,68 @@
 #demo .watch-now-alt-actions{margin-top:auto;gap:var(--size-1)}
 #demo .watch-now-alt-actions button{padding-inline:var(--size-2);min-height:var(--control-size)}
 #demo :is(nav,footer,aside){display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap}
-#demo :is(nav,footer,aside){display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap}
-#demo footer{position:sticky;bottom:var(--size-2);width:fit-content;margin:var(--size-4) auto 0;background:var(--bg-surface);border:1px solid var(--border);padding:var(--size-2);border-radius:var(--radius-card);box-shadow:var(--shadow-lg);font-weight:var(--font-weight-semibold);font-size:var(--font-size-sm)}
+#demo footer{width:fit-content;margin:var(--size-4) auto 0;background:var(--bg-surface);border:1px solid var(--border);padding:var(--size-2);border-radius:var(--radius-card);box-shadow:var(--shadow-lg);font-weight:var(--font-weight-semibold);font-size:var(--font-size-sm)}
 #demo dialog{margin:auto}
 #demo dialog::backdrop{background:var(--overlay-scrim)}
-@media(max-width:42rem){
-#demo nav button{padding-inline:var(--size-2);font-size:var(--font-size-0)}
+#demo .top,#demo .controls,#demo .strip,#demo .row,#demo .channels{display:flex;align-items:center;gap:var(--size-2)}
+#demo .top{justify-content:space-between;margin-block:var(--size-3)}
+#demo .muted,#demo small{font-size:var(--font-size-sm);color:var(--fg-muted)}
+#demo button{cursor:pointer}
+#demo .crates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--size-4) var(--size-3)}
+#demo .crate{background:none;border:0;padding:0;text-align:center;color:inherit;min-width:0}
+#demo .fan{display:grid;grid-template-columns:1fr;isolation:isolate;padding:7% 27% 0;margin-bottom:var(--size-2)}
+#demo .fan .art{grid-area:1/1;aspect-ratio:4/5;box-shadow:var(--shadow-lg);border:2px solid var(--bg-canvas);transition:transform var(--motion-duration) var(--ease-out)}
+#demo .fan .art:first-child{transform:translate(-42%,9%) rotate(-12deg)}
+#demo .fan .art:last-child{transform:translate(42%,9%) rotate(12deg)}
+#demo .fan .art:nth-child(2){z-index:1;transform:translateY(-5%)}
+#demo .crate:is(:hover,:focus-visible) .art:nth-child(2){transform:translateY(-14%)}
+#demo .crate b{display:block;position:relative;margin-top:var(--size-4)}
+#demo .crate:is(:hover,:focus-visible) b{color:var(--accent-fg)}
+#demo .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--size-2)}
+#demo .trio .art{aspect-ratio:4/5}
+#demo .tv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--size-3)}
+#demo .screen{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius-card);min-height:22rem;display:flex;flex-direction:column;justify-content:space-between;padding:var(--size-4);color:var(--fg-on-accent)}
+#demo .screen .art,#demo .screen:after{position:absolute;inset:0;aspect-ratio:auto;z-index:-2}
+#demo .screen:after{content:"";z-index:-1;background:linear-gradient(180deg,var(--overlay-scrim),transparent 30%,transparent 40%,var(--poster-label-scrim) 70%,black)}
+#demo .screen :is(p,a){color:inherit}
+#demo .screen h3{font-size:clamp(1.6rem,4vw,3rem);letter-spacing:var(--letter-spacing-tight)}
+#demo .screen .watch-now-alt-actions{margin-top:var(--size-3)}
+#demo .channels{flex-direction:column;justify-content:space-between}
+#demo .channels button{width:100%;font-variant-numeric:tabular-nums}
+#demo .strip{align-items:stretch;margin-top:var(--size-2)}
+#demo .strip button{flex:1;background:var(--bg-surface);border:2px solid var(--border);border-radius:var(--radius-control);padding:var(--size-2);color:inherit;text-align:left;font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold)}
+#demo .strip .art{aspect-ratio:2.5;margin-bottom:var(--size-1)}
+#demo button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-fg)}
+#demo .board{display:grid;grid-template-columns:1.05fr repeat(3,minmax(0,1fr));align-items:stretch;gap:var(--size-1)}
+#demo .board :is(button,b,small){display:flex;align-items:center;gap:var(--size-1);text-align:left;font-size:var(--font-size-sm);padding:var(--size-2);overflow-wrap:anywhere;line-height:1.25}
+#demo .board button{border:1px solid var(--border);background:var(--bg-subtle);border-radius:var(--radius-md);color:var(--fg-default);min-height:var(--control-size-lg)}
+#demo .board button:is(:hover,[aria-pressed=true]){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--bg-surface));color:var(--accent-fg)}
+#demo .board .art{width:23%;aspect-ratio:2/3;flex:none}
+#demo .row{margin-top:var(--size-3);flex-wrap:wrap;position:sticky;bottom:var(--size-2);box-shadow:var(--shadow-lg)}
+#demo .row .art{width:16%}
+#demo .row .watch-now-alt-actions{margin:auto 0 auto auto}
+#demo .finder{border-radius:var(--radius-control);border:1px solid var(--border);padding:var(--size-2);background:var(--bg-subtle);color:inherit;max-width:45%;font:inherit}
+#demo .match[hidden]{display:none}
+#demo .match{display:contents}
+#demo footer{position:relative;bottom:auto;margin:0 auto var(--size-3)}
+@media(max-width:40rem){
+#demo .crates{grid-template-columns:repeat(2,minmax(0,1fr))}
+#demo .trio{grid-template-columns:1fr}
+#demo .trio article{grid-template-columns:27% 1fr}
+#demo .trio .art{grid-row:1/3;aspect-ratio:3/4}
+#demo .tv{grid-template-columns:1fr}
+#demo .channels{flex-direction:row;gap:var(--size-1);overflow:auto}
+#demo .channels button{padding-inline:var(--size-2)}
+#demo .board :is(button,b,small){font-size:.75rem;padding:var(--size-1)}
+#demo .board .art{display:none}
+#demo .row .art{width:22%}
+#demo .screen{min-height:19rem}
+#demo .strip button{padding:var(--size-1)}
 }
-#demo .play{display:grid;gap:var(--size-3);margin-block:var(--size-4)}
-#demo .play h2{font-size:var(--font-size-3);letter-spacing:var(--letter-spacing-tight)}
-#demo .play p{color:var(--fg-muted);font-size:var(--font-size-sm)}
-#demo .envelopes,.duel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--size-3);align-items:stretch}
-#demo .letter{position:relative;display:grid;gap:var(--size-2);justify-items:center;align-content:space-between;padding:var(--size-4) var(--size-2);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-card);color:var(--fg-default);box-shadow:var(--shadow-card);cursor:pointer;overflow:hidden}
-.letter svg{width:100%;max-width:14rem;color:var(--accent)}
-.letter b{font-size:var(--font-size-2);line-height:1.25;max-width:15ch;text-wrap:balance}
-.letter small{color:var(--fg-muted)}
-.letter:hover svg,.letter:focus-visible svg{transform:translateY(calc(-1 * var(--size-1)))}
-#demo .duel{grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--size-2)}
-#demo .duel article{min-width:0}
-#demo .duel .art{aspect-ratio:1.25}
-#demo .duel button{width:100%;white-space:normal;padding-inline:var(--size-1)}
-#demo .bench,#demo .ballot{display:flex;align-items:center;gap:var(--size-3);padding-block:var(--size-2);border-bottom:1px solid var(--border)}
-#demo .bench .art,#demo .ballot .art{width:20%;aspect-ratio:1.6}
-#demo .ballot button,#demo .bench button{margin-left:auto}
-#demo .result{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--size-3);align-items:center}
-#demo .result .art{aspect-ratio:4/5}
-#demo .result h3{font-size:var(--font-size-3)}
-#demo .pass{text-align:center;padding:var(--size-7) var(--size-3)}
-#demo .pass b{font-size:var(--font-size-6);color:var(--accent-fg)}
-#demo .pass button{margin:auto}
-@media(max-width:36rem){
-#demo .envelopes{grid-template-columns:1fr}
-#demo .letter{grid-template-columns:28% 1fr;align-items:center;padding:var(--size-2)}
-.letter svg{grid-row:1/4}
-.letter b{max-width:none;font-size:var(--font-size-1)}
-#demo .duel{gap:var(--size-1)}
-#demo .duel article{padding:var(--size-2)}
-#demo .duel .art{aspect-ratio:3/4}
-#demo .ballot,#demo .bench{gap:var(--size-2)}
-#demo .ballot .art,#demo .bench .art{aspect-ratio:3/4}
-#demo .ballot button{padding-inline:var(--size-2)}
-}
+#demo .crate[hidden]{display:none}
+#demo select.finder{max-width:54%}
 </style>
-<div id="demo"><main></main><dialog closedby="any"></dialog><footer><button class="watch-now-btn-secondary" data-step="-1" aria-label="Previous prototype">←</button><span></span><button class="watch-now-btn-secondary" data-step="1" aria-label="Next prototype">→</button></footer></div>
+<div id="demo"><dialog closedby="any"></dialog><footer><button class="watch-now-btn-secondary" data-step="-1" aria-label="Previous prototype">←</button><span></span><button class="watch-now-btn-secondary" data-step="1" aria-label="Next prototype">→</button></footer><main></main></div>
 <script type="module">
 const films=[
 ['Dune: Part Two','Sci-fi · 2h 46m','Desert worlds','Arrival','Blade Runner 2049'],
@@ -69,7 +88,9 @@ const films=[
 ['Moonrise Kingdom','Comedy · 1h 34m','Summer nights','Fantastic Mr. Fox','Rushmore'],
 ['Past Lives','Romance · 1h 46m','Second chances','Before Sunset','In the Mood for Love']]
 const palettes=['#e95128 #ffc267 #86301d #291928','#156493 #98d7cf #155355 #072d36','#384787 #efaac3 #24517c #101634','#383345 #ded9ba #616274 #151326','#ec8472 #ffe49a #558175 #193839','#923753 #f5ac75 #652955 #251831']
-function art(i,badge=''){
+let serial=0
+function art(id){
+const i=[0,1,2,3,4,5,0,5,4,1,5,4,3,1,0,5,2,4,1,5,0,2,3,0,1,3,5,5,1,0][id],uid=serial++
 const [sky,sun,mid,ink]=palettes[i].split(' ')
 const scenes=[
 '<path d="M0 300Q145 170 320 178L320 400H0"/><path fill="'+ink+'" d="M0 213Q170 232 320 341V400H0M179 243l-9 36 23 5-7-40z"/><circle fill="'+ink+'" cx="183" cy="240" r="5"/>',
@@ -78,11 +99,10 @@ const scenes=[
 '<path d="M0 288L320 195V400H0"/><path fill="'+ink+'" d="M180 260l14-139h32l14 139zm2-141 28-29 28 29z"/><path fill="'+sun+'" d="M210 130L0 190V40z"/>',
 '<path d="M0 300L150 136 320 300V400H0"/><path fill="'+ink+'" d="M0 330L85 189l45 140 132-172 58 100v143H0"/><path fill="'+sun+'" d="M85 344l65-88 85 88z"/>',
 '<path d="M0 174h56v57h44v-90h36v126h87V112h30v95h67v193H0"/><path fill="'+ink+'" d="M0 380l320-178v198H0M120 320v-88h25v88zm52 0V212h23v110z"/><circle fill="'+ink+'" cx="132" cy="223" r="12"/><circle fill="'+ink+'" cx="183" cy="203" r="12"/>']
-return '<div class="art"><svg viewBox="0 0 320 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g'+i+'" x2="0" y2="1"><stop stop-color="'+sky+'"/><stop offset="1" stop-color="'+sun+'"/></linearGradient></defs><rect width="320" height="400" fill="url(#g'+i+')"/><circle cx="158" cy="151" r="83" fill="'+sun+'"/><g fill="'+mid+'">'+scenes[i]+'</g>'+Array.from({length:80},(_,n)=>'<path stroke="#ffffff24" d="M0 '+n*5+'h320"/>').join('')+'</svg>'+(badge?'<span class="tag">'+badge+'</span>':'')+'</div>'
+return '<div class="art" style="filter:hue-rotate('+Math.floor(id/6)*72+'deg)"><svg viewBox="0 0 320 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g'+uid+'" x2="0" y2="1"><stop stop-color="'+sky+'"/><stop offset="1" stop-color="'+sun+'"/></linearGradient></defs><rect width="320" height="400" fill="url(#g'+uid+')"/><circle cx="158" cy="151" r="83" fill="'+sun+'"/><g fill="'+mid+'">'+scenes[i]+'</g>'+Array.from({length:20},(_,n)=>'<path stroke="#ffffff24" d="M0 '+n*20+'h320"/>').join('')+'</svg></div>'
 }
 
 const demo=document.querySelector('#demo'),main=demo.querySelector('main'),dialog=demo.querySelector('dialog')
-const names=['A · Blind date','B · Knockout','C · Couch veto'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
 let variant=Math.max(0,'ABC'.indexOf(new URLSearchParams(location.search).get('variant')||'A')),group=0,removed=[],message=''
 
 
@@ -93,59 +113,55 @@ return '<div><h3>'+title+'</h3><p class="watch-now-item-sub">'+time+'</p><a href
 function actions(i){return '<div class="watch-now-alt-actions"><button class="watch-now-btn-primary" data-watch="'+i+'">✓ Watched</button><button class="watch-now-btn-secondary" data-skip="'+i+'">Skip</button></div>'}
 function choices(n){return orders[n].filter(i=>!removed.includes(i)).slice(0,3)}
 
-function chip(attribute,label,active){
-return '<button class="watch-now-btn-'+(active?'primary':'secondary')+'" '+attribute+' aria-pressed="'+active+'">'+label+'</button>'
+const names=['A · Record bins','B · Channel surf','C · The guide']
+const groups=['Movie night','Quiet mornings','After dark','Family time','Date night','Deep space','Under 90 min','World cinema']
+films.push(
+['Arrival','Sci-fi · 1h 56m','First contact'],['Heat','Crime · 2h 50m','LA nights'],['The Fall','Fantasy · 1h 57m','Dream worlds'],
+['Paterson','Drama · 1h 58m','Everyday poetry'],['Columbus','Drama · 1h 44m','City portraits'],['Minari','Drama · 1h 55m','Family roots'],
+['Suspiria','Horror · 1h 39m','Italian horror'],['Cure','Thriller · 1h 51m','Tokyo at night'],['Alien','Sci-fi · 1h 57m','Space horror'],
+['Paddington','Comedy · 1h 35m','Family favourites'],['Ponyo','Animation · 1h 41m','Ghibli nights'],['Coco','Animation · 1h 45m','Pixar picks'],
+['Before Sunrise','Romance · 1h 41m','The Before trilogy'],['Amélie','Comedy · 2h 2m','Paris stories'],['Her','Drama · 2h 6m','Future love'],
+['Solaris','Sci-fi · 2h 47m','Soviet sci-fi'],['Moon','Sci-fi · 1h 37m','Lunar missions'],['Interstellar','Sci-fi · 2h 49m','Beyond Earth'],
+['Petite Maman','Drama · 1h 12m','Growing up'],['The Kid','Comedy · 1h 8m','Silent classics'],['Frances Ha','Comedy · 1h 26m','NYC stories'],
+['Parasite','Thriller · 2h 12m','Korean cinema'],['Roma','Drama · 2h 15m','Mexico City'],['Burning','Mystery · 2h 28m','Festival picks'])
+const orders=[[0,7,8,4,6],[1,9,10,11,24],[3,12,13,14,27],[2,15,16,17,4],[5,18,19,20,4],[21,22,23,14,6],[24,25,26,2],[27,28,29,1,13]]
+let opened=false,slot=0,search=''
+function number(n){return String(n+1).padStart(2,'0')}
+function control(key,label,active=false){
+return '<button class="watch-now-btn-'+(active?'primary':'secondary')+'" data-'+key+'>'+label+'</button>'
 }
-const clues=['A prophecy in the sand','A perfect ordinary Tuesday','A cat at the end of the world','Two men losing their minds','A runaway summer romance','The life you almost lived']
-const symbols=['M21 62L55 24 92 62ZM52 62L77 39 100 62','M60 63V27M60 49L40 34M60 42L79 25M32 63H88','M35 28L48 35H72L85 28 81 53 60 65 39 53ZM48 44H51M69 44H72','M45 62L52 32H68L75 62ZM48 32L60 20 72 32M37 33H20M83 33H100','M28 61L60 23 92 61ZM60 23V61M51 15L69 33','M54 43A17 17 0 1 1 53.99 42M99 43A17 17 0 1 1 98.99 42M54 43H65']
-let reveal=-1, champion=-1, winner=-1, voter=0, veto=-1, match=-1, showAll=false
-function restart(){
-reveal=champion=winner=veto=match=-1
-voter=0
-showAll=false
+function finder(){
+return '<input class="finder" type="search" aria-label="Find a lineup" placeholder="Find a lineup">'
 }
-function button(key,label,primary=false){
-return '<button class="watch-now-btn-'+(primary?'primary':'secondary')+'" data-'+key+'>'+label+'</button>'
+function bins(){
+if(opened)return '<div class="top">'+control('back','← All lineups')+'<h2 class="lineup-heading">'+groups[group]+'</h2></div><div class="trio">'+(choices(group).map(i=>'<article class="panel">'+art(i)+details(i)+actions(i)+'</article>').join('')||'All caught up')+'</div>'
+return '<div class="top"><b>8 lineups</b>'+finder()+'</div><div class="crates">'+groups.map((name,n)=>'<button class="crate" data-group="'+n+'" data-name="'+name+'"><div class="fan">'+(choices(n).map(i=>art(i)).join('')||'All caught up')+'</div><b>'+name+'</b></button>').join('')+'</div>'
 }
-function heading(title,subtitle){
-return '<div><h2>'+title+'</h2><p>'+subtitle+'</p></div>'
+function channels(){
+const picks=choices(group),i=picks[slot]??picks[0]
+return '<div class="top"><select class="finder" aria-label="Choose channel">'+groups.map((name,n)=>'<option value="'+n+'" '+(group===n?'selected':'')+'>'+name+'</option>').join('')+'</select><div class="controls">'+control('group="'+((group+7)%8)+'"','− CH')+control('group="'+((group+1)%8)+'"','CH +')+'</div></div><div class="tv"><div>'+(i===undefined?'All caught up':'<div class="screen">'+art(i)+'<b>CH '+number(group)+'　/　'+groups[group]+'</b><div>'+details(i)+actions(i)+'</div></div><div class="strip">'+picks.map((id,n)=>'<button aria-pressed="'+(id===i)+'" data-slot="'+n+'">'+art(id)+films[id][0]+'</button>').join('')+'</div>')+'</div><div class="channels">'+groups.map((name,n)=>'<button title="'+name+'" aria-label="'+name+'" class="watch-now-btn-'+(group===n?'primary':'secondary')+'" data-group="'+n+'">'+number(n)+'</button>').join('')+'</div></div>'
 }
-function result(i,label){
-return '<article class="panel result">'+art(i)+'<div class="stack"><div><span class="watch-now-badge">'+label+'</span></div>'+details(i)+actions(i)+'</div></article>'
+function guide(){
+const picks=choices(group),i=picks[slot]??picks[0]
+return '<div class="top"><b>Lineup guide</b>'+finder()+'</div><div class="board"><small>Lineup</small><small>Pick 1</small><small>Pick 2</small><small>Pick 3</small>'+groups.map((name,n)=>'<div class="match" data-name="'+name+'"><b>'+name+'</b>'+[0,1,2].map(position=>{
+const id=choices(n)[position]
+return id===undefined?'<small>—</small>':'<button data-cell="'+n+','+position+'" aria-pressed="'+(n===group&&i===id)+'">'+art(id)+films[id][0]+'</button>'
+}).join('')+'</div>').join('')+'</div>'+(i===undefined?'All caught up':'<article class="row panel">'+art(i)+details(i)+actions(i)+'</article>')
 }
-function envelope(i,n){
-return '<button class="letter" data-open="'+i+'"><small>№ 0'+(n+1)+'</small><svg viewBox="0 0 200 156" aria-hidden="true"><rect x="10" y="40" width="180" height="111" rx="8" fill="currentColor" opacity=".23"/><rect x="26" y="6" width="148" height="118" rx="8" fill="var(--bg-canvas)" stroke="currentColor"/><path transform="translate(40 5)" d="'+symbols[i]+'" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 44L100 105 190 44V144Q190 151 182 151H18Q10 151 10 144Z" fill="currentColor"/><path d="M10 148L82 94Q100 82 118 94L190 148" fill="var(--bg-surface)" opacity=".23"/><circle cx="100" cy="104" r="13" fill="var(--bg-surface)"/><path d="M97 98L106 104 97 110Z" fill="currentColor"/></svg><b>'+clues[i]+'</b><small>'+films[i][1]+'</small></button>'
-}
-function mystery(picks){
-if(reveal>=0)return result(reveal,'Your blind date')+button('restart','Back to clues')
-return heading('Blind date with a film','Choose a story by its premise. Open an envelope to see the title.')+'<div class="envelopes">'+picks.map(envelope).join('')+'</div>'
-}
-function knockout(picks){
-if(winner>=0)return result(winner,'Your finalist')+button('restart','Play again')
-const pair=champion<0?picks.slice(0,2):[champion,picks[2]]
-const waiting=champion<0&&picks.length===3
-return heading(waiting?'Which would you keep?':'Final round',waiting?'The winner faces the third film. Neither choice skips a film.':'Choose your film for tonight.')+'<div class="duel">'+pair.map(i=>'<article class="panel">'+art(i)+details(i)+button('keep="'+i+'"',waiting?'Keep this':'Choose this',true)+'</article>').join('<b class="watch-now-badge">VS</b>')+'</div>'+(waiting?'<div class="bench">'+art(picks[2])+'<div><p>Waiting in the final</p>'+details(picks[2])+'</div></div>':button('restart','Start over'))
-}
-function couch(picks){
-if(voter===3)return heading('No shared pick','You ruled out different films. Try another round.')+button('restart','Vote again')
-if(match>=0)return result(match,'Both would watch')+button('restart','Vote again')
-if(voter===1)return '<div class="panel pass"><b>1 → 2</b>'+heading('Pass the screen','The first vote is hidden. No films have been skipped.')+button('ready','I’m player 2',true)+'</div>'
-return heading('Couch veto · Player '+(voter===0?'1':'2'),'Each person rules out one film privately. Janus picks from what’s left.')+picks.map(i=>'<div class="ballot">'+art(i)+details(i)+button('veto="'+i+'"','Veto')+'</div>').join('')+button('veto="-1"','I’m good with any of these')
+function filter(){
+const input=main.querySelector('input')
+if(!input)return
+input.value=search
+for(const item of main.querySelectorAll('[data-name]'))item.hidden=!item.dataset.name.toLowerCase().includes(search.toLowerCase())
+main.querySelector('.empty').hidden=!!main.querySelector('[data-name]:not([hidden])')
 }
 function render(){
-const picks=choices(group)
 demo.querySelector('footer span').textContent=names[variant]
-const tabs='<nav aria-label="Lineups">'+groups.map((name,n)=>chip('data-group="'+n+'"',name,n===group)).join('')+'</nav>'
-let layout='All caught up'
-if(picks.length===1)layout=result(picks[0],'Last pick')
-if(picks.length>1){
-layout=showAll?picks.map(i=>result(i,'Watchlist pick')).join(''):[mystery,knockout,couch][variant](picks)
-layout+=button('all',showAll?'Back to game':'View all titles & actions')
-}
-main.innerHTML='<header class="home-header"><h1 class="home-title">Watch Now</h1></header>'+tabs+'<aside role="status">'+(removed.length?message+' '+button('undo','Undo')+button('reset','Reset'):'')+'</aside><section class="play">'+layout+'</section>'
+main.innerHTML='<header class="home-header"><h1 class="home-title">Watch Now</h1></header><aside role="status">'+(removed.length?message+' '+control('undo','Undo')+control('reset','Reset'):'')+'</aside>'+[bins,channels,guide][variant]()+'<p class="empty" hidden>No matching lineups</p>'
+filter()
 }
 function cycle(step){
-restart()
+opened=false;search=""
 variant=(variant+step+3)%3
 render()
 const url=new URL(location.href)
@@ -153,6 +169,7 @@ url.searchParams.set('variant','ABC'[variant])
 if(['file:','http:','https:'].includes(url.protocol))history.replaceState(null,'',url)
 }
 const controller=new AbortController(),{signal}=controller
+demo.addEventListener('input',event=>{if(event.target.matches('select')){group=+event.target.value;slot=0;render();return}search=event.target.value;filter()},{signal})
 demo.addEventListener('click',event=>{
 const target=event.target.closest('button,a')
 if(!target)return
@@ -164,24 +181,10 @@ const [title,,list,...next]=films[data.list]
 dialog.innerHTML='<small>Watchlist</small><h2>'+list+'</h2><ol><li>'+title+' · Up next</li>'+next.map(name=>'<li>'+name+'</li>').join('')+'</ol><form method="dialog"><button class="watch-now-btn-secondary">Back to Watch Now</button></form>'
 return dialog.showModal()
 }
-if('group' in data){group=+data.group;restart()}
-if('restart' in data)restart()
-if('all' in data)showAll=!showAll
-if('open' in data)reveal=+data.open
-if('keep' in data){
-if(champion<0&&choices(group).length===3)champion=+data.keep
-else winner=+data.keep
-}
-if('ready' in data)voter=2
-if('veto' in data){
-if(voter===0){veto=+data.veto;voter=1}
-else{
-const eligible=choices(group).filter(i=>i!==veto&&i!==+data.veto)
-if(eligible.length)match=eligible[Math.floor(Math.random()*eligible.length)]
-else voter=3
-}
-}
-if('undo' in data||'reset' in data||'watch' in data||'skip' in data)restart()
+if('group' in data){group=+data.group;slot=0;opened=true}
+if('slot' in data)slot=+data.slot
+if('back' in data)opened=false
+if('cell' in data)[group,slot]=data.cell.split(',').map(Number)
 if('undo' in data){removed.pop();message=removed.length+' choices cleared.'}
 if('reset' in data)removed=[]
 if('watch' in data||'skip' in data){
@@ -193,7 +196,7 @@ message=films[i][0]+('watch' in data?' marked watched.':' skipped for now.')
 render()
 },{signal})
 document.addEventListener('keydown',event=>{
-if(dialog.open||event.target.closest('input,textarea,[contenteditable]'))return
+if(dialog.open||event.target.closest('input,select,textarea,[contenteditable]'))return
 if(event.key==='ArrowRight')cycle(1)
 if(event.key==='ArrowLeft')cycle(-1)
 },{signal})
