@@ -182,12 +182,7 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
     seed_seven_watchlists(&lists).await;
 
     let app = janus_v2::database_router(database);
-    let response = app
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let html = text(response).await;
+    let html = watch_now_page(&app, "/").await;
 
     let weekend_pos = html
         .find("data-watch-now-pick=\"custom-20\"")
@@ -200,20 +195,30 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
         .expect("TV picker link");
     assert!(weekend_pos < movies_pos && movies_pos < tv_pos, "{html}");
 
-    assert!(html.contains("data-mobile-view=\"picker\""), "{html}");
-    assert!(html.contains("href=\"/rotations/custom/20\""), "{html}");
+    assert!(html.contains("Find a lineup"), "{html}");
     assert!(html.contains("hx-get=\"/?lineup=system-movie\""), "{html}");
     assert!(html.contains("hx-push-url=\"true\""), "{html}");
-    assert!(html.contains("Top pick"), "{html}");
-    assert!(html.contains("Option 2"), "{html}");
-    assert!(html.contains("Option 3"), "{html}");
-    assert!(!html.contains("watch-now.js"), "no custom watch-now JS");
-
+    assert!(!html.contains("data-watch-now-stage"), "{html}");
     assert!(!html.contains("Hidden Custom"), "disabled lineup hidden");
     assert!(!html.contains(">Games<"), "empty system lineup hidden");
     assert!(!html.contains("Paused Feature"), "paused list excluded");
     assert!(!html.contains("Empty List"), "empty list excluded");
 
+    let html = watch_now_page(&app, "/?lineup=custom-20").await;
+    assert!(html.contains("href=\"/rotations/custom/20\""), "{html}");
+    assert_eq!(
+        html.matches("class=\"watchlist-card watch-now-choice\"")
+            .count(),
+        3
+    );
+    assert_eq!(html.matches("value=\"watched\"").count(), 3);
+    assert_eq!(html.matches("value=\"skip\"").count(), 3);
+    for id in 1..=3 {
+        assert!(
+            html.contains(&format!("href=\"/watchlists/{id}\"")),
+            "{html}"
+        );
+    }
     assert!(html.contains("Coming up after these"), "{html}");
     assert!(html.contains("Clone Wars • S1:E2"), "{html}");
     assert!(html.contains("Feature 5"), "{html}");
@@ -252,7 +257,7 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
     assert_eq!(selected_fragment.status(), StatusCode::OK);
     let html = text(selected_fragment).await;
     assert!(!html.contains("<!doctype html>"), "HTMX returns fragment");
-    assert!(html.contains("data-mobile-view=\"stage\""), "{html}");
+    assert!(html.contains("data-watch-now-back"), "{html}");
     assert!(
         html.contains("data-watch-now-stage=\"system-movie\""),
         "{html}"
@@ -261,11 +266,7 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
         html.contains("id=\"card-menu-1-watch-now-system-movie\""),
         "{html}"
     );
-    assert!(
-        html.contains("data-watch-now-pick=\"system-movie\"\n          aria-current=\"true\"")
-            || html.contains("data-watch-now-pick=\"system-movie\" aria-current=\"true\""),
-        "{html}"
-    );
+    assert!(!html.contains("data-watch-now-pick"), "{html}");
 
     let back_to_picker = app
         .clone()
@@ -284,10 +285,7 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
         .unwrap();
     assert_eq!(back_to_picker.status(), StatusCode::OK);
     let back_html = text(back_to_picker).await;
-    assert!(
-        back_html.contains("data-mobile-view=\"picker\""),
-        "{back_html}"
-    );
+    assert!(back_html.contains("data-watch-now-pick"), "{back_html}");
 
     let deleted_refresh = app
         .clone()
@@ -307,10 +305,6 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
         .unwrap();
     assert_eq!(deleted_refresh.status(), StatusCode::OK);
     let refresh_html = text(deleted_refresh).await;
-    assert!(
-        refresh_html.contains("data-mobile-view=\"stage\""),
-        "{refresh_html}"
-    );
     assert!(
         refresh_html.contains("data-watch-now-stage=\"system-movie\""),
         "{refresh_html}"
@@ -334,10 +328,6 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
         .unwrap();
     assert_eq!(rotated.status(), StatusCode::OK);
     let rotated_html = text(rotated).await;
-    assert!(
-        rotated_html.contains("data-mobile-view=\"stage\""),
-        "{rotated_html}"
-    );
     assert!(
         rotated_html.contains("data-watch-now-stage=\"system-movie\""),
         "{rotated_html}"
@@ -904,10 +894,10 @@ async fn arrow_moves_use_current_order_and_keep_boundaries_stable() {
     assert_eq!(janus_v2::read_lineups(&lists).await.unwrap(), reordered);
 }
 
-async fn watch_now_page(app: &axum::Router) -> String {
+async fn watch_now_page(app: &axum::Router, uri: &str) -> String {
     let response = app
         .clone()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -923,6 +913,7 @@ async fn skip_on_watch_now(app: &axum::Router, watchlist_id: i64, item_id: i64) 
                 .uri(format!("/watchlists/{watchlist_id}/rotate"))
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
+                .header("hx-current-url", "http://localhost/?lineup=custom-20")
                 .body(Body::from(format!(
                     "surface=watch-now&itemId={item_id}&action=skip"
                 )))
@@ -941,7 +932,11 @@ async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     let app = janus_v2::database_router(database);
-    assert!(watch_now_page(&app).await.contains("Feature 1"));
+    assert!(
+        watch_now_page(&app, "/?lineup=custom-20")
+            .await
+            .contains("Feature 1")
+    );
 
     let rotated = skip_on_watch_now(&app, 1, 100).await;
     assert!(rotated.contains("id=\"watch-now\""), "{rotated}");
@@ -951,7 +946,7 @@ async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
         "{rotated}"
     );
     assert!(!rotated.contains("Feature 1"), "{rotated}");
-    let reloaded = watch_now_page(&app).await;
+    let reloaded = watch_now_page(&app, "/?lineup=custom-20").await;
     assert!(!reloaded.contains("Feature 1"), "{reloaded}");
 
     let undone = app
@@ -962,6 +957,7 @@ async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
                 .uri("/watchlists/1/undo")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("hx-request", "true")
+                .header("hx-current-url", "http://localhost/?lineup=custom-20")
                 .body(Body::from(undo_form(&rotated)))
                 .unwrap(),
         )
@@ -969,7 +965,11 @@ async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
         .unwrap();
     assert_eq!(undone.status(), StatusCode::OK);
     assert!(text(undone).await.contains("Feature 1"));
-    assert!(watch_now_page(&app).await.contains("Feature 1"));
+    assert!(
+        watch_now_page(&app, "/?lineup=custom-20")
+            .await
+            .contains("Feature 1")
+    );
 }
 
 #[tokio::test]
@@ -980,7 +980,11 @@ async fn watch_now_shows_the_empty_state_when_every_list_is_cooling() {
     seed_seven_watchlists(&lists).await;
     execute(&lists, "DELETE FROM watchlists WHERE id != 1", vec![]).await;
     let app = janus_v2::database_router(database);
-    assert!(!watch_now_page(&app).await.contains("lineup-empty-state"));
+    assert!(
+        !watch_now_page(&app, "/")
+            .await
+            .contains("lineup-empty-state")
+    );
 
     let rotated = skip_on_watch_now(&app, 1, 100).await;
 
@@ -1008,14 +1012,14 @@ async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
     .await;
     let app = janus_v2::database_router(database);
     let solo_chip = "data-watch-now-pick=\"custom-22\"";
-    assert!(watch_now_page(&app).await.contains(solo_chip));
+    assert!(watch_now_page(&app, "/").await.contains(solo_chip));
 
     assert_eq!(
         lists.skip_watchlist(1).await.unwrap(),
         janus_v2::SkipOutcome::Skipped
     );
 
-    let html = watch_now_page(&app).await;
+    let html = watch_now_page(&app, "/").await;
     assert!(!html.contains(solo_chip), "{html}");
     let detail = app
         .oneshot(

@@ -159,3 +159,32 @@ test("manage templates coordinate all list-replacing HTMX requests on stable #li
     "rotations-list.html must target stable host",
   );
 });
+
+test("lineup search narrows eight stacks and still works after returning from a lineup", () => {
+  const links = Array.from(
+    { length: 8 },
+    (_, index) =>
+      `<a data-watch-now-pick="custom-${index}"><span class="watch-now-picker-name">Lineup ${index + 1}</span></a>`,
+  );
+  const picker = `<lineup-picker><input type="search">${links.join("")}<p role="status" hidden>No matching lineups</p></lineup-picker>`;
+  const dom = new JSDOM(picker, { runScripts: "outside-only" });
+  const { window } = dom;
+  const { document } = window;
+  window.eval(fs.readFileSync(path.join(root, "static/lineup-picker.js"), "utf8"));
+
+  function search(query) {
+    const field = document.querySelector("input");
+    field.value = query;
+    field.dispatchEvent(new window.Event("input"));
+    return [...document.querySelectorAll("a:not([hidden])")].map((link) => link.textContent);
+  }
+
+  assert.deepEqual(search(" LINEUP 8 "), ["Lineup 8"]);
+  assert.deepEqual(search("missing"), []);
+  assert.equal(document.querySelector('[role="status"]').hidden, false);
+  assert.equal(search("").length, 8);
+  assert.equal(document.querySelector('[role="status"]').hidden, true);
+  document.body.innerHTML = picker;
+  assert.deepEqual(search("2"), ["Lineup 2"]);
+  window.close();
+});

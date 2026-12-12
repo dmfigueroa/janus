@@ -34,71 +34,33 @@ impl WatchNowLineupView {
 #[derive(Debug)]
 pub struct WatchNowView {
     pub lineups: Vec<WatchNowLineupView>,
-    pub active_lineup: String,
-    pub has_selected_lineup: bool,
-    pub empty: bool,
+    selected: Option<usize>,
 }
 
 impl WatchNowView {
-    pub fn from_lineups(lineups: &[Lineup]) -> Self {
-        Self::from_lineups_for(lineups, None)
-    }
-
     pub fn from_lineups_for(lineups: &[Lineup], selected_key: Option<&str>) -> Self {
         let mut visible = lineups
             .iter()
             .filter(|lineup| lineup.is_visible_on_watch_now())
             .map(watch_now_lineup)
             .collect::<Vec<_>>();
-        let (active_lineup, has_selected_lineup) = resolve_active_lineup(&visible, selected_key);
-        if let Some(active) = visible
-            .iter_mut()
-            .find(|lineup| lineup.key == active_lineup)
-        {
-            mark_priority_covers(&mut active.featured);
+        let selected = match visible.len() {
+            1 => Some(0),
+            _ => selected_key
+                .and_then(|key| visible.iter().position(|lineup| lineup.key == key.trim())),
+        };
+        if let Some(index) = selected {
+            mark_priority_covers(&mut visible[index].featured);
         }
-        let empty = visible.is_empty();
         Self {
             lineups: visible,
-            active_lineup,
-            has_selected_lineup,
-            empty,
+            selected,
         }
-    }
-
-    pub fn is_active_lineup(&self, key: &str) -> bool {
-        self.active_lineup == key
     }
 
     pub fn active_lineup_view(&self) -> Option<&WatchNowLineupView> {
-        self.lineups
-            .iter()
-            .find(|lineup| lineup.key == self.active_lineup)
+        self.selected.map(|index| &self.lineups[index])
     }
-
-    pub fn start_in_stage(&self) -> bool {
-        self.has_selected_lineup || self.lineups.len() <= 1
-    }
-
-    pub fn show_back_button(&self) -> bool {
-        self.lineups.len() > 1
-    }
-}
-
-fn resolve_active_lineup(
-    visible: &[WatchNowLineupView],
-    selected_key: Option<&str>,
-) -> (String, bool) {
-    if let Some(target) = selected_key.map(str::trim).filter(|key| !key.is_empty())
-        && visible.iter().any(|lineup| lineup.key == target)
-    {
-        return (target.to_owned(), true);
-    }
-    let fallback = visible
-        .first()
-        .map(|lineup| lineup.key.clone())
-        .unwrap_or_default();
-    (fallback, false)
 }
 
 #[derive(Debug)]
