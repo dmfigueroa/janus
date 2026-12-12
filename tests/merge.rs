@@ -2,7 +2,8 @@ mod common;
 
 use common::Fixture;
 use janus_v2::{
-    MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest, Watchlists,
+    LineupReference, MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest,
+    SkipOutcome, SystemLineupKey, Watchlists, read_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value};
 
@@ -735,4 +736,69 @@ async fn deletion_failure_rolls_the_merge_back() {
     assert!(created.is_err(), "{created:?}");
     assert_eq!(snapshot(&lists).await, before);
     assert_foreign_keys(&lists).await;
+}
+
+async fn movie_lineup_ids(lists: &Watchlists) -> Vec<i64> {
+    read_lineup(lists, LineupReference::System(SystemLineupKey::Movie))
+        .await
+        .unwrap()
+        .unwrap()
+        .eligible_watchlists()
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect()
+}
+
+async fn insert_movie_list(lists: &Watchlists, name: &str, tmdb_id: &str) -> i64 {
+    let id = insert_watchlist(lists, name, "release", None, Some("2000-01-01 00:00:00")).await;
+    insert_item(
+        lists,
+        id,
+        Seed::new(tmdb_id, "movie", name, "2020-01-01 00:00:00"),
+    )
+    .await;
+    id
+}
+
+#[tokio::test]
+async fn a_new_merge_target_cools_until_its_entry_position_ages() {
+    let fixture = Fixture::v1().await;
+    let lists = open(&fixture).await;
+    let first = insert_movie_list(&lists, "First", "first").await;
+    let second = insert_movie_list(&lists, "Second", "second").await;
+
+    let (target_id, _) = merged_id(
+        merge(
+            &lists,
+            vec![first, second],
+            MergeInputTarget::New("Merged".into()),
+        )
+        .await,
+    );
+
+    assert_eq!(movie_lineup_ids(&lists).await, Vec::<i64>::new());
+    let _ = query(
+        &lists,
+        "UPDATE watchlists SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, '-25 hours')",
+        vec![],
+    )
+    .await;
+    assert_eq!(movie_lineup_ids(&lists).await, vec![target_id]);
+}
+
+#[tokio::test]
+async fn merging_into_a_cooling_watchlist_keeps_it_hidden() {
+    let fixture = Fixture::v1().await;
+    let lists = open(&fixture).await;
+    let target = insert_movie_list(&lists, "Target", "target").await;
+    let source = insert_movie_list(&lists, "Source", "source").await;
+    assert_eq!(movie_lineup_ids(&lists).await, vec![target, source]);
+    assert_eq!(
+        lists.skip_watchlist(target).await.unwrap(),
+        SkipOutcome::Skipped
+    );
+
+    merged_id(merge(&lists, vec![source], MergeInputTarget::Existing(target)).await);
+
+    assert_eq!(movie_lineup_ids(&lists).await, Vec::<i64>::new());
 }

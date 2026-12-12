@@ -4,6 +4,7 @@ use sea_orm::DatabaseConnection;
 pub struct Watchlists(pub DatabaseConnection);
 
 pub use crate::database::entities::media_type::MediaType;
+pub(crate) use cooldown::CooldownCutoff;
 pub use delete::DeleteOutcome;
 pub use field_patch::FieldPatch;
 pub use item_metadata::{
@@ -23,6 +24,7 @@ pub use summary::{
 pub use write::{SetWatched, SetWatchedOutcome};
 
 mod choices;
+mod cooldown;
 mod delete;
 mod field_patch;
 mod item_order;
