@@ -38,6 +38,7 @@ fn summary(total_items: i64, watched_items: i64, paused_at: Option<&str>) -> Wat
             last_watched_at: None,
             last_item_added_at: None,
             paused_at: paused_at.map(str::to_owned),
+            rotation_entry_position: None,
         },
         stats: WatchlistStats {
             total_items,

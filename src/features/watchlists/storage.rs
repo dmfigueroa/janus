@@ -26,6 +26,8 @@ pub(super) fn immediate() -> TransactionOptions {
     }
 }
 
+pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
+
 // v1 binds new watchlists to the back of the global rotation with the same
 // millisecond-monotonic timestamp expression used for watched/skipped lists.
 pub(super) fn next_rotation_position() -> SimpleExpr {
@@ -47,9 +49,20 @@ pub(super) fn next_rotation_position() -> SimpleExpr {
         .arg(Func::cust("julianday").arg("now"))
         .arg(next_slot);
     Func::cust("strftime")
-        .arg("%Y-%m-%d %H:%M:%f")
+        .arg(ROTATION_STAMP_FORMAT)
         .arg(max_day)
         .into()
+}
+
+/// Both expressions evaluate to the same stamp inside one `INSERT`.
+pub(super) fn rotation_entry() -> [(watchlists::Column, SimpleExpr); 2] {
+    [
+        (watchlists::Column::LastWatchedAt, next_rotation_position()),
+        (
+            watchlists::Column::RotationEntryPosition,
+            next_rotation_position(),
+        ),
+    ]
 }
 
 pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {

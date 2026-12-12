@@ -29,7 +29,7 @@ fn identifier() -> ColumnDef {
     column
 }
 
-fn typed(name: &str, kinds: &[&str]) -> SimpleExpr {
+pub(super) fn typed(name: &str, kinds: &[&str]) -> SimpleExpr {
     SimpleExpr::from(Func::cust("typeof").arg(Expr::col(Alias::new(name))))
         .is_in(kinds.iter().copied())
 }

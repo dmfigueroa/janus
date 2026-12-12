@@ -1,7 +1,7 @@
 use super::items::{self, Participant};
 use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
 use crate::database::entities::{lineup_watchlists, watchlists};
-use crate::features::watchlists::storage::{next_rotation_position, stamp_last_added};
+use crate::features::watchlists::storage::{rotation_entry, stamp_last_added};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, SqliteTransactionMode,
     TransactionOptions,
@@ -85,21 +85,25 @@ async fn insert_merged_watchlist(
     connection: &impl ConnectionTrait,
     name: &str,
 ) -> Result<i64, DbErr> {
+    let (columns, values): (Vec<_>, Vec<_>) = [
+        (watchlists::Column::Name, Expr::val(name)),
+        (
+            watchlists::Column::Description,
+            Expr::val("Merged watchlist"),
+        ),
+        (
+            watchlists::Column::PausedAt,
+            Expr::val(Option::<String>::None),
+        ),
+    ]
+    .into_iter()
+    .chain(rotation_entry())
+    .unzip();
     let mut insert = Query::insert();
     insert
         .into_table(watchlists::Entity)
-        .columns([
-            watchlists::Column::Name,
-            watchlists::Column::Description,
-            watchlists::Column::PausedAt,
-            watchlists::Column::LastWatchedAt,
-        ])
-        .values([
-            Expr::val(name),
-            Expr::val("Merged watchlist"),
-            Expr::val(Option::<String>::None),
-            next_rotation_position(),
-        ])
+        .columns(columns)
+        .values(values)
         .map_err(|error| DbErr::Custom(error.to_string()))?
         .returning_col(watchlists::Column::Id);
     let row = connection

@@ -44,6 +44,7 @@ fn summary() -> WatchlistSummary {
             last_watched_at: None,
             last_item_added_at: None,
             paused_at: None,
+            rotation_entry_position: None,
         },
         stats: WatchlistStats {
             total_items: 1,
