@@ -1,5 +1,9 @@
 # Deployment
 
+For what Janus is and a first-time self-host path, start with the
+[root README](../README.md). This page covers the container image, Compose overlays,
+runtime configuration, storage, and publishing.
+
 Janus publishes the Rust application as `ghcr.io/dmfigueroa/janus:latest`.
 The root `Dockerfile` builds from the repository root. The binary listens on port
 `3001` and serves the application and MCP at `/` and `/mcp`.
