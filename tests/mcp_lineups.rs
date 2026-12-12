@@ -1,6 +1,7 @@
 mod common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
+use common::{Fixture, mcp_session, result, rpc};
 use janus_v2::mcp::lineups::{
     batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry,
     batch_success_entry, command_envelope, contract, contracts, get_envelope, list_envelope,
@@ -10,7 +11,7 @@ use janus_v2::{
     MediaType, SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord, WatchlistStats,
     WatchlistSummary,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn summary() -> WatchlistSummary {
     let item = WatchlistItem {
@@ -147,4 +148,67 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
         "reorder_lineups",
         &command_envelope(Err(forbidden_rejection)),
     );
+}
+
+async fn call_tool(app: &axum::Router, session: &str, tool: &str, arguments: Value) -> Value {
+    result(
+        rpc(
+            app,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments}
+            }),
+            Some(session),
+        )
+        .await,
+    )
+    .await
+}
+
+fn television_lineup(response: &Value) -> &Value {
+    response["structuredContent"]["lineups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|lineup| lineup["systemKey"] == "television")
+        .unwrap_or_else(|| panic!("{response}"))
+}
+
+fn eligible_ids(lineup: &Value) -> Vec<i64> {
+    lineup["eligibleWatchlists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|summary| summary["id"].as_i64().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn lineup_envelopes_omit_cooling_watchlists() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let session = mcp_session(&app, "lineup-cool-down").await;
+    let before = call_tool(&app, &session, "list_lineups", json!({})).await;
+    let before = television_lineup(&before);
+    assert!(eligible_ids(before).contains(&41), "{before}");
+    let count = before["eligibleCount"].as_i64().unwrap();
+
+    let skipped = call_tool(
+        &app,
+        &session,
+        "skip_watchlists",
+        json!({"watchlistIds": [41]}),
+    )
+    .await;
+    assert_eq!(
+        skipped["structuredContent"]["results"][0]["code"], "skipped",
+        "{skipped}"
+    );
+
+    let after = call_tool(&app, &session, "list_lineups", json!({})).await;
+    let after = television_lineup(&after);
+    assert_eq!(after["eligibleCount"], count - 1, "{after}");
+    assert!(!eligible_ids(after).contains(&41), "{after}");
 }
