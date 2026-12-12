@@ -12,7 +12,7 @@ You run Janus on your own server. It is one container with one SQLite file, and 
 
 Watch Now is the home page. It reads the rotation, which orders your watchlists by how recently you watched or skipped them. The watchlist that has waited longest comes first.
 
-For the active lineup, Watch Now shows a top pick and two more options. Each option is the next unwatched item of one watchlist. You act on an option in one of three ways:
+For the active lineup, Watch Now shows a top pick and up to two more options. Each option is the next unwatched item of one watchlist. You act on an option in one of three ways:
 
 - **Mark watched** marks the item as watched and moves its watchlist to the back of the rotation.
 - **Skip turn** moves the watchlist to the back of the rotation and leaves the item unwatched.
@@ -28,7 +28,7 @@ A watchlist keeps its items in one of two orders. In release order, Janus sorts 
 
 One watchlist can mix media types. A franchise watchlist can hold the movies, the episodes, and the comics in a single sequence. You can edit the title, release date, and poster image of any item. To combine two lists, select them on the watchlists page and merge them.
 
-![The watchlists page, a grid of watchlists with covers and progress](docs/screenshots/watchlists.png)
+![The watchlists page, a grid of watchlists with progress and next items](docs/screenshots/watchlists.png)
 
 ### Search adds media from four providers
 
@@ -92,7 +92,7 @@ Pass provider keys with `-e`, for example `-e TMDB_API_KEY=your-key`.
 docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up --build
 ```
 
-On Coolify, create an application from `ghcr.io/dmfigueroa/janus:2` with these settings:
+On Coolify, create an application from `ghcr.io/dmfigueroa/janus:2` (or `latest` if you want the tip of `main`) with these settings:
 
 - Port `3001`.
 - Persistent storage mounted at `/app/storage`.
@@ -133,4 +133,4 @@ Production needs no Node runtime and no frontend build. Node runs only the devel
 - [CONTRIBUTING.md](CONTRIBUTING.md) sets the coding standards for changes.
 - [CONTEXT.md](CONTEXT.md) defines the domain terms, such as rotation, lineup, and paused.
 - [static/vendor/README.md](static/vendor/README.md) lists the vendored frontend dependencies.
-- [AGENTS.md](AGENTS.md) holds the rules for coding agents that work in this repository. Visitors and self-hosters do not need it.
+- [AGENTS.md](AGENTS.md) holds the rules for coding agents that work in this repository.
