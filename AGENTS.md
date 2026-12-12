@@ -6,7 +6,7 @@ Read the relevant on-demand document before exploring or modifying an area:
 
 - **Coding standards (declarative style, Rust/library reuse, modern JS/CSS):** [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Application routes, module ownership, setup, checks, and tests:** [`docs/application.md`](docs/application.md).
-- **Container deployment and database storage:** root [`README.md`](README.md) Self-host section. Optional local Compose samples live in [`deploy/compose.yaml`](deploy/compose.yaml) and [`deploy/compose.build.yaml`](deploy/compose.build.yaml). Coolify deploys the GHCR image directly and does not read those files.
+- **Container deployment and database storage:** root [`README.md`](README.md) Self-host section. Optional local Compose samples live in [`deploy/compose.yaml`](deploy/compose.yaml) and [`deploy/compose.build.yaml`](deploy/compose.build.yaml).
 - **Cloudflare Access Managed OAuth and MCP contracts:** [`docs/mcp.md`](docs/mcp.md).
 - **Domain glossary and ADRs:** [`CONTEXT.md`](CONTEXT.md) and [`docs/agents/domain.md`](docs/agents/domain.md).
 - **GitHub issue tracker CLI conventions and triage labels:** [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).

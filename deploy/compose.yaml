@@ -1,5 +1,4 @@
 # Optional local Compose stack that pulls the published image.
-# Coolify does not read this file. Deploy the GHCR image in Coolify directly.
 # Runtime secrets stay in the host environment. Never bake them into the image.
 # For a source build, add compose.build.yaml as a second -f file.
 services:
