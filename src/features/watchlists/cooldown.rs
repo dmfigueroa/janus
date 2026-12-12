@@ -27,13 +27,9 @@ impl CooldownCutoff {
 }
 
 impl WatchlistRecord {
-    fn last_turn(&self) -> Option<&str> {
-        let position = self.last_watched_at.as_deref()?;
-        (self.rotation_entry_position.as_deref() != Some(position)).then_some(position)
-    }
-
     pub(crate) fn is_cooling_down(&self, cutoff: &CooldownCutoff) -> bool {
-        self.last_turn()
-            .is_some_and(|turn| turn > cutoff.0.as_str())
+        self.last_watched_at
+            .as_deref()
+            .is_some_and(|position| position > cutoff.0.as_str())
     }
 }

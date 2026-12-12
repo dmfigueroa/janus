@@ -1,7 +1,6 @@
 mod constrained_tables;
 mod m20251205_baseline;
 mod m20261210_constraints;
-mod m20261212_rotation_entry_position;
 
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, Set};
 use sea_orm_migration::prelude::*;
@@ -15,7 +14,6 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(m20251205_baseline::Migration),
             Box::new(m20261210_constraints::Migration),
-            Box::new(m20261212_rotation_entry_position::Migration),
         ]
     }
 }
@@ -122,7 +120,7 @@ mod tests {
             BASELINE_TABLES.len()
         );
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 3);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -137,7 +135,7 @@ mod tests {
         run(&database).await.unwrap();
         run(&database).await.unwrap();
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 3);
+        assert_eq!(applied.len(), 2);
         let _ = std::fs::remove_file(&path);
     }
 }

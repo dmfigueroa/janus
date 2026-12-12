@@ -788,9 +788,8 @@ async fn age_rotation(lists: &Watchlists, modifier: &str) {
     execute(
         lists,
         "UPDATE watchlists \
-         SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, ?), \
-             rotation_entry_position = strftime('%Y-%m-%d %H:%M:%f', rotation_entry_position, ?)",
-        vec![modifier.into(), modifier.into()],
+         SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, ?)",
+        vec![modifier.into()],
     )
     .await;
 }
@@ -923,13 +922,15 @@ async fn a_cooling_watchlist_returns_at_the_back_after_a_full_day() {
 }
 
 #[tokio::test]
-async fn a_new_watchlist_is_eligible_as_soon_as_it_has_an_unwatched_item() {
+async fn a_new_watchlist_cools_until_its_entry_position_ages() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_two_movie_lists(&lists).await;
 
     let fresh = create_movie_list(&lists, 30).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
 
+    age_rotation(&lists, "-25 hours").await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
 }
 
@@ -969,7 +970,7 @@ async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
 }
 
 #[tokio::test]
-async fn undo_of_a_first_turn_on_a_new_watchlist_shows_it_again() {
+async fn undo_of_a_first_turn_on_a_new_watchlist_keeps_create_cool_down() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_two_movie_lists(&lists).await;
@@ -982,6 +983,8 @@ async fn undo_of_a_first_turn_on_a_new_watchlist_shows_it_again() {
         UndoOutcome::Restored
     );
 
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+    age_rotation(&lists, "-25 hours").await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
 }
 

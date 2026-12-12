@@ -1,9 +1,7 @@
 use super::items::{self, Participant};
 use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
 use crate::database::entities::{lineup_watchlists, watchlists};
-use crate::features::watchlists::storage::{
-    mirror_rotation_entry_position, next_rotation_position, stamp_last_added,
-};
+use crate::features::watchlists::storage::{next_rotation_position, stamp_last_added};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, SqliteTransactionMode,
     TransactionOptions,
@@ -108,9 +106,7 @@ async fn insert_merged_watchlist(
         .query_one(&insert)
         .await?
         .ok_or_else(|| DbErr::Custom("Missing merged watchlist row".to_owned()))?;
-    let id = row.try_get("", "id")?;
-    mirror_rotation_entry_position(connection, id).await?;
-    Ok(id)
+    row.try_get("", "id")
 }
 
 async fn copy_memberships(

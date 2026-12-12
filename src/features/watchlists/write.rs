@@ -4,9 +4,7 @@
 //! Inserts and updates preserve v1's lifecycle defaults and Drizzle's
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
-use super::storage::{
-    immediate, mirror_rotation_entry_position, next_rotation_position, update_watchlists,
-};
+use super::storage::{immediate, next_rotation_position, update_watchlists};
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
@@ -92,9 +90,7 @@ impl Watchlists {
             .query_one(&insert)
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
-        let mut record = watchlists::Model::from_query_result(&row, "")?;
-        mirror_rotation_entry_position(&transaction, record.id).await?;
-        record.rotation_entry_position = record.last_watched_at.clone();
+        let record = watchlists::Model::from_query_result(&row, "")?;
         transaction.commit().await?;
         Ok(record)
     }

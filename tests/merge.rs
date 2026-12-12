@@ -761,7 +761,7 @@ async fn insert_movie_list(lists: &Watchlists, name: &str, tmdb_id: &str) -> i64
 }
 
 #[tokio::test]
-async fn a_new_merge_target_is_eligible_immediately() {
+async fn a_new_merge_target_cools_until_its_entry_position_ages() {
     let fixture = Fixture::v1().await;
     let lists = open(&fixture).await;
     let first = insert_movie_list(&lists, "First", "first").await;
@@ -776,6 +776,13 @@ async fn a_new_merge_target_is_eligible_immediately() {
         .await,
     );
 
+    assert_eq!(movie_lineup_ids(&lists).await, Vec::<i64>::new());
+    let _ = query(
+        &lists,
+        "UPDATE watchlists SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, '-25 hours')",
+        vec![],
+    )
+    .await;
     assert_eq!(movie_lineup_ids(&lists).await, vec![target_id]);
 }
 

@@ -40,7 +40,6 @@ fn detail(mode: ItemOrderMode, items: Vec<WatchlistItem>) -> WatchlistDetail {
                 last_watched_at: None,
                 last_item_added_at: None,
                 paused_at: None,
-                rotation_entry_position: None,
             },
             stats: WatchlistStats {
                 total_items: items.iter().map(|_| 1_i64).sum(),

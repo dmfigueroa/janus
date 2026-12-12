@@ -29,7 +29,7 @@ A named grouping of watchlists on Watch Now. Automatic lineups group by the next
 _Avoid_: Separate rotation, independent viewing history
 
 **Cool-down**:
-The day after a watchlist takes a turn, by watching its next item or skipping, during which it keeps its rotation position but is not eligible on Watch Now. Entering the rotation is not a turn. Undo restores the state before the turn. It is derived and never stored.
+The day after a watchlist's rotation position advances, during which Watch Now leaves it out while it keeps that position. Watching the next item, skipping, and creating a watchlist (or merging into a new one) all stamp a recent position and start a cool-down. Undo restores the prior position and therefore the prior cool-down state. It is derived from `last_watched_at` and never stored separately.
 _Avoid_: Snooze, hidden, paused
 
 **Paused**:

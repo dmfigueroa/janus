@@ -16,7 +16,6 @@ fn stored_watchlist() -> WatchlistRecord {
         last_watched_at: None,
         last_item_added_at: None,
         paused_at: None,
-        rotation_entry_position: None,
     }
 }
 

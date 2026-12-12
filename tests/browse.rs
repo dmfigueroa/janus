@@ -51,7 +51,6 @@ fn summary(
             last_watched_at: last_watched.map(str::to_owned),
             last_item_added_at: None,
             paused_at: paused.then(|| "2021-01-05T00:00:00.000Z".into()),
-            rotation_entry_position: None,
         },
         stats: WatchlistStats {
             total_items: total,

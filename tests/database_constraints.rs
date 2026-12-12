@@ -102,7 +102,6 @@ async fn constraints_reject_invalid_updates_and_inserts_after_migration() {
         "UPDATE watchlists SET name = x'FF'",
         "UPDATE watchlists SET created_at = x'FF'",
         "UPDATE watchlists SET updated_at = x'FF'",
-        "UPDATE watchlists SET rotation_entry_position = x'FF'",
         "UPDATE watchlist_items SET media_type = 'unknown'",
         "UPDATE watchlist_items SET is_watched = 2",
         "UPDATE watchlist_items SET title = x'FF'",
