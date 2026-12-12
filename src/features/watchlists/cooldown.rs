@@ -1,0 +1,35 @@
+use sea_orm::{
+    ConnectionTrait, DbErr,
+    sea_query::{Func, Query},
+};
+
+use super::WatchlistRecord;
+use super::storage::ROTATION_STAMP_FORMAT;
+
+pub(crate) struct CooldownCutoff(String);
+
+impl CooldownCutoff {
+    pub(crate) async fn read<C: ConnectionTrait>(database: &C) -> Result<Self, DbErr> {
+        let select = Query::select()
+            .expr(
+                Func::cust("strftime")
+                    .arg(ROTATION_STAMP_FORMAT)
+                    .arg("now")
+                    .arg("-1 day"),
+            )
+            .to_owned();
+        let row = database
+            .query_one(&select)
+            .await?
+            .ok_or_else(|| DbErr::Custom("Missing cool-down cutoff".to_owned()))?;
+        row.try_get_by_index(0).map(Self)
+    }
+}
+
+impl WatchlistRecord {
+    pub(crate) fn is_cooling_down(&self, cutoff: &CooldownCutoff) -> bool {
+        self.last_watched_at
+            .as_deref()
+            .is_some_and(|position| position > cutoff.0.as_str())
+    }
+}

@@ -16,7 +16,7 @@ pub use write::{
 };
 
 use crate::features::watchlists::{
-    WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
+    CooldownCutoff, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
 };
 use sea_orm::{DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
@@ -25,13 +25,14 @@ pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManageme
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
     let mut summaries = all_summaries_in(&transaction).await?;
+    let cutoff = CooldownCutoff::read(&transaction).await?;
     let configured = storage::configured_lineups(&transaction).await?;
     let memberships = storage::memberships(&transaction).await?;
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
     let lineups = configured
         .into_iter()
-        .map(|entry| build_lineup(entry, &summaries, &memberships))
+        .map(|entry| build_lineup(entry, &summaries, &memberships, &cutoff))
         .collect();
     Ok(LineupManagementData {
         lineups,
@@ -61,13 +62,14 @@ pub async fn read_lineup(
         return Ok(None);
     };
     let mut summaries = all_summaries_in(&transaction).await?;
+    let cutoff = CooldownCutoff::read(&transaction).await?;
     let memberships = match entry {
         storage::StoredLineup::System { .. } => HashMap::new(),
         storage::StoredLineup::Custom { .. } => storage::memberships(&transaction).await?,
     };
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
-    Ok(Some(build_lineup(entry, &summaries, &memberships)))
+    Ok(Some(build_lineup(entry, &summaries, &memberships, &cutoff)))
 }
 
 fn matches_reference(entry: &storage::StoredLineup, reference: LineupReference) -> bool {
@@ -86,6 +88,7 @@ fn build_lineup(
     entry: storage::StoredLineup,
     summaries: &[WatchlistSummary],
     memberships: &HashMap<i64, HashSet<i64>>,
+    cutoff: &CooldownCutoff,
 ) -> Lineup {
     match entry {
         storage::StoredLineup::System {
@@ -94,7 +97,7 @@ fn build_lineup(
         } => {
             let eligible_watchlists = summaries
                 .iter()
-                .filter(|summary| is_eligible_system_watchlist(summary, system_key))
+                .filter(|summary| is_eligible_system_watchlist(summary, system_key, cutoff))
                 .cloned()
                 .collect();
             Lineup::System(SystemLineup {
@@ -114,7 +117,7 @@ fn build_lineup(
                 .collect::<Vec<_>>();
             let eligible_watchlists = configured_watchlists
                 .iter()
-                .filter(|summary| is_eligible_watchlist(summary))
+                .filter(|summary| is_eligible_watchlist(summary, cutoff))
                 .cloned()
                 .collect();
             Lineup::Custom(CustomLineup {
@@ -126,12 +129,18 @@ fn build_lineup(
     }
 }
 
-fn is_eligible_watchlist(summary: &WatchlistSummary) -> bool {
-    summary.eligible() && summary.stats.next_unwatched.is_some()
+fn is_eligible_watchlist(summary: &WatchlistSummary, cutoff: &CooldownCutoff) -> bool {
+    summary.eligible()
+        && summary.stats.next_unwatched.is_some()
+        && !summary.watchlist.is_cooling_down(cutoff)
 }
 
-fn is_eligible_system_watchlist(summary: &WatchlistSummary, system_key: SystemLineupKey) -> bool {
-    summary.eligible()
+fn is_eligible_system_watchlist(
+    summary: &WatchlistSummary,
+    system_key: SystemLineupKey,
+    cutoff: &CooldownCutoff,
+) -> bool {
+    is_eligible_watchlist(summary, cutoff)
         && summary
             .stats
             .next_unwatched

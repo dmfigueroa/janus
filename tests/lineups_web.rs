@@ -64,6 +64,28 @@ async fn text(response: axum::response::Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+fn undo_form(html: &str) -> String {
+    let start = html.find("notification-action-form").expect("undo form");
+    let form = &html[start..];
+    [
+        "surface",
+        "lineupId",
+        "query",
+        "cursor",
+        "itemId",
+        "action",
+        "previousPosition",
+        "appliedPosition",
+    ]
+    .map(|name| {
+        let marker = format!("name=\"{name}\" value=\"");
+        let value_start = form.find(&marker).expect("undo field") + marker.len();
+        let value_end = value_start + form[value_start..].find('"').unwrap();
+        format!("{name}={}", form[value_start..value_end].replace(' ', "+"))
+    })
+    .join("&")
+}
+
 async fn seed_seven_watchlists(lists: &Watchlists) {
     execute(lists, "DELETE FROM lineup_watchlists", vec![]).await;
     execute(lists, "DELETE FROM lineups", vec![]).await;
@@ -438,9 +460,34 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
     assert!(html.contains("id=\"lineup-detail\""), "{html}");
     assert!(html.contains("hx-target=\"#lineup-detail\""), "{html}");
     assert!(html.contains("name=\"lineupId\" value=\"20\""), "{html}");
-    let feature_two = html.find("Feature 2").unwrap();
-    let feature_one = html.find("Feature 1").unwrap();
-    assert!(feature_two < feature_one, "skipped list moved to back");
+    assert!(html.contains("Feature 2"), "{html}");
+    assert!(
+        !html.contains("Feature 1"),
+        "skipped list cools down: {html}"
+    );
+
+    let undone = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/1/undo")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(undo_form(&html)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), StatusCode::OK);
+    let undone_html = text(undone).await;
+    assert!(
+        undone_html.contains("id=\"lineup-detail\""),
+        "{undone_html}"
+    );
+    let feature_one = undone_html.find("Feature 1").unwrap();
+    let feature_two = undone_html.find("Feature 2").unwrap();
+    assert!(feature_one < feature_two, "undo restores the old place");
 
     let redirect = app
         .oneshot(
@@ -855,4 +902,134 @@ async fn arrow_moves_use_current_order_and_keep_boundaries_stable() {
         assert!(response.status().is_client_error());
     }
     assert_eq!(janus_v2::read_lineups(&lists).await.unwrap(), reordered);
+}
+
+async fn watch_now_page(app: &axum::Router) -> String {
+    let response = app
+        .clone()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    text(response).await
+}
+
+async fn skip_on_watch_now(app: &axum::Router, watchlist_id: i64, item_id: i64) -> String {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/watchlists/{watchlist_id}/rotate"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(format!(
+                    "surface=watch-now&itemId={item_id}&action=skip"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    text(response).await
+}
+
+#[tokio::test]
+async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+    let app = janus_v2::database_router(database);
+    assert!(watch_now_page(&app).await.contains("Feature 1"));
+
+    let rotated = skip_on_watch_now(&app, 1, 100).await;
+    assert!(rotated.contains("id=\"watch-now\""), "{rotated}");
+    assert!(rotated.contains(">Undo<"), "{rotated}");
+    assert!(
+        !rotated.contains("id=\"card-menu-1-watch-now-custom-20\""),
+        "{rotated}"
+    );
+    assert!(!rotated.contains("Feature 1"), "{rotated}");
+    let reloaded = watch_now_page(&app).await;
+    assert!(!reloaded.contains("Feature 1"), "{reloaded}");
+
+    let undone = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/1/undo")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(undo_form(&rotated)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), StatusCode::OK);
+    assert!(text(undone).await.contains("Feature 1"));
+    assert!(watch_now_page(&app).await.contains("Feature 1"));
+}
+
+#[tokio::test]
+async fn watch_now_shows_the_empty_state_when_every_list_is_cooling() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+    execute(&lists, "DELETE FROM watchlists WHERE id != 1", vec![]).await;
+    let app = janus_v2::database_router(database);
+    assert!(!watch_now_page(&app).await.contains("lineup-empty-state"));
+
+    let rotated = skip_on_watch_now(&app, 1, 100).await;
+
+    assert!(rotated.contains("lineup-empty-state"), "{rotated}");
+}
+
+#[tokio::test]
+async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+    execute(
+        &lists,
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) \
+         VALUES (22, 'custom', NULL, 'Solo Night', 1, 7)",
+        vec![],
+    )
+    .await;
+    execute(
+        &lists,
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES (22, 1)",
+        vec![],
+    )
+    .await;
+    let app = janus_v2::database_router(database);
+    let solo_chip = "data-watch-now-pick=\"custom-22\"";
+    assert!(watch_now_page(&app).await.contains(solo_chip));
+
+    assert_eq!(
+        lists.skip_watchlist(1).await.unwrap(),
+        janus_v2::SkipOutcome::Skipped
+    );
+
+    let html = watch_now_page(&app).await;
+    assert!(!html.contains(solo_chip), "{html}");
+    let detail = app
+        .oneshot(
+            Request::builder()
+                .uri("/rotations/custom/22")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(detail.status(), StatusCode::OK);
+    assert!(
+        text(detail)
+            .await
+            .contains("No eligible watchlists in this lineup.")
+    );
 }

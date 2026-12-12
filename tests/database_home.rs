@@ -5,6 +5,11 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{Fixture, body, change_v1};
+use janus_v2::{
+    LineupReference, SkipOutcome, SystemLineupKey, Watchlists,
+    browse::{BrowseFilters, BrowseView},
+    read_lineup,
+};
 use sea_orm::ConnectionTrait;
 use tower::ServiceExt;
 
@@ -480,4 +485,39 @@ async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_c
         .await
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn home_still_lists_a_cooling_watchlist_in_rotation() {
+    let fixture = Fixture::v1().await;
+    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    assert_eq!(
+        lists.skip_watchlist(41).await.unwrap(),
+        SkipOutcome::Skipped
+    );
+    let television = read_lineup(&lists, LineupReference::System(SystemLineupKey::Television))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        television
+            .eligible_watchlists()
+            .iter()
+            .all(|summary| summary.watchlist.id != 41)
+    );
+
+    let view = BrowseView::build(
+        &lists.all_summaries().await.unwrap(),
+        &BrowseFilters::default(),
+    )
+    .unwrap();
+
+    let card = view
+        .sections
+        .iter()
+        .filter(|section| section.title == Some("Watchlists"))
+        .flat_map(|section| &section.cards)
+        .find(|card| card.id == 41)
+        .expect("cooling watchlist stays in the Watchlists section");
+    assert!(card.can_skip);
 }

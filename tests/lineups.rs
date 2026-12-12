@@ -1,8 +1,13 @@
 use janus_v2::{
-    LifecycleOutcome, Lineup, LineupChanges, LineupErrorField, LineupReference,
-    LineupRejectionCode, SaveCustomLineup, SetWatched, SkipOutcome, SystemLineupKey, Watchlists,
-    create_custom_lineup, delete_lineup, read_lineup, read_lineup_management, read_lineups,
-    reorder_lineups, save_custom_lineup, set_lineup_watchlists, update_lineup,
+    CardAction, CardReceipt, FieldPatch, ItemTitle, LifecycleOutcome, Lineup, LineupChanges,
+    LineupErrorField, LineupReference, LineupRejectionCode, RotateCard, RotateOutcome,
+    SaveCustomLineup, SetWatched, SkipOutcome, SystemLineupKey, UndoOutcome, WatchlistSummary,
+    Watchlists,
+    addition::{CustomItemAddition, CustomItemKind, add_custom_item},
+    create_custom_lineup, delete_lineup,
+    dialog::{NewWatchlist, WatchlistChanges},
+    read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
+    set_lineup_watchlists, update_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use std::{
@@ -322,7 +327,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         .iter()
         .map(|summary| summary.watchlist.id)
         .collect();
-    assert_eq!(after_skip_ids, vec![2, 1]);
+    assert_eq!(after_skip_ids, vec![2]);
 
     assert_eq!(
         lists.pause_watchlist(2).await.unwrap(),
@@ -342,7 +347,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
             .iter()
             .map(|summary| summary.watchlist.id)
             .collect::<Vec<_>>(),
-        vec![1]
+        Vec::<i64>::new()
     );
 
     assert_eq!(
@@ -368,7 +373,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
             .iter()
             .map(|summary| summary.watchlist.id)
             .collect::<Vec<_>>(),
-        vec![4, 2, 1]
+        vec![4, 2]
     );
 }
 
@@ -748,4 +753,317 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert!(violations.is_empty());
     drop(lists);
     janus_v2::open_database(&fixture.0).await.unwrap();
+}
+
+const WEEKEND: LineupReference = LineupReference::Custom(50);
+const MOVIES: LineupReference = LineupReference::System(SystemLineupKey::Movie);
+const TELEVISION: LineupReference = LineupReference::System(SystemLineupKey::Television);
+
+async fn seed_two_movie_lists(lists: &Watchlists) {
+    execute(lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(lists, "DELETE FROM watchlists", vec![]).await;
+    insert_watchlist(lists, 1, "Older", Some("2024-01-02 00:00:00"), None).await;
+    insert_watchlist(lists, 2, "Newer", Some("2024-01-05 00:00:00"), None).await;
+    insert_item(lists, 10, 1, "movie", "Film A", false).await;
+    insert_item(lists, 11, 1, "movie", "Film B", false).await;
+    insert_item(lists, 20, 2, "movie", "Film C", false).await;
+    insert_item(lists, 21, 2, "movie", "Film D", false).await;
+    let _ = read_lineups(lists).await.unwrap();
+    execute(
+        lists,
+        "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) \
+         VALUES (50, 'custom', NULL, 'Weekend', 1, 10)",
+        vec![],
+    )
+    .await;
+    execute(
+        lists,
+        "INSERT INTO lineup_watchlists(lineup_id, watchlist_id) VALUES (50, 1), (50, 2)",
+        vec![],
+    )
+    .await;
+}
+
+async fn age_rotation(lists: &Watchlists, modifier: &str) {
+    execute(
+        lists,
+        "UPDATE watchlists \
+         SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, ?)",
+        vec![modifier.into()],
+    )
+    .await;
+}
+
+fn ids(summaries: &[WatchlistSummary]) -> Vec<i64> {
+    summaries
+        .iter()
+        .map(|summary| summary.watchlist.id)
+        .collect()
+}
+
+async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64> {
+    ids(read_lineup(lists, reference)
+        .await
+        .unwrap()
+        .unwrap()
+        .eligible_watchlists())
+}
+
+async fn next_item_id(lists: &Watchlists, watchlist_id: i64) -> Option<i64> {
+    lists
+        .detail(watchlist_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .watchlist
+        .stats
+        .next_unwatched
+        .map(|item| item.id)
+}
+
+async fn rotate(lists: &Watchlists, watchlist_id: i64, action: CardAction) -> CardReceipt {
+    let item_id = next_item_id(lists, watchlist_id).await.unwrap();
+    match lists
+        .rotate_card(RotateCard {
+            watchlist_id,
+            item_id,
+            action,
+        })
+        .await
+        .unwrap()
+    {
+        RotateOutcome::Applied(receipt) => receipt,
+        outcome => panic!("rotation was not applied: {outcome:?}"),
+    }
+}
+
+async fn create_movie_list(lists: &Watchlists, first_item_id: i64) -> i64 {
+    let created = lists
+        .create_watchlist(NewWatchlist {
+            name: "Fresh".into(),
+            description: None,
+            item_order_mode: None,
+        })
+        .await
+        .unwrap();
+    insert_item(lists, first_item_id, created.id, "movie", "Fresh A", false).await;
+    insert_item(
+        lists,
+        first_item_id + 1,
+        created.id,
+        "movie",
+        "Fresh B",
+        false,
+    )
+    .await;
+    created.id
+}
+
+#[tokio::test]
+async fn skip_hides_the_watchlist_from_its_lineups() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
+
+    assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
+
+    let Lineup::Custom(weekend) = read_lineup(&lists, WEEKEND).await.unwrap().unwrap() else {
+        panic!("expected custom lineup");
+    };
+    assert_eq!(ids(&weekend.configured_watchlists), vec![2, 1]);
+    assert_eq!(ids(&weekend.eligible_watchlists), vec![2]);
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![2]);
+}
+
+#[tokio::test]
+async fn card_watch_hides_a_watchlist_that_still_has_unwatched_items() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+
+    rotate(&lists, 1, CardAction::Watched).await;
+
+    assert_eq!(next_item_id(&lists, 1).await, Some(11));
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
+}
+
+#[tokio::test]
+async fn marking_watched_with_recency_hides_and_quiet_watch_does_not() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    let watch = |item_id, watchlist_id, update_watchlist_recency| SetWatched {
+        item_id,
+        is_watched: true,
+        update_watchlist_recency,
+        expect_watchlist_id: Some(watchlist_id),
+    };
+
+    lists.set_watched(watch(10, 1, false)).await.unwrap();
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+
+    lists.set_watched(watch(20, 2, true)).await.unwrap();
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1]);
+}
+
+#[tokio::test]
+async fn a_cooling_watchlist_returns_at_the_back_after_a_full_day() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
+
+    age_rotation(&lists, "-23 hours").await;
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
+
+    age_rotation(&lists, "-2 hours").await;
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2, 1]);
+}
+
+#[tokio::test]
+async fn a_new_watchlist_cools_until_its_entry_position_ages() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+
+    let fresh = create_movie_list(&lists, 30).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+
+    age_rotation(&lists, "-25 hours").await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
+}
+
+#[tokio::test]
+async fn undo_returns_the_watchlist_to_its_place() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    let receipt = rotate(&lists, 1, CardAction::Watched).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![2]);
+
+    assert_eq!(
+        lists.undo_card(receipt).await.unwrap(),
+        UndoOutcome::Restored
+    );
+
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+}
+
+#[tokio::test]
+async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
+    age_rotation(&lists, "-1 hour").await;
+    let receipt = rotate(&lists, 1, CardAction::Skip).await;
+
+    assert_eq!(
+        lists.undo_card(receipt).await.unwrap(),
+        UndoOutcome::Restored
+    );
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
+
+    age_rotation(&lists, "-23 hours").await;
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2, 1]);
+}
+
+#[tokio::test]
+async fn undo_of_a_first_turn_on_a_new_watchlist_keeps_create_cool_down() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    let fresh = create_movie_list(&lists, 30).await;
+    let receipt = rotate(&lists, fresh, CardAction::Watched).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+
+    assert_eq!(
+        lists.undo_card(receipt).await.unwrap(),
+        UndoOutcome::Restored
+    );
+
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+    age_rotation(&lists, "-25 hours").await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
+}
+
+#[tokio::test]
+async fn pause_and_resume_do_not_end_a_cool_down() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
+
+    assert_eq!(
+        lists.pause_watchlist(1).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    assert_eq!(
+        lists.resume_watchlist(1).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
+}
+
+#[tokio::test]
+async fn a_watched_mixed_list_is_hidden_from_every_automatic_lineup() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+    insert_watchlist(&lists, 3, "Mixed", Some("2024-01-01 00:00:00"), None).await;
+    insert_item(&lists, 30, 3, "movie", "Mixed Film", false).await;
+    insert_item(&lists, 31, 3, "episode", "Mixed Episode", false).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![3, 1, 2]);
+
+    rotate(&lists, 3, CardAction::Watched).await;
+
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+    assert_eq!(eligible_ids(&lists, TELEVISION).await, Vec::<i64>::new());
+    age_rotation(&lists, "-25 hours").await;
+    assert_eq!(eligible_ids(&lists, TELEVISION).await, vec![3]);
+}
+
+#[tokio::test]
+async fn routine_edits_leave_a_ready_watchlist_on_watch_now() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_two_movie_lists(&lists).await;
+
+    lists
+        .update_watchlist(WatchlistChanges {
+            watchlist_id: 1,
+            name: Some("Renamed".into()),
+            description: FieldPatch::Keep,
+            item_order_mode: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
+
+    let added = add_custom_item(
+        &lists,
+        &CustomItemAddition {
+            watchlist_id: 1,
+            title: ItemTitle::parse("Film E").unwrap(),
+            kind: CustomItemKind::Movie,
+            release_date: None,
+            draft_id: None,
+            insertion: None,
+        },
+    )
+    .await;
+    assert!(added.success(), "{added:?}");
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
+
+    assert_eq!(
+        lists.pause_watchlist(1).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    assert_eq!(
+        lists.resume_watchlist(1).await.unwrap(),
+        LifecycleOutcome::Updated
+    );
+    assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
 }

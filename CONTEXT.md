@@ -25,8 +25,12 @@ The global recency order used to surface what to watch next. A watchlist leaves 
 _Avoid_: Active queue, cycle
 
 **Lineup**:
-A named grouping of watchlists on Watch Now. Automatic lineups group by the next unwatched item's media type; custom lineups contain explicitly selected watchlists. All lineups share the global rotation, and paused, completed, or empty members remain configured but are not eligible for display.
+A named grouping of watchlists on Watch Now. Automatic lineups group by the next unwatched item's media type; custom lineups contain explicitly selected watchlists. All lineups share the global rotation, and paused, completed, empty, or cooling-down members remain configured but are not eligible for display.
 _Avoid_: Separate rotation, independent viewing history
+
+**Cool-down**:
+The day after a watchlist's rotation position advances, during which Watch Now leaves it out while it keeps that position. Watching the next item, skipping, and creating a watchlist (or merging into a new one) all stamp a recent position and start a cool-down. Undo restores the prior position and therefore the prior cool-down state. It is derived from `last_watched_at` and never stored separately.
+_Avoid_: Snooze, hidden, paused
 
 **Paused**:
 The persisted on/off state that removes a watchlist from the rotation without deleting it. Pausing records when the pause began, and repeated pausing preserves that time; resuming clears it and returns the list to its previous position in the rotation.
