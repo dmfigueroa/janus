@@ -1,7 +1,6 @@
-# Source-build overlay for local stacks and Coolify PR previews.
+# Source-build overlay for local Compose.
 # Usage (from repo root):
 #   docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up --build
-# Production Coolify apps should use compose.yaml alone (pull-to-deploy).
 services:
   v2:
     image: janus-v2:local

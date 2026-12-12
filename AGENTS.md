@@ -6,7 +6,7 @@ Read the relevant on-demand document before exploring or modifying an area:
 
 - **Coding standards (declarative style, Rust/library reuse, modern JS/CSS):** [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Application routes, module ownership, setup, checks, and tests:** [`docs/application.md`](docs/application.md).
-- **Container deployment and database storage:** [`deploy/README.md`](deploy/README.md).
+- **Container deployment and database storage:** root [`README.md`](README.md) Self-host section. Optional local Compose samples live in [`deploy/compose.yaml`](deploy/compose.yaml) and [`deploy/compose.build.yaml`](deploy/compose.build.yaml).
 - **Cloudflare Access Managed OAuth and MCP contracts:** [`docs/mcp.md`](docs/mcp.md).
 - **Domain glossary and ADRs:** [`CONTEXT.md`](CONTEXT.md) and [`docs/agents/domain.md`](docs/agents/domain.md).
 - **GitHub issue tracker CLI conventions and triage labels:** [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
@@ -31,7 +31,7 @@ Apply the target structure to new code and touched areas. Do not do broad drive-
 
 ## Docker Build Context
 
-- The Rust image builds from the repository root using `Dockerfile` and `.dockerignore`. `deploy/compose.yaml` uses the published image; `compose.build.yaml` builds it locally.
+- The Rust image builds from the repository root using `Dockerfile` and `.dockerignore`. Optional `deploy/compose.yaml` pulls the published image; `compose.build.yaml` builds it locally.
 - `src/`, `templates/`, `static/`, and `pwa/` must stay in the build context.
 - `target` must stay ignored in `.dockerignore`: Rust build output left in the context would bloat and invalidate the build.
 
