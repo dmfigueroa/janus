@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Janus · Watch Now prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0}#demo{font:15px Arial,sans-serif;--ink:#faf6ed;--pop:#ddff72;--paper:#12151a;color:var(--ink);background:var(--paper);padding:24px clamp(15px,4vw,60px) 96px;min-height:640px}#demo.B{--ink:#28231f;--paper:#f6eedb;--pop:#af341b}#demo.C{--ink:#fff5ee;--paper:#211731;--pop:#ffbb98}
+main{max-width:1060px;margin:auto}header,nav,footer,.actions,.row,.tabs,.rail{display:flex;align-items:center;gap:10px}header{justify-content:space-between;border-bottom:1px solid #8886;padding-bottom:15px}strong{font:bold 23px Georgia;letter-spacing:-1px}small,.tag{font: bold 11px monospace;letter-spacing:.1em;text-transform:uppercase}h1{font-size:clamp(34px,5vw,65px);letter-spacing:-.06em;margin:24px 0 17px}button,a{color:inherit;cursor:pointer;font:inherit}button{background:none;border:1px solid #8888;border-radius:30px;padding:10px 15px;font-weight:bold;font-size:13px}button:hover,a:hover{filter:brightness(1.2);text-decoration:underline}button[aria-pressed=true],.yes{background:var(--pop);color:var(--paper);border-color:transparent}nav{margin-bottom:22px;flex-wrap:wrap}a{font-size:13px;text-underline-offset:4px}h2{font-size:clamp(20px,2.4vw,32px);letter-spacing:-.04em;margin:9px 0}p{margin:6px 0 13px;font-size:14px;opacity:.78}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,2vw,28px)}svg{display:block;width:100%;height:100%;object-fit:cover}.art{overflow:hidden;position:relative;border-radius:12px;aspect-ratio:4/5;margin-bottom:16px}.art span{position:absolute;top:12px;left:12px;color:white;background:#151515c9;padding:6px 9px;border-radius:6px}.actions{margin-top:18px;gap:6px;flex-wrap:wrap}.actions button{padding:10px 12px}.grid .yes{flex:1}.grid article{display:flex;flex-direction:column}.grid .actions{margin-top:auto;padding-top:18px}
+.B h1,.B h2{font-family:Georgia;font-weight:normal}.B h1{font-style:italic}.B button{border-radius:3px}.B nav button{border:0;border-bottom:2px solid;border-radius:0}.B nav{gap:0}.row{padding:15px 0;border-top:1px solid;gap:18px}.row:last-child{border-bottom:3px double}.row .art{width:17%;aspect-ratio:1.55;border-radius:2px;margin:0}.row h2{margin:0}.row p{margin:5px 0 8px}.row .actions{margin:0 0 0 auto}.number{font:italic 24px Georgia;color:var(--pop)}
+.stage{display:grid;grid-template-columns:1fr 1fr;border-radius:20px;overflow:hidden;background:#ffffff0b;align-items:center}.stage .art{margin:0;aspect-ratio:1.1;border-radius:0}.info{padding:clamp(16px,3vw,40px)}.info h2{font:normal clamp(28px,5vw,60px)/1 Georgia;margin:14px 0}.tag{color:var(--pop)}.rail{margin-top:15px}.rail button{display:flex;align-items:center;gap:12px;flex:1;text-align:left;border-radius:12px;padding:8px}.rail .art{width:24%;aspect-ratio:1.3;margin:0;border-radius:6px}.rail b{margin-left:auto;padding-right:6px}
+footer{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#fff;color:#161621;padding:5px;border-radius:40px;box-shadow:0 4px 24px #0005;font:bold 13px Arial;white-space:nowrap;z-index:3}footer button{border:none;background:#eeeef5;font-size:18px;padding:8px 13px}footer span{min-width:145px;text-align:center}aside{margin-top:16px}dialog{background:#fff9ed;color:#262125;border:none;border-radius:15px;width:min(380px,90%);padding:26px;font:16px Arial}dialog::backdrop{background:#000a}li{margin:12px 0}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.grid article,.row{display:grid;grid-template-columns:30% 1fr;gap:5px 15px;align-items:center}.grid .art,.row .art{grid-row:1/3;width:100%;margin:0;aspect-ratio:4/5}.grid .actions,.row .actions{margin:0;padding:0}.number{display:none}.actions button,nav button{padding:9px;font-size:12px}nav{gap:5px}.stage{grid-template-columns:1fr}.stage .art{aspect-ratio:2}.rail button{flex-direction:column;align-items:start}.rail .art{width:100%;aspect-ratio:2.6}.rail b{display:none}.info h2{margin:7px 0}.art span{top:5px;left:5px}h2{margin:3px 0}p{font-size:12px;margin:5px 0 8px}}
+</style>
+<div id="demo"><main></main><dialog closedby="any"></dialog><footer><button data-step="-1" aria-label="Previous design">←</button><span></span><button data-step="1" aria-label="Next design">→</button></footer></div>
+<script type="module">
+const films=[
+['Dune: Part Two','Sci-fi · 2h 46m','Desert worlds','Arrival','Blade Runner 2049'],
+['Perfect Days','Drama · 2h 4m','Tokyo stories','Shoplifters','Tokyo Story'],
+['Flow','Animation · 1h 25m','No words needed','The Red Turtle','Robot Dreams'],
+['The Lighthouse','Horror · 1h 49m','After dark','The Witch','Nosferatu'],
+['Moonrise Kingdom','Comedy · 1h 34m','Summer nights','Fantastic Mr. Fox','Rushmore'],
+['Past Lives','Romance · 1h 46m','Second chances','Before Sunset','In the Mood for Love']]
+const palettes=['#e95128 #ffc267 #86301d #291928','#156493 #98d7cf #155355 #072d36','#384787 #efaac3 #24517c #101634','#383345 #ded9ba #616274 #151326','#ec8472 #ffe49a #558175 #193839','#923753 #f5ac75 #652955 #251831']
+function art(i,badge=''){
+const [sky,sun,mid,ink]=palettes[i].split(' ')
+const scenes=[
+'<path d="M0 300Q145 170 320 178L320 400H0"/><path fill="'+ink+'" d="M0 213Q170 232 320 341V400H0M179 243l-9 36 23 5-7-40z"/><circle fill="'+ink+'" cx="183" cy="240" r="5"/>',
+'<path d="M0 210h52v-28h41v58h34v-40h40v42h49v-70h62v28h42v200H0"/><g stroke="'+ink+'" fill="'+ink+'"><path stroke-width="8" d="M27 400L60 100M52 202L212 50M290 400L261 15M268 141L146 61"/>'+Array.from({length:54},(_,n)=>'<circle cx="'+(n*79%350)+'" cy="'+(n*37%100)+'" r="'+(12+n%24)+'"/>').join('')+'</g><path fill="'+sun+'" d="M156 400l16-147 47 147"/>',
+'<path d="M0 210l85-87 48 69 83-98 104 108v198H0"/><path fill="'+ink+'" d="M0 236l320-34v198H0"/><path fill="'+sun+'" d="M105 222h89l-80 9h75l-69 7 45 4-50 7z"/><path fill="#060d21" d="M0 360l120-68 100-10 100 48v70H0M156 300q-8-30 6-51l-4-22 12 9h11l10-10-2 23q15 42 5 51z"/><path stroke="#060d21" stroke-width="7" fill="none" d="M170 287q-65 3-76 45"/>',
+'<path d="M0 288L320 195V400H0"/><path fill="'+ink+'" d="M180 260l14-139h32l14 139zm2-141 28-29 28 29z"/><path fill="'+sun+'" d="M210 130L0 190V40z"/>',
+'<path d="M0 300L150 136 320 300V400H0"/><path fill="'+ink+'" d="M0 330L85 189l45 140 132-172 58 100v143H0"/><path fill="'+sun+'" d="M85 344l65-88 85 88z"/>',
+'<path d="M0 174h56v57h44v-90h36v126h87V112h30v95h67v193H0"/><path fill="'+ink+'" d="M0 380l320-178v198H0M120 320v-88h25v88zm52 0V212h23v110z"/><circle fill="'+ink+'" cx="132" cy="223" r="12"/><circle fill="'+ink+'" cx="183" cy="203" r="12"/>']
+return '<div class="art"><svg viewBox="0 0 320 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g'+i+'" x2="0" y2="1"><stop stop-color="'+sky+'"/><stop offset="1" stop-color="'+sun+'"/></linearGradient></defs><rect width="320" height="400" fill="url(#g'+i+')"/><circle cx="158" cy="151" r="83" fill="'+sun+'"/><g fill="'+mid+'">'+scenes[i]+'</g>'+Array.from({length:80},(_,n)=>'<path stroke="#ffffff24" d="M0 '+n*5+'h320"/>').join('')+'</svg>'+(badge?'<span class="tag">'+badge+'</span>':'')+'</div>'
+}
+
+const demo=document.querySelector('#demo'),main=demo.querySelector('main'),dialog=demo.querySelector('dialog')
+const names=['A · Triptych','B · Programme','C · Spotlight'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
+let variant=Math.max(0,'ABC'.indexOf(new URLSearchParams(location.search).get('variant')||'A')),group=0,focus=0,removed=[],message=''
+function details(i){
+const [title,time,list]=films[i]
+return '<div><h2>'+title+'</h2><p>'+time+'</p><a href="#list-'+i+'" data-list="'+i+'">'+list+' ↗</a></div>'
+}
+function actions(i){return '<div class="actions"><button class="yes" data-watch="'+i+'">✓ Watched</button><button data-skip="'+i+'">Skip ⇥</button></div>'}
+function render(){
+const picks=orders[group].filter(i=>!removed.includes(i)).slice(0,3)
+const key='ABC'[variant],selected=picks[focus]??picks[0]
+demo.className=key
+demo.querySelector('footer span').textContent=names[variant]
+let layout=''
+if(!picks.length)layout='<h2>All caught up</h2><button data-reset>Reset demo</button>'
+else if(key==='A')layout='<div class="grid">'+picks.map((i,n)=>'<article>'+art(i,'0'+(n+1))+details(i)+actions(i)+'</article>').join('')+'</div>'
+else if(key==='B')layout=picks.map((i,n)=>'<article class="row"><span class="number">0'+(n+1)+'</span>'+art(i)+details(i)+actions(i)+'</article>').join('')
+else layout='<section class="stage">'+art(selected)+'<div class="info"><span class="tag">In focus &nbsp; / &nbsp; 0'+(picks.indexOf(selected)+1)+'</span>'+details(selected)+actions(selected)+'</div></section><div class="rail">'+picks.map((i,n)=>i===selected?'':'<button data-focus="'+n+'">'+art(i)+films[i][0]+'<b>↗</b></button>').join('')+'</div>'
+main.innerHTML='<header><strong>◐ Janus</strong><small>Watch Now &nbsp; / &nbsp; Prototype</small></header><h1>Watch Now</h1><nav aria-label="Lineups">'+groups.map((name,n)=>'<button data-group="'+n+'" aria-pressed="'+(group===n)+'">'+name+'</button>').join('')+'</nav>'+layout+'<aside role="status">'+(removed.length?message+' <button data-undo>Undo</button> <button data-reset>Reset</button>':'')+'</aside>'
+}
+function cycle(step){
+variant=(variant+step+3)%3
+render()
+const url=new URL(location.href)
+url.searchParams.set('variant','ABC'[variant])
+if(['file:','http:','https:'].includes(url.protocol))history.replaceState(null,'',url)
+}
+const controller=new AbortController(),{signal}=controller
+demo.addEventListener('click',event=>{
+const target=event.target.closest('button,a')
+if(!target)return
+const data=target.dataset
+if('step' in data)return cycle(+data.step)
+if('list' in data){
+event.preventDefault()
+const [title,,list,...next]=films[data.list]
+dialog.innerHTML='<small>Watchlist</small><h2>'+list+'</h2><ol><li>'+title+' · Up next</li>'+next.map(name=>'<li>'+name+'</li>').join('')+'</ol><form method="dialog"><button>Back to Watch Now</button></form>'
+return dialog.showModal()
+}
+if('group' in data){group=+data.group;focus=0}
+if('focus' in data)focus=+data.focus
+if('undo' in data){removed.pop();message=removed.length+' choices cleared.'}
+if('reset' in data)removed=[]
+if('watch' in data||'skip' in data){
+const i=+(data.watch??data.skip)
+removed.push(i)
+message=films[i][0]+('watch' in data?' marked watched.':' skipped for now.')
+focus=0
+}
+render()
+},{signal})
+document.addEventListener('keydown',event=>{
+if(dialog.open||event.target.closest('input,textarea,[contenteditable]'))return
+if(event.key==='ArrowRight')cycle(1)
+if(event.key==='ArrowLeft')cycle(-1)
+},{signal})
+render()
+</script></html>
