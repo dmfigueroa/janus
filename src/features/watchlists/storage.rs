@@ -54,20 +54,24 @@ pub(super) fn next_rotation_position() -> SimpleExpr {
         .into()
 }
 
-/// Both expressions evaluate to the same stamp inside one `INSERT`.
-pub(super) fn rotation_entry() -> [(watchlists::Column, SimpleExpr); 2] {
-    [
-        (watchlists::Column::LastWatchedAt, next_rotation_position()),
-        (
-            watchlists::Column::RotationEntryPosition,
-            next_rotation_position(),
-        ),
-    ]
-}
-
 pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {
     watchlists::Entity::update_many()
         .col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())
+}
+
+pub(super) async fn mirror_rotation_entry_position(
+    transaction: &impl ConnectionTrait,
+    watchlist_id: i64,
+) -> Result<(), DbErr> {
+    update_watchlists()
+        .col_expr(
+            watchlists::Column::RotationEntryPosition,
+            Expr::col(watchlists::Column::LastWatchedAt),
+        )
+        .filter(watchlists::Column::Id.eq(watchlist_id))
+        .exec(transaction)
+        .await?;
+    Ok(())
 }
 
 pub(super) async fn stamp_last_added(

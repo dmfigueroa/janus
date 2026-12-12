@@ -6,8 +6,6 @@ use sea_orm::{
 use super::WatchlistRecord;
 use super::storage::ROTATION_STAMP_FORMAT;
 
-/// Rotation positions after this instant were earned less than a day ago.
-/// Read from SQLite so it shares the clock and text format of the stamps.
 pub(crate) struct CooldownCutoff(String);
 
 impl CooldownCutoff {
@@ -29,8 +27,6 @@ impl CooldownCutoff {
 }
 
 impl WatchlistRecord {
-    /// The current position when a watch or skip earned it. `None` while the
-    /// watchlist still sits where creation or a merge placed it.
     fn last_turn(&self) -> Option<&str> {
         let position = self.last_watched_at.as_deref()?;
         (self.rotation_entry_position.as_deref() != Some(position)).then_some(position)

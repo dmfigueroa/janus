@@ -4,7 +4,9 @@
 //! Inserts and updates preserve v1's lifecycle defaults and Drizzle's
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
-use super::storage::{immediate, next_rotation_position, rotation_entry, update_watchlists};
+use super::storage::{
+    immediate, mirror_rotation_entry_position, next_rotation_position, update_watchlists,
+};
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
@@ -63,17 +65,18 @@ impl Watchlists {
     /// Returns database failures, including lock contention and failed commits.
     pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
         let transaction = self.0.begin().await?;
-        let (mut columns, mut exprs): (Vec<_>, Vec<SimpleExpr>) = [
-            (watchlists::Column::Name, Expr::val(input.name)),
-            (
-                watchlists::Column::Description,
-                Expr::val(input.description),
-            ),
-            (watchlists::Column::UpdatedAt, Expr::current_timestamp()),
-        ]
-        .into_iter()
-        .chain(rotation_entry())
-        .unzip();
+        let mut columns = vec![
+            watchlists::Column::Name,
+            watchlists::Column::Description,
+            watchlists::Column::UpdatedAt,
+            watchlists::Column::LastWatchedAt,
+        ];
+        let mut exprs: Vec<SimpleExpr> = vec![
+            Expr::val(input.name),
+            Expr::val(input.description),
+            Expr::current_timestamp(),
+            next_rotation_position(),
+        ];
         if let Some(mode) = input.item_order_mode {
             columns.push(watchlists::Column::ItemOrderMode);
             exprs.push(Expr::val(mode));
@@ -89,7 +92,9 @@ impl Watchlists {
             .query_one(&insert)
             .await?
             .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
-        let record = watchlists::Model::from_query_result(&row, "")?;
+        let mut record = watchlists::Model::from_query_result(&row, "")?;
+        mirror_rotation_entry_position(&transaction, record.id).await?;
+        record.rotation_entry_position = record.last_watched_at.clone();
         transaction.commit().await?;
         Ok(record)
     }

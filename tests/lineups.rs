@@ -784,8 +784,6 @@ async fn seed_two_movie_lists(lists: &Watchlists) {
     .await;
 }
 
-/// Moves every stored rotation stamp by the same SQLite modifier, so rotation
-/// order holds while the cool-down cutoff appears to advance.
 async fn age_rotation(lists: &Watchlists, modifier: &str) {
     execute(
         lists,
