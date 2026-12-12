@@ -72,15 +72,17 @@ Image tags:
 
 Pass provider keys with `-e`, for example `-e TMDB_API_KEY=your-key`.
 
-### Compose or Coolify
+### Coolify or another panel
 
-`deploy/compose.yaml` is the maintainer Coolify stack. It expects external volume `h8gsos0k40kk8s8oo8o4ko0w-DB`, Traefik labels for `janus.dmfigueroa.com`, and `expose` with no host port. Change those before you use it on a new host. `deploy/compose.build.yaml` builds from this repository:
+Coolify does not use the Compose files in this repository. Create an application from `ghcr.io/dmfigueroa/janus:2` or `latest`, expose port `3001`, mount persistent storage at `/app/storage`, set `DATABASE_URL=/app/storage/sqlite.db` and any provider keys, and put authentication in front of the hostname. When you update, change only the image tag. Keep the existing application, environment, port, and volume. A new volume starts an empty database.
+
+### Docker Compose
+
+For a local Compose stack, `deploy/compose.yaml` pulls the published image. Add `deploy/compose.build.yaml` to build from this repository instead:
 
 ```sh
 docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up --build
 ```
-
-On Coolify, deploy `ghcr.io/dmfigueroa/janus:2` or `latest` on port `3001`. Mount storage at `/app/storage`. Set `DATABASE_URL=/app/storage/sqlite.db` and any provider keys. Put authentication in front of the hostname. When you update, change only the image tag. Keep the application, environment, port, and volume. A new volume starts an empty database. Changing this repository does not deploy the live Coolify app.
 
 To build the image without Compose:
 

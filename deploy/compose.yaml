@@ -1,7 +1,7 @@
-# Production Coolify stack: pull pre-built images from GHCR (pull-to-deploy).
-# Runtime config (DATABASE_URL, provider keys, binds) is injected
-# by Coolify or the host environment. Never bake secrets into the images.
-# For local or PR-preview source builds, use compose.build.yaml instead.
+# Optional local Compose stack that pulls the published image.
+# Coolify does not read this file. Deploy the GHCR image in Coolify directly.
+# Runtime secrets stay in the host environment. Never bake them into the image.
+# For a source build, add compose.build.yaml as a second -f file.
 services:
   v2:
     image: ghcr.io/dmfigueroa/janus:latest
@@ -15,19 +15,8 @@ services:
       RAWG_API_KEY: ${RAWG_API_KEY:-}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
     volumes:
-      - database:/app/storage
-    expose:
-      - "3001"
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.janus-v2.rule=Host(`janus.dmfigueroa.com`)
-      - traefik.http.routers.janus-v2.entrypoints=https
-      - traefik.http.routers.janus-v2.tls=true
-      - traefik.http.routers.janus-v2.priority=100
-      - traefik.http.routers.janus-v2.service=janus-v2
-      - traefik.http.services.janus-v2.loadbalancer.server.port=3001
-    # Image healthcheck proves smoke liveness, not database or feature readiness.
+      - janus-data:/app/storage
+    ports:
+      - "127.0.0.1:3001:3001"
 volumes:
-  database:
-    external: true
-    name: h8gsos0k40kk8s8oo8o4ko0w-DB
+  janus-data:
