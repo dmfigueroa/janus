@@ -1,43 +1,63 @@
 # Janus
 
-Self-hosted watchlist for movies, TV episodes, games, books, and comics.
+Janus is a self-hosted app for following several franchises at once. It keeps track of where you left off in each one and rotates through them to help you avoid binge-watching.
 
-Each series or franchise gets its own watchlist. Watch Now shows the next unwatched item from the watchlist at the front of a shared rotation. Marking that item watched, or skipping the turn, moves the watchlist to the back. The next pick therefore comes from a different list. That interrupt is the product. Automatic lineups filter the rotation by the next item's media type. Custom lineups filter it to lists you select.
+Say you're working your way through Star Trek and Doctor Who. You finish an episode of Star Trek and mark it watched. The next time you open **Watch Now**, Doctor Who is first. When it's Star Trek's turn again, Janus shows you the next episode.
 
-Search uses TMDB (movies and TV), RAWG (games), Google Books (books), and ComicVine (comics). Keys are optional (`TMDB_API_KEY`, `RAWG_API_KEY`, `GOOGLE_BOOKS_API_KEY`, `COMICVINE_API_KEY`). The process also serves MCP at `/mcp` and a progressive web app from `/`.
+![Watch Now shows the next item in each watchlist and lets you mark it watched or skip a turn](docs/screenshots/watch-now.png)
 
-![Watch Now](docs/screenshots/watch-now.png)
+## How lineups help you choose
 
-![My Lists](docs/screenshots/watchlists.png)
+Sometimes you know you're in the mood for a movie, but you don't want to go through everything you've saved. Open the movie lineup and Janus shows you the franchises that have a movie up next, in rotation order.
 
-## Install
+You can also make your own lineup. For example, put the series you watch with your partner in a "Date night" lineup. When you sit down together, the first suggestion is whichever series has waited longest for its turn. If neither of you feels like watching it, **Skip turn** moves it to the back without marking the episode watched.
 
-Image: `ghcr.io/dmfigueroa/janus:2` (`linux/amd64`). Data is one SQLite database under a mounted directory.
+All lineups share the same rotation. Skipping Star Trek in the "Date night" lineup also moves it back in your main rotation.
 
-Janus has no authentication. Anyone who can open the port can read and write your lists. Bind to loopback, or terminate TLS and auth on a reverse proxy. [docs/mcp.md](docs/mcp.md) documents a Cloudflare Access setup for `/mcp`.
+## What goes in a watchlist?
+
+A watchlist can cover a whole franchise. You can put the Star Trek films between episodes of the TV shows, follow release order, or arrange everything in your own order. You can include books, comics and games in the same list.
+
+![My Lists shows your watchlists and how far you've got through each one](docs/screenshots/watchlists.png)
+
+## Self-host Janus
+
+Run the published Linux AMD64 image with Docker, then open [Janus](http://127.0.0.1:3001).
 
 ```sh
 docker run -d --name janus \
-	--restart unless-stopped \
-	-p 127.0.0.1:3001:3001 \
-	-v janus-data:/app/storage \
-	-e DATABASE_URL=/app/storage/sqlite.db \
-	ghcr.io/dmfigueroa/janus:2
+  --restart unless-stopped \
+  -p 127.0.0.1:3001:3001 \
+  -v janus-data:/app/storage \
+  -e DATABASE_URL=/app/storage/sqlite.db \
+  ghcr.io/dmfigueroa/janus:2
 ```
 
-Then open `http://127.0.0.1:3001`. Mount `/app/storage` as a directory. Pass provider keys with `-e` when you have them.
+Docker keeps the SQLite database in the `janus-data` volume. Reuse that volume when you replace the container.
 
-Optional Compose files: [`deploy/compose.yaml`](deploy/compose.yaml) pulls the image. [`deploy/compose.build.yaml`](deploy/compose.build.yaml) builds from this tree.
+> [!IMPORTANT]
+> Janus has no built-in sign-in. Anyone who can reach it can change your lists. The command above limits access to this computer. To use Janus over the internet, put it behind a reverse proxy with HTTPS and authentication.
 
-From source (Rust 1.94, C compiler):
+### Try your first rotation
 
-```sh
-DATABASE_URL=/absolute/path/to/janus.sqlite cargo run --manifest-path Cargo.toml --locked
-```
+1. Open [My Lists](http://127.0.0.1:3001/watchlists) and create a watchlist for each of two series.
+2. In [Search](http://127.0.0.1:3001/search), look up a title and add a couple of episodes to each list. You can use **Create Custom Item** without any API keys.
+3. Go back to [Watch Now](http://127.0.0.1:3001) and skip the first series. The other one moves up.
+4. In [Manage Lineups](http://127.0.0.1:3001/rotations), choose which lineups appear on Watch Now or create your own.
 
-## Docs
+### Search providers
 
-- [docs/application.md](docs/application.md): routes and module layout
-- [docs/mcp.md](docs/mcp.md): MCP auth and tools
-- [CONTRIBUTING.md](CONTRIBUTING.md): coding standards
-- [CONTEXT.md](CONTEXT.md): rotation, lineup, paused, and related terms
+To look up titles, pass the keys for the catalogs you use to Docker. For example, add `-e TMDB_API_KEY` before the image name to use a key you've exported in your shell.
+
+| Catalog      | Media         | Environment variable   |
+| ------------ | ------------- | ---------------------- |
+| TMDB         | Movies and TV | `TMDB_API_KEY`         |
+| RAWG         | Games         | `RAWG_API_KEY`         |
+| Google Books | Books         | `GOOGLE_BOOKS_API_KEY` |
+| Comic Vine   | Comics        | `COMICVINE_API_KEY`    |
+
+### Other ways to run Janus
+
+[Docker Compose](deploy/compose.yaml) pulls the published image. Add the [build override](deploy/compose.build.yaml) to build it locally.
+
+The [developer guide](docs/application.md) covers running Janus from source and testing changes. See the [MCP guide](docs/mcp.md) to connect an assistant to your lists.
