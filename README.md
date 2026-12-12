@@ -80,13 +80,19 @@ Pass provider keys with `-e`, for example `-e TMDB_API_KEY=your-key`.
 docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up --build
 ```
 
-On Coolify, deploy `ghcr.io/dmfigueroa/janus:2` or `latest` on port `3001`. Mount storage at `/app/storage`. Set `DATABASE_URL=/app/storage/sqlite.db` and any provider keys. Put authentication in front of the hostname. When you update, change only the image tag. Keep the application, environment, port, and volume. A new volume starts an empty database.
+On Coolify, deploy `ghcr.io/dmfigueroa/janus:2` or `latest` on port `3001`. Mount storage at `/app/storage`. Set `DATABASE_URL=/app/storage/sqlite.db` and any provider keys. Put authentication in front of the hostname. When you update, change only the image tag. Keep the application, environment, port, and volume. A new volume starts an empty database. Changing this repository does not deploy the live Coolify app.
 
-The [deployment guide](deploy/README.md) covers runtime configuration, storage, and image tags.
+To build the image without Compose:
+
+```sh
+docker build -f Dockerfile -t janus:local .
+```
 
 ### Updates
 
 Pull the new image and recreate the container on the same volume. Janus migrates at startup. If a stored record fails validation, the migration stops and leaves your data. Copy the database directory before a major upgrade.
+
+`.github/workflows/publish-v2.yml` publishes `latest` on relevant `main` changes. Stable `v2.x.y` tags publish `2.x.y`, `2.x`, `2`, and `latest`. Legacy `v2/2.x.y` tags publish only beta aliases and do not update `latest`. Generate notes with `bash tools/release-notes.sh v2`.
 
 ## Run from source
 
@@ -106,10 +112,10 @@ Janus is one Rust binary. Axum serves HTTP. Askama renders templates. SeaORM tal
 
 ## Documentation
 
-- The [deployment guide](deploy/README.md) covers the container, storage, and publishing.
 - [MCP authentication and contracts](docs/mcp.md) covers Cloudflare Access and the MCP tools.
 - The [application documentation](docs/application.md) covers routes, ownership, and tests.
 - [CONTRIBUTING.md](CONTRIBUTING.md) sets coding standards.
 - [CONTEXT.md](CONTEXT.md) defines rotation, lineup, and other domain terms.
 - [static/vendor/README.md](static/vendor/README.md) lists vendored frontend dependencies.
 - [AGENTS.md](AGENTS.md) holds rules for coding agents.
+- Compose files live under [`deploy/`](deploy/).
