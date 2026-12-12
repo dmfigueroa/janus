@@ -8,37 +8,54 @@
 #demo :is(h2,h3,p){margin:0}
 #demo h3{font-size:var(--font-size-1);line-height:1.3}
 #demo a{color:var(--accent-fg);text-decoration:underline;text-underline-offset:.2em;font-size:var(--font-size-sm)}
-#demo :is(section,nav,.shelf,.timing,.draw,.stack){display:grid;gap:var(--size-3)}
+#demo :is(section,nav,.stack){display:grid;gap:var(--size-3)}
 #demo section{margin-block:var(--size-4)}
-#demo .shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
-#demo :is(.panel,.pick,dialog){background:var(--bg-surface);color:var(--fg-default);border:1px solid var(--border);border-radius:var(--radius-card);padding:var(--size-3);box-shadow:var(--shadow-card)}
+#demo :is(.panel,dialog){background:var(--bg-surface);color:var(--fg-default);border:1px solid var(--border);border-radius:var(--radius-card);padding:var(--size-3);box-shadow:var(--shadow-card)}
 #demo .panel{display:grid;gap:var(--size-2);align-content:start}
 .art{aspect-ratio:1.45;overflow:hidden;border-radius:var(--radius-md)}
 .art svg{display:block;width:100%;height:100%}
 #demo .watch-now-alt-actions{margin-top:auto;gap:var(--size-1)}
 #demo .watch-now-alt-actions button{padding-inline:var(--size-2);min-height:var(--control-size)}
-#demo :is(nav,.tools,footer,aside,.pick){display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap}
-#demo .tools{justify-content:space-between}
-#demo .timing{grid-template-columns:18% 1fr auto;align-items:center;border-bottom:1px solid var(--border);padding-block:var(--size-3)}
-#demo .timing .watch-now-alt-actions{margin:auto}
-#demo .meter{height:var(--size-2);background:var(--bg-subtle);border-radius:var(--radius-control);margin-block:var(--size-2)}
-.meter div{height:100%;background:var(--accent);border-radius:inherit}
-#demo .draw{grid-template-columns:1fr 1fr;align-items:center}
-#demo .pick{width:100%;text-align:left;cursor:pointer}
-#demo .pick[aria-pressed=true]{border-color:var(--accent);background:var(--bg-subtle)}
-.pick .art{width:25%;aspect-ratio:1}
-#demo .pick span{flex:1}
+#demo :is(nav,footer,aside){display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap}
 #demo footer{position:sticky;bottom:var(--size-2);width:fit-content;margin:var(--size-4) auto 0;background:var(--bg-surface);border:1px solid var(--border);padding:var(--size-2);border-radius:var(--radius-card);box-shadow:var(--shadow-lg);font-weight:var(--font-weight-semibold);font-size:var(--font-size-sm)}
 #demo dialog{margin:auto}
 #demo dialog::backdrop{background:var(--overlay-scrim)}
 @media(max-width:42rem){
-#demo .shelf,#demo .draw{grid-template-columns:1fr}
-#demo .shelf article,#demo .timing{grid-template-columns:28% 1fr;align-items:center;gap:var(--size-2)}
-#demo :is(.shelf article,.timing) .art{grid-row:1/3;aspect-ratio:2/3}
-#demo .timing .watch-now-alt-actions{margin:0}
 #demo nav button{padding-inline:var(--size-2);font-size:var(--font-size-0)}
-#demo .pick .art{width:16%}
-#demo .draw article .art{aspect-ratio:2.5}
+}
+#demo .play{display:grid;gap:var(--size-3);margin-block:var(--size-4)}
+#demo .play h2{font-size:var(--font-size-3);letter-spacing:var(--letter-spacing-tight)}
+#demo .play p{color:var(--fg-muted);font-size:var(--font-size-sm)}
+#demo .envelopes,.duel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--size-3);align-items:stretch}
+#demo .letter{position:relative;display:grid;gap:var(--size-2);justify-items:center;align-content:space-between;padding:var(--size-4) var(--size-2);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-card);color:var(--fg-default);box-shadow:var(--shadow-card);cursor:pointer;overflow:hidden}
+.letter svg{width:100%;max-width:14rem;color:var(--accent)}
+.letter b{font-size:var(--font-size-2);line-height:1.25;max-width:15ch;text-wrap:balance}
+.letter small{color:var(--fg-muted)}
+.letter:hover svg,.letter:focus-visible svg{transform:translateY(calc(-1 * var(--size-1)))}
+#demo .duel{grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--size-2)}
+#demo .duel article{min-width:0}
+#demo .duel .art{aspect-ratio:1.25}
+#demo .duel button{width:100%;white-space:normal;padding-inline:var(--size-1)}
+#demo .bench,#demo .ballot{display:flex;align-items:center;gap:var(--size-3);padding-block:var(--size-2);border-bottom:1px solid var(--border)}
+#demo .bench .art,#demo .ballot .art{width:20%;aspect-ratio:1.6}
+#demo .ballot button,#demo .bench button{margin-left:auto}
+#demo .result{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--size-3);align-items:center}
+#demo .result .art{aspect-ratio:4/5}
+#demo .result h3{font-size:var(--font-size-3)}
+#demo .pass{text-align:center;padding:var(--size-7) var(--size-3)}
+#demo .pass b{font-size:var(--font-size-6);color:var(--accent-fg)}
+#demo .pass button{margin:auto}
+@media(max-width:36rem){
+#demo .envelopes{grid-template-columns:1fr}
+#demo .letter{grid-template-columns:28% 1fr;align-items:center;padding:var(--size-2)}
+.letter svg{grid-row:1/4}
+.letter b{max-width:none;font-size:var(--font-size-1)}
+#demo .duel{gap:var(--size-1)}
+#demo .duel article{padding:var(--size-2)}
+#demo .duel .art{aspect-ratio:3/4}
+#demo .ballot,#demo .bench{gap:var(--size-2)}
+#demo .ballot .art,#demo .bench .art{aspect-ratio:3/4}
+#demo .ballot button{padding-inline:var(--size-2)}
 }
 </style>
 <div id="demo"><main></main><dialog closedby="any"></dialog><footer><button class="watch-now-btn-secondary" data-step="-1" aria-label="Previous prototype">←</button><span></span><button class="watch-now-btn-secondary" data-step="1" aria-label="Next prototype">→</button></footer></div>
@@ -64,45 +81,70 @@ return '<div class="art"><svg viewBox="0 0 320 400" preserveAspectRatio="xMidYMi
 }
 
 const demo=document.querySelector('#demo'),main=demo.querySelector('main'),dialog=demo.querySelector('dialog')
-const names=['A · All lineups','B · Time budget','C · Shuffle'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
-let variant=Math.max(0,'ABC'.indexOf(new URLSearchParams(location.search).get('variant')||'A')),group=0,focus=0,removed=[],message=''
-let budget=125
-const minutes=[166,124,85,109,94,106]
+const names=['A · Blind date','B · Knockout','C · Couch veto'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
+let variant=Math.max(0,'ABC'.indexOf(new URLSearchParams(location.search).get('variant')||'A')),group=0,removed=[],message=''
+
+
 function details(i){
 const [title,time,list]=films[i]
 return '<div><h3>'+title+'</h3><p class="watch-now-item-sub">'+time+'</p><a href="#list-'+i+'" data-list="'+i+'">'+list+' ↗</a></div>'
 }
 function actions(i){return '<div class="watch-now-alt-actions"><button class="watch-now-btn-primary" data-watch="'+i+'">✓ Watched</button><button class="watch-now-btn-secondary" data-skip="'+i+'">Skip</button></div>'}
 function choices(n){return orders[n].filter(i=>!removed.includes(i)).slice(0,3)}
-function card(i){return '<article class="panel">'+art(i)+details(i)+actions(i)+'</article>'}
+
 function chip(attribute,label,active){
 return '<button class="watch-now-btn-'+(active?'primary':'secondary')+'" '+attribute+' aria-pressed="'+active+'">'+label+'</button>'
 }
-function shelves(){
-return groups.map((name,n)=>'<section><h2 class="lineup-heading">'+name+'</h2><div class="shelf">'+(choices(n).map(card).join('')||'All caught up')+'</div></section>').join('')
+const clues=['A prophecy in the sand','A perfect ordinary Tuesday','A cat at the end of the world','Two men losing their minds','A runaway summer romance','The life you almost lived']
+const symbols=['M21 62L55 24 92 62ZM52 62L77 39 100 62','M60 63V27M60 49L40 34M60 42L79 25M32 63H88','M35 28L48 35H72L85 28 81 53 60 65 39 53ZM48 44H51M69 44H72','M45 62L52 32H68L75 62ZM48 32L60 20 72 32M37 33H20M83 33H100','M28 61L60 23 92 61ZM60 23V61M51 15L69 33','M54 43A17 17 0 1 1 53.99 42M99 43A17 17 0 1 1 98.99 42M54 43H65']
+let reveal=-1, champion=-1, winner=-1, voter=0, veto=-1, match=-1, showAll=false
+function restart(){
+reveal=champion=winner=veto=match=-1
+voter=0
+showAll=false
 }
-function timeBoard(picks){
-return '<section><div class="tools"><h2 class="lineup-heading">How much time do you have?</h2><nav>'+[90,125,180].map((m,n)=>chip('data-time="'+m+'"',['90 min','2h 05','3 hours'][n],budget===m)).join('')+'</nav></div>'+
-picks.toSorted((a,b)=>minutes[a]-minutes[b]).map(i=>{
-const left=budget-minutes[i]
-return '<article class="timing">'+art(i)+'<div>'+details(i)+'<div class="meter"><div style="width:'+Math.min(100,100*minutes[i]/budget)+'%"></div></div><span class="'+(left>=0?'watch-now-badge':'watch-now-item-sub')+'">'+Math.abs(left)+(left>=0?' min to spare':' min over')+'</span></div>'+actions(i)+'</article>'
-}).join('')+'</section>'
+function button(key,label,primary=false){
+return '<button class="watch-now-btn-'+(primary?'primary':'secondary')+'" data-'+key+'>'+label+'</button>'
 }
-function draw(picks){
-const current=picks[focus]??picks[0]
-return '<section class="draw"><div class="stack"><h2 class="lineup-heading">Pick one for me</h2>'+picks.map((i,n)=>'<button class="pick" data-focus="'+n+'" aria-pressed="'+(current===i)+'">'+art(i)+'<span><b>'+films[i][0]+'</b><br><small>'+films[i][1]+'</small></span></button>').join('')+(picks.length>1?'<button class="watch-now-btn-secondary" data-draw>Shuffle picks</button>':'')+'</div>'+card(current)+'</section>'
+function heading(title,subtitle){
+return '<div><h2>'+title+'</h2><p>'+subtitle+'</p></div>'
+}
+function result(i,label){
+return '<article class="panel result">'+art(i)+'<div class="stack"><div><span class="watch-now-badge">'+label+'</span></div>'+details(i)+actions(i)+'</div></article>'
+}
+function envelope(i,n){
+return '<button class="letter" data-open="'+i+'"><small>№ 0'+(n+1)+'</small><svg viewBox="0 0 200 156" aria-hidden="true"><rect x="10" y="40" width="180" height="111" rx="8" fill="currentColor" opacity=".23"/><rect x="26" y="6" width="148" height="118" rx="8" fill="var(--bg-canvas)" stroke="currentColor"/><path transform="translate(40 5)" d="'+symbols[i]+'" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 44L100 105 190 44V144Q190 151 182 151H18Q10 151 10 144Z" fill="currentColor"/><path d="M10 148L82 94Q100 82 118 94L190 148" fill="var(--bg-surface)" opacity=".23"/><circle cx="100" cy="104" r="13" fill="var(--bg-surface)"/><path d="M97 98L106 104 97 110Z" fill="currentColor"/></svg><b>'+clues[i]+'</b><small>'+films[i][1]+'</small></button>'
+}
+function mystery(picks){
+if(reveal>=0)return result(reveal,'Your blind date')+button('restart','Back to clues')
+return heading('Blind date with a film','Choose a story by its premise. Open an envelope to see the title.')+'<div class="envelopes">'+picks.map(envelope).join('')+'</div>'
+}
+function knockout(picks){
+if(winner>=0)return result(winner,'Your finalist')+button('restart','Play again')
+const pair=champion<0?picks.slice(0,2):[champion,picks[2]]
+const waiting=champion<0&&picks.length===3
+return heading(waiting?'Which would you keep?':'Final round',waiting?'The winner faces the third film. Neither choice skips a film.':'Choose your film for tonight.')+'<div class="duel">'+pair.map(i=>'<article class="panel">'+art(i)+details(i)+button('keep="'+i+'"',waiting?'Keep this':'Choose this',true)+'</article>').join('<b class="watch-now-badge">VS</b>')+'</div>'+(waiting?'<div class="bench">'+art(picks[2])+'<div><p>Waiting in the final</p>'+details(picks[2])+'</div></div>':button('restart','Start over'))
+}
+function couch(picks){
+if(voter===3)return heading('No shared pick','You ruled out different films. Try another round.')+button('restart','Vote again')
+if(match>=0)return result(match,'Both would watch')+button('restart','Vote again')
+if(voter===1)return '<div class="panel pass"><b>1 → 2</b>'+heading('Pass the screen','The first vote is hidden. No films have been skipped.')+button('ready','I’m player 2',true)+'</div>'
+return heading('Couch veto · Player '+(voter===0?'1':'2'),'Each person rules out one film privately. Janus picks from what’s left.')+picks.map(i=>'<div class="ballot">'+art(i)+details(i)+button('veto="'+i+'"','Veto')+'</div>').join('')+button('veto="-1"','I’m good with any of these')
 }
 function render(){
 const picks=choices(group)
 demo.querySelector('footer span').textContent=names[variant]
-let layout=shelves()
-if(variant){
 const tabs='<nav aria-label="Lineups">'+groups.map((name,n)=>chip('data-group="'+n+'"',name,n===group)).join('')+'</nav>'
-layout=tabs+(!picks.length?'<section>All caught up</section>':variant===1?timeBoard(picks):draw(picks))
+let layout='All caught up'
+if(picks.length===1)layout=result(picks[0],'Last pick')
+if(picks.length>1){
+layout=showAll?picks.map(i=>result(i,'Watchlist pick')).join(''):[mystery,knockout,couch][variant](picks)
+layout+=button('all',showAll?'Back to game':'View all titles & actions')
 }
-main.innerHTML='<header class="home-header"><h1 class="home-title">Watch Now</h1></header><aside role="status">'+(removed.length?message+' <button class="watch-now-btn-secondary" data-undo>Undo</button> <button class="watch-now-btn-secondary" data-reset>Reset</button>':'')+'</aside>'+layout
+main.innerHTML='<header class="home-header"><h1 class="home-title">Watch Now</h1></header>'+tabs+'<aside role="status">'+(removed.length?message+' '+button('undo','Undo')+button('reset','Reset'):'')+'</aside><section class="play">'+layout+'</section>'
 }
 function cycle(step){
+restart()
 variant=(variant+step+3)%3
 render()
 const url=new URL(location.href)
@@ -121,20 +163,31 @@ const [title,,list,...next]=films[data.list]
 dialog.innerHTML='<small>Watchlist</small><h2>'+list+'</h2><ol><li>'+title+' · Up next</li>'+next.map(name=>'<li>'+name+'</li>').join('')+'</ol><form method="dialog"><button class="watch-now-btn-secondary">Back to Watch Now</button></form>'
 return dialog.showModal()
 }
-if('time' in data)budget=+data.time
-if('draw' in data){
-const count=choices(group).length
-focus=((focus%count)+1+Math.floor(Math.random()*(count-1)))%count
+if('group' in data){group=+data.group;restart()}
+if('restart' in data)restart()
+if('all' in data)showAll=!showAll
+if('open' in data)reveal=+data.open
+if('keep' in data){
+if(champion<0&&choices(group).length===3)champion=+data.keep
+else winner=+data.keep
 }
-if('group' in data){group=+data.group;focus=0}
-if('focus' in data)focus=+data.focus
+if('ready' in data)voter=2
+if('veto' in data){
+if(voter===0){veto=+data.veto;voter=1}
+else{
+const eligible=choices(group).filter(i=>i!==veto&&i!==+data.veto)
+if(eligible.length)match=eligible[Math.floor(Math.random()*eligible.length)]
+else voter=3
+}
+}
+if('undo' in data||'reset' in data||'watch' in data||'skip' in data)restart()
 if('undo' in data){removed.pop();message=removed.length+' choices cleared.'}
 if('reset' in data)removed=[]
 if('watch' in data||'skip' in data){
 const i=+(data.watch??data.skip)
 removed.push(i)
 message=films[i][0]+('watch' in data?' marked watched.':' skipped for now.')
-focus=0
+
 }
 render()
 },{signal})
