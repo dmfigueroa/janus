@@ -322,7 +322,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         .iter()
         .map(|summary| summary.watchlist.id)
         .collect();
-    assert_eq!(after_skip_ids, vec![2, 1]);
+    assert_eq!(after_skip_ids, vec![2]);
 
     assert_eq!(
         lists.pause_watchlist(2).await.unwrap(),
@@ -342,7 +342,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
             .iter()
             .map(|summary| summary.watchlist.id)
             .collect::<Vec<_>>(),
-        vec![1]
+        Vec::<i64>::new()
     );
 
     assert_eq!(
@@ -368,7 +368,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
             .iter()
             .map(|summary| summary.watchlist.id)
             .collect::<Vec<_>>(),
-        vec![4, 2, 1]
+        vec![4, 2]
     );
 }
 

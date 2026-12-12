@@ -64,6 +64,28 @@ async fn text(response: axum::response::Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+fn undo_form(html: &str) -> String {
+    let start = html.find("notification-action-form").expect("undo form");
+    let form = &html[start..];
+    [
+        "surface",
+        "lineupId",
+        "query",
+        "cursor",
+        "itemId",
+        "action",
+        "previousPosition",
+        "appliedPosition",
+    ]
+    .map(|name| {
+        let marker = format!("name=\"{name}\" value=\"");
+        let value_start = form.find(&marker).expect("undo field") + marker.len();
+        let value_end = value_start + form[value_start..].find('"').unwrap();
+        format!("{name}={}", form[value_start..value_end].replace(' ', "+"))
+    })
+    .join("&")
+}
+
 async fn seed_seven_watchlists(lists: &Watchlists) {
     execute(lists, "DELETE FROM lineup_watchlists", vec![]).await;
     execute(lists, "DELETE FROM lineups", vec![]).await;
@@ -438,9 +460,34 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
     assert!(html.contains("id=\"lineup-detail\""), "{html}");
     assert!(html.contains("hx-target=\"#lineup-detail\""), "{html}");
     assert!(html.contains("name=\"lineupId\" value=\"20\""), "{html}");
-    let feature_two = html.find("Feature 2").unwrap();
-    let feature_one = html.find("Feature 1").unwrap();
-    assert!(feature_two < feature_one, "skipped list moved to back");
+    assert!(html.contains("Feature 2"), "{html}");
+    assert!(
+        !html.contains("Feature 1"),
+        "skipped list cools down: {html}"
+    );
+
+    let undone = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/1/undo")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .body(Body::from(undo_form(&html)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), StatusCode::OK);
+    let undone_html = text(undone).await;
+    assert!(
+        undone_html.contains("id=\"lineup-detail\""),
+        "{undone_html}"
+    );
+    let feature_one = undone_html.find("Feature 1").unwrap();
+    let feature_two = undone_html.find("Feature 2").unwrap();
+    assert!(feature_one < feature_two, "undo restores the old place");
 
     let redirect = app
         .oneshot(
