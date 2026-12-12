@@ -1,20 +1,20 @@
 # Janus
 
-Janus is a self-hosted watchlist that stops you from bingeing.
+Self-hosted watchlist for movies, TV episodes, games, books, and comics.
 
-You have a list for each show, game, book, or comic you are working through. Watch Now offers the next item from the list that has waited longest. Watch it or skip it, and that list goes to the back. The next pick comes from somewhere else in your queue, so one franchise does not eat the whole evening. Group lists by media type, or build your own lineups.
+Each series or franchise gets its own watchlist. Watch Now shows the next unwatched item from the watchlist at the front of a shared rotation. Marking that item watched, or skipping the turn, moves the watchlist to the back. The next pick therefore comes from a different list. That interrupt is the product. Automatic lineups filter the rotation by the next item's media type. Custom lineups filter it to lists you select.
 
-Movies, TV, games, books, and comics live in the same app. Search pulls from TMDB, RAWG, Google Books, and ComicVine when you give it API keys. There is an MCP server at `/mcp` if you want an assistant on the same data.
+Search uses TMDB (movies and TV), RAWG (games), Google Books (books), and ComicVine (comics). Keys are optional (`TMDB_API_KEY`, `RAWG_API_KEY`, `GOOGLE_BOOKS_API_KEY`, `COMICVINE_API_KEY`). The process also serves MCP at `/mcp` and a progressive web app from `/`.
 
 ![Watch Now](docs/screenshots/watch-now.png)
 
 ![My Lists](docs/screenshots/watchlists.png)
 
-## Run it
+## Install
 
-Janus is one Docker image and one SQLite file. Image: `ghcr.io/dmfigueroa/janus` (tag `2` for the latest stable 2.x).
+Image: `ghcr.io/dmfigueroa/janus:2` (`linux/amd64`). Data is one SQLite database under a mounted directory.
 
-It has no login. Anyone who can reach the port can change your lists. Bind to localhost, or put a proxy with auth in front. See [docs/mcp.md](docs/mcp.md) for the Cloudflare Access setup used here.
+Janus has no authentication. Anyone who can open the port can read and write your lists. Bind to loopback, or terminate TLS and auth on a reverse proxy. [docs/mcp.md](docs/mcp.md) documents a Cloudflare Access setup for `/mcp`.
 
 ```sh
 docker run -d --name janus \
@@ -22,23 +22,22 @@ docker run -d --name janus \
 	-p 127.0.0.1:3001:3001 \
 	-v janus-data:/app/storage \
 	-e DATABASE_URL=/app/storage/sqlite.db \
-	-e TMDB_API_KEY=your-key \
 	ghcr.io/dmfigueroa/janus:2
 ```
 
-Open [http://127.0.0.1:3001](http://127.0.0.1:3001). Mount the whole `/app/storage` directory so SQLite can write its sidecars. Leave out any provider key you do not have. `linux/amd64` only for now.
+Then open `http://127.0.0.1:3001`. Mount `/app/storage` as a directory. Pass provider keys with `-e` when you have them.
 
-Compose samples: [`deploy/compose.yaml`](deploy/compose.yaml) (pull) and [`deploy/compose.build.yaml`](deploy/compose.build.yaml) (build from this repo).
+Optional Compose files: [`deploy/compose.yaml`](deploy/compose.yaml) pulls the image. [`deploy/compose.build.yaml`](deploy/compose.build.yaml) builds from this tree.
 
-From source, with Rust 1.94 and a C compiler:
+From source (Rust 1.94, C compiler):
 
 ```sh
 DATABASE_URL=/absolute/path/to/janus.sqlite cargo run --manifest-path Cargo.toml --locked
 ```
 
-## More
+## Docs
 
-- [docs/application.md](docs/application.md) for routes and how the code is laid out
-- [docs/mcp.md](docs/mcp.md) for MCP auth and tools
-- [CONTRIBUTING.md](CONTRIBUTING.md) if you are changing the code
-- [CONTEXT.md](CONTEXT.md) for the domain words: rotation, lineup, paused
+- [docs/application.md](docs/application.md): routes and module layout
+- [docs/mcp.md](docs/mcp.md): MCP auth and tools
+- [CONTRIBUTING.md](CONTRIBUTING.md): coding standards
+- [CONTEXT.md](CONTEXT.md): rotation, lineup, paused, and related terms
