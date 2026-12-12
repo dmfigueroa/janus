@@ -193,13 +193,9 @@ async fn hydrate<C: ConnectionTrait>(
                 total_items: 0,
                 watched_items: 0,
             });
-            let selection = selections.remove(id).map(|selected| {
-                let storage::SelectedSummary {
-                    next_unwatched,
-                    cover_item,
-                } = selected;
-                SummarySelection::new(next_unwatched, Some(&cover_item))
-            });
+            let selection = selections
+                .remove(id)
+                .map(SummarySelection::from_selected_item);
             Some(WatchlistSummary {
                 watchlist: header,
                 stats: summary::build_stats(

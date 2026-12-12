@@ -1,6 +1,6 @@
 use super::super::Watchlists;
 use super::super::browse;
-use super::super::lifecycle::{CardAction, RotateCard, RotateOutcome, UndoCard, UndoOutcome};
+use super::super::lifecycle::{CardAction, CardReceipt, RotateCard, RotateOutcome, UndoOutcome};
 use super::super::web::ListFilters;
 use super::response::{reject, respond};
 use super::{LifecycleBody, ReceiptBody, Rejection, Saved, StoredUndo};
@@ -143,7 +143,7 @@ pub(crate) async fn undo(
         );
     }
     let saved = match lists
-        .undo_card(UndoCard {
+        .undo_card(CardReceipt {
             watchlist_id: id,
             item_id,
             action,

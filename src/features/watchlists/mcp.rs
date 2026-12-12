@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
+mod batch;
 pub mod batched;
 mod id_batch;
 pub mod lineups;

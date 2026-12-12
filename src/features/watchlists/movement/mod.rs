@@ -100,7 +100,7 @@ impl Watchlists {
         &self,
         source: MoveSource<'_>,
         destination_id: i64,
-        insertion: &InsertionIntent,
+        insertion: Option<InsertionIntent>,
     ) -> MoveResult {
         match move_in_transaction(self, source, destination_id, insertion).await {
             Ok(outcome) => outcome,
@@ -116,7 +116,7 @@ async fn move_in_transaction(
     lists: &Watchlists,
     source: MoveSource<'_>,
     destination_id: i64,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
     let transaction = lists.0.begin().await?;
     let outcome = apply_move(&transaction, source, destination_id, insertion).await;
@@ -131,7 +131,7 @@ async fn apply_move(
     transaction: &sea_orm::DatabaseTransaction,
     source: MoveSource<'_>,
     destination_id: i64,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
     let items = persist::select_source(transaction, &source).await?;
     let items = match items {
@@ -155,13 +155,16 @@ async fn apply_move(
         && items
             .first()
             .is_some_and(|item| item.watchlist_id == destination_id)
-        && insertion.position.is_some_and(InsertionPosition::is_anchor)
+        && insertion
+            .map(InsertionIntent::position)
+            .is_some_and(InsertionPosition::is_anchor)
     {
         return Ok(MoveResult::Rejected(MoveFailure::SameListAnchor));
     }
-    if let Err(failure) =
-        validate_addition_destination(Some(destination.item_order_mode), insertion.position)
-    {
+    if let Err(failure) = validate_addition_destination(
+        Some(destination.item_order_mode),
+        insertion.map(InsertionIntent::position),
+    ) {
         return Ok(MoveResult::Rejected(MoveFailure::Destination(failure)));
     }
     if let Err(failure) = persist::move_rows(transaction, &destination, &items, insertion).await? {

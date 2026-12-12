@@ -2,7 +2,7 @@ use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
     CardAction, LifecycleOutcome, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
-    SkipOutcome, UndoCard, UndoOutcome, Watchlists,
+    SkipOutcome, UndoOutcome, Watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
@@ -100,16 +100,6 @@ fn rotate(item_id: i64, action: CardAction) -> RotateCard {
         watchlist_id: 41,
         item_id,
         action,
-    }
-}
-
-fn undo(receipt: &janus_v2::CardReceipt) -> UndoCard {
-    UndoCard {
-        watchlist_id: receipt.watchlist_id,
-        item_id: receipt.item_id,
-        action: receipt.action,
-        previous_position: receipt.previous_position.clone(),
-        applied_position: receipt.applied_position.clone(),
     }
 }
 
@@ -366,13 +356,13 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
     );
 
     assert_eq!(
-        lists.undo_card(undo(&receipt)).await.unwrap(),
+        lists.undo_card(receipt.clone()).await.unwrap(),
         UndoOutcome::Restored
     );
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
     assert_eq!(position(&lists, 41).await, original);
     assert_eq!(
-        lists.undo_card(undo(&receipt)).await.unwrap(),
+        lists.undo_card(receipt.clone()).await.unwrap(),
         UndoOutcome::Unavailable
     );
 }
@@ -399,7 +389,7 @@ async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
     };
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
     assert_eq!(
-        lists.undo_card(undo(&receipt)).await.unwrap(),
+        lists.undo_card(receipt.clone()).await.unwrap(),
         UndoOutcome::Restored
     );
 
@@ -416,7 +406,7 @@ async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
         .unwrap();
     assert!(matches!(watched, RotateOutcome::Applied(_)));
     assert_eq!(
-        lists.undo_card(undo(&second)).await.unwrap(),
+        lists.undo_card(second.clone()).await.unwrap(),
         UndoOutcome::Unavailable
     );
     assert!(lists.item(41, 101).await.unwrap().unwrap().is_watched);

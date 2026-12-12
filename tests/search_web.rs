@@ -770,3 +770,34 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     assert!(watchlist_page.contains("Local Screening"));
     assert!(watchlist_page.contains("2026"));
 }
+
+#[tokio::test]
+async fn search_web_add_missing_anchor_keeps_invalid_reference_response() {
+    let harness = Harness::new(vec![]).await;
+    let (status, _, body) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/json"),
+            ("accept", "application/json"),
+        ],
+        &json!({
+            "watchlistId": 41,
+            "provider": "tmdb",
+            "providerId": "550",
+            "mediaType": "movie",
+            "insertionPosition": "before"
+        })
+        .to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let response: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(response["code"], "invalid_reference");
+    assert_eq!(
+        response["message"],
+        "Reference item is required for anchored insertion."
+    );
+    assert!(harness.transport.calls().is_empty());
+}

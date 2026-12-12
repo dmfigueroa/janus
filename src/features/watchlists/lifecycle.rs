@@ -48,15 +48,6 @@ pub enum RotateOutcome {
     Stale,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UndoCard {
-    pub watchlist_id: i64,
-    pub item_id: i64,
-    pub action: CardAction,
-    pub previous_position: Option<String>,
-    pub applied_position: String,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UndoOutcome {
     Restored,
@@ -209,7 +200,7 @@ impl Watchlists {
     /// # Errors
     ///
     /// Returns database failures.
-    pub async fn undo_card(&self, receipt: UndoCard) -> Result<UndoOutcome, DbErr> {
+    pub async fn undo_card(&self, receipt: CardReceipt) -> Result<UndoOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(last_watched_at) = watchlists::Entity::find_by_id(receipt.watchlist_id)
             .select_only()

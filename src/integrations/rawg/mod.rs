@@ -21,25 +21,12 @@ pub const GAME_ID_SAFE_MESSAGE: &str = "Provider ID must be a safe integer.";
 
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
-/// One search hit after the year, poster, and rating are derived.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RawgSearchHit {
-    pub id: String,
-    pub title: String,
-    pub poster: Option<String>,
-    pub year: Option<String>,
-    pub release_date: Option<String>,
-    pub rating: Option<f64>,
-    pub overview: Option<String>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct RawgSearchPage {
-    pub hits: Vec<RawgSearchHit>,
+    pub hits: Vec<RawgGame>,
     pub total_results: u32,
 }
 
-/// Canonical game fields persisted onto a watchlist item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RawgGame {
     pub id: String,

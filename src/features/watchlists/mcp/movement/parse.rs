@@ -9,7 +9,7 @@ use crate::features::watchlists::{
 pub(super) fn command(
     entry: &Value,
     target: Target,
-) -> Result<(MoveSource<'_>, i64, InsertionIntent), String> {
+) -> Result<(MoveSource<'_>, i64, Option<InsertionIntent>), String> {
     let reference = reference_id(entry.get("referenceItemId"))?;
     let required = match target {
         Target::Item => "watchlistItemId and destinationWatchlistId are required.",
@@ -59,10 +59,7 @@ pub(super) fn command(
     Ok((
         source,
         destination,
-        InsertionIntent {
-            position,
-            reference_item_id: reference,
-        },
+        InsertionIntent::from_parts(position, reference).map_err(str::to_owned)?,
     ))
 }
 

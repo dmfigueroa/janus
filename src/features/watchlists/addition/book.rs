@@ -1,10 +1,12 @@
 //! Google Books addition. The duplicate read and the volume fetch both finish
 //! before [`super::persist::persist_items`] opens its write transaction.
 
+use crate::database::entities::watchlist_items;
 use crate::integrations::google_books::{Book, GoogleBooksCatalog};
+use sea_orm::Set;
 
 use super::super::MediaType;
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::InsertionIntent;
 use super::{
     Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, google_books_failure, internal_error,
@@ -15,7 +17,7 @@ pub(super) async fn add_book(
     catalog: &dyn GoogleBooksCatalog,
     watchlist_id: i64,
     google_books_id: &str,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let exists =
         match persist::media_exists(lists, watchlist_id, google_books_id, MediaType::Book).await {
@@ -53,20 +55,21 @@ pub(super) async fn add_book(
     }
 }
 
-fn book_item(google_books_id: String, details: Book) -> NewItem {
-    NewItem {
-        tmdb_id: google_books_id,
-        source: "google_books",
-        media_type: MediaType::Book,
-        title: details.title,
-        parent_id: None,
-        parent_title: None,
-        season: None,
-        episode: None,
-        poster_path: details.poster,
-        release_date: details.release_date,
-        vote_average: details.rating,
-        runtime: 0,
-        authors: details.authors.map(Into::into),
+fn book_item(google_books_id: String, details: Book) -> watchlist_items::ActiveModel {
+    watchlist_items::ActiveModel {
+        tmdb_id: Set(google_books_id),
+        source: Set("google_books".to_owned()),
+        media_type: Set(MediaType::Book),
+        title: Set(details.title),
+        parent_id: Set(None),
+        parent_title: Set(None),
+        season: Set(None),
+        episode: Set(None),
+        poster_path: Set(details.poster),
+        release_date: Set(details.release_date),
+        vote_average: Set(details.rating),
+        runtime: Set(Some(0)),
+        authors: Set(details.authors.map(Into::into)),
+        ..Default::default()
     }
 }

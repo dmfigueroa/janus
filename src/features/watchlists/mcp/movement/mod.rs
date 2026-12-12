@@ -137,7 +137,7 @@ async fn move_entry(mcp: &WatchlistMcp, index: usize, entry: Value, target: Targ
     }
     let mut result = match parse::command(&entry, target) {
         Ok((source, destination, insertion)) => {
-            let outcome = mcp.lists.move_items(source, destination, &insertion).await;
+            let outcome = mcp.lists.move_items(source, destination, insertion).await;
             if matches!(outcome, MoveResult::Rejected(MoveFailure::InternalError)) {
                 return internal_error(index);
             }

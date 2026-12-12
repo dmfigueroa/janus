@@ -1,10 +1,12 @@
 //! TMDB movie addition. The duplicate read and the movie fetch both finish
 //! before [`super::persist::persist_items`] opens its write transaction.
 
+use crate::database::entities::watchlist_items;
 use crate::integrations::tmdb::{TmdbCatalog, TmdbMovie};
+use sea_orm::Set;
 
 use super::super::MediaType;
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::InsertionIntent;
 use super::{
     Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, internal_error, tmdb_failure,
@@ -15,7 +17,7 @@ pub(super) async fn add_movie(
     catalog: &dyn TmdbCatalog,
     watchlist_id: i64,
     tmdb_id: u64,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let stored_id = tmdb_id.to_string();
     let exists = match persist::movie_exists(lists, watchlist_id, &stored_id).await {
@@ -57,20 +59,21 @@ fn duplicate() -> WatchlistWriteResult {
     }
 }
 
-fn movie_item(tmdb_id: String, details: TmdbMovie) -> NewItem {
-    NewItem {
-        tmdb_id,
-        source: "tmdb",
-        media_type: MediaType::Movie,
-        title: details.title,
-        parent_id: None,
-        parent_title: None,
-        season: None,
-        episode: None,
-        poster_path: details.poster_path,
-        release_date: details.release_date,
-        vote_average: details.vote_average,
-        runtime: details.runtime,
-        authors: None,
+fn movie_item(tmdb_id: String, details: TmdbMovie) -> watchlist_items::ActiveModel {
+    watchlist_items::ActiveModel {
+        tmdb_id: Set(tmdb_id),
+        source: Set("tmdb".to_owned()),
+        media_type: Set(MediaType::Movie),
+        title: Set(details.title),
+        parent_id: Set(None),
+        parent_title: Set(None),
+        season: Set(None),
+        episode: Set(None),
+        poster_path: Set(details.poster_path),
+        release_date: Set(details.release_date),
+        vote_average: Set(details.vote_average),
+        runtime: Set(Some(details.runtime)),
+        authors: Set(None),
+        ..Default::default()
     }
 }

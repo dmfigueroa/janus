@@ -8,9 +8,7 @@ use sea_orm::{
 
 use super::{MoveFailure, MoveSource};
 use crate::features::watchlists::{
-    ItemOrderMode, MediaType, WatchlistRecord,
-    addition::{InsertionIntent, InsertionPosition},
-    storage::stamp_last_added,
+    ItemOrderMode, MediaType, WatchlistRecord, addition::InsertionIntent, storage::stamp_last_added,
 };
 
 pub(super) async fn select_source(
@@ -89,7 +87,7 @@ pub(super) async fn move_rows(
     transaction: &impl ConnectionTrait,
     destination: &WatchlistRecord,
     items: &[watchlist_items::Model],
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> Result<Result<(), MoveFailure>, DbErr> {
     let existing: Vec<DestinationRow> = ItemOrderMode::Custom
         .apply_order(
@@ -135,19 +133,17 @@ pub(super) async fn move_rows(
 
 fn insertion_index(
     existing: &[DestinationRow],
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> Result<usize, MoveFailure> {
-    let position = insertion.position.unwrap_or(InsertionPosition::End);
-    match position {
-        InsertionPosition::Beginning => Ok(0),
-        InsertionPosition::End => Ok(existing.len()),
-        InsertionPosition::Before | InsertionPosition::After => existing
+    match insertion.unwrap_or(InsertionIntent::End) {
+        InsertionIntent::Beginning => Ok(0),
+        InsertionIntent::End => Ok(existing.len()),
+        intent @ (InsertionIntent::Before(reference_item_id)
+        | InsertionIntent::After(reference_item_id)) => existing
             .iter()
-            .position(|row| {
-                Some(row.id) == insertion.reference_item_id && row.custom_rank.is_some()
-            })
-            .map(|index| index + usize::from(position == InsertionPosition::After))
-            .ok_or(MoveFailure::InvalidReference(insertion.reference_item_id)),
+            .position(|row| row.id == reference_item_id && row.custom_rank.is_some())
+            .map(|index| index + usize::from(matches!(intent, InsertionIntent::After(_))))
+            .ok_or(MoveFailure::InvalidReference(Some(reference_item_id))),
     }
 }
 

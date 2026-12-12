@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Book, GoogleBooksSearchHit, GoogleBooksSearchPage};
+use super::{Book, GoogleBooksSearchPage};
 
 pub(super) fn parse_search(body: Value) -> Result<GoogleBooksSearchPage, ()> {
     let body: SearchBody = serde_json::from_value(body).map_err(|_| ())?;
@@ -15,23 +15,13 @@ pub(super) fn parse_search(body: Value) -> Result<GoogleBooksSearchPage, ()> {
 
 pub(super) fn parse_book(body: Value) -> Result<Book, ()> {
     let item: ItemBody = serde_json::from_value(body).map_err(|_| ())?;
-    let hit = map_book(item);
-    Ok(Book {
-        id: hit.id,
-        title: hit.title,
-        poster: hit.poster,
-        year: hit.year,
-        release_date: hit.release_date,
-        rating: hit.rating,
-        overview: hit.overview,
-        authors: hit.authors,
-    })
+    Ok(map_book(item))
 }
 
-fn map_book(item: ItemBody) -> GoogleBooksSearchHit {
+fn map_book(item: ItemBody) -> Book {
     let info = item.volume_info;
     let published_date = info.published_date.filter(|date| !date.is_empty());
-    GoogleBooksSearchHit {
+    Book {
         id: item.id,
         title: blank_as_none(info.title).unwrap_or_else(|| "Unknown Title".into()),
         poster: info

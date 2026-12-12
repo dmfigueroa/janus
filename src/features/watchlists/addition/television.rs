@@ -4,12 +4,14 @@
 //! the write transaction. Season 0 is skipped. At most five season requests
 //! run at once, and episode order follows season order.
 
+use crate::database::entities::watchlist_items;
+use sea_orm::Set;
 use std::collections::HashSet;
 
 use crate::integrations::tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure};
 
 use super::super::MediaType;
-use super::persist::{self, NewItem, PersistResult};
+use super::persist::{self, PersistResult};
 use super::request::InsertionIntent;
 use super::{
     Unchanged, WatchlistWriteResult, Watchlists, WriteFailure, internal_error, tmdb_failure,
@@ -23,7 +25,7 @@ pub(super) async fn add_show(
     watchlist_id: i64,
     show_id: u64,
     title: &str,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let loaded = match load_show(catalog, show_id).await {
         Ok(loaded) => loaded,
@@ -59,7 +61,7 @@ pub(super) async fn add_episode(
     episode_id: u64,
     show_id: u64,
     show_title: Option<&str>,
-    insertion: &InsertionIntent,
+    insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let loaded = match load_show(catalog, show_id).await {
         Ok(loaded) => loaded,
@@ -156,26 +158,27 @@ fn map_episodes(
     show_id: u64,
     show_title: &str,
     show_poster: Option<&str>,
-) -> Vec<NewItem> {
+) -> Vec<watchlist_items::ActiveModel> {
     episodes
         .iter()
-        .map(|episode| NewItem {
-            tmdb_id: episode.id.clone(),
-            source: "tmdb",
-            media_type: MediaType::Episode,
-            title: episode.name.clone(),
-            parent_id: Some(format!("tmdb:{show_id}")),
-            parent_title: Some(show_title.to_owned()),
-            season: Some(episode.season_number),
-            episode: Some(episode.episode_number.to_string()),
-            poster_path: episode
+        .map(|episode| watchlist_items::ActiveModel {
+            tmdb_id: Set(episode.id.clone()),
+            source: Set("tmdb".to_owned()),
+            media_type: Set(MediaType::Episode),
+            title: Set(episode.name.clone()),
+            parent_id: Set(Some(format!("tmdb:{show_id}"))),
+            parent_title: Set(Some(show_title.to_owned())),
+            season: Set(Some(episode.season_number)),
+            episode: Set(Some(episode.episode_number.to_string())),
+            poster_path: Set(episode
                 .still_path
                 .clone()
-                .or_else(|| show_poster.map(str::to_owned)),
-            release_date: episode.air_date.clone(),
-            vote_average: Some(episode.vote_average),
-            runtime: episode.runtime,
-            authors: None,
+                .or_else(|| show_poster.map(str::to_owned))),
+            release_date: Set(episode.air_date.clone()),
+            vote_average: Set(Some(episode.vote_average)),
+            runtime: Set(Some(episode.runtime)),
+            authors: Set(None),
+            ..Default::default()
         })
         .collect()
 }
@@ -189,8 +192,8 @@ async fn persist_episodes(
     lists: &Watchlists,
     watchlist_id: i64,
     show_id: u64,
-    items: Vec<NewItem>,
-    insertion: &InsertionIntent,
+    items: Vec<watchlist_items::ActiveModel>,
+    insertion: Option<InsertionIntent>,
     wording: Wording,
 ) -> WatchlistWriteResult {
     let existing = match persist::existing_episode_ids(lists, watchlist_id, show_id).await {
@@ -212,10 +215,13 @@ async fn persist_episodes(
     }
 }
 
-fn without_existing(items: Vec<NewItem>, existing: &HashSet<String>) -> Vec<NewItem> {
+fn without_existing(
+    items: Vec<watchlist_items::ActiveModel>,
+    existing: &HashSet<String>,
+) -> Vec<watchlist_items::ActiveModel> {
     items
         .into_iter()
-        .filter(|item| !existing.contains(&item.tmdb_id))
+        .filter(|item| !existing.contains(item.tmdb_id.as_ref()))
         .collect()
 }
 

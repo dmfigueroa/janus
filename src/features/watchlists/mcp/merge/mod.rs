@@ -2,6 +2,7 @@
 
 mod parse;
 
+use super::batch::{BatchEnvelope, IndexedResult};
 use super::{StructuredEnvelope, WatchlistMcp, object_schema, output_schema};
 use crate::features::watchlists::merge::MergeOutcome;
 use futures::{
@@ -112,7 +113,7 @@ where
 fn merge_watchlists(
     mcp: &WatchlistMcp,
     Parameters(args): Parameters<MergesArgs>,
-) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope>> {
+) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope<MergeEntryOutcome>>> {
     let lists = mcp.lists.clone();
     Box::pin(async move {
         let results = stream::iter(args.merges.into_iter().enumerate())
@@ -138,25 +139,13 @@ fn merge_watchlists(
                             }
                         },
                     };
-                    BatchResult { index, outcome }
+                    IndexedResult { index, outcome }
                 }
             })
             .collect()
             .await;
         StructuredEnvelope(BatchEnvelope { results })
     })
-}
-
-#[derive(Serialize)]
-struct BatchEnvelope {
-    results: Vec<BatchResult>,
-}
-
-#[derive(Serialize)]
-struct BatchResult {
-    index: usize,
-    #[serde(flatten)]
-    outcome: MergeEntryOutcome,
 }
 
 #[derive(Serialize)]

@@ -1,5 +1,6 @@
 mod payloads;
 
+use super::batch::{BatchEnvelope, IndexedResult};
 use super::{StructuredEnvelope, WatchlistMcp, object_schema, output_schema};
 use crate::features::watchlists::RemovalResult;
 use futures::{
@@ -7,8 +8,7 @@ use futures::{
     stream::{self, StreamExt},
 };
 use payloads::{
-    BatchEnvelope, BatchResult, ConfirmedTarget, ItemRemoval, ParentRemoval, RemovalCommand,
-    RemovalOutcome, RemovalsArgs,
+    ConfirmedTarget, ItemRemoval, ParentRemoval, RemovalCommand, RemovalOutcome, RemovalsArgs,
 };
 use rmcp::{
     handler::server::{
@@ -98,7 +98,7 @@ fn removals_output_schema(target_key: &str, target_type: &str) -> Arc<Map<String
 fn remove_watchlist_items(
     mcp: &WatchlistMcp,
     Parameters(args): Parameters<RemovalsArgs<ItemRemoval>>,
-) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope>> {
+) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope<RemovalOutcome>>> {
     Box::pin(run_removals(
         "remove_watchlist_items",
         args,
@@ -122,7 +122,7 @@ fn remove_watchlist_items(
 fn remove_watchlist_parents(
     mcp: &WatchlistMcp,
     Parameters(args): Parameters<RemovalsArgs<ParentRemoval>>,
-) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope>> {
+) -> BoxFuture<'_, StructuredEnvelope<BatchEnvelope<RemovalOutcome>>> {
     Box::pin(run_removals(
         "remove_watchlist_parents",
         args,
@@ -147,7 +147,7 @@ async fn run_removals<Command, F, Fut>(
     tool_name: &str,
     args: RemovalsArgs<Command>,
     execute: F,
-) -> StructuredEnvelope<BatchEnvelope>
+) -> StructuredEnvelope<BatchEnvelope<RemovalOutcome>>
 where
     Command: RemovalCommand,
     F: Fn(Command) -> Fut,
@@ -164,7 +164,7 @@ where
                     RemovalOutcome::internal_error()
                 }),
             };
-            BatchResult { index, outcome }
+            IndexedResult { index, outcome }
         })
         .collect()
         .await;

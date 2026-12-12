@@ -1,4 +1,4 @@
-use super::{LineupIdentity, SystemLineupKey};
+use super::SystemLineupKey;
 use crate::database::entities::lineup_kind::LineupKind;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
 use sea_orm::{
@@ -10,16 +10,16 @@ use std::collections::{HashMap, HashSet};
 
 pub(super) enum StoredLineup {
     System {
-        identity: LineupIdentity,
+        identity: lineups::Model,
         system_key: SystemLineupKey,
     },
     Custom {
-        identity: LineupIdentity,
+        identity: lineups::Model,
     },
 }
 
 impl StoredLineup {
-    pub(super) fn identity(&self) -> &LineupIdentity {
+    pub(super) fn identity(&self) -> &lineups::Model {
         match self {
             Self::System { identity, .. } | Self::Custom { identity } => identity,
         }
@@ -202,18 +202,12 @@ pub(super) async fn set_lineup_rank<C: ConnectionTrait>(
 }
 
 fn decode_lineup(stored: lineups::Model) -> Result<StoredLineup, DbErr> {
-    let identity = LineupIdentity {
-        id: stored.id,
-        name: stored.name,
-        enabled: stored.enabled,
-        rank: stored.rank,
-    };
     match (stored.kind, stored.system_key) {
         (LineupKind::System, Some(key)) => Ok(StoredLineup::System {
-            identity,
+            identity: stored,
             system_key: key,
         }),
-        (LineupKind::Custom, None) => Ok(StoredLineup::Custom { identity }),
+        (LineupKind::Custom, None) => Ok(StoredLineup::Custom { identity: stored }),
         (kind, _) => Err(DbErr::Custom(format!(
             "Unsupported lineup kind/system_key combination: {kind:?}"
         ))),

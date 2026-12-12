@@ -770,3 +770,39 @@ async fn item_ids(client: &Client, watchlist_id: i64) -> Vec<i64> {
         .map(|item| item.id)
         .collect()
 }
+
+#[tokio::test]
+async fn merge_batches_keep_flattened_outcomes_and_continue_after_validation_errors() {
+    let client = Client::open("merge-batch-outcomes").await;
+    let response = client
+        .call(
+            "merge_watchlists",
+            json!({"merges": [
+                null,
+                {"sourceWatchlistIds": [41], "targetWatchlistId": 42}
+            ]}),
+        )
+        .await;
+
+    assert_results(
+        &response,
+        json!([
+            {
+                "index": 0,
+                "success": false,
+                "code": "validation_error",
+                "message": "Expected object, received null"
+            },
+            {
+                "index": 1,
+                "success": true,
+                "code": "merged",
+                "message": "Watchlists merged.",
+                "targetWatchlistId": 42,
+                "deletedSourceWatchlistIds": [41]
+            }
+        ]),
+    );
+    assert!(client.lists.record(41).await.unwrap().is_none());
+    assert!(client.lists.record(42).await.unwrap().is_some());
+}

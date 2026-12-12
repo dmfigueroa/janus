@@ -81,6 +81,14 @@ pub struct SummarySelection {
 }
 
 impl SummarySelection {
+    pub(crate) fn from_selected_item(item: WatchlistItem) -> Self {
+        Self {
+            cover_image: item.poster_path.clone(),
+            cover_media_type: Some(item.media_type),
+            next_unwatched: item.is_unwatched().then_some(item),
+        }
+    }
+
     pub fn new(next_unwatched: Option<WatchlistItem>, first_item: Option<&WatchlistItem>) -> Self {
         let cover = next_unwatched.as_ref().or(first_item);
         Self {

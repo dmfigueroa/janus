@@ -172,7 +172,9 @@ pub async fn add_provider_media(
         Ok(mode) => mode,
         Err(error) => return internal_error(error),
     };
-    if let Err(failure) = validate_addition_destination(mode, addition.insertion().position) {
+    if let Err(failure) =
+        validate_addition_destination(mode, addition.insertion().map(InsertionIntent::position))
+    {
         return from_destination(failure);
     }
     match addition {
@@ -186,7 +188,7 @@ pub async fn add_provider_media(
                 providers.tmdb.as_ref(),
                 *watchlist_id,
                 *tmdb_id,
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -202,7 +204,7 @@ pub async fn add_provider_media(
                 *watchlist_id,
                 *show_id,
                 title,
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -220,7 +222,7 @@ pub async fn add_provider_media(
                 *episode_id,
                 *show_id,
                 show_title.as_deref(),
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -234,7 +236,7 @@ pub async fn add_provider_media(
                 providers.rawg.as_ref(),
                 *watchlist_id,
                 rawg_id,
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -248,7 +250,7 @@ pub async fn add_provider_media(
                 providers.google_books.as_ref(),
                 *watchlist_id,
                 google_books_id,
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -264,7 +266,7 @@ pub async fn add_provider_media(
                 *watchlist_id,
                 volume_id,
                 title,
-                insertion,
+                *insertion,
             )
             .await
         }
@@ -280,7 +282,7 @@ pub async fn add_provider_media(
                 *watchlist_id,
                 issue_id,
                 parent.as_ref(),
-                insertion,
+                *insertion,
             )
             .await
         }
