@@ -1,13 +1,47 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Janus · Watch Now prototype</title>
+<link rel="stylesheet" href="../static/vendor/open-props.min.css">
+<link rel="stylesheet" href="../static/app.css">
+<link rel="stylesheet" href="../static/lineups.css">
 <style>
-*{box-sizing:border-box}body{margin:0}#demo{font:15px Arial,sans-serif;--ink:#faf6ed;--pop:#ddff72;--paper:#12151a;color:var(--ink);background:var(--paper);padding:24px clamp(15px,4vw,60px) 96px;min-height:640px}#demo.B{--ink:#28231f;--paper:#f6eedb;--pop:#af341b}#demo.C{--ink:#fff5ee;--paper:#211731;--pop:#ffbb98}
-main{max-width:1060px;margin:auto}header,nav,footer,.actions,.row,.tabs,.rail{display:flex;align-items:center;gap:10px}header{justify-content:space-between;border-bottom:1px solid #8886;padding-bottom:15px}strong{font:bold 23px Georgia;letter-spacing:-1px}small,.tag{font: bold 11px monospace;letter-spacing:.1em;text-transform:uppercase}h1{font-size:clamp(34px,5vw,65px);letter-spacing:-.06em;margin:24px 0 17px}button,a{color:inherit;cursor:pointer;font:inherit}button{background:none;border:1px solid #8888;border-radius:30px;padding:10px 15px;font-weight:bold;font-size:13px}button:hover,a:hover{filter:brightness(1.2);text-decoration:underline}button[aria-pressed=true],.yes{background:var(--pop);color:var(--paper);border-color:transparent}nav{margin-bottom:22px;flex-wrap:wrap}a{font-size:13px;text-underline-offset:4px}h2{font-size:clamp(20px,2.4vw,32px);letter-spacing:-.04em;margin:9px 0}p{margin:6px 0 13px;font-size:14px;opacity:.78}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,2vw,28px)}svg{display:block;width:100%;height:100%;object-fit:cover}.art{overflow:hidden;position:relative;border-radius:12px;aspect-ratio:4/5;margin-bottom:16px}.art span{position:absolute;top:12px;left:12px;color:white;background:#151515c9;padding:6px 9px;border-radius:6px}.actions{margin-top:18px;gap:6px;flex-wrap:wrap}.actions button{padding:10px 12px}.grid .yes{flex:1}.grid article{display:flex;flex-direction:column}.grid .actions{margin-top:auto;padding-top:18px}
-.B h1,.B h2{font-family:Georgia;font-weight:normal}.B h1{font-style:italic}.B button{border-radius:3px}.B nav button{border:0;border-bottom:2px solid;border-radius:0}.B nav{gap:0}.row{padding:15px 0;border-top:1px solid;gap:18px}.row:last-child{border-bottom:3px double}.row .art{width:17%;aspect-ratio:1.55;border-radius:2px;margin:0}.row h2{margin:0}.row p{margin:5px 0 8px}.row .actions{margin:0 0 0 auto}.number{font:italic 24px Georgia;color:var(--pop)}
-.stage{display:grid;grid-template-columns:1fr 1fr;border-radius:20px;overflow:hidden;background:#ffffff0b;align-items:center}.stage .art{margin:0;aspect-ratio:1.1;border-radius:0}.info{padding:clamp(16px,3vw,40px)}.info h2{font:normal clamp(28px,5vw,60px)/1 Georgia;margin:14px 0}.tag{color:var(--pop)}.rail{margin-top:15px}.rail button{display:flex;align-items:center;gap:12px;flex:1;text-align:left;border-radius:12px;padding:8px}.rail .art{width:24%;aspect-ratio:1.3;margin:0;border-radius:6px}.rail b{margin-left:auto;padding-right:6px}
-footer{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#fff;color:#161621;padding:5px;border-radius:40px;box-shadow:0 4px 24px #0005;font:bold 13px Arial;white-space:nowrap;z-index:3}footer button{border:none;background:#eeeef5;font-size:18px;padding:8px 13px}footer span{min-width:145px;text-align:center}aside{margin-top:16px}dialog{background:#fff9ed;color:#262125;border:none;border-radius:15px;width:min(380px,90%);padding:26px;font:16px Arial}dialog::backdrop{background:#000a}li{margin:12px 0}
-@media(max-width:620px){.grid{grid-template-columns:1fr}.grid article,.row{display:grid;grid-template-columns:30% 1fr;gap:5px 15px;align-items:center}.grid .art,.row .art{grid-row:1/3;width:100%;margin:0;aspect-ratio:4/5}.grid .actions,.row .actions{margin:0;padding:0}.number{display:none}.actions button,nav button{padding:9px;font-size:12px}nav{gap:5px}.stage{grid-template-columns:1fr}.stage .art{aspect-ratio:2}.rail button{flex-direction:column;align-items:start}.rail .art{width:100%;aspect-ratio:2.6}.rail b{display:none}.info h2{margin:7px 0}.art span{top:5px;left:5px}h2{margin:3px 0}p{font-size:12px;margin:5px 0 8px}}
+#demo {background:var(--bg-canvas);color:var(--fg-default);padding:var(--size-3);font-family:inherit}
+#demo main{max-width:var(--measure-page);margin:auto}
+#demo :is(h2,h3,p){margin:0}
+#demo h3{font-size:var(--font-size-1);line-height:1.3}
+#demo a{color:var(--accent-fg);text-decoration:underline;text-underline-offset:.2em;font-size:var(--font-size-sm)}
+#demo :is(section,nav,.shelf,.timing,.draw,.stack){display:grid;gap:var(--size-3)}
+#demo section{margin-block:var(--size-4)}
+#demo .shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
+#demo :is(.panel,.pick,dialog){background:var(--bg-surface);color:var(--fg-default);border:1px solid var(--border);border-radius:var(--radius-card);padding:var(--size-3);box-shadow:var(--shadow-card)}
+#demo .panel{display:grid;gap:var(--size-2);align-content:start}
+.art{aspect-ratio:1.45;overflow:hidden;border-radius:var(--radius-md)}
+.art svg{display:block;width:100%;height:100%}
+#demo .watch-now-alt-actions{margin-top:auto;gap:var(--size-1)}
+#demo .watch-now-alt-actions button{padding-inline:var(--size-2);min-height:var(--control-size)}
+#demo :is(nav,.tools,footer,aside,.pick){display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap}
+#demo .tools{justify-content:space-between}
+#demo .timing{grid-template-columns:18% 1fr auto;align-items:center;border-bottom:1px solid var(--border);padding-block:var(--size-3)}
+#demo .timing .watch-now-alt-actions{margin:auto}
+#demo .meter{height:var(--size-2);background:var(--bg-subtle);border-radius:var(--radius-control);margin-block:var(--size-2)}
+.meter div{height:100%;background:var(--accent);border-radius:inherit}
+#demo .draw{grid-template-columns:1fr 1fr;align-items:center}
+#demo .pick{width:100%;text-align:left;cursor:pointer}
+#demo .pick[aria-pressed=true]{border-color:var(--accent);background:var(--bg-subtle)}
+.pick .art{width:25%;aspect-ratio:1}
+#demo .pick span{flex:1}
+#demo footer{position:sticky;bottom:var(--size-2);width:fit-content;margin:var(--size-4) auto 0;background:var(--bg-surface);border:1px solid var(--border);padding:var(--size-2);border-radius:var(--radius-card);box-shadow:var(--shadow-lg);font-weight:var(--font-weight-semibold);font-size:var(--font-size-sm)}
+#demo dialog{margin:auto}
+#demo dialog::backdrop{background:var(--overlay-scrim)}
+@media(max-width:42rem){
+#demo .shelf,#demo .draw{grid-template-columns:1fr}
+#demo .shelf article,#demo .timing{grid-template-columns:28% 1fr;align-items:center;gap:var(--size-2)}
+#demo :is(.shelf article,.timing) .art{grid-row:1/3;aspect-ratio:2/3}
+#demo .timing .watch-now-alt-actions{margin:0}
+#demo nav button{padding-inline:var(--size-2);font-size:var(--font-size-0)}
+#demo .pick .art{width:16%}
+#demo .draw article .art{aspect-ratio:2.5}
+}
 </style>
-<div id="demo"><main></main><dialog closedby="any"></dialog><footer><button data-step="-1" aria-label="Previous design">←</button><span></span><button data-step="1" aria-label="Next design">→</button></footer></div>
+<div id="demo"><main></main><dialog closedby="any"></dialog><footer><button class="watch-now-btn-secondary" data-step="-1" aria-label="Previous prototype">←</button><span></span><button class="watch-now-btn-secondary" data-step="1" aria-label="Next prototype">→</button></footer></div>
 <script type="module">
 const films=[
 ['Dune: Part Two','Sci-fi · 2h 46m','Desert worlds','Arrival','Blade Runner 2049'],
@@ -30,24 +64,43 @@ return '<div class="art"><svg viewBox="0 0 320 400" preserveAspectRatio="xMidYMi
 }
 
 const demo=document.querySelector('#demo'),main=demo.querySelector('main'),dialog=demo.querySelector('dialog')
-const names=['A · Triptych','B · Programme','C · Spotlight'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
+const names=['A · All lineups','B · Time budget','C · Shuffle'],groups=['Movie night','Under 2 hours','Slow cinema'],orders=[[0,1,2,3,4,5],[2,4,5,3],[1,5,3,0]]
 let variant=Math.max(0,'ABC'.indexOf(new URLSearchParams(location.search).get('variant')||'A')),group=0,focus=0,removed=[],message=''
+let budget=125
+const minutes=[166,124,85,109,94,106]
 function details(i){
 const [title,time,list]=films[i]
-return '<div><h2>'+title+'</h2><p>'+time+'</p><a href="#list-'+i+'" data-list="'+i+'">'+list+' ↗</a></div>'
+return '<div><h3>'+title+'</h3><p class="watch-now-item-sub">'+time+'</p><a href="#list-'+i+'" data-list="'+i+'">'+list+' ↗</a></div>'
 }
-function actions(i){return '<div class="actions"><button class="yes" data-watch="'+i+'">✓ Watched</button><button data-skip="'+i+'">Skip ⇥</button></div>'}
+function actions(i){return '<div class="watch-now-alt-actions"><button class="watch-now-btn-primary" data-watch="'+i+'">✓ Watched</button><button class="watch-now-btn-secondary" data-skip="'+i+'">Skip</button></div>'}
+function choices(n){return orders[n].filter(i=>!removed.includes(i)).slice(0,3)}
+function card(i){return '<article class="panel">'+art(i)+details(i)+actions(i)+'</article>'}
+function chip(attribute,label,active){
+return '<button class="watch-now-btn-'+(active?'primary':'secondary')+'" '+attribute+' aria-pressed="'+active+'">'+label+'</button>'
+}
+function shelves(){
+return groups.map((name,n)=>'<section><h2 class="lineup-heading">'+name+'</h2><div class="shelf">'+(choices(n).map(card).join('')||'All caught up')+'</div></section>').join('')
+}
+function timeBoard(picks){
+return '<section><div class="tools"><h2 class="lineup-heading">How much time do you have?</h2><nav>'+[90,125,180].map((m,n)=>chip('data-time="'+m+'"',['90 min','2h 05','3 hours'][n],budget===m)).join('')+'</nav></div>'+
+picks.toSorted((a,b)=>minutes[a]-minutes[b]).map(i=>{
+const left=budget-minutes[i]
+return '<article class="timing">'+art(i)+'<div>'+details(i)+'<div class="meter"><div style="width:'+Math.min(100,100*minutes[i]/budget)+'%"></div></div><span class="'+(left>=0?'watch-now-badge':'watch-now-item-sub')+'">'+Math.abs(left)+(left>=0?' min to spare':' min over')+'</span></div>'+actions(i)+'</article>'
+}).join('')+'</section>'
+}
+function draw(picks){
+const current=picks[focus]??picks[0]
+return '<section class="draw"><div class="stack"><h2 class="lineup-heading">Pick one for me</h2>'+picks.map((i,n)=>'<button class="pick" data-focus="'+n+'" aria-pressed="'+(current===i)+'">'+art(i)+'<span><b>'+films[i][0]+'</b><br><small>'+films[i][1]+'</small></span></button>').join('')+(picks.length>1?'<button class="watch-now-btn-secondary" data-draw>Shuffle picks</button>':'')+'</div>'+card(current)+'</section>'
+}
 function render(){
-const picks=orders[group].filter(i=>!removed.includes(i)).slice(0,3)
-const key='ABC'[variant],selected=picks[focus]??picks[0]
-demo.className=key
+const picks=choices(group)
 demo.querySelector('footer span').textContent=names[variant]
-let layout=''
-if(!picks.length)layout='<h2>All caught up</h2><button data-reset>Reset demo</button>'
-else if(key==='A')layout='<div class="grid">'+picks.map((i,n)=>'<article>'+art(i,'0'+(n+1))+details(i)+actions(i)+'</article>').join('')+'</div>'
-else if(key==='B')layout=picks.map((i,n)=>'<article class="row"><span class="number">0'+(n+1)+'</span>'+art(i)+details(i)+actions(i)+'</article>').join('')
-else layout='<section class="stage">'+art(selected)+'<div class="info"><span class="tag">In focus &nbsp; / &nbsp; 0'+(picks.indexOf(selected)+1)+'</span>'+details(selected)+actions(selected)+'</div></section><div class="rail">'+picks.map((i,n)=>i===selected?'':'<button data-focus="'+n+'">'+art(i)+films[i][0]+'<b>↗</b></button>').join('')+'</div>'
-main.innerHTML='<header><strong>◐ Janus</strong><small>Watch Now &nbsp; / &nbsp; Prototype</small></header><h1>Watch Now</h1><nav aria-label="Lineups">'+groups.map((name,n)=>'<button data-group="'+n+'" aria-pressed="'+(group===n)+'">'+name+'</button>').join('')+'</nav>'+layout+'<aside role="status">'+(removed.length?message+' <button data-undo>Undo</button> <button data-reset>Reset</button>':'')+'</aside>'
+let layout=shelves()
+if(variant){
+const tabs='<nav aria-label="Lineups">'+groups.map((name,n)=>chip('data-group="'+n+'"',name,n===group)).join('')+'</nav>'
+layout=tabs+(!picks.length?'<section>All caught up</section>':variant===1?timeBoard(picks):draw(picks))
+}
+main.innerHTML='<header class="home-header"><h1 class="home-title">Watch Now</h1></header><aside role="status">'+(removed.length?message+' <button class="watch-now-btn-secondary" data-undo>Undo</button> <button class="watch-now-btn-secondary" data-reset>Reset</button>':'')+'</aside>'+layout
 }
 function cycle(step){
 variant=(variant+step+3)%3
@@ -65,8 +118,13 @@ if('step' in data)return cycle(+data.step)
 if('list' in data){
 event.preventDefault()
 const [title,,list,...next]=films[data.list]
-dialog.innerHTML='<small>Watchlist</small><h2>'+list+'</h2><ol><li>'+title+' · Up next</li>'+next.map(name=>'<li>'+name+'</li>').join('')+'</ol><form method="dialog"><button>Back to Watch Now</button></form>'
+dialog.innerHTML='<small>Watchlist</small><h2>'+list+'</h2><ol><li>'+title+' · Up next</li>'+next.map(name=>'<li>'+name+'</li>').join('')+'</ol><form method="dialog"><button class="watch-now-btn-secondary">Back to Watch Now</button></form>'
 return dialog.showModal()
+}
+if('time' in data)budget=+data.time
+if('draw' in data){
+const count=choices(group).length
+focus=((focus%count)+1+Math.floor(Math.random()*(count-1)))%count
 }
 if('group' in data){group=+data.group;focus=0}
 if('focus' in data)focus=+data.focus
