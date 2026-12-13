@@ -39,11 +39,7 @@ impl TimelineFilters {
 
 impl Default for TimelineFilters {
     fn default() -> Self {
-        Self {
-            query: String::new(),
-            unwatched: true,
-            focus: None,
-        }
+        Self::new("", true)
     }
 }
 
@@ -113,25 +109,29 @@ impl TimelineView {
             total: stats.total_items,
             query: filters.query.clone(),
             unwatched: filters.unwatched,
-            runs: runs(
-                rows,
-                list.item_order_mode == ItemOrderMode::Release,
-                filters.unwatched,
-            ),
+            runs: runs(rows, !custom, filters.unwatched),
             focus,
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
         }
     }
 
+    fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.runs.iter().flat_map(|run| &run.rows)
+    }
+
+    fn shared_episode_parent(&self) -> Option<&str> {
+        let parent = self.rows().nth(1)?.parent.as_str();
+        (!parent.is_empty()
+            && self
+                .rows()
+                .all(|row| row.media == "episode" && row.parent == parent))
+        .then_some(parent)
+    }
+
     fn focused_row(&self) -> Option<&Row> {
         self.focus
-            .and_then(|id| {
-                self.runs
-                    .iter()
-                    .flat_map(|run| &run.rows)
-                    .find(|row| row.id == id)
-            })
+            .and_then(|id| self.rows().find(|row| row.id == id))
             .or_else(|| self.default_focused_row())
     }
 
@@ -222,6 +222,10 @@ struct Row {
 }
 
 impl Row {
+    fn numeric_sequence(&self) -> bool {
+        self.sequence.bytes().all(|byte| byte.is_ascii_digit())
+    }
+
     fn is_focused(&self, id: &Option<i64>) -> bool {
         Some(self.id) == *id
     }

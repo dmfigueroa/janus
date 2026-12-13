@@ -4,6 +4,32 @@ const fs = require("node:fs");
 const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
+async function assertCompactReel(page, baseURL) {
+  await page.goto(`${baseURL}/watchlists/41?query=A%20Show&unwatched=false`);
+  const heading = page.locator(".reel-parent");
+  assert.equal(await heading.innerText(), "A Show");
+  const cards = page.locator(".timeline article");
+  assert.equal(await cards.locator(".item-parent:visible").count(), 0);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const first = await cards.first().boundingBox();
+    const second = await cards.nth(1).boundingBox();
+    assert.equal(first.y, second.y);
+    const handle = await cards.first().locator(".reorder-handle").boundingBox();
+    const actions = await cards.first().locator(".item-controls").boundingBox();
+    assert.equal(handle.height, actions.height);
+    assert.equal(handle.y, actions.y);
+    assert.ok(handle.x + handle.width < actions.x);
+  }
+  await cards.first().locator(".item-actions-trigger").click();
+  await cards.first().locator(".item-actions-menu:popover-open").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator('watchlist-view [value="index"]').click();
+  assert.equal(await heading.isVisible(), false);
+  assert.equal(await cards.first().locator(".item-parent").isVisible(), true);
+  await page.locator('watchlist-view [value="reel"]').click();
+}
+
 async function assertFocusSurvivesMutations(page, baseURL) {
   await page.route("**/poster.jpg", (route) =>
     route.fulfill({ path: "static/favicon.png", contentType: "image/png" }),
@@ -93,6 +119,7 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       assert.equal(await art.isVisible(), true);
       await page.locator('.bottom-nav a[href="/watchlists"]').click({ timeout: 5000 });
       await page.waitForURL(`${server.baseURL}/watchlists`);
+      await assertCompactReel(page, server.baseURL);
       await page.setViewportSize({ width: 1280, height: 800 });
       await assertFocusSurvivesMutations(page, server.baseURL);
       await page.locator("#focus-item-103").click();

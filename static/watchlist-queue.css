@@ -180,6 +180,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 }
 
+.reel-label,
+.reel-parent {
+  display: none;
+}
+
 .watchlist-toolbar:not(:has([value="reel"][aria-pressed="true"])) ~ .watchlist-queue .timeline {
   .queue-pick {
     display: none;
@@ -296,12 +301,29 @@ watchlist-view .filter-button[aria-pressed="true"] {
     display: none;
   }
 
-  .up-next {
-    color: var(--pink-3);
-    font-size: var(--font-size-0);
+  h2.reel-parent {
+    display: block;
+    padding: 0;
+    min-height: 0;
+    border: 0;
+    color: var(--accent-fg);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
   }
 
-  .item-content:not(:has(.up-next))::before {
+  .up-next,
+  .reel-label {
+    color: var(--pink-3);
+    font-size: var(--font-size-0);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .reel-label {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .item-content:not(:has(.up-next, .reel-label))::before {
     content: attr(data-media);
     text-transform: uppercase;
     font-size: var(--font-size-badge);
@@ -314,22 +336,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
     min-block-size: var(--size-14);
   }
 
-  @media (min-width: 22rem) {
-    > article:first-of-type:has(.episode img) {
-      grid-column: span 2;
-      min-block-size: var(--size-13);
-
-      h3 {
-        font-size: var(--font-size-3);
-      }
-    }
-  }
-
   .timeline-art::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(transparent, var(--poster-label-scrim) 62%, #101014);
+    background: linear-gradient(transparent 25%, var(--poster-label-scrim) 68%, #101014);
   }
 
   .item-content {
@@ -337,6 +348,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
     pointer-events: none;
     color: var(--fg-on-accent);
     text-shadow: 0 var(--border-size-1) var(--size-1) var(--poster-label-scrim);
+  }
+
+  .item-content h3 {
+    font-size: var(--font-size-sm);
+    line-height: var(--font-lineheight-2);
   }
 
   .item-content :is(p, h3) {
@@ -353,6 +369,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
     line-clamp: 1;
   }
 
+  &:has(> .reel-parent) .item-content .item-parent,
+  .item-content:has(.reel-label) .item-meta {
+    display: none;
+  }
+
   .item-meta span + span::before {
     content: " · ";
   }
@@ -365,6 +386,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .reorder-handle {
     position: absolute;
     inset-block-start: var(--size-1);
+    height: var(--control-size-lg);
     color: var(--fg-on-accent);
     background: var(--poster-label-scrim);
     border-radius: var(--radius-round);
@@ -376,6 +398,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
 
   .reorder-handle {
     inset-inline-start: var(--size-1);
+    width: var(--control-size-lg);
   }
 
   .item-actions-trigger {
