@@ -33,7 +33,10 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
     let browser;
     try {
       browser = await launchPinnedBrowser(browserName);
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const page = await browser.newPage({
+        serviceWorkers: "block",
+        viewport: { width: 390, height: 844 },
+      });
       await page.goto(`${server.baseURL}/watchlists/100`);
       const index = page
         .locator("watchlist-view")
