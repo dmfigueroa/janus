@@ -2,6 +2,9 @@
       {% if let Some(next) = next_row %}{% if !row.watched && row.id == next.id %}
       <span class="up-next">Up next</span>
       {% endif %}{% endif %}
+      {% if row.media == "episode" && !row.sequence.is_empty() %}
+      <span class="reel-label">{% if row.numeric_sequence() %}Ep. {% endif %}{{row.sequence}}</span>
+      {% endif %}
       {% if !row.parent.is_empty() %}
       <p class="item-parent">{{row.parent}}</p>
       {% endif %}

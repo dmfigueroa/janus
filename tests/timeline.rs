@@ -369,6 +369,7 @@ fn episode_row_renders_parent_sequence_and_release_date() {
         "{html}"
     );
     assert!(html.contains("<span>S1 E2</span>"), "{html}");
+    assert!(html.contains(r#"<span class="reel-label">S1 E2</span>"#));
     assert!(html.contains("<span>January 2, 2020</span>"), "{html}");
 }
 
@@ -402,4 +403,18 @@ fn detail_page_embeds_the_timeline_fragment() {
     let page = timeline.render_page().unwrap();
     let markup = timeline.render_fragment("").unwrap();
     assert!(page.contains(&markup), "{page}");
+}
+
+#[test]
+fn reel_prefixes_numeric_custom_episodes() {
+    let mut episode = item(1, "Víctor no se da por vencido", None, false);
+    episode.source = "custom".into();
+    episode.media_type = MediaType::Episode;
+    episode.episode = Some("23".into());
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![episode],
+        &TimelineFilters::default(),
+    ));
+    assert!(html.contains(r#"<span class="reel-label">Ep. 23</span>"#));
 }
