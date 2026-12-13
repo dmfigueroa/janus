@@ -1,5 +1,7 @@
 {% extends "layout.html" %} {% block title %}Watch Now · Janus{% endblock %} {% block styles %}
 <link rel="stylesheet" href="{{ crate::assets::LINEUPS_CSS_URL }}" />
+{% endblock %} {% block scripts %}
+<script type="module" src="{{ crate::assets::LINEUP_PICKER_JS_URL }}"></script>
 {% endblock %} {% block content %}
 <main id="list-requests" class="home">
   <header class="home-header watch-now-header">
