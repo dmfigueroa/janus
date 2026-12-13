@@ -69,7 +69,9 @@ and presentation contracts.
 - `/watchlists/{id}`: existing items in release/custom order, text filtering, release-year
   grouping, expandable watched runs, stable IDs and nullable metadata. The edit dialog updates
   name, description and order mode, then refreshes the header in place.
-  `GET /watchlists/{id}/focus/{item_id}` updates only the Focus card and the old/new
+  Index expands item artwork inline. Reel shows a grid of lazy-loaded covers. The browser
+  remembers the last view across lists and defaults to Index.
+  `GET /watchlists/{id}/focus/{item_id}` updates the Reel dialog and the old/new
   selection buttons through HTMX, preserving the existing timeline rows.
 - `POST /watchlists/{id}`: shared metadata update with v1's timestamp and empty-description
   semantics.

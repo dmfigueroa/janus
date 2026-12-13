@@ -5,8 +5,15 @@ const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
 async function assertFocusSurvivesMutations(page, baseURL) {
+  await page.route("**/poster.jpg", (route) =>
+    route.fulfill({ path: "static/favicon.png", contentType: "image/png" }),
+  );
   await page.goto(`${baseURL}/watchlists/41?unwatched=false`);
+  await page.waitForFunction(
+    () => document.querySelector('[data-item-id="103"] .timeline-art img')?.naturalWidth > 0,
+  );
   await page.locator("#focus-item-103").click();
+  await page.locator("#reel-detail[open] .dialog-close").click();
   await page.waitForFunction(() => document.querySelector("#timeline-focus")?.value === "103");
   await page.locator('[data-item-id="102"] .item-status').click();
   await page.waitForFunction(
@@ -20,26 +27,36 @@ async function assertFocusSurvivesMutations(page, baseURL) {
   assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
 }
 
-function focusIsCompact(page) {
-  return page.evaluate(() => {
-    const focus = document.querySelector(".queue-focus");
-    if (!(focus instanceof HTMLElement)) return false;
-    return getComputedStyle(focus).boxShadow !== "none";
-  });
-}
-
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
-  test(`${browserName}: selecting Focus in a 1600-item timeline preserves rows and navigation`, async () => {
+  test(`${browserName}: Index and Reel share a 1600-item timeline and remember the view across lists`, async () => {
     const server = await startServer({ timelineItems: 1600 });
     let browser;
     try {
       browser = await launchPinnedBrowser(browserName);
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const page = await browser.newPage({
+        serviceWorkers: "block",
+        viewport: { width: 390, height: 844 },
+      });
       await page.goto(`${server.baseURL}/watchlists/100`);
-      await page.waitForSelector(".queue-focus-sticky");
-      const supportsScrollState = await page.evaluate(() =>
-        CSS.supports("container-type", "scroll-state"),
-      );
+      const index = page
+        .locator("watchlist-view")
+        .getByRole("button", { name: "Index", exact: true });
+      const reel = page
+        .locator("watchlist-view")
+        .getByRole("button", { name: "Reel", exact: true });
+      const row = page.locator('[data-item-id="10024"]');
+      const art = row.locator(".timeline-art");
+      assert.equal(await index.getAttribute("aria-pressed"), "true");
+      assert.equal(await art.isVisible(), false);
+      await row.locator(".index-pick").click();
+      assert.equal(await art.isVisible(), true);
+      await row.locator(".index-pick").click();
+      assert.equal(await art.isVisible(), false);
+      await reel.click();
+      assert.equal(await art.isVisible(), true);
+      await page.reload();
+      assert.equal(await reel.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
       await page.evaluate(() => {
         window.originalRow = document.querySelector('[data-item-id="10012"]');
       });
@@ -62,33 +79,41 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
         "Changing Focus must preserve the existing timeline rows",
       );
       assert.doesNotMatch(await response.text(), /class="timeline"/);
+      await page.locator("#reel-detail[open] .dialog-close").click();
       await page.locator("#focus-item-10012").click();
       await page.waitForFunction(
         () => document.querySelector("#focus-item-10012")?.getAttribute("aria-pressed") === "true",
       );
       assert.equal(await page.locator('.queue-pick[aria-pressed="true"]').count(), 1);
-      await page.evaluate(() => scrollTo(0, document.querySelector(".timeline").scrollHeight));
-      if (supportsScrollState) {
-        await page.waitForFunction(() => {
-          const focus = document.querySelector(".queue-focus");
-          return focus instanceof HTMLElement && getComputedStyle(focus).boxShadow !== "none";
-        });
-        assert.equal(await focusIsCompact(page), true);
-      } else {
-        assert.equal(await focusIsCompact(page), false);
-      }
-      assert.equal(await page.locator(".queue-watch").isVisible(), true);
-      assert.equal(await page.locator(".queue-focus .poster-slot").isVisible(), true);
-      await page.evaluate(() => scrollTo(0, 0));
-      if (supportsScrollState) {
-        await page.waitForFunction(() => {
-          const focus = document.querySelector(".queue-focus");
-          return focus instanceof HTMLElement && getComputedStyle(focus).boxShadow === "none";
-        });
-      }
+      await page.locator("#reel-detail[open]").waitFor();
+      await page.keyboard.press("Escape");
+      await page.fill("#query", "Layout item 1.25");
+      await page.waitForURL(/query=Layout/);
+      assert.equal(await reel.getAttribute("aria-pressed"), "true");
+      assert.equal(await art.isVisible(), true);
       await page.locator('.bottom-nav a[href="/watchlists"]').click({ timeout: 5000 });
       await page.waitForURL(`${server.baseURL}/watchlists`);
+      await page.setViewportSize({ width: 1280, height: 800 });
       await assertFocusSurvivesMutations(page, server.baseURL);
+      await page.locator("#focus-item-103").click();
+      await page.locator("#reel-detail[open] .queue-watch").click();
+      await page.locator('[data-item-id="103"].is-watched').waitFor();
+      assert.equal(await page.locator("#reel-detail").isVisible(), false);
+      await index.click();
+      await page.reload();
+      assert.equal(await index.getAttribute("aria-pressed"), "true");
+      await page.addInitScript(() => {
+        Object.defineProperty(window, "localStorage", {
+          get() {
+            throw new DOMException("Storage blocked", "SecurityError");
+          },
+        });
+      });
+      await page.reload();
+      await reel.click();
+      assert.equal(await reel.getAttribute("aria-pressed"), "true");
+      await index.click();
+      assert.equal(await index.getAttribute("aria-pressed"), "true");
     } finally {
       if (browser) await browser.close();
       await stopServer(server.child);

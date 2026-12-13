@@ -38,7 +38,7 @@ async fn existing_watchlist_escapes_titles() {
 }
 
 #[tokio::test]
-async fn existing_watchlist_renders_only_the_focused_poster() {
+async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
     let fixture = Fixture::v1().await;
     let app = detail_app(&fixture).await;
     for (item_id, poster_url) in [

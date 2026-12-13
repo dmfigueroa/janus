@@ -1,4 +1,7 @@
-    <div class="item-content">
+    <div class="item-content" data-media="{{row.media}}">
+      {% if let Some(next) = next_row %}{% if !row.watched && row.id == next.id %}
+      <span class="up-next">Up next</span>
+      {% endif %}{% endif %}
       {% if !row.parent.is_empty() %}
       <p class="item-parent">{{row.parent}}</p>
       {% endif %}
