@@ -1,14 +1,17 @@
 <div id="queue-focus"{% if view.focused_row().is_none() %} hidden{% endif %}>
   {% if let Some(row) = view.focused_row() %}
   <input type="hidden" id="timeline-focus" name="focus" value="{{row.id}}"{% if view.focus.is_none() %} disabled{% endif %} />
-  <div class="queue-focus-sticky">
+  <dialog id="reel-detail" class="dialog" closedby="any" aria-label="Item details">
+    <button class="dialog-close" type="button" commandfor="reel-detail" command="request-close" aria-label="Close details">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"></path></svg>
+    </button>
     <aside class="queue-focus" aria-label="Focused item">
-      <p class="queue-focus-label">{% if row.watched || view.focus.is_some() %}Selected item{% else %}Next to watch{% endif %}</p>
+      <p class="queue-focus-label">Item details</p>
       <div class="queue-focus-item">
         <div class="poster-slot">
           <div class="poster-frame {{row.media}}">
             {% if !row.poster.is_empty() %}<img
-              class="poster {{row.media}}"
+              class="poster {{row.media}}" loading="lazy"
               src="{{row.poster}}"
               alt=""
               {% if row.media == "episode" %}width="112" height="64"{% else %}width="80" height="128"{% endif %}
@@ -109,6 +112,7 @@
             {% endif %}{% if !row.media_label.is_empty() %}<span class="poster-label" aria-hidden="true">{{row.media_label}}</span>{% endif %}
           </div>
         </div>
+        {% let next_row = view.default_focused_row() %}
         {% include "watchlist-queue-item.html" %}
       </div>
       <button
@@ -125,6 +129,6 @@
         hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
       >{% if row.watched %}Mark unwatched{% else %}Mark watched{% endif %}</button>
     </aside>
-  </div>
+  </dialog>
   {% endif %}
 </div>

@@ -1,7 +1,8 @@
     <button
       type="button"
       class="queue-pick"
-      aria-label="Focus {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}"
+      aria-haspopup="dialog"
+      aria-label="Show details for {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}"
       id="focus-item-{{row.id}}"
       {% if focus_oob %}hx-swap-oob="outerHTML"{% endif %}
       aria-pressed="{% if row.is_focused(focused_id) %}true{% else %}false{% endif %}"

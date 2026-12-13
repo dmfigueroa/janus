@@ -249,22 +249,30 @@ fn missing_poster_renders_placeholder() {
 }
 
 #[test]
-fn only_the_focused_item_renders_a_poster() {
+fn timeline_items_share_one_detail_dialog_and_load_artwork_lazily() {
     let movie = item(2, "Second", None, false);
     let mut book = item(3, "Third", None, false);
     book.media_type = MediaType::Book;
+    book.poster_path = Some("https://images.example/book.jpg".into());
     let items = vec![movie, book];
     let mut filters = TimelineFilters::default();
     let page = view(ItemOrderMode::Custom, items.clone(), &filters)
         .render_page()
         .unwrap();
     assert!(page.contains(">Movie</span>"), "{page}");
-    assert!(!page.contains(">Book</span>"), "{page}");
+    assert!(page.contains("data-media=\"book\""), "{page}");
     assert_eq!(page.matches("class=\"poster-slot\"").count(), 1);
+    assert_eq!(page.matches("class=\"timeline-art ").count(), 2);
+    assert_eq!(page.matches("id=\"reel-detail\"").count(), 1);
+    assert!(page.contains("loading=\"lazy\""), "{page}");
+    assert!(
+        page.contains("src=\"https://images.example/book.jpg\""),
+        "{page}"
+    );
     filters.focus = Some(3);
     let html = fragment(&view(ItemOrderMode::Custom, items, &filters));
     assert!(html.contains(">Book</span>"), "{html}");
-    assert!(!html.contains(">Movie</span>"), "{html}");
+    assert!(html.contains("data-media=\"movie\""), "{html}");
 }
 
 #[test]

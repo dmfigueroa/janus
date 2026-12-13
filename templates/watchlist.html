@@ -160,29 +160,35 @@
         aria-label="Search titles"
       />
     </div>
-    <fieldset class="filter-toggle">
-      <legend class="visually-hidden">Watched filter</legend>
-      <label class="filter-button">
-        <input
-          type="radio"
-          name="unwatched"
-          value="false"
-          class="visually-hidden"
-          {% if !view.unwatched %}checked{% endif %}
-        />
-        <span>All</span>
-      </label>
-      <label class="filter-button">
-        <input
-          type="radio"
-          name="unwatched"
-          value="true"
-          class="visually-hidden"
-          {% if view.unwatched %}checked{% endif %}
-        />
-        <span>Unwatched</span>
-      </label>
-    </fieldset>
+    <div class="timeline-options">
+      <fieldset class="filter-toggle">
+        <legend class="visually-hidden">Watched filter</legend>
+        <label class="filter-button">
+          <input
+            type="radio"
+            name="unwatched"
+            value="false"
+            class="visually-hidden"
+            {% if !view.unwatched %}checked{% endif %}
+          />
+          <span>All</span>
+        </label>
+        <label class="filter-button">
+          <input
+            type="radio"
+            name="unwatched"
+            value="true"
+            class="visually-hidden"
+            {% if view.unwatched %}checked{% endif %}
+          />
+          <span>Unwatched</span>
+        </label>
+      </fieldset>
+      <watchlist-view class="filter-toggle" role="group" aria-label="Timeline view">
+        <button type="button" class="filter-button" value="index" aria-pressed="true">Index</button>
+        <button type="button" class="filter-button" value="reel" aria-pressed="false">Reel</button>
+      </watchlist-view>
+    </div>
   </form>
   <span
     id="reorder-recovery"
@@ -212,6 +218,7 @@
 {% include "watchlist-dialog.html" %} {% include "item-edit-dialog.html" %}
 {% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %}
 {% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
+<script type="module" src="{{ crate::assets::WATCHLIST_VIEW_JS_URL }}"></script>
 <script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
 {% endblock %}

@@ -1,3 +1,4 @@
+{% let next_row = view.default_focused_row() %}
 {% let focused_id = view.focused_id() %}
 <p id="reorder-status" role="status" aria-live="polite">{{message}}</p>
 {% for run in view.runs %}{% if run.heading %}
@@ -49,6 +50,15 @@
       </svg></button
     >{% endif %}
     {% let focus_oob = false %}{% include "watchlist-queue-pick.html" %}
+    <button type="button" class="index-pick" aria-expanded="false"
+      aria-label="Details for {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}">
+    </button>
+    <div class="timeline-art {{row.media}}">
+      {% if !row.poster.is_empty() %}
+      <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
+      {% endif %}
+      <span>{{row.media}}</span>
+    </div>
     {% include "watchlist-queue-item.html" %}
     <div class="item-controls">
       <div class="item-actions" data-item-actions="{{row.id}}">
