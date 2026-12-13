@@ -2,6 +2,7 @@ use super::super::format::{format_count, format_paused_date};
 use super::super::{MediaType, WatchlistItem, WatchlistSummary};
 use super::BrowseCard;
 
+const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
 const PRIORITY_COVER_LIMIT: usize = 2;
 
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
@@ -175,5 +176,5 @@ fn next_label(item: &WatchlistItem) -> String {
 }
 
 fn poster(path: &str) -> String {
-    super::super::poster::poster_url(path, crate::images::ThumbSize::W500)
+    super::super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }
