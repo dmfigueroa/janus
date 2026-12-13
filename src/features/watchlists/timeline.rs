@@ -13,6 +13,8 @@ use super::format::{
 use super::{ItemOrderMode, MediaType, RemovalLabels, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
+const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
+
 /// Display filters applied to one detail snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimelineFilters {
@@ -301,7 +303,7 @@ fn media_label(media_type: MediaType) -> &'static str {
 }
 
 fn poster(path: &str) -> String {
-    super::poster::poster_url(path, crate::images::ThumbSize::W200)
+    super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }
 
 /// Splits adjacent rows on watched state, and on release year in release mode.
