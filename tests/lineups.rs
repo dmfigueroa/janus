@@ -21,22 +21,26 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 
 impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
+    fn empty() -> Self {
+        Self(std::env::temp_dir().join(format!(
             "janus-v2-lineups-{}-{}.db",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        )))
+    }
+
+    fn v1() -> Self {
+        let fixture = Self::empty();
         let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/tests/create_v1_fixture.cjs"
             ))
-            .arg(&path)
+            .arg(&fixture.0)
             .status()
             .unwrap();
         assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
+        fixture
     }
 }
 
@@ -788,8 +792,13 @@ async fn age_rotation(lists: &Watchlists, modifier: &str) {
     execute(
         lists,
         "UPDATE watchlists \
-         SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, ?)",
-        vec![modifier.into()],
+         SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', last_watched_at, ?), \
+             rotation_entry_position = CASE \
+                 WHEN rotation_entry_position IS NOT NULL \
+                 THEN strftime('%Y-%m-%d %H:%M:%f', rotation_entry_position, ?) \
+                 ELSE NULL \
+             END",
+        vec![modifier.into(), modifier.into()],
     )
     .await;
 }
@@ -922,15 +931,21 @@ async fn a_cooling_watchlist_returns_at_the_back_after_a_full_day() {
 }
 
 #[tokio::test]
-async fn a_new_watchlist_cools_until_its_entry_position_ages() {
+async fn a_new_watchlist_is_immediately_eligible_at_the_back_and_cools_after_first_turn() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_two_movie_lists(&lists).await;
 
     let fresh = create_movie_list(&lists, 30).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
+
+    rotate(&lists, fresh, CardAction::Watched).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
 
-    age_rotation(&lists, "-25 hours").await;
+    age_rotation(&lists, "-23 hours").await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
+
+    age_rotation(&lists, "-2 hours").await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
 }
 
@@ -970,11 +985,13 @@ async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
 }
 
 #[tokio::test]
-async fn undo_of_a_first_turn_on_a_new_watchlist_keeps_create_cool_down() {
+async fn undo_of_a_first_turn_on_a_new_watchlist_restores_immediate_eligibility() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     seed_two_movie_lists(&lists).await;
     let fresh = create_movie_list(&lists, 30).await;
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
+
     let receipt = rotate(&lists, fresh, CardAction::Watched).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
 
@@ -983,9 +1000,27 @@ async fn undo_of_a_first_turn_on_a_new_watchlist_keeps_create_cool_down() {
         UndoOutcome::Restored
     );
 
-    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
-    age_rotation(&lists, "-25 hours").await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
+}
+
+#[tokio::test]
+async fn newly_created_watchlists_on_an_empty_database_appear_immediately_in_creation_order() {
+    let fixture = Fixture::empty();
+    let lists = lists(&fixture).await;
+
+    let first = create_movie_list(&lists, 10).await;
+    let second = create_movie_list(&lists, 20).await;
+    let third = create_movie_list(&lists, 30).await;
+
+    assert_eq!(
+        eligible_ids(&lists, MOVIES).await,
+        vec![first, second, third]
+    );
+    assert_eq!(
+        lists.skip_watchlist(first).await.unwrap(),
+        SkipOutcome::Skipped
+    );
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![second, third]);
 }
 
 #[tokio::test]
