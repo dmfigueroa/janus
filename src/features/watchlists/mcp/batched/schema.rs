@@ -99,7 +99,13 @@ pub(super) fn build_contracts() -> Vec<Contract> {
                             "watchlistId": {"type": "number", "description": "Stable internal watchlist ID."},
                             "watchlistItemId": {"type": "number", "description": "Stable internal watchlist item ID."},
                             "title": {"type": "string", "description": "New title; omit to keep the existing title. Null is not allowed."},
+                            "parentTitle": {"type": ["string", "null"], "description": "New parent show or series title; omit to keep it, or null to clear it."},
+                            "authors": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New author names; omit to keep them, or null to clear them."},
+                            "season": {"type": ["integer", "null"], "description": "New season number (0 to 9999); omit to keep it, or null to clear it."},
+                            "episode": {"type": ["string", "null"], "description": "New episode, issue, or chapter label; omit to keep it, or null to clear it."},
                             "releaseDate": {"type": ["string", "null"], "description": "New YYYY or YYYY-MM-DD date; omit to keep it, or null to clear it."},
+                            "runtime": {"type": ["integer", "null"], "description": "New runtime in minutes (greater than 0); omit to keep it, or null to clear it."},
+                            "voteAverage": {"type": ["number", "null"], "description": "New rating from 0 to 10; omit to keep it, or null to clear it."},
                             "posterImage": {"type": ["string", "null"], "description": "New HTTPS URL or provider path beginning with /; omit to keep it, or null to clear it."}
                         }
                     }
@@ -109,7 +115,7 @@ pub(super) fn build_contracts() -> Vec<Contract> {
         ),
     );
     edit_items.title = Some("Edit watchlist item metadata".into());
-    edit_items.description = Some("Edit the stored title, release date, and poster image of one or more watchlist items. Each edit targets a stable internal watchlist item ID and is processed independently, returning an ordered result. Omit a field to keep its existing value; use null only to clear release date or poster image. Title cannot be cleared. Each edit must include at least one field to update. Poster image must be an HTTPS URL or a provider path beginning with /. Release date must be YYYY or YYYY-MM-DD.".into());
+    edit_items.description = Some("Edit the stored title, release date, and poster image, plus media-specific metadata such as parent title, authors, season, episode or issue label, runtime, and rating, for one or more watchlist items. Each edit targets a stable internal watchlist item ID and is processed independently, returning an ordered result. Omit a field to keep its existing value; use null only to clear optional metadata fields. Title cannot be cleared. Each edit must include at least one field to update. Poster image must be an HTTPS URL or a provider path beginning with /. Release date must be YYYY or YYYY-MM-DD.".into());
     edit_items.output_schema = Some(output_schema(
         json!({
             "results": {

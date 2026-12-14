@@ -1,16 +1,18 @@
 use super::super::item_dialog::{
-    self, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
+    self, AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput,
+    ItemEditRejection,
 };
 use super::super::write::UpdateOutcome;
 use super::super::{FieldPatch, Watchlists};
 use super::{failure, json_response};
 use crate::http::{
-    FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request,
-    see_other_owned, with_api_vary,
+    Representation, ResponseFormat, htmx_notice_response, is_htmx_request, see_other_owned,
+    with_api_vary,
 };
 use askama::Template;
 use axum::{
-    extract::{Path, Query, State},
+    Form, Json,
+    extract::{FromRequest, Path, Query, Request, State},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
@@ -18,10 +20,84 @@ use serde::Deserialize;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-pub struct ItemEditFields {
+struct ItemEditFormFields {
     title: FieldPatch<String>,
+    parent_title: FieldPatch<String>,
+    authors: FieldPatch<String>,
+    season: FieldPatch<String>,
+    episode: FieldPatch<String>,
     release_date: FieldPatch<String>,
+    runtime: FieldPatch<String>,
+    vote_average: FieldPatch<String>,
     poster_path: FieldPatch<String>,
+}
+
+impl From<ItemEditFormFields> for ItemEditInput {
+    fn from(fields: ItemEditFormFields) -> Self {
+        Self {
+            title: fields.title,
+            parent_title: fields.parent_title,
+            authors: fields.authors.map(AuthorsDraft::Text),
+            season: fields.season,
+            episode: fields.episode,
+            release_date: fields.release_date,
+            runtime: fields.runtime,
+            vote_average: fields.vote_average,
+            poster_path: fields.poster_path,
+            encoding: ItemEditEncoding::Form,
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ItemEditJsonFields {
+    title: FieldPatch<String>,
+    parent_title: FieldPatch<String>,
+    authors: FieldPatch<Vec<String>>,
+    season: FieldPatch<i64>,
+    episode: FieldPatch<String>,
+    release_date: FieldPatch<String>,
+    runtime: FieldPatch<i64>,
+    vote_average: FieldPatch<f64>,
+    poster_path: FieldPatch<String>,
+}
+
+impl From<ItemEditJsonFields> for ItemEditInput {
+    fn from(fields: ItemEditJsonFields) -> Self {
+        Self {
+            title: fields.title,
+            parent_title: fields.parent_title,
+            authors: fields.authors.map(AuthorsDraft::List),
+            season: fields.season.map(|value| value.to_string()),
+            episode: fields.episode,
+            release_date: fields.release_date,
+            runtime: fields.runtime.map(|value| value.to_string()),
+            vote_average: fields.vote_average.map(|value| value.to_string()),
+            poster_path: fields.poster_path,
+            encoding: ItemEditEncoding::Json,
+        }
+    }
+}
+
+pub struct ItemEditBody(ItemEditInput);
+
+impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        if is_json_content_type(request.headers()) {
+            Json::<ItemEditJsonFields>::from_request(request, state)
+                .await
+                .map(|Json(fields)| Self(fields.into()))
+                .map_err(IntoResponse::into_response)
+        } else {
+            Form::<ItemEditFormFields>::from_request(request, state)
+                .await
+                .map(|Form(fields)| Self(fields.into()))
+                .map_err(IntoResponse::into_response)
+        }
+    }
 }
 
 #[derive(Template)]
@@ -149,14 +225,23 @@ pub async fn edit_item_form(
             serde_json::json!({
                 "watchlistId": item.watchlist_id,
                 "watchlistItemId": item.id,
+                "mediaType": item.media_type.as_str(),
                 "title": item.title,
+                "parentTitle": item.parent_title,
+                "authors": item.authors,
+                "season": item.season,
+                "episode": item.episode,
                 "releaseDate": item.release_date,
+                "runtime": item.runtime,
+                "voteAverage": item.vote_average,
                 "posterPath": item.poster_path,
             }),
         ));
     }
-    let form = ItemEditForm::for_item(&item);
-    Ok(item_form_response(form, StatusCode::OK))
+    Ok(item_form_response(
+        ItemEditForm::for_item(&item),
+        StatusCode::OK,
+    ))
 }
 
 pub async fn edit_item(
@@ -164,19 +249,9 @@ pub async fn edit_item(
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
-    FormOrJson(fields): FormOrJson<ItemEditFields>,
+    ItemEditBody(input): ItemEditBody,
 ) -> Result<Response, super::Failure> {
     let htmx = is_htmx_request(&headers);
-    let input = ItemEditInput {
-        title: fields.title,
-        release_date: fields.release_date,
-        poster_path: fields.poster_path,
-        encoding: if is_json_content_type(&headers) {
-            ItemEditEncoding::Json
-        } else {
-            ItemEditEncoding::Form
-        },
-    };
     let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
         return Ok(item_rejection_response(
             htmx,

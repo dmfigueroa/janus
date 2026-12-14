@@ -9,6 +9,14 @@ pub enum FieldPatch<T> {
 }
 
 impl<T> FieldPatch<T> {
+    pub fn map<U>(self, map: impl FnOnce(T) -> U) -> FieldPatch<U> {
+        match self {
+            Self::Keep => FieldPatch::Keep,
+            Self::Clear => FieldPatch::Clear,
+            Self::Replace(value) => FieldPatch::Replace(map(value)),
+        }
+    }
+
     pub fn try_map<U, E>(self, parse: impl FnOnce(T) -> Result<U, E>) -> Result<FieldPatch<U>, E> {
         match self {
             Self::Keep => Ok(FieldPatch::Keep),
@@ -17,13 +25,16 @@ impl<T> FieldPatch<T> {
         }
     }
 
-    pub(super) fn into_sql_value(
+    pub(super) fn into_sql_value<V>(
         self,
-        map: impl FnOnce(T) -> Option<String>,
-    ) -> Option<sea_orm::Value> {
+        map: impl FnOnce(T) -> Option<V>,
+    ) -> Option<sea_orm::Value>
+    where
+        Option<V>: Into<sea_orm::Value>,
+    {
         match self {
             Self::Keep => None,
-            Self::Clear => Some(Option::<String>::None.into()),
+            Self::Clear => Some(Option::<V>::None.into()),
             Self::Replace(value) => Some(map(value).into()),
         }
     }

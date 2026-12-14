@@ -292,16 +292,17 @@ pub use features::watchlists::merge::{
     MergeTarget,
 };
 pub use features::watchlists::{
-    CardAction, CardReceipt, DeleteOutcome, FieldPatch, ItemMetadataError, ItemOrderMode,
-    ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, PosterPath, ReleaseDate,
-    RemovalLabels, RemovalResult, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
-    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoOutcome, WatchlistDetail,
-    WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord, WatchlistStats,
-    WatchlistSummary, Watchlists, build_stats,
+    CardAction, CardReceipt, DeleteOutcome, EpisodeLabel, FieldPatch, ItemAuthors,
+    ItemFieldUpdates, ItemMetadataError, ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType,
+    ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate, RemovalLabels, RemovalResult,
+    RotateCard, RotateOutcome, RuntimeMinutes, SeasonNumber, SetWatched, SetWatchedOutcome,
+    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoOutcome, VoteAverage,
+    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
         ProviderIdentity, SummaryDiscoveryRequest, SummaryPage,
     },
-    progress, stats_from_items,
+    format_vote_average, progress, stats_from_items,
 };
