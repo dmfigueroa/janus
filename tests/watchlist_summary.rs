@@ -36,6 +36,7 @@ fn summary(total_items: i64, watched_items: i64, paused_at: Option<&str>) -> Wat
             created_at: "2020-01-01 00:00:00".into(),
             updated_at: None,
             last_watched_at: None,
+            rotation_entry_position: None,
             last_item_added_at: None,
             paused_at: paused_at.map(str::to_owned),
         },

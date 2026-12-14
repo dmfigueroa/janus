@@ -49,6 +49,7 @@ fn summary(
             created_at: created.into(),
             updated_at: None,
             last_watched_at: last_watched.map(str::to_owned),
+            rotation_entry_position: None,
             last_item_added_at: None,
             paused_at: paused.then(|| "2021-01-05T00:00:00.000Z".into()),
         },

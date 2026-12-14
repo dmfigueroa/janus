@@ -102,6 +102,7 @@ async fn constraints_reject_invalid_updates_and_inserts_after_migration() {
         "UPDATE watchlists SET name = x'FF'",
         "UPDATE watchlists SET created_at = x'FF'",
         "UPDATE watchlists SET updated_at = x'FF'",
+        "UPDATE watchlists SET rotation_entry_position = x'FF'",
         "UPDATE watchlist_items SET media_type = 'unknown'",
         "UPDATE watchlist_items SET is_watched = 2",
         "UPDATE watchlist_items SET title = x'FF'",
@@ -171,4 +172,52 @@ async fn invalid_existing_rows_roll_back_the_entire_constraint_migration() {
             1
         );
     }
+}
+
+#[tokio::test]
+async fn upgraded_database_leaves_rotation_entry_position_null_and_accepts_text_or_null() {
+    let (fixture, database) = baseline().await;
+    database
+        .execute_unprepared(
+            "UPDATE watchlists SET last_watched_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = 41",
+        )
+        .await
+        .unwrap();
+
+    let upgraded = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(upgraded);
+    let record = lists.record(41).await.unwrap().unwrap();
+    assert_eq!(record.rotation_entry_position, None);
+    assert!(record.last_watched_at.is_some());
+
+    database
+        .execute_unprepared(
+            "UPDATE watchlists SET rotation_entry_position = '2026-01-01 00:00:00.000' WHERE id = 41",
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        lists
+            .record(41)
+            .await
+            .unwrap()
+            .unwrap()
+            .rotation_entry_position
+            .as_deref(),
+        Some("2026-01-01 00:00:00.000")
+    );
+
+    database
+        .execute_unprepared("UPDATE watchlists SET rotation_entry_position = NULL WHERE id = 41")
+        .await
+        .unwrap();
+    assert_eq!(
+        lists
+            .record(41)
+            .await
+            .unwrap()
+            .unwrap()
+            .rotation_entry_position,
+        None
+    );
 }
