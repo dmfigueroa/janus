@@ -419,3 +419,231 @@ fn reel_prefixes_numeric_custom_episodes() {
     ));
     assert!(html.contains(r#"<span class="reel-label">Ep. 23</span>"#));
 }
+
+#[test]
+fn movie_accordion_renders_release_runtime_rating_source_and_added_details() {
+    let mut movie = item(1, "Arrival", Some("2016-11-11"), false);
+    movie.runtime = Some(116);
+    movie.vote_average = Some(7.64);
+    movie.source = "tmdb".into();
+    movie.added_at = "2024-03-05 14:22:00".into();
+    let html = fragment(&view(
+        ItemOrderMode::Release,
+        vec![movie],
+        &TimelineFilters::default(),
+    ));
+    assert!(html.contains(r#"aria-controls="index-panel-1""#), "{html}");
+    assert!(
+        html.contains(r#"<div class="index-panel" id="index-panel-1" inert>"#),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Movie</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Released</dt>\n              <dd dir=\"auto\">November 11, 2016</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Runtime</dt>\n              <dd dir=\"auto\">1h 56m</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">7.6 / 10</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">TMDB</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Added</dt>\n              <dd dir=\"auto\">March 5, 2024</dd>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn episode_accordion_renders_series_spelled_sequence_aired_runtime_and_rating() {
+    let mut episode = item(2, "Ozymandias", Some("2013-09-15"), false);
+    episode.media_type = MediaType::Episode;
+    episode.parent_title = Some("Breaking Bad".into());
+    episode.season = Some(5);
+    episode.episode = Some("14".into());
+    episode.runtime = Some(47);
+    episode.vote_average = Some(9.9);
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![episode],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Episode</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<div class=\"index-detail is-wide\">\n              <dt>Series</dt>\n              <dd dir=\"auto\">Breaking Bad</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Episode</dt>\n              <dd dir=\"auto\">Season 5, Episode 14</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Aired</dt>\n              <dd dir=\"auto\">September 15, 2013</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Runtime</dt>\n              <dd dir=\"auto\">47m</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">9.9 / 10</dd>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn book_accordion_renders_untruncated_authors_published_rating_and_google_books_source() {
+    let mut book = item(3, "Anthology", Some("2021-06-08"), false);
+    book.media_type = MediaType::Book;
+    book.source = "google_books".into();
+    book.vote_average = Some(8.4);
+    book.authors = Some(
+        vec![
+            "Author One".into(),
+            "Author Two".into(),
+            "Author Three".into(),
+            "Author Four".into(),
+            "Author Five".into(),
+        ]
+        .into(),
+    );
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![book],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("<div class=\"index-detail is-wide\">\n              <dt>Authors</dt>\n              <dd dir=\"auto\">Author One, Author Two, Author Three, Author Four, Author Five</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Published</dt>\n              <dd dir=\"auto\">June 8, 2021</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">8.4 / 10</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">Google Books</dd>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn game_comic_anime_and_manga_accordions_use_media_specific_labels() {
+    let mut game = item(4, "Hollow Knight", Some("2017-02-24"), false);
+    game.media_type = MediaType::Game;
+    game.source = "rawg".into();
+    game.vote_average = Some(9.2);
+
+    let mut comic = item(5, "Watchmen #1", Some("1986-09-01"), false);
+    comic.media_type = MediaType::Comic;
+    comic.source = "comicvine".into();
+    comic.parent_title = Some("Watchmen".into());
+    comic.episode = Some("1".into());
+
+    let mut anime = item(6, "Special", None, false);
+    anime.media_type = MediaType::Anime;
+    anime.source = "anilist".into();
+    anime.episode = Some("12".into());
+
+    let mut manga = item(7, "Romance Dawn", Some("1997-07-22"), false);
+    manga.media_type = MediaType::Manga;
+    manga.source = "jikan".into();
+    manga.parent_title = Some("One Piece".into());
+    manga.episode = Some("1".into());
+
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![game, comic, anime, manga],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Game</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Released</dt>\n              <dd dir=\"auto\">February 24, 2017</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">RAWG</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Volume</dt>\n              <dd dir=\"auto\">Watchmen</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Issue</dt>\n              <dd dir=\"auto\">#1</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Published</dt>\n              <dd dir=\"auto\">September 1, 1986</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">ComicVine</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Episode</dt>\n              <dd dir=\"auto\">Episode 12</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">AniList</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Chapter</dt>\n              <dd dir=\"auto\">1</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">MyAnimeList</dd>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn accordion_omits_absent_and_invalid_optional_fields() {
+    let mut sparse = item(8, "Untitled", None, false);
+    sparse.source = " ".into();
+    sparse.vote_average = Some(0.0);
+    sparse.runtime = Some(0);
+    sparse.added_at = "1970-01-01 00:00:00".into();
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![sparse],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Movie</dd>"),
+        "{html}"
+    );
+    for omitted in [
+        "<dt>Series</dt>",
+        "<dt>Episode</dt>",
+        "<dt>Author</dt>",
+        "<dt>Authors</dt>",
+        "<dt>Released</dt>",
+        "<dt>Runtime</dt>",
+        "<dt>Rating</dt>",
+        "<dt>Source</dt>",
+        "<dt>Added</dt>",
+    ] {
+        assert!(!html.contains(omitted), "unexpected {omitted} in {html}");
+    }
+}

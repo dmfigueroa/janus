@@ -4,6 +4,7 @@
 //! the page and fragment markup shared by web responses. It has no Axum or
 //! database dependency, so behavior is exercised directly from snapshots.
 
+mod details;
 mod focus;
 
 use super::dialog::WatchlistForm;
@@ -219,6 +220,7 @@ struct Row {
     has_parent: bool,
     remove: RemovalLabels,
     move_parent: &'static str,
+    details: Vec<details::DetailField>,
 }
 
 impl Row {
@@ -257,6 +259,7 @@ impl Row {
             has_parent: item.parent_id.as_deref().is_some_and(|id| !id.is_empty()),
             remove: RemovalLabels::for_media_type(item.media_type),
             move_parent: super::move_web::parent_label(item.media_type),
+            details: details::fields_for_item(item),
         }
     }
 }

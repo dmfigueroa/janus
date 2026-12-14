@@ -341,7 +341,7 @@ button.watchlist-actions-trigger {
   }
 }
 
-.watchlist button:active:not(:disabled, .reorder-handle) {
+.watchlist button:active:not(:disabled, .reorder-handle, .index-pick, .queue-pick) {
   transform: scale(var(--press-scale));
 }
 

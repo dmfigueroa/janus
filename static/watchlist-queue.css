@@ -190,16 +190,49 @@ watchlist-view .filter-button[aria-pressed="true"] {
     display: none;
   }
 
-  .index-pick[aria-expanded="true"] + .timeline-art {
-    display: grid;
-    place-items: center;
-    flex: none;
-    inline-size: min(24%, var(--size-10));
-    aspect-ratio: 2 / 3;
+  article {
+    display: block;
+    padding: 0;
   }
 
-  .index-pick[aria-expanded="true"] + .episode {
-    aspect-ratio: 16 / 9;
+  .index-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--size-2);
+    padding: var(--size-2);
+    padding-inline-end: calc(var(--control-size-lg) + var(--size-2));
+    border-radius: inherit;
+    transition: background-color var(--motion-duration) ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .index-header:has(.index-pick:hover) {
+      background: color-mix(in srgb, var(--accent) 5%, transparent);
+    }
+  }
+
+  .index-pick {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline-end: var(--size-2);
+  }
+
+  .index-chevron {
+    inline-size: var(--size-4);
+    block-size: var(--size-4);
+    flex-shrink: 0;
+    margin-inline: calc((var(--control-size-lg) - var(--size-4)) / 2);
+    color: var(--accent-fg);
+    pointer-events: none;
+    transition: rotate var(--duration-motion) var(--ease-out);
+  }
+
+  .index-pick[aria-expanded="true"] .index-chevron {
+    rotate: 180deg;
   }
 
   .item-content {
@@ -207,22 +240,98 @@ watchlist-view .filter-button[aria-pressed="true"] {
     pointer-events: none;
   }
 
-  .index-pick::after {
-    content: "+";
-    position: absolute;
-    inset-inline-end: var(--size-2);
-    inset-block-start: 50%;
-    transform: translateY(-50%);
-    color: var(--accent-fg);
-    font-size: var(--font-size-3);
+  .index-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    content-visibility: hidden;
+    visibility: hidden;
+    opacity: 0;
+    contain: layout;
+    transition-property: grid-template-rows, opacity, visibility, content-visibility;
+    transition-duration: var(--duration-motion);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
   }
 
-  .index-pick[aria-expanded="true"]::after {
-    content: "−";
+  article:has(> .index-header > .index-pick[aria-expanded="true"]) > .index-panel {
+    grid-template-rows: 1fr;
+    content-visibility: visible;
+    visibility: visible;
+    opacity: 1;
   }
 
-  article {
-    padding-inline-end: var(--size-7);
+  @media (prefers-reduced-motion: reduce) {
+    .index-chevron {
+      transition: none;
+    }
+
+    .index-panel {
+      transition-property: opacity, visibility, content-visibility;
+      transition-duration: 0s;
+    }
+  }
+
+  .index-panel-inner {
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .index-panel-body {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--size-3);
+    padding: var(--size-2) var(--size-2) var(--size-3);
+    border-block-start: var(--border-size-1) solid var(--border);
+  }
+
+  .index-panel-body .timeline-art {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: min(26%, var(--size-10));
+    aspect-ratio: 2 / 3;
+    border: var(--border-size-1) solid var(--border);
+  }
+
+  .index-panel-body .timeline-art.episode {
+    inline-size: min(38%, var(--size-12));
+    aspect-ratio: 16 / 9;
+  }
+
+  .index-details {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+    gap: var(--size-2) var(--size-3);
+  }
+
+  .index-detail {
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--size-1) / 2);
+  }
+
+  .index-detail.is-wide {
+    grid-column: 1 / -1;
+  }
+
+  .index-detail dt {
+    font-size: var(--font-size-badge);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+
+  .index-detail dd {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-default);
+    overflow-wrap: anywhere;
   }
 
   @media (min-width: 48rem) {
@@ -267,6 +376,24 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 
   .index-pick {
+    display: none;
+  }
+
+  .index-header,
+  .index-panel,
+  .index-panel-inner,
+  .index-panel-body {
+    display: contents;
+  }
+
+  .index-panel {
+    content-visibility: visible;
+    visibility: visible;
+    opacity: 1;
+    transition: none;
+  }
+
+  .index-details {
     display: none;
   }
 

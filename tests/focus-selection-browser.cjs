@@ -53,6 +53,65 @@ async function assertFocusSurvivesMutations(page, baseURL) {
   assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
 }
 
+async function assertIndexAccordion(page, row) {
+  const trigger = row.locator(".index-pick");
+  const chevron = row.locator(".index-chevron");
+  const panel = row.locator(".index-panel");
+  const art = row.locator(".timeline-art");
+  const details = row.locator(".index-details");
+
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(await panel.evaluate((element) => element.inert), true);
+  assert.equal(await art.isVisible(), false);
+
+  const chevronBefore = await chevron.boundingBox();
+  assert.ok(chevronBefore && chevronBefore.width > 0 && chevronBefore.height > 0);
+
+  await trigger.click();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  assert.equal(await panel.evaluate((element) => element.inert), false);
+  await art.waitFor({ state: "visible" });
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+  await chevron.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+
+  assert.equal(await details.isVisible(), true);
+  const detailsText = await details.innerText();
+  assert.match(detailsText, /Movie/i);
+  assert.match(detailsText, /TMDB/i);
+  assert.match(detailsText, /January 1, 2020/i);
+  assert.equal(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    true,
+    "Expanded index row must not cause horizontal overflow at 390px",
+  );
+
+  const chevronExpanded = await chevron.boundingBox();
+  assert.ok(
+    Math.abs(chevronExpanded.x - chevronBefore.x) <= 0.5 &&
+      Math.abs(chevronExpanded.y - chevronBefore.y) <= 0.5,
+    `Index chevron shifted on expand: (${chevronBefore.x}, ${chevronBefore.y}) -> (${chevronExpanded.x}, ${chevronExpanded.y})`,
+  );
+
+  await page.mouse.click(
+    chevronBefore.x + chevronBefore.width / 2,
+    chevronBefore.y + chevronBefore.height / 2,
+  );
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(await panel.evaluate((element) => element.inert), true);
+  await art.waitFor({ state: "hidden" });
+
+  const chevronCollapsed = await chevron.boundingBox();
+  assert.ok(
+    Math.abs(chevronCollapsed.x - chevronBefore.x) <= 0.5 &&
+      Math.abs(chevronCollapsed.y - chevronBefore.y) <= 0.5,
+    `Index chevron shifted on collapse: (${chevronBefore.x}, ${chevronBefore.y}) -> (${chevronCollapsed.x}, ${chevronCollapsed.y})`,
+  );
+}
+
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
   test(`${browserName}: Index and Reel share a 1600-item timeline and remember the view across lists`, async () => {
     const server = await startServer({ timelineItems: 1600 });
@@ -73,11 +132,7 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       const row = page.locator('[data-item-id="10024"]');
       const art = row.locator(".timeline-art");
       assert.equal(await index.getAttribute("aria-pressed"), "true");
-      assert.equal(await art.isVisible(), false);
-      await row.locator(".index-pick").click();
-      assert.equal(await art.isVisible(), true);
-      await row.locator(".index-pick").click();
-      assert.equal(await art.isVisible(), false);
+      await assertIndexAccordion(page, row);
       await reel.click();
       assert.equal(await art.isVisible(), true);
       await page.reload();

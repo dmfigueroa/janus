@@ -45,8 +45,13 @@ class WatchlistView extends HTMLElement {
 }
 
 function toggleIndex({ target }) {
-  if (!target.matches(".index-pick")) return;
-  target.setAttribute("aria-expanded", String(target.getAttribute("aria-expanded") !== "true"));
+  const button = target instanceof Element ? target.closest(".index-pick") : null;
+  if (!button) return;
+  const expanded = button.getAttribute("aria-expanded") !== "true";
+  button.setAttribute("aria-expanded", String(expanded));
+  const panelId = button.getAttribute("aria-controls");
+  const panel = panelId ? document.getElementById(panelId) : null;
+  if (panel) panel.inert = !expanded;
 }
 
 function openReel({ detail, target }) {
