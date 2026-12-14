@@ -4,7 +4,9 @@
 //! Inserts and updates preserve v1's lifecycle defaults and Drizzle's
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
-use super::storage::{immediate, next_rotation_position, update_watchlists};
+use super::storage::{
+    immediate, next_rotation_position, read_next_rotation_position, update_watchlists,
+};
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
@@ -62,18 +64,21 @@ impl Watchlists {
     /// # Errors
     /// Returns database failures, including lock contention and failed commits.
     pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
-        let transaction = self.0.begin().await?;
+        let transaction = self.0.begin_with_options(immediate()).await?;
+        let position = read_next_rotation_position(&transaction).await?;
         let mut columns = vec![
             watchlists::Column::Name,
             watchlists::Column::Description,
             watchlists::Column::UpdatedAt,
             watchlists::Column::LastWatchedAt,
+            watchlists::Column::RotationEntryPosition,
         ];
         let mut exprs: Vec<SimpleExpr> = vec![
             Expr::val(input.name),
             Expr::val(input.description),
             Expr::current_timestamp(),
-            next_rotation_position(),
+            Expr::val(position.clone()),
+            Expr::val(position),
         ];
         if let Some(mode) = input.item_order_mode {
             columns.push(watchlists::Column::ItemOrderMode);

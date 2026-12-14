@@ -28,8 +28,9 @@ impl CooldownCutoff {
 
 impl WatchlistRecord {
     pub(crate) fn is_cooling_down(&self, cutoff: &CooldownCutoff) -> bool {
-        self.last_watched_at
-            .as_deref()
-            .is_some_and(|position| position > cutoff.0.as_str())
+        self.last_watched_at.as_deref().is_some_and(|position| {
+            self.rotation_entry_position.as_deref() != Some(position)
+                && position > cutoff.0.as_str()
+        })
     }
 }

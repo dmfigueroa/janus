@@ -17,22 +17,26 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 
 impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
+    fn empty() -> Self {
+        Self(std::env::temp_dir().join(format!(
             "janus-v2-lineups-web-{}-{}.db",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        )))
+    }
+
+    fn v1() -> Self {
+        let fixture = Self::empty();
         let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/tests/create_v1_fixture.cjs"
             ))
-            .arg(&path)
+            .arg(&fixture.0)
             .status()
             .unwrap();
         assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
+        fixture
     }
 }
 
@@ -1036,4 +1040,112 @@ async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
             .await
             .contains("No eligible watchlists in this lineup.")
     );
+}
+
+#[tokio::test]
+async fn new_watchlist_appears_immediately_on_watch_now_cools_on_skip_and_returns_on_undo() {
+    let fixture = Fixture::empty();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    let app = janus_v2::database_router(database);
+
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"name":"Fresh Picks","description":""}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let created: serde_json::Value = serde_json::from_str(&text(created).await).unwrap();
+    let watchlist_id = created["watchlist"]["id"].as_i64().unwrap();
+
+    let added = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/search/add")
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "watchlistId": watchlist_id,
+                        "provider": "custom",
+                        "providerId": "custom-fresh-1",
+                        "mediaType": "movie",
+                        "title": "Arrival"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added.status(), StatusCode::OK);
+    let item_id = lists.detail(watchlist_id).await.unwrap().unwrap().items[0].id;
+
+    let initial = watch_now_page(&app, "/").await;
+    assert!(initial.contains("Fresh Picks"), "{initial}");
+    assert!(initial.contains("Arrival"), "{initial}");
+    assert!(!initial.contains("lineup-empty-state"), "{initial}");
+
+    let rotated = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/watchlists/{watchlist_id}/rotate"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .header("hx-current-url", "http://localhost/")
+                .body(Body::from(format!(
+                    "surface=watch-now&itemId={item_id}&action=skip"
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::OK);
+    let rotated_html = text(rotated).await;
+    assert!(
+        rotated_html.contains("lineup-empty-state"),
+        "{rotated_html}"
+    );
+    assert!(!rotated_html.contains("Arrival"), "{rotated_html}");
+    assert!(rotated_html.contains(">Undo<"), "{rotated_html}");
+    assert!(
+        watch_now_page(&app, "/")
+            .await
+            .contains("lineup-empty-state")
+    );
+
+    let undone = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/watchlists/{watchlist_id}/undo"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .header("hx-current-url", "http://localhost/")
+                .body(Body::from(undo_form(&rotated_html)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), StatusCode::OK);
+    let undone_html = text(undone).await;
+    assert!(undone_html.contains("Fresh Picks"), "{undone_html}");
+    assert!(undone_html.contains("Arrival"), "{undone_html}");
+    let reloaded = watch_now_page(&app, "/").await;
+    assert!(reloaded.contains("Fresh Picks"), "{reloaded}");
+    assert!(reloaded.contains("Arrival"), "{reloaded}");
 }

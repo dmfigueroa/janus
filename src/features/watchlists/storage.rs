@@ -54,6 +54,17 @@ pub(super) fn next_rotation_position() -> SimpleExpr {
         .into()
 }
 
+pub(super) async fn read_next_rotation_position<C: ConnectionTrait>(
+    database: &C,
+) -> Result<String, DbErr> {
+    let select = Query::select().expr(next_rotation_position()).to_owned();
+    let row = database
+        .query_one(&select)
+        .await?
+        .ok_or_else(|| DbErr::Custom("Missing next rotation position".to_owned()))?;
+    row.try_get_by_index(0)
+}
+
 pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {
     watchlists::Entity::update_many()
         .col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())

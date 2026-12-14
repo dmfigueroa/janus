@@ -96,6 +96,7 @@ async fn web_create_json_stores_release_defaults_and_timestamps() {
     assert!(record.paused_at.is_none());
     let rotation = record.last_watched_at.as_deref().unwrap();
     assert_eq!(rotation.len(), 23, "{rotation}");
+    assert_eq!(record.rotation_entry_position.as_deref(), Some(rotation));
     assert_eq!(record.item_order_mode, janus_v2::ItemOrderMode::Release);
     assert_eq!(schema, schema_snapshot(&lists.0).await);
 }
@@ -638,6 +639,11 @@ async fn mcp_create_watchlists_ordered_batch_outcomes() {
     assert_eq!(
         detail.watchlist.watchlist.item_order_mode,
         janus_v2::ItemOrderMode::Custom
+    );
+    assert!(detail.watchlist.watchlist.last_watched_at.is_some());
+    assert_eq!(
+        detail.watchlist.watchlist.rotation_entry_position,
+        detail.watchlist.watchlist.last_watched_at
     );
 }
 

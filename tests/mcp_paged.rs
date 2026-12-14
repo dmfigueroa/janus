@@ -41,6 +41,7 @@ fn summary() -> WatchlistSummary {
             created_at: "2020-01-01 00:00:00".into(),
             updated_at: None,
             last_watched_at: None,
+            rotation_entry_position: None,
             last_item_added_at: None,
             paused_at: None,
         },
