@@ -1,6 +1,6 @@
 export class WatchlistReorderGroups {
   static containers(watchlist) {
-    return [watchlist, ...watchlist.querySelectorAll("details")];
+    return [watchlist, ...watchlist.querySelectorAll(":scope > details")];
   }
 
   static initialize(watchlist) {

@@ -341,7 +341,7 @@ button.watchlist-actions-trigger {
   }
 }
 
-.watchlist button:active:not(:disabled, .reorder-handle, .index-pick, .queue-pick) {
+.watchlist button:active:not(:disabled, .reorder-handle, .queue-pick) {
   transform: scale(var(--press-scale));
 }
 
@@ -471,7 +471,7 @@ button.watchlist-actions-trigger {
     gap: var(--size-1);
   }
 
-  summary {
+  .watched-run > summary {
     display: inline-flex;
     align-items: center;
     gap: var(--size-2);
@@ -486,17 +486,17 @@ button.watchlist-actions-trigger {
     transition: background-color var(--motion-duration) ease;
   }
 
-  summary::-webkit-details-marker {
+  .watched-run > summary::-webkit-details-marker {
     display: none;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    summary:hover {
+    .watched-run > summary:hover {
       background: var(--bg-subtle);
     }
   }
 
-  summary:active {
+  .watched-run > summary:active {
     background: var(--bg-subtle);
   }
 
@@ -505,7 +505,7 @@ button.watchlist-actions-trigger {
     transition: transform var(--motion-duration) var(--ease-out);
   }
 
-  details[open] > summary .watched-run-chevron {
+  details.watched-run[open] > summary .watched-run-chevron {
     transform: rotate(90deg);
   }
 
@@ -513,11 +513,11 @@ button.watchlist-actions-trigger {
     display: none;
   }
 
-  details[open] > summary .watched-run-label.is-collapsed {
+  details.watched-run[open] > summary .watched-run-label.is-collapsed {
     display: none;
   }
 
-  details[open] > summary .watched-run-label.is-expanded {
+  details.watched-run[open] > summary .watched-run-label.is-expanded {
     display: inline;
   }
 

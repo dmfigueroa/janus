@@ -44,16 +44,6 @@ class WatchlistView extends HTMLElement {
   }
 }
 
-function toggleIndex({ target }) {
-  const button = target instanceof Element ? target.closest(".index-pick") : null;
-  if (!button) return;
-  const expanded = button.getAttribute("aria-expanded") !== "true";
-  button.setAttribute("aria-expanded", String(expanded));
-  const panelId = button.getAttribute("aria-controls");
-  const panel = panelId ? document.getElementById(panelId) : null;
-  if (panel) panel.inert = !expanded;
-}
-
 function openReel({ detail, target }) {
   if (view !== "reel" || target.id !== "queue-focus") return;
   if (detail.requestConfig?.elt?.matches(".queue-pick")) {
@@ -63,5 +53,4 @@ function openReel({ detail, target }) {
 
 const { signal } = createPageController();
 customElements.define("watchlist-view", WatchlistView);
-document.addEventListener("click", toggleIndex, { signal });
 document.addEventListener("htmx:afterSwap", openReel, { signal });

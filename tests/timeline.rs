@@ -420,6 +420,23 @@ fn reel_prefixes_numeric_custom_episodes() {
     assert!(html.contains(r#"<span class="reel-label">Ep. 23</span>"#));
 }
 
+fn assert_detail_pair(html: &str, label: &str, value: &str, wide: bool) {
+    let class = if wide {
+        "index-detail is-wide"
+    } else {
+        "index-detail"
+    };
+    let compact: String = html
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("");
+    let expected =
+        format!(r#"<div class="{class}"><dt>{label}</dt><dd dir="auto">{value}</dd></div>"#);
+    assert!(compact.contains(&expected), "missing {expected} in {html}");
+}
+
 #[test]
 fn movie_accordion_renders_release_runtime_rating_source_and_added_details() {
     let mut movie = item(1, "Arrival", Some("2016-11-11"), false);
@@ -432,35 +449,17 @@ fn movie_accordion_renders_release_runtime_rating_source_and_added_details() {
         vec![movie],
         &TimelineFilters::default(),
     ));
-    assert!(html.contains(r#"aria-controls="index-panel-1""#), "{html}");
     assert!(
-        html.contains(r#"<div class="index-panel" id="index-panel-1" inert>"#),
+        html.contains(r#"<details class="index-accordion">"#),
         "{html}"
     );
-    assert!(
-        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Movie</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Released</dt>\n              <dd dir=\"auto\">November 11, 2016</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Runtime</dt>\n              <dd dir=\"auto\">1h 56m</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">7.6 / 10</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">TMDB</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Added</dt>\n              <dd dir=\"auto\">March 5, 2024</dd>"),
-        "{html}"
-    );
+    assert!(html.contains(r#"<summary class="index-pick">"#), "{html}");
+    assert_detail_pair(&html, "Type", "Movie", false);
+    assert_detail_pair(&html, "Released", "November 11, 2016", false);
+    assert_detail_pair(&html, "Runtime", "1h 56m", false);
+    assert_detail_pair(&html, "Rating", "7.6 / 10", false);
+    assert_detail_pair(&html, "Source", "TMDB", false);
+    assert_detail_pair(&html, "Added", "March 5, 2024", false);
 }
 
 #[test]
@@ -477,30 +476,12 @@ fn episode_accordion_renders_series_spelled_sequence_aired_runtime_and_rating() 
         vec![episode],
         &TimelineFilters::default(),
     ));
-    assert!(
-        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Episode</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<div class=\"index-detail is-wide\">\n              <dt>Series</dt>\n              <dd dir=\"auto\">Breaking Bad</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Episode</dt>\n              <dd dir=\"auto\">Season 5, Episode 14</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Aired</dt>\n              <dd dir=\"auto\">September 15, 2013</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Runtime</dt>\n              <dd dir=\"auto\">47m</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">9.9 / 10</dd>"),
-        "{html}"
-    );
+    assert_detail_pair(&html, "Series", "Breaking Bad", true);
+    assert_detail_pair(&html, "Type", "Episode", false);
+    assert_detail_pair(&html, "Episode", "Season 5, Episode 14", false);
+    assert_detail_pair(&html, "Aired", "September 15, 2013", false);
+    assert_detail_pair(&html, "Runtime", "47m", false);
+    assert_detail_pair(&html, "Rating", "9.9 / 10", false);
 }
 
 #[test]
@@ -524,22 +505,15 @@ fn book_accordion_renders_untruncated_authors_published_rating_and_google_books_
         vec![book],
         &TimelineFilters::default(),
     ));
-    assert!(
-        html.contains("<div class=\"index-detail is-wide\">\n              <dt>Authors</dt>\n              <dd dir=\"auto\">Author One, Author Two, Author Three, Author Four, Author Five</dd>"),
-        "{html}"
+    assert_detail_pair(
+        &html,
+        "Authors",
+        "Author One, Author Two, Author Three, Author Four, Author Five",
+        true,
     );
-    assert!(
-        html.contains("<dt>Published</dt>\n              <dd dir=\"auto\">June 8, 2021</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Rating</dt>\n              <dd dir=\"auto\">8.4 / 10</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">Google Books</dd>"),
-        "{html}"
-    );
+    assert_detail_pair(&html, "Published", "June 8, 2021", false);
+    assert_detail_pair(&html, "Rating", "8.4 / 10", false);
+    assert_detail_pair(&html, "Source", "Google Books", false);
 }
 
 #[test]
@@ -571,50 +545,17 @@ fn game_comic_anime_and_manga_accordions_use_media_specific_labels() {
         vec![game, comic, anime, manga],
         &TimelineFilters::default(),
     ));
-    assert!(
-        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Game</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Released</dt>\n              <dd dir=\"auto\">February 24, 2017</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">RAWG</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Volume</dt>\n              <dd dir=\"auto\">Watchmen</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Issue</dt>\n              <dd dir=\"auto\">#1</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Published</dt>\n              <dd dir=\"auto\">September 1, 1986</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">ComicVine</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Episode</dt>\n              <dd dir=\"auto\">Episode 12</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">AniList</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Chapter</dt>\n              <dd dir=\"auto\">1</dd>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<dt>Source</dt>\n              <dd dir=\"auto\">MyAnimeList</dd>"),
-        "{html}"
-    );
+    assert_detail_pair(&html, "Type", "Game", false);
+    assert_detail_pair(&html, "Released", "February 24, 2017", false);
+    assert_detail_pair(&html, "Source", "RAWG", false);
+    assert_detail_pair(&html, "Volume", "Watchmen", true);
+    assert_detail_pair(&html, "Issue", "#1", false);
+    assert_detail_pair(&html, "Published", "September 1, 1986", false);
+    assert_detail_pair(&html, "Source", "ComicVine", false);
+    assert_detail_pair(&html, "Episode", "Episode 12", false);
+    assert_detail_pair(&html, "Source", "AniList", false);
+    assert_detail_pair(&html, "Chapter", "1", false);
+    assert_detail_pair(&html, "Source", "MyAnimeList", false);
 }
 
 #[test]
@@ -629,10 +570,7 @@ fn accordion_omits_absent_and_invalid_optional_fields() {
         vec![sparse],
         &TimelineFilters::default(),
     ));
-    assert!(
-        html.contains("<dt>Type</dt>\n              <dd dir=\"auto\">Movie</dd>"),
-        "{html}"
-    );
+    assert_detail_pair(&html, "Type", "Movie", false);
     for omitted in [
         "<dt>Series</dt>",
         "<dt>Episode</dt>",

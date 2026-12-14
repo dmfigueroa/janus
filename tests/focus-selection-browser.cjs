@@ -54,28 +54,23 @@ async function assertFocusSurvivesMutations(page, baseURL) {
 }
 
 async function assertIndexAccordion(page, row) {
-  const trigger = row.locator(".index-pick");
+  const accordion = row.locator("details.index-accordion");
+  const trigger = row.locator("summary.index-pick");
   const chevron = row.locator(".index-chevron");
-  const panel = row.locator(".index-panel");
   const art = row.locator(".timeline-art");
   const details = row.locator(".index-details");
 
-  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-  assert.equal(await panel.evaluate((element) => element.inert), true);
+  assert.equal(await accordion.evaluate((element) => element.open), false);
   assert.equal(await art.isVisible(), false);
 
   const chevronBefore = await chevron.boundingBox();
   assert.ok(chevronBefore && chevronBefore.width > 0 && chevronBefore.height > 0);
 
   await trigger.click();
-  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
-  assert.equal(await panel.evaluate((element) => element.inert), false);
+  assert.equal(await accordion.evaluate((element) => element.open), true);
   await art.waitFor({ state: "visible" });
-  await panel.evaluate((element) =>
-    Promise.all(element.getAnimations().map((animation) => animation.finished)),
-  );
-  await chevron.evaluate((element) =>
-    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  await accordion.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
   );
 
   assert.equal(await details.isVisible(), true);
@@ -100,8 +95,7 @@ async function assertIndexAccordion(page, row) {
     chevronBefore.x + chevronBefore.width / 2,
     chevronBefore.y + chevronBefore.height / 2,
   );
-  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-  assert.equal(await panel.evaluate((element) => element.inert), true);
+  assert.equal(await accordion.evaluate((element) => element.open), false);
   await art.waitFor({ state: "hidden" });
 
   const chevronCollapsed = await chevron.boundingBox();

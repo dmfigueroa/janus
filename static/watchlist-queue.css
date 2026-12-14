@@ -7,7 +7,7 @@
     opacity: 1;
   }
 
-  :is(.queue-pick, .index-pick) {
+  .queue-pick {
     position: absolute;
     inset: 0;
     display: block;
@@ -18,7 +18,7 @@
     cursor: pointer;
   }
 
-  :is(.queue-pick, .index-pick):focus-visible {
+  .queue-pick:focus-visible {
     outline-offset: calc(var(--border-size-2) * -1);
   }
 
@@ -186,6 +186,9 @@ watchlist-view .filter-button[aria-pressed="true"] {
 }
 
 .watchlist-toolbar:not(:has([value="reel"][aria-pressed="true"])) ~ .watchlist-queue .timeline {
+  --index-handle-space: calc(var(--size-7) + var(--size-2));
+  --index-controls-space: calc(var(--control-size-lg) + var(--status-control-size) + 1.25rem);
+
   .queue-pick {
     display: none;
   }
@@ -195,85 +198,97 @@ watchlist-view .filter-button[aria-pressed="true"] {
     padding: 0;
   }
 
-  .index-header {
-    position: relative;
+  .reorder-handle {
+    position: absolute;
+    inset-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-7)) / 2);
+    inset-inline-start: var(--size-2);
+  }
+
+  .item-controls {
+    position: absolute;
+    inset-block-start: var(--size-2);
+    inset-inline-end: calc(var(--control-size-lg) + var(--size-2));
+    min-block-size: var(--control-size-lg);
+  }
+
+  .index-accordion {
+    display: block;
+    border-radius: inherit;
+  }
+
+  .index-pick {
     display: flex;
     align-items: center;
     gap: var(--size-2);
+    min-block-size: calc(var(--control-size-lg) + var(--size-2) * 2);
     padding: var(--size-2);
-    padding-inline-end: calc(var(--control-size-lg) + var(--size-2));
     border-radius: inherit;
+    list-style: none;
+    cursor: pointer;
     transition: background-color var(--motion-duration) ease;
   }
 
+  .index-pick::-webkit-details-marker {
+    display: none;
+  }
+
+  .index-pick:focus-visible {
+    outline-offset: calc(var(--border-size-2) * -1);
+  }
+
+  article:has(> .reorder-handle) .index-pick {
+    padding-inline-start: calc(var(--size-2) + var(--index-handle-space));
+  }
+
   @media (hover: hover) and (pointer: fine) {
-    .index-header:has(.index-pick:hover) {
+    .index-pick:hover {
       background: color-mix(in srgb, var(--accent) 5%, transparent);
     }
   }
 
-  .index-pick {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding-inline-end: var(--size-2);
-  }
-
   .index-chevron {
+    align-self: start;
     inline-size: var(--size-4);
     block-size: var(--size-4);
     flex-shrink: 0;
     margin-inline: calc((var(--control-size-lg) - var(--size-4)) / 2);
+    margin-block: calc((var(--control-size-lg) - var(--size-4)) / 2);
     color: var(--accent-fg);
     pointer-events: none;
-    transition: rotate var(--duration-motion) var(--ease-out);
   }
 
-  .index-pick[aria-expanded="true"] .index-chevron {
+  .index-accordion[open] > .index-pick .index-chevron {
     rotate: 180deg;
   }
 
   .item-content {
     gap: 0;
-    pointer-events: none;
+    padding-inline-end: var(--index-controls-space);
   }
 
-  .index-panel {
-    display: grid;
-    grid-template-rows: 0fr;
-    content-visibility: hidden;
-    visibility: hidden;
-    opacity: 0;
+  .index-accordion::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
     contain: layout;
-    transition-property: grid-template-rows, opacity, visibility, content-visibility;
-    transition-duration: var(--duration-motion);
-    transition-timing-function: var(--ease-out);
-    transition-behavior: allow-discrete;
-  }
-
-  article:has(> .index-header > .index-pick[aria-expanded="true"]) > .index-panel {
-    grid-template-rows: 1fr;
-    content-visibility: visible;
-    visibility: visible;
     opacity: 1;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .index-chevron {
-      transition: none;
-    }
-
-    .index-panel {
-      transition-property: opacity, visibility, content-visibility;
-      transition-duration: 0s;
-    }
+  .index-accordion:not([open])::details-content {
+    block-size: 0;
+    opacity: 0;
   }
 
-  .index-panel-inner {
-    min-block-size: 0;
-    overflow: hidden;
+  @media (prefers-reduced-motion: no-preference) {
+    .index-chevron {
+      transition: rotate var(--duration-motion) var(--ease-out);
+    }
+
+    .index-accordion::details-content {
+      transition:
+        block-size var(--duration-motion) var(--ease-out),
+        opacity var(--duration-motion) var(--ease-out),
+        content-visibility var(--duration-motion) allow-discrete;
+    }
   }
 
   .index-panel-body {
@@ -334,6 +349,21 @@ watchlist-view .filter-button[aria-pressed="true"] {
     overflow-wrap: anywhere;
   }
 
+  @media (max-width: 30rem) {
+    --index-handle-space: calc(var(--size-6) + var(--size-2));
+    --index-controls-space: calc(var(--control-size) + var(--status-control-size) + var(--size-2));
+
+    .reorder-handle {
+      inset-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-6)) / 2);
+    }
+  }
+
+  @media (max-width: 30rem) and (pointer: coarse) {
+    --index-controls-space: calc(
+      var(--control-size-lg) + var(--status-control-size) + var(--size-2)
+    );
+  }
+
   @media (min-width: 48rem) {
     .item-content {
       display: grid;
@@ -365,7 +395,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 
   > :not(article),
-  summary {
+  .watched-run > summary {
     grid-column: 1 / -1;
   }
 
@@ -375,24 +405,37 @@ watchlist-view .filter-button[aria-pressed="true"] {
     gap: var(--size-3);
   }
 
+  .index-accordion {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
   .index-pick {
+    display: block;
+    list-style: none;
+    padding: 0;
+    pointer-events: none;
+  }
+
+  .index-pick::-webkit-details-marker {
     display: none;
   }
 
-  .index-header,
-  .index-panel,
-  .index-panel-inner,
+  .index-accordion::details-content {
+    display: block;
+    content-visibility: visible;
+    block-size: auto;
+    overflow: visible;
+    contain: none;
+    transition: none;
+  }
+
   .index-panel-body {
     display: contents;
   }
 
-  .index-panel {
-    content-visibility: visible;
-    visibility: visible;
-    opacity: 1;
-    transition: none;
-  }
-
+  .index-chevron,
   .index-details {
     display: none;
   }
