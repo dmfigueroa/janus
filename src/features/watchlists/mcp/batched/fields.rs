@@ -71,6 +71,46 @@ pub(super) fn present_text<'a>(
     }
 }
 
+pub(super) fn present_string_list(
+    object: &Map<String, Value>,
+    key: &str,
+) -> Result<FieldPatch<Vec<String>>, ShapeError> {
+    match object.get(key) {
+        None => Ok(FieldPatch::Keep),
+        Some(Value::Null) => Ok(FieldPatch::Clear),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or(ShapeError))
+            .collect::<Result<Vec<_>, _>>()
+            .map(FieldPatch::Replace),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+pub(super) fn present_nullable_integer(
+    object: &Map<String, Value>,
+    key: &str,
+) -> Result<FieldPatch<i64>, ShapeError> {
+    match object.get(key) {
+        None => Ok(FieldPatch::Keep),
+        Some(Value::Null) => Ok(FieldPatch::Clear),
+        Some(Value::Number(number)) => number.as_i64().map(FieldPatch::Replace).ok_or(ShapeError),
+        Some(_) => Err(ShapeError),
+    }
+}
+
+pub(super) fn present_nullable_number(
+    object: &Map<String, Value>,
+    key: &str,
+) -> Result<FieldPatch<f64>, ShapeError> {
+    match object.get(key) {
+        None => Ok(FieldPatch::Keep),
+        Some(Value::Null) => Ok(FieldPatch::Clear),
+        Some(Value::Number(number)) => number.as_f64().map(FieldPatch::Replace).ok_or(ShapeError),
+        Some(_) => Err(ShapeError),
+    }
+}
+
 pub(super) fn present_bool(
     object: &Map<String, Value>,
     key: &str,

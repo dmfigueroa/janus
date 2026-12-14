@@ -1,11 +1,22 @@
+mod parse;
+mod spec;
+
 pub use super::item_metadata::WatchlistItemChanges;
-use super::item_metadata::{ItemMetadataError, ItemTitle, PosterPath, ReleaseDate};
-use super::{FieldPatch, WatchlistItem};
+pub use spec::MediaEditSpec;
+
+use super::item_metadata::{PosterPath, format_vote_average};
+use super::{FieldPatch, MediaType, WatchlistItem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {
     Title,
+    ParentTitle,
+    Authors,
+    Season,
+    Episode,
     ReleaseDate,
+    Runtime,
+    VoteAverage,
     PosterPath,
 }
 
@@ -16,13 +27,35 @@ pub enum ItemEditEncoding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthorsDraft {
+    Text(String),
+    List(Vec<String>),
+}
+
+impl AuthorsDraft {
+    pub fn display_value(&self) -> String {
+        match self {
+            Self::Text(text) => text.clone(),
+            Self::List(values) => values.join("\n"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemEditForm {
     pub watchlist_id: i64,
     pub item_id: i64,
     pub action: String,
+    pub spec: MediaEditSpec,
     pub item_title: String,
     pub title: String,
+    pub parent_title: String,
+    pub authors: String,
+    pub season: String,
+    pub episode: String,
     pub release_date: String,
+    pub runtime: String,
+    pub vote_average: String,
     pub poster_path: String,
     pub poster_preview_url: Option<String>,
     pub error: Option<String>,
@@ -37,9 +70,23 @@ impl ItemEditForm {
             watchlist_id: item.watchlist_id,
             item_id: item.id,
             action: format!("/watchlists/{}/items/{}", item.watchlist_id, item.id),
+            spec: MediaEditSpec::for_media_type(item.media_type),
             item_title: item.title.clone(),
             title: item.title.clone(),
+            parent_title: item.parent_title.clone().unwrap_or_default(),
+            authors: item.authors.as_deref().unwrap_or(&[]).join("\n"),
+            season: item
+                .season
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+            episode: item.episode.clone().unwrap_or_default(),
             release_date: item.release_date.clone().unwrap_or_default(),
+            runtime: item
+                .runtime
+                .filter(|&value| value > 0)
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+            vote_average: format_vote_average(item.vote_average),
             poster_path,
             poster_preview_url,
             error: None,
@@ -52,9 +99,16 @@ impl ItemEditForm {
             watchlist_id,
             item_id,
             action: format!("/watchlists/{watchlist_id}/items/{item_id}"),
+            spec: MediaEditSpec::for_media_type(MediaType::Movie),
             item_title: String::new(),
             title: String::new(),
+            parent_title: String::new(),
+            authors: String::new(),
+            season: String::new(),
+            episode: String::new(),
             release_date: String::new(),
+            runtime: String::new(),
+            vote_average: String::new(),
             poster_path: String::new(),
             poster_preview_url: None,
             error: Some(ItemEditFailure::NotFound.message().into()),
@@ -66,21 +120,92 @@ impl ItemEditForm {
         self.invalid_field == Some(ItemInvalidField::Title)
     }
 
+    pub fn parent_title_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::ParentTitle)
+    }
+
+    pub fn authors_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::Authors)
+    }
+
+    pub fn season_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::Season)
+    }
+
+    pub fn episode_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::Episode)
+    }
+
     pub fn release_date_invalid(&self) -> bool {
         self.invalid_field == Some(ItemInvalidField::ReleaseDate)
     }
 
+    pub fn runtime_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::Runtime)
+    }
+
+    pub fn vote_average_invalid(&self) -> bool {
+        self.invalid_field == Some(ItemInvalidField::VoteAverage)
+    }
+
     pub fn poster_invalid(&self) -> bool {
         self.invalid_field == Some(ItemInvalidField::PosterPath)
+    }
+
+    pub fn show_sequence_row(&self) -> bool {
+        self.spec.season && self.spec.episode_label.is_some()
+    }
+
+    pub fn show_metrics_row(&self) -> bool {
+        self.spec.runtime && self.spec.rating
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemEditInput {
     pub title: FieldPatch<String>,
+    pub parent_title: FieldPatch<String>,
+    pub authors: FieldPatch<AuthorsDraft>,
+    pub season: FieldPatch<String>,
+    pub episode: FieldPatch<String>,
     pub release_date: FieldPatch<String>,
+    pub runtime: FieldPatch<String>,
+    pub vote_average: FieldPatch<String>,
     pub poster_path: FieldPatch<String>,
     pub encoding: ItemEditEncoding,
+}
+
+impl ItemEditInput {
+    pub fn form() -> Self {
+        Self {
+            encoding: ItemEditEncoding::Form,
+            ..Self::default()
+        }
+    }
+
+    pub fn json() -> Self {
+        Self {
+            encoding: ItemEditEncoding::Json,
+            ..Self::default()
+        }
+    }
+}
+
+impl Default for ItemEditInput {
+    fn default() -> Self {
+        Self {
+            title: FieldPatch::Keep,
+            parent_title: FieldPatch::Keep,
+            authors: FieldPatch::Keep,
+            season: FieldPatch::Keep,
+            episode: FieldPatch::Keep,
+            release_date: FieldPatch::Keep,
+            runtime: FieldPatch::Keep,
+            vote_average: FieldPatch::Keep,
+            poster_path: FieldPatch::Keep,
+            encoding: ItemEditEncoding::Form,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,7 +232,7 @@ impl ItemEditFailure {
         }
     }
 
-    fn invalid_field(self) -> Option<ItemInvalidField> {
+    pub(super) fn invalid_field(self) -> Option<ItemInvalidField> {
         match self {
             Self::Validation(_, field) => field,
             Self::NotFound | Self::Internal => None,
@@ -134,7 +259,7 @@ pub fn submit(
     item: &WatchlistItem,
     input: &ItemEditInput,
 ) -> Result<WatchlistItemChanges, ItemEditRejection> {
-    parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
+    parse::parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
 }
 
 pub fn rejected(
@@ -144,96 +269,7 @@ pub fn rejected(
 ) -> ItemEditRejection {
     ItemEditRejection {
         failure,
-        form: Box::new(retained_form(item, input, failure)),
-    }
-}
-
-fn parse_changes(
-    item: &WatchlistItem,
-    input: &ItemEditInput,
-) -> Result<WatchlistItemChanges, ItemEditFailure> {
-    let title = match &input.title {
-        FieldPatch::Keep => None,
-        FieldPatch::Clear => {
-            return Err(ItemEditFailure::Validation(
-                ItemMetadataError::TitleRequired.message(),
-                Some(ItemInvalidField::Title),
-            ));
-        }
-        FieldPatch::Replace(raw) => Some(ItemTitle::parse(raw).map_err(|error| {
-            ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Title))
-        })?),
-    };
-
-    let release_date = parse_metadata(
-        &input.release_date,
-        input.encoding,
-        ItemInvalidField::ReleaseDate,
-        ReleaseDate::parse,
-    )?;
-    let poster_path = parse_metadata(
-        &input.poster_path,
-        input.encoding,
-        ItemInvalidField::PosterPath,
-        PosterPath::parse,
-    )?;
-
-    WatchlistItemChanges::new(item.watchlist_id, item.id, title, release_date, poster_path)
-        .map_err(|error| ItemEditFailure::Validation(error.message(), None))
-}
-
-fn parse_metadata<T>(
-    field: &FieldPatch<String>,
-    encoding: ItemEditEncoding,
-    invalid_field: ItemInvalidField,
-    parse: impl FnOnce(&str) -> Result<T, ItemMetadataError>,
-) -> Result<FieldPatch<T>, ItemEditFailure> {
-    match field.as_ref() {
-        FieldPatch::Replace(value) if encoding == ItemEditEncoding::Form && value.is_empty() => {
-            Ok(FieldPatch::Clear)
-        }
-        field => field.try_map(|value| {
-            parse(value)
-                .map_err(|error| ItemEditFailure::Validation(error.message(), Some(invalid_field)))
-        }),
-    }
-}
-
-fn retained_form(
-    item: &WatchlistItem,
-    input: &ItemEditInput,
-    failure: ItemEditFailure,
-) -> ItemEditForm {
-    let title = retained_value(&input.title, &item.title);
-    let release_date = retained_value(
-        &input.release_date,
-        item.release_date.as_deref().unwrap_or(""),
-    );
-    let poster_path = retained_value(
-        &input.poster_path,
-        item.poster_path.as_deref().unwrap_or(""),
-    );
-    let poster_preview_url = preview_url_for(&poster_path);
-
-    ItemEditForm {
-        watchlist_id: item.watchlist_id,
-        item_id: item.id,
-        action: format!("/watchlists/{}/items/{}", item.watchlist_id, item.id),
-        item_title: item.title.clone(),
-        title,
-        release_date,
-        poster_path,
-        poster_preview_url,
-        error: Some(failure.message().into()),
-        invalid_field: failure.invalid_field(),
-    }
-}
-
-fn retained_value(submitted: &FieldPatch<String>, stored: &str) -> String {
-    match submitted {
-        FieldPatch::Keep => stored.to_owned(),
-        FieldPatch::Clear => String::new(),
-        FieldPatch::Replace(value) => value.clone(),
+        form: Box::new(parse::retained_form(item, input, failure)),
     }
 }
 

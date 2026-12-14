@@ -8,7 +8,9 @@ pub(crate) use cooldown::CooldownCutoff;
 pub use delete::DeleteOutcome;
 pub use field_patch::FieldPatch;
 pub use item_metadata::{
-    ItemMetadataError, ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges,
+    EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle,
+    PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges,
+    format_vote_average,
 };
 pub use item_order::ItemOrderMode;
 pub use lifecycle::{

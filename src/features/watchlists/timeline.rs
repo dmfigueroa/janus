@@ -232,14 +232,15 @@ impl Row {
 
     fn from_item(item: &WatchlistItem, custom_order: bool) -> Self {
         let raw_date = item.release_date.clone().unwrap_or_default();
-        let (authors, authors_full) = if item.media_type == MediaType::Book {
-            item.authors
-                .as_deref()
-                .map(format_authors)
-                .unwrap_or_default()
-        } else {
-            (String::new(), String::new())
-        };
+        let (authors, authors_full) =
+            if matches!(item.media_type, MediaType::Book | MediaType::Manga) {
+                item.authors
+                    .as_deref()
+                    .map(format_authors)
+                    .unwrap_or_default()
+            } else {
+                (String::new(), String::new())
+            };
         Self {
             id: item.id,
             title: item.title.clone(),

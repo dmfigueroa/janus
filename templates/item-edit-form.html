@@ -10,16 +10,11 @@
   hx-indicator="#item-edit-form-pending"
   data-item-id="{{form.item_id}}"
   data-item-title="{{form.item_title}}"
-  {%
-  if
-  form.error.is_some()
-  %}aria-describedby="item-edit-form-error"
-  {%
-  endif
-  %}
+  {% if form.error.is_some() %}aria-describedby="item-edit-form-error"{% endif %}
 >
   <fieldset class="dialog-fields">
     <legend class="visually-hidden">Edit watchlist item</legend>
+    <p class="item-edit-media-type">{{form.spec.media_label}}</p>
     <div class="form-field">
       <label for="item-edit-title">Title</label>
       <input
@@ -30,25 +25,90 @@
         maxlength="250"
         autocomplete="off"
         required
-        {%
-        if
-        form.invalid_field.is_none()
-        ||
-        form.title_invalid()
-        %}autofocus{%
-        endif
-        %}
-        {%
-        if
-        form.title_invalid()
-        %}aria-invalid="true"
-        {%
-        endif
-        %}
+        {% if form.invalid_field.is_none() || form.title_invalid() %}autofocus{% endif %}
+        {% if form.title_invalid() %}aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
       />
     </div>
+    {% if let Some(label) = form.spec.parent_title_label %}
     <div class="form-field">
-      <label for="item-edit-release-date">Release date</label>
+      <label for="item-edit-parent-title">{{label}}</label>
+      <input
+        id="item-edit-parent-title"
+        name="parentTitle"
+        type="text"
+        value="{{form.parent_title}}"
+        placeholder="{{form.spec.parent_title_placeholder}}"
+        maxlength="250"
+        autocomplete="off"
+        {% if form.parent_title_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+      />
+    </div>
+    {% endif %}
+    {% if form.spec.authors %}
+    <div class="form-field">
+      <label for="item-edit-authors">Authors</label>
+      <textarea
+        id="item-edit-authors"
+        name="authors"
+        rows="2"
+        placeholder="e.g. Frank Herbert"
+        autocomplete="off"
+        aria-describedby="{% if form.authors_invalid() %}item-edit-authors-hint item-edit-form-error{% else %}item-edit-authors-hint{% endif %}"
+        {% if form.authors_invalid() %}autofocus aria-invalid="true"{% endif %}
+      >{{- form.authors -}}</textarea>
+      <p id="item-edit-authors-hint" class="form-field-hint">
+        Enter one author per line.
+      </p>
+    </div>
+    {% endif %}
+    {% if form.show_sequence_row() %}
+    <div class="form-field-row">
+      <div class="form-field">
+        <label for="item-edit-season">Season</label>
+        <input
+          id="item-edit-season"
+          name="season"
+          type="text"
+          value="{{form.season}}"
+          placeholder="e.g. 1"
+          inputmode="numeric"
+          autocomplete="off"
+          {% if form.season_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+        />
+      </div>
+      {% if let Some(label) = form.spec.episode_label %}
+      <div class="form-field">
+        <label for="item-edit-episode">{{label}}</label>
+        <input
+          id="item-edit-episode"
+          name="episode"
+          type="text"
+          value="{{form.episode}}"
+          placeholder="{{form.spec.episode_placeholder}}"
+          maxlength="50"
+          autocomplete="off"
+          {% if form.episode_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+        />
+      </div>
+      {% endif %}
+    </div>
+    {% else if let Some(label) = form.spec.episode_label %}
+    <div class="form-field">
+      <label for="item-edit-episode">{{label}}</label>
+      <input
+        id="item-edit-episode"
+        name="episode"
+        type="text"
+        value="{{form.episode}}"
+        placeholder="{{form.spec.episode_placeholder}}"
+        maxlength="50"
+        autocomplete="off"
+        {% if form.episode_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+      />
+    </div>
+    {% endif %}
+    <div class="form-field">
+      <label for="item-edit-release-date">{{form.spec.release_date_label}}</label>
       <div class="date-field-control">
         <input
           id="item-edit-release-date"
@@ -58,14 +118,7 @@
           placeholder="YYYY-MM-DD or YYYY"
           inputmode="numeric"
           autocomplete="off"
-          {%
-          if
-          form.release_date_invalid()
-          %}autofocus
-          aria-invalid="true"
-          {%
-          endif
-          %}
+          {% if form.release_date_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
         />
         <button
           type="button"
@@ -78,8 +131,52 @@
         </button>
       </div>
     </div>
+    {% if form.show_metrics_row() %}
+    <div class="form-field-row">
+      <div class="form-field">
+        <label for="item-edit-runtime">Runtime (minutes)</label>
+        <input
+          id="item-edit-runtime"
+          name="runtime"
+          type="text"
+          value="{{form.runtime}}"
+          placeholder="Minutes"
+          inputmode="numeric"
+          autocomplete="off"
+          {% if form.runtime_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+        />
+      </div>
+      <div class="form-field">
+        <label for="item-edit-rating">Rating (0–10)</label>
+        <input
+          id="item-edit-rating"
+          name="voteAverage"
+          type="text"
+          value="{{form.vote_average}}"
+          placeholder="0–10"
+          inputmode="decimal"
+          autocomplete="off"
+          {% if form.vote_average_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+        />
+      </div>
+    </div>
+    {% else if form.spec.rating %}
     <div class="form-field">
-      <label for="item-edit-poster">Poster image</label>
+      <label for="item-edit-rating">Rating (0–10)</label>
+      <input
+        id="item-edit-rating"
+        name="voteAverage"
+        type="text"
+        value="{{form.vote_average}}"
+        placeholder="0–10"
+        inputmode="decimal"
+        autocomplete="off"
+        {% if form.vote_average_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
+      />
+    </div>
+    {% endif %}
+    <div class="form-field">
+      <label for="item-edit-poster">{{form.spec.poster_label}}</label>
       <input
         id="item-edit-poster"
         name="posterPath"
@@ -96,25 +193,13 @@
         hx-target="#item-edit-poster-preview"
         hx-swap="outerHTML"
         hx-sync="#item-edit-poster-preview:abort"
-        {%
-        if
-        form.poster_invalid()
-        %}autofocus
-        aria-invalid="true"
-        {%
-        endif
-        %}
+        {% if form.poster_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}
       />
       <div
         id="item-edit-poster-preview"
         class="poster-preview-wrap"
         data-poster-preview-wrap
-        {%
-        if
-        form.poster_preview_url.is_none()
-        %}hidden{%
-        endif
-        %}
+        {% if form.poster_preview_url.is_none() %}hidden{% endif %}
       >
         <img
           class="poster-preview"

@@ -2,11 +2,15 @@ use super::super::{McpCallError, id_batch};
 use super::envelopes::BatchEntry;
 use super::fields::{
     PresentInteger, ShapeError, item_order_mode, object, present_bool, present_integer,
-    present_string, present_text, reorder_id,
+    present_nullable_integer, present_nullable_number, present_string, present_string_list,
+    present_text, reorder_id,
 };
 use crate::features::watchlists::{
     FieldPatch,
-    item_metadata::{ItemTitle, PosterPath, ReleaseDate, WatchlistItemChanges},
+    item_metadata::{
+        EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemTitle, ParentTitle, PosterPath,
+        ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges,
+    },
     reorder::{Reorder, ReorderPosition},
     write::{NewWatchlist, SetWatched, WatchlistChanges},
 };
@@ -197,7 +201,13 @@ fn parse_edit(entry: &Value) -> Result<Attempt, ShapeError> {
     let watchlist_field = present_integer(object, "watchlistId")?;
     let item_field = present_integer(object, "watchlistItemId")?;
     let title = present_string(object, "title")?;
+    let parent_title = present_text(object, "parentTitle")?;
+    let authors = present_string_list(object, "authors")?;
+    let season = present_nullable_integer(object, "season")?;
+    let episode = present_text(object, "episode")?;
     let release_date = present_text(object, "releaseDate")?;
+    let runtime = present_nullable_integer(object, "runtime")?;
+    let vote_average = present_nullable_number(object, "voteAverage")?;
     let poster_path = present_text(object, "posterImage")?;
     let echoed_watchlist_id = watchlist_field.required().ok();
     let echoed_item_id = item_field.required().ok();
@@ -216,15 +226,20 @@ fn parse_edit(entry: &Value) -> Result<Attempt, ShapeError> {
         Ok(item_id) => item_id,
         Err(message) => return Ok(invalid(message)),
     };
-    let changes = title.map(ItemTitle::parse).transpose().and_then(|title| {
-        WatchlistItemChanges::new(
-            watchlist_id,
-            item_id,
-            title,
-            release_date.try_map(ReleaseDate::parse)?,
-            poster_path.try_map(PosterPath::parse)?,
-        )
-    });
+    let changes = (|| {
+        let updates = ItemFieldUpdates {
+            title: title.map(ItemTitle::parse).transpose()?,
+            parent_title: parent_title.try_map(ParentTitle::parse)?,
+            authors: authors.try_map(ItemAuthors::parse_list)?,
+            season: season.try_map(SeasonNumber::parse_i64)?,
+            episode: episode.try_map(EpisodeLabel::parse)?,
+            release_date: release_date.try_map(ReleaseDate::parse)?,
+            runtime: runtime.try_map(RuntimeMinutes::parse_i64)?,
+            vote_average: vote_average.try_map(VoteAverage::parse_f64)?,
+            poster_path: poster_path.try_map(PosterPath::parse)?,
+        };
+        WatchlistItemChanges::new(watchlist_id, item_id, updates)
+    })();
     Ok(match changes {
         Ok(changes) => Attempt::Edit(changes),
         Err(error) => invalid(error.message()),
