@@ -55,8 +55,23 @@ impl SeedMedia {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SeedId {
+    Tmdb(u64),
+    Static(&'static str),
+}
+
+impl SeedId {
+    fn into_stored(self) -> String {
+        match self {
+            Self::Tmdb(id) => id.to_string(),
+            Self::Static(id) => id.to_owned(),
+        }
+    }
+}
+
 pub(super) struct SeedItem {
-    external_id: &'static str,
+    external_id: SeedId,
     title: &'static str,
     release_date: &'static str,
     vote_average: f64,
@@ -66,14 +81,14 @@ pub(super) struct SeedItem {
 
 impl SeedItem {
     const fn movie(
-        external_id: &'static str,
+        tmdb_id: u64,
         title: &'static str,
         release_date: &'static str,
         vote_average: f64,
         runtime_minutes: i64,
     ) -> Self {
         Self {
-            external_id,
+            external_id: SeedId::Tmdb(tmdb_id),
             title,
             release_date,
             vote_average,
@@ -89,7 +104,7 @@ impl SeedItem {
         vote_average: f64,
     ) -> Self {
         Self {
-            external_id,
+            external_id: SeedId::Static(external_id),
             title,
             release_date,
             vote_average,
@@ -106,7 +121,7 @@ impl SeedItem {
         author: &'static str,
     ) -> Self {
         Self {
-            external_id,
+            external_id: SeedId::Static(external_id),
             title,
             release_date,
             vote_average,
@@ -123,7 +138,7 @@ impl SeedItem {
         author: &'static str,
     ) -> Self {
         Self {
-            external_id,
+            external_id: SeedId::Static(external_id),
             title,
             release_date,
             vote_average,
@@ -144,7 +159,7 @@ impl SeedItem {
     ) -> watchlist_items::ActiveModel {
         watchlist_items::ActiveModel {
             watchlist_id: Set(watchlist_id),
-            tmdb_id: Set(self.external_id.to_owned()),
+            tmdb_id: Set(self.external_id.into_stored()),
             source: Set(self.media.source().to_owned()),
             media_type: Set(self.media.media_type()),
             title: Set(self.title.to_owned()),
@@ -165,23 +180,23 @@ pub(super) const DEMO_WATCHLISTS: &[SeedWatchlist] = &[
         description: "Every MCU film in release order.",
         item_order_mode: ItemOrderMode::Release,
         items: &[
-            SeedItem::movie("tmdb-1726", "Iron Man", "2008-05-02", 7.6, 126).watched(),
-            SeedItem::movie("tmdb-1724", "The Incredible Hulk", "2008-06-13", 6.6, 114).watched(),
-            SeedItem::movie("tmdb-10138", "Iron Man 2", "2010-05-07", 6.8, 124).watched(),
-            SeedItem::movie("tmdb-10195", "Thor", "2011-05-06", 7.0, 115).watched(),
+            SeedItem::movie(1726, "Iron Man", "2008-05-02", 7.6, 126).watched(),
+            SeedItem::movie(1724, "The Incredible Hulk", "2008-06-13", 6.6, 114).watched(),
+            SeedItem::movie(10138, "Iron Man 2", "2010-05-07", 6.8, 124).watched(),
+            SeedItem::movie(10195, "Thor", "2011-05-06", 7.0, 115).watched(),
             SeedItem::movie(
-                "tmdb-1771",
+                1771,
                 "Captain America: The First Avenger",
                 "2011-07-22",
                 7.0,
                 124,
             )
             .watched(),
-            SeedItem::movie("tmdb-24428", "The Avengers", "2012-05-04", 7.7, 143).watched(),
-            SeedItem::movie("tmdb-284054", "Black Panther", "2018-02-16", 7.4, 134),
-            SeedItem::movie("tmdb-299534", "Avengers: Endgame", "2019-04-26", 8.3, 181),
+            SeedItem::movie(24428, "The Avengers", "2012-05-04", 7.7, 143).watched(),
+            SeedItem::movie(284054, "Black Panther", "2018-02-16", 7.4, 134),
+            SeedItem::movie(299534, "Avengers: Endgame", "2019-04-26", 8.3, 181),
             SeedItem::movie(
-                "tmdb-822119",
+                822119,
                 "Captain America: Brave New World",
                 "2025-02-14",
                 6.1,
@@ -194,26 +209,13 @@ pub(super) const DEMO_WATCHLISTS: &[SeedWatchlist] = &[
         description: "The Skywalker saga and adjacent series.",
         item_order_mode: ItemOrderMode::Release,
         items: &[
-            SeedItem::movie("tmdb-11", "Star Wars", "1977-05-25", 8.2, 121).watched(),
-            SeedItem::movie(
-                "tmdb-1891",
-                "The Empire Strikes Back",
-                "1980-05-21",
-                8.4,
-                124,
-            )
-            .watched(),
-            SeedItem::movie("tmdb-1892", "Return of the Jedi", "1983-05-25", 8.0, 131).watched(),
-            SeedItem::movie("tmdb-12180", "The Clone Wars", "2008-08-15", 6.9, 98),
-            SeedItem::movie("tmdb-140607", "The Force Awakens", "2015-12-18", 7.3, 136),
-            SeedItem::movie("tmdb-181808", "The Last Jedi", "2017-12-15", 6.9, 152),
-            SeedItem::movie(
-                "tmdb-181812",
-                "The Rise of Skywalker",
-                "2019-12-20",
-                6.2,
-                142,
-            ),
+            SeedItem::movie(11, "Star Wars", "1977-05-25", 8.2, 121).watched(),
+            SeedItem::movie(1891, "The Empire Strikes Back", "1980-05-21", 8.4, 124).watched(),
+            SeedItem::movie(1892, "Return of the Jedi", "1983-05-25", 8.0, 131).watched(),
+            SeedItem::movie(12180, "The Clone Wars", "2008-08-15", 6.9, 98),
+            SeedItem::movie(140607, "The Force Awakens", "2015-12-18", 7.3, 136),
+            SeedItem::movie(181808, "The Last Jedi", "2017-12-15", 6.9, 152),
+            SeedItem::movie(181812, "The Rise of Skywalker", "2019-12-20", 6.2, 142),
         ],
     },
     SeedWatchlist {

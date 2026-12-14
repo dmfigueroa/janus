@@ -1,10 +1,19 @@
 use janus_v2::{
     Authors, ItemOrderMode, Lineup, MediaType, SeedOutcome, SystemLineupKey, Watchlists,
-    dialog::NewWatchlist, open_database, read_lineups, seed_preview,
+    addition::{MediaAddition, WatchlistWriteResult, add_provider_media},
+    dialog::NewWatchlist,
+    integrations::{
+        Providers,
+        tmdb::{FixtureTransport, TmdbClient},
+    },
+    open_database, read_lineups, seed_preview,
 };
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 static NEXT_DATABASE_ID: AtomicUsize = AtomicUsize::new(0);
@@ -300,6 +309,62 @@ async fn seed_preview_skips_when_existing_watchlist_is_present() {
     let summaries = lists.all_summaries().await.expect("read summaries");
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].watchlist.name, "Existing List");
+}
+
+#[tokio::test]
+async fn seed_preview_movies_use_canonical_tmdb_ids_for_duplicate_detection() {
+    let temp = TempDatabase::fresh("movie-dedup");
+    let database = open_database(&temp.0).await.expect("open database");
+
+    let SeedOutcome::Seeded(seeded) = seed_preview(&database).await.expect("seed preview") else {
+        panic!("expected seeded outcome");
+    };
+    let lists = Watchlists(database);
+    let mcu_id = seeded[0].id;
+    let star_wars_id = seeded[1].id;
+
+    for watchlist_id in [mcu_id, star_wars_id] {
+        let detail = lists
+            .detail(watchlist_id)
+            .await
+            .expect("read seeded movie watchlist")
+            .expect("seeded movie watchlist exists");
+        assert!(
+            detail.items.iter().all(|item| !item.tmdb_id.is_empty()
+                && item.tmdb_id.bytes().all(|byte| byte.is_ascii_digit())),
+            "expected canonical numeric TMDB IDs in {}",
+            detail.watchlist.watchlist.name
+        );
+    }
+
+    let providers = Providers::tmdb_only(Arc::new(TmdbClient::with_key(
+        FixtureTransport::new(vec![]),
+        Some("test-key".to_owned()),
+    )));
+    let result = add_provider_media(
+        &lists,
+        &providers,
+        &MediaAddition::Movie {
+            watchlist_id: mcu_id,
+            tmdb_id: 1726,
+            insertion: None,
+        },
+    )
+    .await;
+    assert_eq!(
+        result,
+        WatchlistWriteResult::Duplicate {
+            message: "Already in watchlist".to_owned(),
+        }
+    );
+
+    let mcu = lists
+        .detail(mcu_id)
+        .await
+        .expect("read MCU after duplicate add")
+        .expect("MCU exists");
+    assert_eq!(mcu.watchlist.stats.total_items, 9);
+    assert_eq!(mcu.watchlist.stats.watched_items, 6);
 }
 
 #[cfg(unix)]
