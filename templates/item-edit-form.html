@@ -47,18 +47,17 @@
     {% if form.spec.authors %}
     <div class="form-field">
       <label for="item-edit-authors">Authors</label>
-      <input
+      <textarea
         id="item-edit-authors"
         name="authors"
-        type="text"
-        value="{{form.authors}}"
-        placeholder="e.g. Frank Herbert, Neil Gaiman"
+        rows="2"
+        placeholder="e.g. Frank Herbert"
         autocomplete="off"
         aria-describedby="{% if form.authors_invalid() %}item-edit-authors-hint item-edit-form-error{% else %}item-edit-authors-hint{% endif %}"
         {% if form.authors_invalid() %}autofocus aria-invalid="true"{% endif %}
-      />
+      >{{- form.authors -}}</textarea>
       <p id="item-edit-authors-hint" class="form-field-hint">
-        Separate multiple authors with commas.
+        Enter one author per line.
       </p>
     </div>
     {% endif %}

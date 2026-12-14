@@ -36,7 +36,7 @@ impl AuthorsDraft {
     pub fn display_value(&self) -> String {
         match self {
             Self::Text(text) => text.clone(),
-            Self::List(values) => values.join(", "),
+            Self::List(values) => values.join("\n"),
         }
     }
 }
@@ -74,7 +74,7 @@ impl ItemEditForm {
             item_title: item.title.clone(),
             title: item.title.clone(),
             parent_title: item.parent_title.clone().unwrap_or_default(),
-            authors: item.authors.as_deref().unwrap_or(&[]).join(", "),
+            authors: item.authors.as_deref().unwrap_or(&[]).join("\n"),
             season: item
                 .season
                 .map(|value| value.to_string())

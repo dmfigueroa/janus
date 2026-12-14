@@ -56,6 +56,10 @@ fn item_authors_parse_list_trims_and_enforces_limits() {
         ItemMetadataError::AuthorBlank
     );
     assert_eq!(
+        ItemAuthors::parse_list(vec!["Asimov\nIsaac".into()]).unwrap_err(),
+        ItemMetadataError::AuthorLineBreak
+    );
+    assert_eq!(
         ItemAuthors::parse_list(vec!["Author".into(); 51]).unwrap_err(),
         ItemMetadataError::TooManyAuthors
     );
@@ -66,16 +70,19 @@ fn item_authors_parse_list_trims_and_enforces_limits() {
 }
 
 #[test]
-fn item_authors_parse_comma_separated_drops_empty_segments() {
-    assert_eq!(ItemAuthors::parse_comma_separated("").unwrap(), None);
-    assert_eq!(ItemAuthors::parse_comma_separated(" , , ").unwrap(), None);
-    let parsed = ItemAuthors::parse_comma_separated(" Frank Herbert , , Neil Gaiman , ")
+fn item_authors_parse_lines_preserves_commas_and_drops_blank_lines() {
+    assert_eq!(ItemAuthors::parse_lines("").unwrap(), None);
+    assert_eq!(ItemAuthors::parse_lines(" \n\r\n  ").unwrap(), None);
+    let parsed = ItemAuthors::parse_lines(" Asimov, Isaac \r\n\n Martin Luther King, Jr. \n")
         .unwrap()
         .unwrap();
-    assert_eq!(parsed.as_slice(), &["Frank Herbert", "Neil Gaiman"]);
+    assert_eq!(
+        parsed.as_slice(),
+        &["Asimov, Isaac", "Martin Luther King, Jr."]
+    );
     let too_long = "x".repeat(121);
     assert_eq!(
-        ItemAuthors::parse_comma_separated(&too_long).unwrap_err(),
+        ItemAuthors::parse_lines(&too_long).unwrap_err(),
         ItemMetadataError::AuthorTooLong
     );
 }

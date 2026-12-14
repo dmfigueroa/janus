@@ -885,7 +885,7 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
 
     post_form(
         103,
-        "title=Dune&authors=Frank+Herbert%2C+Brian+Herbert&voteAverage=9.2",
+        "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2",
     )
     .await;
     let book = lists.item(41, 103).await.unwrap().unwrap();
@@ -894,6 +894,37 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
         Some(&["Frank Herbert".to_owned(), "Brian Herbert".to_owned()][..])
     );
     assert_eq!(book.vote_average, Some(9.2));
+
+    post_form(103, "title=Foundation&authors=Asimov%2C+Isaac").await;
+    let comma_author_form = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/items/103/edit")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let comma_author_html = body(comma_author_form).await;
+    assert!(
+        comma_author_html.contains(">Asimov, Isaac</textarea>"),
+        "{comma_author_html}"
+    );
+    post_form(103, "title=Foundation+and+Empire&authors=Asimov%2C+Isaac").await;
+    let preserved_book = lists.item(41, 103).await.unwrap().unwrap();
+    assert_eq!(preserved_book.title, "Foundation and Empire");
+    assert_eq!(
+        preserved_book.authors.as_deref(),
+        Some(&["Asimov, Isaac".to_owned()][..])
+    );
+
+    post_form(
+        103,
+        "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2",
+    )
+    .await;
 
     post_form(
         102,

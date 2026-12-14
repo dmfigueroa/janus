@@ -106,7 +106,7 @@ fn parse_authors(
         FieldPatch::Keep => Ok(FieldPatch::Keep),
         FieldPatch::Clear => Ok(FieldPatch::Clear),
         FieldPatch::Replace(AuthorsDraft::Text(raw)) => {
-            match ItemAuthors::parse_comma_separated(raw).map_err(invalid)? {
+            match ItemAuthors::parse_lines(raw).map_err(invalid)? {
                 Some(authors) => Ok(FieldPatch::Replace(authors)),
                 None if encoding == ItemEditEncoding::Form => Ok(FieldPatch::Clear),
                 None => Err(invalid(ItemMetadataError::AuthorsEmpty)),
@@ -139,7 +139,7 @@ pub(super) fn retained_form(
         .unwrap_or_default();
     let stored_rating = format_vote_average(item.vote_average);
     let authors = match &input.authors {
-        FieldPatch::Keep => item.authors.as_deref().unwrap_or(&[]).join(", "),
+        FieldPatch::Keep => item.authors.as_deref().unwrap_or(&[]).join("\n"),
         FieldPatch::Clear => String::new(),
         FieldPatch::Replace(draft) => draft.display_value(),
     };

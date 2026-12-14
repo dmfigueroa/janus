@@ -156,13 +156,13 @@ fn for_item_formats_metadata_fields_and_row_helpers() {
     let mut book = stored_item();
     book.media_type = MediaType::Book;
     book.authors = Some(Authors(vec![
-        "Frank Herbert".into(),
+        "Asimov, Isaac".into(),
         "Brian Herbert".into(),
     ]));
     book.runtime = Some(0);
     book.vote_average = Some(0.0);
     let book_form = ItemEditForm::for_item(&book);
-    assert_eq!(book_form.authors, "Frank Herbert, Brian Herbert");
+    assert_eq!(book_form.authors, "Asimov, Isaac\nBrian Herbert");
     assert_eq!(book_form.runtime, "");
     assert_eq!(book_form.vote_average, "");
     assert!(!book_form.show_sequence_row());
@@ -204,7 +204,7 @@ fn form_encoding_accepts_a_trimmed_title_and_empty_optional_fields() {
     let changes = submit_edit(&ItemEditInput {
         title: text("  Trimmed  "),
         parent_title: text("   "),
-        authors: FieldPatch::Replace(AuthorsDraft::Text(" , ".into())),
+        authors: FieldPatch::Replace(AuthorsDraft::Text(" \n  \n ".into())),
         season: text(""),
         episode: text("  "),
         release_date: text(""),

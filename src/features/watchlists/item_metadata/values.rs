@@ -74,6 +74,9 @@ impl ItemAuthors {
             if trimmed.is_empty() {
                 return Err(ItemMetadataError::AuthorBlank);
             }
+            if trimmed.contains(['\n', '\r']) {
+                return Err(ItemMetadataError::AuthorLineBreak);
+            }
             if trimmed.chars().count() > MAX_AUTHOR_CHARS {
                 return Err(ItemMetadataError::AuthorTooLong);
             }
@@ -82,17 +85,17 @@ impl ItemAuthors {
         Ok(Self(Authors(cleaned)))
     }
 
-    pub fn parse_comma_separated(value: &str) -> Result<Option<Self>, ItemMetadataError> {
-        let segments: Vec<String> = value
-            .split(',')
+    pub fn parse_lines(value: &str) -> Result<Option<Self>, ItemMetadataError> {
+        let lines: Vec<String> = value
+            .lines()
             .map(str::trim)
-            .filter(|segment| !segment.is_empty())
+            .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect();
-        if segments.is_empty() {
+        if lines.is_empty() {
             return Ok(None);
         }
-        Self::parse_list(segments).map(Some)
+        Self::parse_list(lines).map(Some)
     }
 
     pub fn as_slice(&self) -> &[String] {
