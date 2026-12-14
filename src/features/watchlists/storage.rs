@@ -19,7 +19,7 @@ pub(super) struct ItemCounts {
     pub watched_items: i64,
 }
 
-pub(super) fn immediate() -> TransactionOptions {
+pub(crate) fn immediate() -> TransactionOptions {
     TransactionOptions {
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
         ..TransactionOptions::default()
@@ -54,7 +54,7 @@ pub(super) fn next_rotation_position() -> SimpleExpr {
         .into()
 }
 
-pub(super) async fn read_next_rotation_position<C: ConnectionTrait>(
+pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(
     database: &C,
 ) -> Result<String, DbErr> {
     let select = Query::select().expr(next_rotation_position()).to_owned();
