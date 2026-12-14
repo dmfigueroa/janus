@@ -19,6 +19,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .parse()?;
     let path = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is required")?;
     let database = janus_v2::open_database(std::path::Path::new(&path)).await?;
+    if std::env::var("SEED_ON_STARTUP").is_ok_and(|value| value == "true") {
+        match janus_v2::seed_preview(&database).await? {
+            janus_v2::SeedOutcome::Skipped {
+                existing_watchlists,
+            } => {
+                eprintln!("Seed skipped: {existing_watchlists} watchlist(s) already present.");
+            }
+            janus_v2::SeedOutcome::Seeded(watchlists) => {
+                eprintln!("Seeded {} watchlist(s):", watchlists.len());
+                for watchlist in watchlists {
+                    eprintln!(
+                        "- {} (id {}, {} items)",
+                        watchlist.name, watchlist.id, watchlist.item_count
+                    );
+                }
+            }
+        }
+    }
     let listener = tokio::net::TcpListener::bind(address).await?;
     eprintln!(
         "Janus v2 listening on {}; database compatibility validated",

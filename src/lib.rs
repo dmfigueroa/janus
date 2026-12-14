@@ -14,6 +14,8 @@ pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;
 mod redirects;
+mod seed;
+pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
 use integrations::Providers;

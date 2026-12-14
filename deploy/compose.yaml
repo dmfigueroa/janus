@@ -9,6 +9,7 @@ services:
     environment:
       JANUS_V2_BIND: ${JANUS_V2_BIND:-0.0.0.0:3001}
       DATABASE_URL: /app/storage/sqlite.db
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       COMICVINE_API_KEY: ${COMICVINE_API_KEY:-}
       RAWG_API_KEY: ${RAWG_API_KEY:-}

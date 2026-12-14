@@ -31,7 +31,7 @@ mod item_order;
 pub mod merge;
 mod remove;
 mod snapshot;
-mod storage;
+pub(crate) mod storage;
 mod summary;
 
 pub mod addition;

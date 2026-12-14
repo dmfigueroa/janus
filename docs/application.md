@@ -29,7 +29,7 @@ values fail migration. The connection supports create, update and reorder writes
 rebuilds the application tables, preserving rows, indexes, defaults, and autoincrement sequences.
 Table CHECK constraints reject invalid scalar values; INSERT/UPDATE triggers enforce authors
 as JSON arrays of strings. Existing invalid rows abort the migration without deleting data.
-Startup runs pending migrations without rescanning every stored row.
+Startup runs pending migrations without rescanning every stored row. Setting `SEED_ON_STARTUP=true` seeds an empty database with preview watchlists on startup and skips when any watchlist already exists.
 The pool has at most two connections, a five-second connect/acquire timeout and five-second
 SQLite busy timeout. V2 owns migrations via `sea-orm-migration` and runs queries through SeaORM
 entities and `sea_query` builders (keeping raw SQL for the frozen `baseline.sql` DDL and
