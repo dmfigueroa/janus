@@ -53,18 +53,33 @@ async function assertFocusSurvivesMutations(page, baseURL) {
   assert.equal(await page.locator("#timeline-focus").inputValue(), "103");
 }
 
+function assertNear(actual, expected, tolerance, label) {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} vs ${expected}`);
+}
+
 async function assertIndexAccordion(page, row) {
   const accordion = row.locator("details.index-accordion");
   const trigger = row.locator("summary.index-pick");
   const chevron = row.locator(".index-chevron");
+  const controls = row.locator(".item-controls");
   const art = row.locator(".timeline-art");
   const details = row.locator(".index-details");
 
   assert.equal(await accordion.evaluate((element) => element.open), false);
   assert.equal(await art.isVisible(), false);
-
-  const chevronBefore = await chevron.boundingBox();
-  assert.ok(chevronBefore && chevronBefore.width > 0 && chevronBefore.height > 0);
+  const [summaryBefore, chevronBefore, controlsBefore] = await Promise.all([
+    trigger.boundingBox(),
+    chevron.boundingBox(),
+    controls.boundingBox(),
+  ]);
+  const summaryMidY = summaryBefore.y + summaryBefore.height / 2;
+  assertNear(chevronBefore.y + chevronBefore.height / 2, summaryMidY, 1, "chevron vertical center");
+  assertNear(
+    controlsBefore.y + controlsBefore.height / 2,
+    summaryMidY,
+    1,
+    "controls vertical center",
+  );
 
   await trigger.click();
   assert.equal(await accordion.evaluate((element) => element.open), true);
@@ -72,24 +87,17 @@ async function assertIndexAccordion(page, row) {
   await accordion.evaluate((element) =>
     Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
   );
-
   assert.equal(await details.isVisible(), true);
-  const detailsText = await details.innerText();
-  assert.match(detailsText, /Movie/i);
-  assert.match(detailsText, /TMDB/i);
-  assert.match(detailsText, /January 1, 2020/i);
-  assert.equal(
-    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
-    true,
-    "Expanded index row must not cause horizontal overflow at 390px",
-  );
+  assert.match(await details.innerText(), /Movie[\s\S]*January 1, 2020[\s\S]*TMDB/i);
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
 
-  const chevronExpanded = await chevron.boundingBox();
-  assert.ok(
-    Math.abs(chevronExpanded.x - chevronBefore.x) <= 0.5 &&
-      Math.abs(chevronExpanded.y - chevronBefore.y) <= 0.5,
-    `Index chevron shifted on expand: (${chevronBefore.x}, ${chevronBefore.y}) -> (${chevronExpanded.x}, ${chevronExpanded.y})`,
-  );
+  const [chevronExpanded, controlsExpanded] = await Promise.all([
+    chevron.boundingBox(),
+    controls.boundingBox(),
+  ]);
+  assertNear(chevronExpanded.x, chevronBefore.x, 0.5, "chevron x on expand");
+  assertNear(chevronExpanded.y, chevronBefore.y, 0.5, "chevron y on expand");
+  assertNear(controlsExpanded.y, controlsBefore.y, 0.5, "controls y on expand");
 
   await page.mouse.click(
     chevronBefore.x + chevronBefore.width / 2,
@@ -97,13 +105,9 @@ async function assertIndexAccordion(page, row) {
   );
   assert.equal(await accordion.evaluate((element) => element.open), false);
   await art.waitFor({ state: "hidden" });
-
   const chevronCollapsed = await chevron.boundingBox();
-  assert.ok(
-    Math.abs(chevronCollapsed.x - chevronBefore.x) <= 0.5 &&
-      Math.abs(chevronCollapsed.y - chevronBefore.y) <= 0.5,
-    `Index chevron shifted on collapse: (${chevronBefore.x}, ${chevronBefore.y}) -> (${chevronCollapsed.x}, ${chevronCollapsed.y})`,
-  );
+  assertNear(chevronCollapsed.x, chevronBefore.x, 0.5, "chevron x on collapse");
+  assertNear(chevronCollapsed.y, chevronBefore.y, 0.5, "chevron y on collapse");
 }
 
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {

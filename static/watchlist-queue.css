@@ -247,14 +247,29 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 
   .index-chevron {
-    align-self: start;
     inline-size: var(--size-4);
     block-size: var(--size-4);
     flex-shrink: 0;
     margin-inline: calc((var(--control-size-lg) - var(--size-4)) / 2);
-    margin-block: calc((var(--control-size-lg) - var(--size-4)) / 2);
     color: var(--accent-fg);
     pointer-events: none;
+  }
+
+  @supports (anchor-scope: all) and (anchor-name: --x) {
+    article {
+      anchor-scope: --index-summary;
+    }
+
+    .index-pick {
+      anchor-name: --index-summary;
+    }
+
+    .reorder-handle,
+    .item-controls {
+      position-anchor: --index-summary;
+      inset-block-start: anchor(center);
+      translate: 0 -50%;
+    }
   }
 
   .index-accordion[open] > .index-pick .index-chevron {
@@ -353,8 +368,10 @@ watchlist-view .filter-button[aria-pressed="true"] {
     --index-handle-space: calc(var(--size-6) + var(--size-2));
     --index-controls-space: calc(var(--control-size) + var(--status-control-size) + var(--size-2));
 
-    .reorder-handle {
-      inset-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-6)) / 2);
+    @supports not ((anchor-scope: all) and (anchor-name: --x)) {
+      .reorder-handle {
+        inset-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-6)) / 2);
+      }
     }
   }
 
