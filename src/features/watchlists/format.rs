@@ -118,11 +118,12 @@ fn parse_ym(date: &str) -> Option<(&str, u8)> {
     (!month.contains('-')).then(|| parse_month(year, month).map(|m| (year, m)))?
 }
 
-pub(crate) fn format_paused_date(value: &str) -> Option<String> {
-    let date = if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
+pub(crate) fn format_timestamp_date(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    let date = if let Ok(parsed) = DateTime::parse_from_rfc3339(trimmed) {
         parsed.with_timezone(&Utc).date_naive()
     } else {
-        let prefix = value.split(['T', ' ']).next().unwrap_or(value);
+        let prefix = trimmed.split(['T', ' ']).next().unwrap_or(trimmed);
         NaiveDate::parse_from_str(prefix, "%Y-%m-%d").ok()?
     };
     if date.year() <= 1970 {
@@ -130,4 +131,8 @@ pub(crate) fn format_paused_date(value: &str) -> Option<String> {
     }
     let month_name = MONTHS.get(date.month0() as usize)?;
     Some(format!("{month_name} {}, {}", date.day(), date.year()))
+}
+
+pub(crate) fn format_paused_date(value: &str) -> Option<String> {
+    format_timestamp_date(value)
 }

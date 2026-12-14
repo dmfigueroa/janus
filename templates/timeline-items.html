@@ -53,16 +53,41 @@
       </svg></button
     >{% endif %}
     {% let focus_oob = false %}{% include "watchlist-queue-pick.html" %}
-    <button type="button" class="index-pick" aria-expanded="false"
-      aria-label="Details for {% if !row.parent.is_empty() %}{{row.parent}}: {% endif %}{{row.title}}">
-    </button>
-    <div class="timeline-art {{row.media}}">
-      {% if !row.poster.is_empty() %}
-      <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
-      {% endif %}
-      <span>{{row.media}}</span>
-    </div>
-    {% include "watchlist-queue-item.html" %}
+    <details class="index-accordion">
+      <summary class="index-pick">
+        {% include "watchlist-queue-item.html" %}
+        <svg
+          class="index-chevron"
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m6 9 6 6 6-6"></path>
+        </svg>
+      </summary>
+      <div class="index-panel-body">
+        <div class="timeline-art {{row.media}}">
+          {% if !row.poster.is_empty() %}
+          <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
+          {% endif %}
+          <span>{{row.media}}</span>
+        </div>
+        <dl class="index-details">
+          {% for detail in row.details %}
+          <div class="index-detail{% if detail.wide %} is-wide{% endif %}">
+            <dt>{{detail.label}}</dt>
+            <dd dir="auto">{{detail.value}}</dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </div>
+    </details>
     <div class="item-controls">
       <div class="item-actions" data-item-actions="{{row.id}}">
         <button

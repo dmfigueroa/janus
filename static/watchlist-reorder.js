@@ -86,7 +86,7 @@ class WatchlistReorder extends HTMLElement {
   async performSave(row, reference, position) {
     this.busy = true;
     this.state?.add("busy");
-    [this, ...this.querySelectorAll("details")].forEach((container) =>
+    [this, ...this.querySelectorAll(":scope > details")].forEach((container) =>
       Sortable.get(container)?.option("disabled", true),
     );
     this.setAttribute("aria-busy", "true");
@@ -94,7 +94,7 @@ class WatchlistReorder extends HTMLElement {
       button.disabled = true;
     });
     this.announce("Saving order…");
-    const expanded = [...this.querySelectorAll("details[open]")].flatMap((group) =>
+    const expanded = [...this.querySelectorAll(":scope > details[open]")].flatMap((group) =>
       [...group.querySelectorAll("article")].map((item) => item.dataset.itemId),
     );
     const activeId = row.dataset.itemId;
@@ -137,7 +137,7 @@ class WatchlistReorder extends HTMLElement {
     });
   }
   restore(expanded, activeId, scroll) {
-    this.querySelectorAll("details").forEach((group) => {
+    this.querySelectorAll(":scope > details").forEach((group) => {
       group.open = [...group.querySelectorAll("article")].some(
         (item) => expanded.includes(item.dataset.itemId) || item.dataset.itemId === activeId,
       );
@@ -147,7 +147,7 @@ class WatchlistReorder extends HTMLElement {
     window.scrollTo({ top: scroll });
     this.busy = false;
     this.state?.delete("busy");
-    [this, ...this.querySelectorAll("details")].forEach((container) =>
+    [this, ...this.querySelectorAll(":scope > details")].forEach((container) =>
       Sortable.get(container)?.option("disabled", false),
     );
     this.removeAttribute("aria-busy");

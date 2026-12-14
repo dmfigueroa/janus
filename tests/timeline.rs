@@ -419,3 +419,169 @@ fn reel_prefixes_numeric_custom_episodes() {
     ));
     assert!(html.contains(r#"<span class="reel-label">Ep. 23</span>"#));
 }
+
+fn assert_detail_pair(html: &str, label: &str, value: &str, wide: bool) {
+    let class = if wide {
+        "index-detail is-wide"
+    } else {
+        "index-detail"
+    };
+    let compact: String = html
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("");
+    let expected =
+        format!(r#"<div class="{class}"><dt>{label}</dt><dd dir="auto">{value}</dd></div>"#);
+    assert!(compact.contains(&expected), "missing {expected} in {html}");
+}
+
+#[test]
+fn movie_accordion_renders_release_runtime_rating_source_and_added_details() {
+    let mut movie = item(1, "Arrival", Some("2016-11-11"), false);
+    movie.runtime = Some(116);
+    movie.vote_average = Some(7.64);
+    movie.source = "tmdb".into();
+    movie.added_at = "2024-03-05 14:22:00".into();
+    let html = fragment(&view(
+        ItemOrderMode::Release,
+        vec![movie],
+        &TimelineFilters::default(),
+    ));
+    assert!(
+        html.contains(r#"<details class="index-accordion">"#),
+        "{html}"
+    );
+    assert!(html.contains(r#"<summary class="index-pick">"#), "{html}");
+    assert_detail_pair(&html, "Type", "Movie", false);
+    assert_detail_pair(&html, "Released", "November 11, 2016", false);
+    assert_detail_pair(&html, "Runtime", "1h 56m", false);
+    assert_detail_pair(&html, "Rating", "7.6 / 10", false);
+    assert_detail_pair(&html, "Source", "TMDB", false);
+    assert_detail_pair(&html, "Added", "March 5, 2024", false);
+}
+
+#[test]
+fn episode_accordion_renders_series_spelled_sequence_aired_runtime_and_rating() {
+    let mut episode = item(2, "Ozymandias", Some("2013-09-15"), false);
+    episode.media_type = MediaType::Episode;
+    episode.parent_title = Some("Breaking Bad".into());
+    episode.season = Some(5);
+    episode.episode = Some("14".into());
+    episode.runtime = Some(47);
+    episode.vote_average = Some(9.9);
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![episode],
+        &TimelineFilters::default(),
+    ));
+    assert_detail_pair(&html, "Series", "Breaking Bad", true);
+    assert_detail_pair(&html, "Type", "Episode", false);
+    assert_detail_pair(&html, "Episode", "Season 5, Episode 14", false);
+    assert_detail_pair(&html, "Aired", "September 15, 2013", false);
+    assert_detail_pair(&html, "Runtime", "47m", false);
+    assert_detail_pair(&html, "Rating", "9.9 / 10", false);
+}
+
+#[test]
+fn book_accordion_renders_untruncated_authors_published_rating_and_google_books_source() {
+    let mut book = item(3, "Anthology", Some("2021-06-08"), false);
+    book.media_type = MediaType::Book;
+    book.source = "google_books".into();
+    book.vote_average = Some(8.4);
+    book.authors = Some(
+        vec![
+            "Author One".into(),
+            "Author Two".into(),
+            "Author Three".into(),
+            "Author Four".into(),
+            "Author Five".into(),
+        ]
+        .into(),
+    );
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![book],
+        &TimelineFilters::default(),
+    ));
+    assert_detail_pair(
+        &html,
+        "Authors",
+        "Author One, Author Two, Author Three, Author Four, Author Five",
+        true,
+    );
+    assert_detail_pair(&html, "Published", "June 8, 2021", false);
+    assert_detail_pair(&html, "Rating", "8.4 / 10", false);
+    assert_detail_pair(&html, "Source", "Google Books", false);
+}
+
+#[test]
+fn game_comic_anime_and_manga_accordions_use_media_specific_labels() {
+    let mut game = item(4, "Hollow Knight", Some("2017-02-24"), false);
+    game.media_type = MediaType::Game;
+    game.source = "rawg".into();
+    game.vote_average = Some(9.2);
+
+    let mut comic = item(5, "Watchmen #1", Some("1986-09-01"), false);
+    comic.media_type = MediaType::Comic;
+    comic.source = "comicvine".into();
+    comic.parent_title = Some("Watchmen".into());
+    comic.episode = Some("1".into());
+
+    let mut anime = item(6, "Special", None, false);
+    anime.media_type = MediaType::Anime;
+    anime.source = "anilist".into();
+    anime.episode = Some("12".into());
+
+    let mut manga = item(7, "Romance Dawn", Some("1997-07-22"), false);
+    manga.media_type = MediaType::Manga;
+    manga.source = "jikan".into();
+    manga.parent_title = Some("One Piece".into());
+    manga.episode = Some("1".into());
+
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![game, comic, anime, manga],
+        &TimelineFilters::default(),
+    ));
+    assert_detail_pair(&html, "Type", "Game", false);
+    assert_detail_pair(&html, "Released", "February 24, 2017", false);
+    assert_detail_pair(&html, "Source", "RAWG", false);
+    assert_detail_pair(&html, "Volume", "Watchmen", true);
+    assert_detail_pair(&html, "Issue", "#1", false);
+    assert_detail_pair(&html, "Published", "September 1, 1986", false);
+    assert_detail_pair(&html, "Source", "ComicVine", false);
+    assert_detail_pair(&html, "Episode", "Episode 12", false);
+    assert_detail_pair(&html, "Source", "AniList", false);
+    assert_detail_pair(&html, "Chapter", "1", false);
+    assert_detail_pair(&html, "Source", "MyAnimeList", false);
+}
+
+#[test]
+fn accordion_omits_absent_and_invalid_optional_fields() {
+    let mut sparse = item(8, "Untitled", None, false);
+    sparse.source = " ".into();
+    sparse.vote_average = Some(0.0);
+    sparse.runtime = Some(0);
+    sparse.added_at = "1970-01-01 00:00:00".into();
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![sparse],
+        &TimelineFilters::default(),
+    ));
+    assert_detail_pair(&html, "Type", "Movie", false);
+    for omitted in [
+        "<dt>Series</dt>",
+        "<dt>Episode</dt>",
+        "<dt>Author</dt>",
+        "<dt>Authors</dt>",
+        "<dt>Released</dt>",
+        "<dt>Runtime</dt>",
+        "<dt>Rating</dt>",
+        "<dt>Source</dt>",
+        "<dt>Added</dt>",
+    ] {
+        assert!(!html.contains(omitted), "unexpected {omitted} in {html}");
+    }
+}
