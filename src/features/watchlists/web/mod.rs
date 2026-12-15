@@ -6,7 +6,7 @@ mod lazy;
 pub use focus::select_focus;
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
-pub use lazy::{card_menu, section_cards};
+pub use lazy::{card_menu, item_menu, section_cards};
 
 use super::Watchlists;
 use super::browse::BrowseView;

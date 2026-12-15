@@ -17,6 +17,7 @@ RUN mkdir -p src static/icons pwa \
   && cargo build --locked --release \
   && rm -rf src
 
+COPY askama.toml ./
 COPY src ./src
 COPY templates ./templates
 COPY static ./static

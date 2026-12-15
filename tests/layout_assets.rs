@@ -47,6 +47,10 @@ async fn shared_layout_includes_meta_description_and_icon_sprite() {
     assert!(layout.contains("id=\"janus-icon-card-watch\""));
     assert!(layout.contains("id=\"janus-icon-card-skip\""));
     assert!(layout.contains("id=\"janus-icon-card-trash\""));
+    assert!(layout.contains("id=\"janus-icon-grip\""));
+    assert!(layout.contains("id=\"janus-icon-chevron-down\""));
+    assert!(layout.contains("id=\"janus-icon-item-menu\""));
+    assert!(layout.contains("id=\"janus-icon-item-check\""));
 }
 
 #[tokio::test]

@@ -594,6 +594,7 @@ async fn detail_page_renders_watch_controls() {
     let lists = lists(&fixture).await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/watchlists/41?unwatched=false")
@@ -622,11 +623,65 @@ async fn detail_page_renders_watch_controls() {
         "{html}"
     );
     assert!(html.contains("aria-pressed=\"true\""), "{html}");
-    assert_eq!(
-        html.matches("Mark watched without updating list").count(),
-        2
+    assert!(
+        html.contains("/watchlists/41/items/101/menu?query=&amp;unwatched=false"),
+        "{html}"
+    );
+    assert!(
+        !html.contains("Mark watched without updating list"),
+        "{html}"
     );
     assert!(html.contains("id=\"reorder-recovery\""), "{html}");
+
+    let unwatched_menu = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/items/101/menu?query=opening&unwatched=false")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unwatched_menu.status(), axum::http::StatusCode::OK);
+    let unwatched_menu_html = response_text(unwatched_menu).await;
+    assert!(
+        unwatched_menu_html.contains("Mark watched without updating list"),
+        "{unwatched_menu_html}"
+    );
+    assert!(
+        unwatched_menu_html
+            .contains("/watchlists/41/items/101/watched?query=opening&amp;unwatched=false"),
+        "{unwatched_menu_html}"
+    );
+
+    let watched_menu = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/items/102/menu?unwatched=false")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(watched_menu.status(), axum::http::StatusCode::OK);
+    let watched_menu_html = response_text(watched_menu).await;
+    assert!(
+        !watched_menu_html.contains("Mark watched without updating list"),
+        "{watched_menu_html}"
+    );
+
+    let missing_menu = app
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/items/999/menu")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_menu.status(), axum::http::StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

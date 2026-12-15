@@ -71,6 +71,7 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
     let app = janus_v2::database_router(database);
 
     let response = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/watchlists/41")
@@ -81,19 +82,64 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = body_text(response).await;
-    // Episode 101 has parent_id "show-1"
-    assert!(html.contains("/watchlists/41/items/101/remove\""));
-    assert!(html.contains("Remove episode"));
-    assert!(html.contains("/watchlists/41/items/101/remove-parent\""));
-    assert!(html.contains("Remove show"));
-    // Comic 109 has parent_id "vol-1"
-    assert!(html.contains("Remove issue"));
-    assert!(html.contains("Remove volume"));
-    // Book 103 has no parent_id
-    assert!(html.contains("/watchlists/41/items/103/remove\""));
-    assert!(html.contains("Remove item"));
-    assert!(!html.contains("/watchlists/41/items/103/remove-parent\""));
+    assert!(html.contains("/watchlists/41/items/101/menu?query=&amp;unwatched=true"));
+    assert!(html.contains("/watchlists/41/items/109/menu?query=&amp;unwatched=true"));
+    assert!(html.contains("/watchlists/41/items/103/menu?query=&amp;unwatched=true"));
+    assert!(!html.contains("/watchlists/41/items/101/remove\""));
     assert!(html.contains("id=\"item-remove-dialog\""));
+
+    // Episode 101 has parent_id "show-1"
+    let episode_menu = body_text(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41/items/101/menu")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(episode_menu.contains("/watchlists/41/items/101/remove\""));
+    assert!(episode_menu.contains("Remove episode"));
+    assert!(episode_menu.contains("/watchlists/41/items/101/remove-parent\""));
+    assert!(episode_menu.contains("Remove show"));
+    assert!(episode_menu.contains("Move show"));
+
+    // Comic 109 has parent_id "vol-1"
+    let comic_menu = body_text(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41/items/109/menu")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(comic_menu.contains("Remove issue"));
+    assert!(comic_menu.contains("Remove volume"));
+    assert!(comic_menu.contains("Move volume"));
+
+    // Book 103 has no parent_id
+    let book_menu = body_text(
+        app.oneshot(
+            Request::builder()
+                .uri("/watchlists/41/items/103/menu")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert!(book_menu.contains("/watchlists/41/items/103/remove\""));
+    assert!(book_menu.contains("Remove item"));
+    assert!(!book_menu.contains("/watchlists/41/items/103/remove-parent\""));
+    assert!(!book_menu.contains("/watchlists/41/items/103/move-parent\""));
 }
 
 #[tokio::test]
