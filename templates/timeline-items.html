@@ -37,38 +37,16 @@
       class="reorder-handle"
       aria-label="Move {{row.title}}. Use Alt and arrow keys to reorder"
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        width="16"
-        height="16"
-        fill="currentColor"
-      >
-        <circle cx="5" cy="3" r="1.25"></circle>
-        <circle cx="11" cy="3" r="1.25"></circle>
-        <circle cx="5" cy="8" r="1.25"></circle>
-        <circle cx="11" cy="8" r="1.25"></circle>
-        <circle cx="5" cy="13" r="1.25"></circle>
-        <circle cx="11" cy="13" r="1.25"></circle>
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-grip"></use>
       </svg></button
     >{% endif %}
     {% let focus_oob = false %}{% include "watchlist-queue-pick.html" %}
     <details class="index-accordion">
       <summary class="index-pick">
         {% include "watchlist-queue-item.html" %}
-        <svg
-          class="index-chevron"
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="m6 9 6 6 6-6"></path>
+        <svg class="index-chevron" aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-chevron-down"></use>
         </svg>
       </summary>
       <div class="index-panel-body">
@@ -96,134 +74,17 @@
           data-item-actions-trigger="{{row.id}}"
           aria-label="More actions for {{row.title}}"
           popovertarget="item-actions-menu-{{row.id}}"
+          hx-get="/watchlists/{{view.id}}/items/{{row.id}}/menu?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+          hx-trigger="click[!document.getElementById('item-actions-menu-{{row.id}}')?.childElementCount]"
+          hx-target="#item-actions-menu-{{row.id}}"
+          hx-swap="innerHTML"
+          hx-sync="#item-actions-menu-{{row.id}}:replace"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <circle cx="12" cy="12" r="1"></circle>
-            <circle cx="19" cy="12" r="1"></circle>
-            <circle cx="5" cy="12" r="1"></circle>
+          <svg aria-hidden="true" width="16" height="16">
+            <use href="#janus-icon-item-menu"></use>
           </svg>
         </button>
-        <div id="item-actions-menu-{{row.id}}" class="item-actions-menu" popover="auto">
-          {% if !row.watched %}
-          <button
-            type="button"
-            class="item-action-button item-quiet-watch"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
-            hx-include="#timeline-focus"
-            hx-target=".timeline"
-            hx-select=".timeline > *"
-            hx-select-oob="#queue-focus"
-            hx-swap="innerHTML"
-            hx-sync="closest .timeline:queue"
-            hx-indicator="closest .timeline"
-            hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
-            hx-vals='{"isWatched":true,"updateWatchlistRecency":false}'
-          >
-            Mark watched without updating list
-          </button>
-          {% endif %}
-          <button
-            type="button"
-            class="item-action-button"
-            commandfor="item-edit-dialog"
-            command="show-modal"
-            data-item-edit-open="{{row.id}}"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-get="/watchlists/{{view.id}}/items/{{row.id}}/edit"
-            hx-target="#item-edit-form"
-            hx-select="#item-edit-form"
-            hx-swap="outerHTML"
-            hx-sync="#item-edit-dialog:replace"
-            hx-vals="unset"
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            class="item-action-button"
-            commandfor="item-remove-dialog"
-            command="show-modal"
-            data-item-remove-open="item"
-            data-item-remove-id="{{row.id}}"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-get="/watchlists/{{view.id}}/items/{{row.id}}/remove"
-            hx-target="#item-remove-form"
-            hx-select="#item-remove-form"
-            hx-swap="outerHTML"
-            hx-sync="#item-remove-dialog:replace"
-            hx-vals="unset"
-          >
-            {{row.remove.item}}
-          </button>
-          <button
-            type="button"
-            class="item-action-button"
-            commandfor="item-move-dialog"
-            command="show-modal"
-            data-item-move-open="{{row.id}}"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-get="/watchlists/{{view.id}}/items/{{row.id}}/move"
-            hx-target="#item-move-form"
-            hx-select="#item-move-form"
-            hx-swap="outerHTML"
-            hx-sync="#item-move-dialog:replace"
-            hx-vals="unset"
-          >
-            Move to...
-          </button>
-          {% if row.has_parent %}
-          <button
-            type="button"
-            class="item-action-button"
-            commandfor="item-remove-dialog"
-            command="show-modal"
-            data-item-remove-open="parent"
-            data-item-remove-id="{{row.id}}"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-get="/watchlists/{{view.id}}/items/{{row.id}}/remove-parent"
-            hx-target="#item-remove-form"
-            hx-select="#item-remove-form"
-            hx-swap="outerHTML"
-            hx-sync="#item-remove-dialog:replace"
-            hx-vals="unset"
-          >
-            {{row.remove.parent}}
-          </button>
-          <button
-            type="button"
-            class="item-action-button"
-            commandfor="item-move-dialog"
-            command="show-modal"
-            data-item-move-open="{{row.id}}"
-            popovertarget="item-actions-menu-{{row.id}}"
-            popovertargetaction="hide"
-            hx-get="/watchlists/{{view.id}}/items/{{row.id}}/move-parent"
-            hx-target="#item-move-form"
-            hx-select="#item-move-form"
-            hx-swap="outerHTML"
-            hx-sync="#item-move-dialog:replace"
-            hx-vals="unset"
-          >
-            {{row.move_parent}}
-          </button>
-          {% endif %}
-        </div>
+        <div id="item-actions-menu-{{row.id}}" class="item-actions-menu" popover="auto"></div>
       </div>
       <button
         type="button"
@@ -241,18 +102,8 @@
         hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
         hx-vals='{"isWatched":{% if row.watched %}false{% else %}true{% endif %},"updateWatchlistRecency":true}'
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M20 6 9 17l-5-5"></path>
+        <svg aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-item-check"></use>
         </svg>
       </button>
     </div>

@@ -1,6 +1,6 @@
-use super::super::Watchlists;
 use super::super::browse::{BrowseCard, BrowseView};
-use super::{Failure, failure};
+use super::super::{RemovalLabels, Watchlists, move_web};
+use super::{Failure, default_unwatched, failure};
 use askama::Template;
 use axum::{
     extract::{Path, Query, State},
@@ -100,6 +100,60 @@ pub async fn card_menu(
         paused: summary.is_paused(),
     };
     CardMenuTemplate { card }
+        .render()
+        .map(Html)
+        .map_err(failure)
+}
+
+#[derive(Deserialize)]
+pub struct ItemMenuQuery {
+    #[serde(default)]
+    query: String,
+    #[serde(default = "default_unwatched")]
+    unwatched: bool,
+}
+
+struct ItemMenuView {
+    watchlist_id: i64,
+    item_id: i64,
+    query: String,
+    unwatched: bool,
+    watched: bool,
+    has_parent: bool,
+    remove: RemovalLabels,
+    move_parent: &'static str,
+}
+
+#[derive(Template)]
+#[template(path = "timeline-item-menu.html")]
+struct ItemMenuTemplate {
+    item: ItemMenuView,
+}
+
+pub async fn item_menu(
+    State(lists): State<Watchlists>,
+    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Query(params): Query<ItemMenuQuery>,
+) -> Result<Html<String>, Failure> {
+    let stored = lists
+        .item(watchlist_id, item_id)
+        .await
+        .map_err(failure)?
+        .ok_or((StatusCode::NOT_FOUND, "Watchlist item not found"))?;
+    let item = ItemMenuView {
+        watchlist_id,
+        item_id: stored.id,
+        query: params.query,
+        unwatched: params.unwatched,
+        watched: stored.is_watched,
+        has_parent: stored
+            .parent_id
+            .as_deref()
+            .is_some_and(|parent_id| !parent_id.is_empty()),
+        remove: RemovalLabels::for_media_type(stored.media_type),
+        move_parent: move_web::parent_label(stored.media_type),
+    };
+    ItemMenuTemplate { item }
         .render()
         .map(Html)
         .map_err(failure)

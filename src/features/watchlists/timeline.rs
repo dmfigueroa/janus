@@ -11,7 +11,7 @@ use super::dialog::WatchlistForm;
 use super::format::{
     display_year, format_authors, format_count, format_release_date, format_runtime,
 };
-use super::{ItemOrderMode, MediaType, RemovalLabels, WatchlistDetail, WatchlistItem};
+use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
 use askama::Template;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
@@ -217,9 +217,6 @@ struct Row {
     poster: String,
     media: String,
     media_label: &'static str,
-    has_parent: bool,
-    remove: RemovalLabels,
-    move_parent: &'static str,
     details: Vec<details::DetailField>,
 }
 
@@ -257,9 +254,6 @@ impl Row {
             poster: poster(item.poster_path.as_deref().unwrap_or("")),
             media_label: media_label(item.media_type),
             media: item.media_type.as_str().to_owned(),
-            has_parent: item.parent_id.as_deref().is_some_and(|id| !id.is_empty()),
-            remove: RemovalLabels::for_media_type(item.media_type),
-            move_parent: super::move_web::parent_label(item.media_type),
             details: details::fields_for_item(item),
         }
     }

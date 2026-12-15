@@ -172,6 +172,10 @@ pub fn database_router_with_providers(
                 axum::routing::post(features::watchlists::web::reorder),
             )
             .route(
+                "/watchlists/{id}/items/{item_id}/menu",
+                get(features::watchlists::web::item_menu),
+            )
+            .route(
                 "/watchlists/{id}/items/{item_id}/edit",
                 get(features::watchlists::web::edit_item_form),
             )
