@@ -1,8 +1,10 @@
-    <div class="item-content" data-media="{{row.media}}">
-      {% if let Some(next) = next_row %}{% if !row.watched && row.id == next.id %}
+    {% let is_up_next = row.is_up_next(&next_row) %}
+    {% let has_reel_label = show_reel_label && row.media == "episode" && !row.sequence.is_empty() %}
+    <div class="item-content{% if is_up_next %} is-up-next{% endif %}{% if has_reel_label %} has-reel-label{% endif %}" data-media="{{row.media}}">
+      {% if is_up_next %}
       <span class="up-next">Up next</span>
-      {% endif %}{% endif %}
-      {% if show_reel_label && row.media == "episode" && !row.sequence.is_empty() %}
+      {% endif %}
+      {% if has_reel_label %}
       <span class="reel-label">{% if row.numeric_sequence() %}Ep. {% endif %}{{row.sequence}}</span>
       {% endif %}
       {% if !row.parent.is_empty() %}

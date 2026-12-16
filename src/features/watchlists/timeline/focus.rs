@@ -45,15 +45,15 @@ impl TimelineView {
         let focused = snapshot
             .requested
             .as_ref()
-            .map(|item| Row::from_item(item, snapshot.custom_order));
+            .map(|item| Row::from_item(item, snapshot.custom_order, false));
         let default_focused = snapshot
             .default_focused
             .as_ref()
-            .map(|item| Row::from_item(item, snapshot.custom_order));
+            .map(|item| Row::from_item(item, snapshot.custom_order, false));
         let previous = snapshot
             .previous
             .as_ref()
-            .map(|item| Row::from_item(item, snapshot.custom_order))
+            .map(|item| Row::from_item(item, snapshot.custom_order, false))
             .or_else(|| {
                 previous_focus
                     .is_none()

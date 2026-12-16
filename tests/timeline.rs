@@ -728,3 +728,86 @@ fn accordion_omits_absent_and_invalid_optional_fields() {
         assert!(!html.contains(omitted), "unexpected {omitted} in {html}");
     }
 }
+
+#[test]
+fn release_order_defers_only_below_the_fold_year_groups_and_not_nested_rows() {
+    let mut items = Vec::new();
+    for id in 1..=20 {
+        items.push(item(id, &format!("Early {id}"), Some("2020-01-01"), false));
+    }
+    for id in 21..=25 {
+        items.push(item(id, &format!("Later {id}"), Some("2021-01-01"), false));
+    }
+    let html = fragment(&view(
+        ItemOrderMode::Release,
+        items,
+        &TimelineFilters::new("", false),
+    ));
+    let first_group = html
+        .find("<div class=\"timeline-year-group\">")
+        .expect("above-the-fold year group should not be deferred");
+    let second_group_tag =
+        "<div class=\"timeline-year-group is-deferred\" style=\"--group-rows: 6\">";
+    let second_group = html
+        .find(second_group_tag)
+        .expect("below-the-fold year group should be deferred with relative row count");
+    assert!(first_group < second_group, "{html}");
+    let later_section = &html[second_group + second_group_tag.len()..];
+    assert!(
+        !later_section.contains("is-deferred"),
+        "rows inside a deferred year group should not duplicate is-deferred: {later_section}"
+    );
+}
+
+#[test]
+fn timeline_markup_emits_explicit_state_classes_without_relying_on_has() {
+    let mut poster_movie = item(1, "Poster Movie", Some("2020-01-01"), false);
+    poster_movie.poster_path = Some("/poster.jpg".into());
+    let mut episode = item(2, "Pilot", Some("2020-01-02"), false);
+    episode.media_type = MediaType::Episode;
+    episode.parent_title = Some("Shared Show".into());
+    episode.season = Some(1);
+    episode.episode = Some("1".into());
+    let mut second_episode = item(3, "Second", Some("2020-01-09"), false);
+    second_episode.media_type = MediaType::Episode;
+    second_episode.parent_title = Some("Shared Show".into());
+    second_episode.season = Some(1);
+    second_episode.episode = Some("2".into());
+
+    let reel_filters = TimelineFilters {
+        mode: TimelineMode::Reel,
+        ..TimelineFilters::default()
+    };
+    let custom_reel = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![poster_movie],
+        &reel_filters,
+    ));
+    assert!(custom_reel.contains("<watchlist-reorder"), "{custom_reel}");
+    assert!(
+        custom_reel.contains("class=\"is-up-next has-poster\""),
+        "{custom_reel}"
+    );
+    assert!(
+        custom_reel.contains("class=\"item-content is-up-next\""),
+        "{custom_reel}"
+    );
+
+    let shared_reel = fragment(&view(
+        ItemOrderMode::Release,
+        vec![episode, second_episode],
+        &reel_filters,
+    ));
+    assert!(
+        shared_reel.contains("data-view=\"reel\" data-shared-parent"),
+        "{shared_reel}"
+    );
+    assert!(
+        shared_reel.contains("class=\"item-content is-up-next has-reel-label\""),
+        "{shared_reel}"
+    );
+    assert!(
+        shared_reel.contains("class=\"item-content has-reel-label\""),
+        "{shared_reel}"
+    );
+}

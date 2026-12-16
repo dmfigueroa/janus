@@ -28,13 +28,14 @@ async function createFixture(databasePath, timelineItems) {
     );
     function insertItems(watchlistId, index) {
       for (let item = 0; item < (index === 0 ? timelineItems : 3); item += 1) {
+        const year = 2020 + Math.floor(item / 25);
         insertItem.run(
           item < 3 ? watchlistId * 10 + item : 10000 + item,
           watchlistId,
           `layout-${watchlistId}-${item}`,
           `Layout item ${index + 1}.${item + 1}`,
           Number(item === 0),
-          `2020-${String((item % 12) + 1).padStart(2, "0")}-01`,
+          `${year}-${String((item % 12) + 1).padStart(2, "0")}-01`,
         );
       }
     }
