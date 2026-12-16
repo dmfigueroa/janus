@@ -1,3 +1,4 @@
+mod detail;
 mod focus;
 mod form;
 mod item;
@@ -5,6 +6,7 @@ mod lazy;
 mod reorder;
 mod view;
 
+pub use detail::detail;
 pub use focus::select_focus;
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
@@ -61,33 +63,19 @@ fn failure(error: impl std::fmt::Display) -> Failure {
     )
 }
 
-pub async fn detail(
-    State(lists): State<Watchlists>,
-    Path(id): Path<i64>,
-    headers: HeaderMap,
-    Query(filters): Query<Filters>,
-) -> Result<Response, Failure> {
-    let expanded: Vec<i64> = filters.expand.into_iter().collect();
-    load_timeline(&lists, id, filters.timeline(&headers), &expanded)
-        .await?
-        .render_page()
-        .map(view::cookie_vary_html)
-        .map_err(failure)
-}
-
 async fn load_timeline(
     lists: &Watchlists,
     id: i64,
     filters: TimelineFilters,
     expanded_item_ids: &[i64],
 ) -> Result<TimelineView, Failure> {
-    let detail = lists
-        .detail(id)
+    let snapshot = lists
+        .snapshot(id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     Ok(TimelineView::with_expanded(
-        &detail,
+        &snapshot,
         &filters,
         expanded_item_ids,
     ))

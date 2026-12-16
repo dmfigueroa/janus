@@ -78,12 +78,11 @@ pub async fn card_menu(
 ) -> Result<Html<String>, Failure> {
     let (surface, target) = surface_target(params.surface.trim())
         .ok_or((StatusCode::BAD_REQUEST, "Unknown card menu surface"))?;
-    let detail = lists
-        .detail(id)
+    let summary = lists
+        .summary(id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    let summary = &detail.watchlist;
     let menu_id = if params.menu_id.trim().is_empty() {
         format!("card-menu-{id}-{surface}")
     } else {
@@ -188,14 +187,15 @@ pub async fn watched_run(
     headers: HeaderMap,
     Query(params): Query<WatchedRunQuery>,
 ) -> Result<Response, Failure> {
-    let detail = lists
-        .detail(watchlist_id)
+    let snapshot = lists
+        .snapshot(watchlist_id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     let mode = view::resolve_mode(params.view, &headers);
-    let html = TimelineView::render_watched_run(&detail, &params.query, params.start, mode)
-        .map_err(failure)?
-        .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
+    let html =
+        TimelineView::render_watched_run_snapshot(&snapshot, &params.query, params.start, mode)
+            .map_err(failure)?
+            .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
     Ok(view::cookie_vary_html(html))
 }

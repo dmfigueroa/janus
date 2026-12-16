@@ -237,3 +237,81 @@ async fn mcp_accepts_public_host_headers_behind_reverse_proxy() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("serverInfo"), "{body}");
 }
+
+fn decode_brotli(bytes: &[u8]) -> String {
+    use std::io::Read as _;
+    let mut output = String::new();
+    brotli::Decompressor::new(bytes, 4096)
+        .read_to_string(&mut output)
+        .unwrap();
+    output
+}
+
+fn decode_gzip(bytes: &[u8]) -> String {
+    use std::io::Read as _;
+    let mut output = String::new();
+    flate2::read::GzDecoder::new(bytes)
+        .read_to_string(&mut output)
+        .unwrap();
+    output
+}
+
+#[tokio::test]
+async fn router_negotiates_brotli_gzip_and_identity_compression() {
+    let raw_response = get("/").await;
+    assert!(
+        raw_response
+            .headers()
+            .get(header::CONTENT_ENCODING)
+            .is_none()
+    );
+    let raw_bytes = raw_response.into_body().collect().await.unwrap().to_bytes();
+    let raw_html = String::from_utf8(raw_bytes.to_vec()).unwrap();
+
+    let br_response = janus_v2::router()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::ACCEPT_ENCODING, "br, gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(br_response.status(), StatusCode::OK);
+    assert_eq!(br_response.headers()[header::CONTENT_ENCODING], "br");
+    assert!(
+        br_response
+            .headers()
+            .get_all(header::VARY)
+            .iter()
+            .any(|value| value
+                .to_str()
+                .unwrap()
+                .eq_ignore_ascii_case("accept-encoding"))
+    );
+    let br_bytes = br_response.into_body().collect().await.unwrap().to_bytes();
+    assert!(br_bytes.len() < raw_bytes.len());
+    assert_eq!(decode_brotli(&br_bytes), raw_html);
+
+    let gzip_response = janus_v2::router()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::ACCEPT_ENCODING, "gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(gzip_response.status(), StatusCode::OK);
+    assert_eq!(gzip_response.headers()[header::CONTENT_ENCODING], "gzip");
+    let gzip_bytes = gzip_response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    assert!(gzip_bytes.len() < raw_bytes.len());
+    assert_eq!(decode_gzip(&gzip_bytes), raw_html);
+}

@@ -16,7 +16,7 @@ pub use query::{
 
 use super::{CursorBinding, DiscoveryError, invalid, paginate};
 use crate::features::watchlists::{
-    MediaType, WatchlistDetail, WatchlistItem, WatchlistSummary, Watchlists,
+    MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary, Watchlists,
 };
 use query::ResultView;
 use std::collections::BTreeMap;
@@ -130,16 +130,31 @@ impl Watchlists {
 
     async fn get_items(&self, query: GetQuery) -> Result<ItemPage, DiscoveryError> {
         let watchlist_id = query.watchlist_id;
-        let Some(WatchlistDetail {
-            watchlist,
-            items,
-            order_token,
-        }) = self
-            .detail(watchlist_id)
-            .await
-            .map_err(DiscoveryError::Database)?
-        else {
-            return Err(watchlist_not_found(watchlist_id));
+        let (watchlist, items, order_token) = match query.view {
+            ResultView::Items => {
+                let Some(WatchlistDetail {
+                    watchlist,
+                    items,
+                    order_token,
+                }) = self
+                    .detail(watchlist_id)
+                    .await
+                    .map_err(DiscoveryError::Database)?
+                else {
+                    return Err(watchlist_not_found(watchlist_id));
+                };
+                (watchlist, items, Some(order_token))
+            }
+            ResultView::Titles => {
+                let Some(WatchlistSnapshot { watchlist, items }) = self
+                    .snapshot(watchlist_id)
+                    .await
+                    .map_err(DiscoveryError::Database)?
+                else {
+                    return Err(watchlist_not_found(watchlist_id));
+                };
+                (watchlist, items, None)
+            }
         };
         let binding = CursorBinding::Items {
             watchlist_id,
@@ -162,7 +177,7 @@ impl Watchlists {
             watchlist: Box::new(watchlist),
             results,
             next_cursor,
-            order_token: (query.view == ResultView::Items).then_some(order_token),
+            order_token,
         })
     }
 
@@ -173,8 +188,8 @@ impl Watchlists {
                 selector,
                 view,
             } => {
-                let Some(WatchlistDetail { items, .. }) = self
-                    .detail(watchlist_id)
+                let Some(WatchlistSnapshot { items, .. }) = self
+                    .snapshot(watchlist_id)
                     .await
                     .map_err(DiscoveryError::Database)?
                 else {
@@ -196,8 +211,8 @@ impl Watchlists {
                 view,
                 page,
             } => {
-                let Some(WatchlistDetail { items, .. }) = self
-                    .detail(watchlist_id)
+                let Some(WatchlistSnapshot { items, .. }) = self
+                    .snapshot(watchlist_id)
                     .await
                     .map_err(DiscoveryError::Database)?
                 else {

@@ -1,7 +1,9 @@
 use super::items::{self, Participant};
 use super::{MergeOutcome, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
 use crate::database::entities::{lineup_watchlists, watchlists};
-use crate::features::watchlists::storage::{read_next_rotation_position, stamp_last_added};
+use crate::features::watchlists::storage::{
+    bump_revision, read_next_rotation_position, stamp_last_added,
+};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, SqliteTransactionMode,
     TransactionOptions,
@@ -37,6 +39,7 @@ pub(super) async fn apply(
     if changed {
         stamp_last_added(connection, target_id).await?;
     }
+    bump_revision(connection, target_id).await?;
     delete_sources(connection, &source_ids).await?;
     Ok(MergeOutcome::Merged {
         target_id,

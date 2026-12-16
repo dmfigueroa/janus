@@ -5,7 +5,8 @@
 //! application-side `updated_at` timestamp, which SeaORM does not emulate.
 
 use super::storage::{
-    immediate, next_rotation_position, read_next_rotation_position, update_watchlists,
+    bump_revision, immediate, next_rotation_position, read_next_rotation_position,
+    update_watchlists,
 };
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
@@ -135,6 +136,7 @@ impl Watchlists {
             update = update.col_expr(watchlists::Column::ItemOrderMode, Expr::val(mode));
         }
         update.exec(&transaction).await?;
+        bump_revision(&transaction, changes.watchlist_id).await?;
         transaction.commit().await?;
         Ok(UpdateOutcome::Updated)
     }
@@ -189,6 +191,7 @@ impl Watchlists {
                 .exec(&transaction)
                 .await?;
         }
+        bump_revision(&transaction, watchlist_id).await?;
         transaction.commit().await?;
         Ok(SetWatchedOutcome::Updated { watchlist_id })
     }

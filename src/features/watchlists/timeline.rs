@@ -13,7 +13,9 @@ pub use mode::{TimelineFilters, TimelineMode};
 
 use super::dialog::WatchlistForm;
 use super::format::{format_authors, format_count, format_release_date, format_runtime};
-use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
+use super::{
+    ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary,
+};
 use askama::Template;
 use runs::Run;
 
@@ -60,23 +62,36 @@ impl TimelineView {
 
     /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
-        Self::with_expanded(detail, filters, &[])
+        Self::from_parts(&detail.watchlist, &detail.items, filters, &[])
     }
 
     pub(crate) fn with_expanded(
-        detail: &WatchlistDetail,
+        snapshot: &WatchlistSnapshot,
         filters: &TimelineFilters,
         expanded_item_ids: &[i64],
     ) -> Self {
-        let list = &detail.watchlist.watchlist;
-        let stats = &detail.watchlist.stats;
+        Self::from_parts(
+            &snapshot.watchlist,
+            &snapshot.items,
+            filters,
+            expanded_item_ids,
+        )
+    }
+
+    fn from_parts(
+        summary: &WatchlistSummary,
+        items: &[WatchlistItem],
+        filters: &TimelineFilters,
+        expanded_item_ids: &[i64],
+    ) -> Self {
+        let list = &summary.watchlist;
+        let stats = &summary.stats;
         let query = filters.normalized_query();
         let custom = list.item_order_mode == ItemOrderMode::Custom;
         let description = list.description.clone().unwrap_or_default();
         let description_expandable =
             description.chars().count() > 220 || description.lines().count() > 3;
-        let filtered: Vec<&WatchlistItem> = detail
-            .items
+        let filtered: Vec<&WatchlistItem> = items
             .iter()
             .filter(|item| item.matches_text(&query))
             .collect();

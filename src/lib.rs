@@ -36,6 +36,7 @@ pub fn router() -> Router {
         StreamableHttpService::new(|| Ok(SetupMcp), sessions(), mcp_http_config()),
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
+    .layer(http::compression_layer())
 }
 
 fn base_router(database_ready: bool) -> Router {
@@ -257,6 +258,7 @@ pub fn database_router_with_providers(
         features::watchlists::mcp::compatibility,
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
+    .layer(http::compression_layer())
 }
 
 fn mcp_http_config() -> StreamableHttpServerConfig {
