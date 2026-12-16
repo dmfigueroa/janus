@@ -6,13 +6,13 @@
 
 mod details;
 mod focus;
+mod runs;
 
 use super::dialog::WatchlistForm;
-use super::format::{
-    display_year, format_authors, format_count, format_release_date, format_runtime,
-};
+use super::format::{format_authors, format_count, format_release_date, format_runtime};
 use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem};
 use askama::Template;
+use runs::Run;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
 
@@ -58,6 +58,7 @@ pub struct TimelineView {
     query: String,
     unwatched: bool,
     runs: Vec<Run>,
+    shared_episode_parent: Option<String>,
     focus: Option<i64>,
     paused: bool,
     form: WatchlistForm,
@@ -83,6 +84,14 @@ impl TimelineView {
 
     /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
+        Self::with_expanded(detail, filters, &[])
+    }
+
+    pub(crate) fn with_expanded(
+        detail: &WatchlistDetail,
+        filters: &TimelineFilters,
+        expanded_item_ids: &[i64],
+    ) -> Self {
         let list = &detail.watchlist.watchlist;
         let stats = &detail.watchlist.stats;
         let query = filters.normalized_query();
@@ -90,15 +99,21 @@ impl TimelineView {
         let description = list.description.clone().unwrap_or_default();
         let description_expandable =
             description.chars().count() > 220 || description.lines().count() > 3;
-        let rows: Vec<Row> = detail
+        let filtered: Vec<&WatchlistItem> = detail
             .items
             .iter()
             .filter(|item| item.matches_text(&query))
-            .map(|item| Row::from_item(item, custom))
             .collect();
         let focus = filters
             .focus
-            .filter(|id| rows.iter().any(|row| row.id == *id));
+            .filter(|id| filtered.iter().any(|item| item.id == *id));
+        let mut eager_ids =
+            Vec::with_capacity(expanded_item_ids.len() + usize::from(focus.is_some()));
+        eager_ids.extend_from_slice(expanded_item_ids);
+        if let Some(focused_id) = focus {
+            eager_ids.push(focused_id);
+        }
+        let shared_episode_parent = shared_episode_parent(&filtered);
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -110,7 +125,8 @@ impl TimelineView {
             total: stats.total_items,
             query: filters.query.clone(),
             unwatched: filters.unwatched,
-            runs: runs(rows, !custom, filters.unwatched),
+            runs: runs::build_runs(&filtered, custom, filters.unwatched, &eager_ids),
+            shared_episode_parent,
             focus,
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
@@ -118,16 +134,11 @@ impl TimelineView {
     }
 
     fn rows(&self) -> impl Iterator<Item = &Row> {
-        self.runs.iter().flat_map(|run| &run.rows)
+        self.runs.iter().flat_map(Run::rows)
     }
 
     fn shared_episode_parent(&self) -> Option<&str> {
-        let parent = self.rows().nth(1)?.parent.as_str();
-        (!parent.is_empty()
-            && self
-                .rows()
-                .all(|row| row.media == "episode" && row.parent == parent))
-        .then_some(parent)
+        self.shared_episode_parent.as_deref()
     }
 
     fn focused_row(&self) -> Option<&Row> {
@@ -137,11 +148,7 @@ impl TimelineView {
     }
 
     fn default_focused_row(&self) -> Option<&Row> {
-        let mut visible = self
-            .runs
-            .iter()
-            .filter(|run| !run.collapsed)
-            .flat_map(|run| &run.rows);
+        let mut visible = self.runs.iter().flat_map(Run::visible_rows);
         visible
             .clone()
             .find(|row| !row.watched)
@@ -212,7 +219,6 @@ struct Row {
     sequence: String,
     date: String,
     runtime: String,
-    year: String,
     watched: bool,
     poster: String,
     media: String,
@@ -247,7 +253,6 @@ impl Row {
             authors,
             authors_full,
             sequence: sequence_label(item),
-            year: display_year(&raw_date),
             date: format_release_date(&raw_date, custom_order),
             runtime: format_runtime(item.runtime),
             watched: item.is_watched,
@@ -259,22 +264,13 @@ impl Row {
     }
 }
 
-#[derive(Debug)]
-struct Run {
-    year: String,
-    heading: bool,
-    collapsed: bool,
-    rows: Vec<Row>,
-}
-
-impl Run {
-    fn contains(&self, id: &Option<i64>) -> bool {
-        self.rows.iter().any(|row| row.is_focused(id))
-    }
-
-    fn count_label(&self) -> String {
-        format_count(self.rows.len())
-    }
+fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
+    let parent = items.get(1)?.parent_title.as_deref().unwrap_or("");
+    (!parent.is_empty()
+        && items.iter().all(|item| {
+            item.media_type == MediaType::Episode && item.parent_title.as_deref() == Some(parent)
+        }))
+    .then(|| parent.to_owned())
 }
 
 fn sequence_label(item: &WatchlistItem) -> String {
@@ -306,33 +302,6 @@ fn media_label(media_type: MediaType) -> &'static str {
 
 fn poster(path: &str) -> String {
     super::poster::poster_url(path, TMDB_POSTER_PREFIX)
-}
-
-/// Splits adjacent rows on watched state, and on release year in release mode.
-fn runs(rows: Vec<Row>, release_mode: bool, unwatched: bool) -> Vec<Run> {
-    let mut rows = rows.into_iter().peekable();
-    let mut groups = Vec::new();
-    while let Some(first) = rows.next() {
-        let watched = first.watched;
-        let year = first.year.clone();
-        let mut chunk = vec![first];
-        while let Some(next) =
-            rows.next_if(|row| row.watched == watched && (!release_mode || row.year == year))
-        {
-            chunk.push(next);
-        }
-        let heading = release_mode
-            && groups
-                .last()
-                .is_none_or(|previous: &Run| previous.year != year);
-        groups.push(Run {
-            year,
-            heading,
-            collapsed: unwatched && watched,
-            rows: chunk,
-        });
-    }
-    groups
 }
 
 #[derive(Template)]

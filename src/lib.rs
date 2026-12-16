@@ -92,63 +92,54 @@ pub fn database_router_with_providers(
     database: sea_orm::DatabaseConnection,
     providers: Providers,
 ) -> Router {
+    use axum::routing::post;
+    use features::lineups::web as lineups_web;
+    use features::watchlists::web as watchlists_web;
     let state = AppState {
         lists: features::watchlists::Watchlists(database),
         providers,
     };
     with_legacy_v2_redirects(
         Router::new()
-            .route("/", get(features::lineups::web::watch_now_page))
+            .route("/", get(lineups_web::watch_now_page))
             .route(
                 "/rotations",
-                get(features::lineups::web::manage_lineups_page)
-                    .post(features::lineups::web::create_lineup_submit),
+                get(lineups_web::manage_lineups_page).post(lineups_web::create_lineup_submit),
             )
-            .route(
-                "/rotations/new",
-                get(features::lineups::web::new_lineup_form),
-            )
+            .route("/rotations/new", get(lineups_web::new_lineup_form))
             .route(
                 "/rotations/editor-watchlists",
-                get(features::lineups::web::editor_watchlists),
+                get(lineups_web::editor_watchlists),
             )
-            .route(
-                "/rotations/enable",
-                axum::routing::post(features::lineups::web::enable_lineup_submit),
-            )
-            .route(
-                "/rotations/move",
-                axum::routing::post(features::lineups::web::move_lineup_submit),
-            )
+            .route("/rotations/enable", post(lineups_web::enable_lineup_submit))
+            .route("/rotations/move", post(lineups_web::move_lineup_submit))
             .route(
                 "/rotations/reorder",
-                axum::routing::post(features::lineups::web::reorder_lineups_submit),
+                post(lineups_web::reorder_lineups_submit),
             )
             .route(
                 "/rotations/custom/{id}",
-                get(features::lineups::web::custom_lineup_page)
-                    .post(features::lineups::web::edit_lineup_submit),
+                get(lineups_web::custom_lineup_page).post(lineups_web::edit_lineup_submit),
             )
             .route(
                 "/rotations/custom/{id}/edit",
-                get(features::lineups::web::edit_lineup_form),
+                get(lineups_web::edit_lineup_form),
             )
             .route(
                 "/rotations/custom/{id}/delete",
-                get(features::lineups::web::delete_lineup_form)
-                    .post(features::lineups::web::delete_lineup_submit),
+                get(lineups_web::delete_lineup_form).post(lineups_web::delete_lineup_submit),
             )
             .route(
                 "/watchlists",
-                get(features::watchlists::web::list).post(features::watchlists::web::create),
+                get(watchlists_web::list).post(watchlists_web::create),
             )
             .route(
                 "/watchlists/poster-preview",
-                get(features::watchlists::web::poster_preview),
+                get(watchlists_web::poster_preview),
             )
             .route(
                 "/watchlists/sections/{section}",
-                get(features::watchlists::web::section_cards),
+                get(watchlists_web::section_cards),
             )
             .route(
                 "/watchlists/merge",
@@ -157,35 +148,33 @@ pub fn database_router_with_providers(
             )
             .route(
                 "/watchlists/{id}",
-                get(features::watchlists::web::detail).post(features::watchlists::web::update),
+                get(watchlists_web::detail).post(watchlists_web::update),
             )
             .route(
                 "/watchlists/{id}/focus/{item_id}",
-                get(features::watchlists::web::select_focus),
+                get(watchlists_web::select_focus),
             )
+            .route("/watchlists/{id}/menu", get(watchlists_web::card_menu))
             .route(
-                "/watchlists/{id}/menu",
-                get(features::watchlists::web::card_menu),
+                "/watchlists/{id}/watched-run",
+                get(watchlists_web::watched_run),
             )
-            .route(
-                "/watchlists/{id}/reorder",
-                axum::routing::post(features::watchlists::web::reorder),
-            )
+            .route("/watchlists/{id}/reorder", post(watchlists_web::reorder))
             .route(
                 "/watchlists/{id}/items/{item_id}/menu",
-                get(features::watchlists::web::item_menu),
+                get(watchlists_web::item_menu),
             )
             .route(
                 "/watchlists/{id}/items/{item_id}/edit",
-                get(features::watchlists::web::edit_item_form),
+                get(watchlists_web::edit_item_form),
             )
             .route(
                 "/watchlists/{id}/items/{item_id}",
-                axum::routing::post(features::watchlists::web::edit_item),
+                post(watchlists_web::edit_item),
             )
             .route(
                 "/watchlists/{id}/items/{item_id}/watched",
-                axum::routing::post(features::watchlists::web::set_item_watched),
+                post(watchlists_web::set_item_watched),
             )
             .route(
                 "/watchlists/{id}/items/{item_id}/remove",

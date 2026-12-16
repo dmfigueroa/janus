@@ -17,9 +17,7 @@ impl TimelineView {
         let previous_focus =
             previous_focus.or_else(|| self.default_focused_row().map(|row| row.id));
         let focused_id = self.focused_id();
-        self.runs
-            .iter()
-            .flat_map(|run| &run.rows)
+        self.rows()
             .filter(move |row| Some(row.id) == previous_focus || Some(row.id) == focused_id)
     }
 }

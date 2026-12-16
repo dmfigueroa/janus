@@ -107,8 +107,24 @@ fn custom_order_collapses_consecutive_watched_items_across_years() {
         ],
         &TimelineFilters::default(),
     ));
-    assert_eq!(html.matches("<details class=\"watched-run\">").count(), 1);
+    assert_eq!(html.matches("class=\"watched-run\"").count(), 1);
     assert!(html.contains("3 watched items hidden"), "{html}");
+    assert!(!html.contains("<article data-item-id=\"1\""), "{html}");
+    assert!(!html.contains("<article data-item-id=\"2\""), "{html}");
+    assert!(!html.contains("<article data-item-id=\"3\""), "{html}");
+    assert!(html.contains("<article data-item-id=\"4\""), "{html}");
+    assert!(html.contains("class=\"watched-run-loading\""), "{html}");
+    assert!(
+        html.contains("hx-get=\"/watchlists/1/watched-run?start=1&amp;query=\""),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "hx-trigger=\"toggle[this.open && !!this.querySelector('.watched-run-loading')]\""
+        ),
+        "{html}"
+    );
+    assert!(html.contains("data-watched-run-ids=\"1,2,3\""), "{html}");
 }
 
 #[test]
@@ -134,7 +150,7 @@ fn custom_order_preserves_item_id_sequence_in_markup() {
             item(3, "Third", None, true),
             item(4, "Fourth", Some("2018-03-03"), false),
         ],
-        &TimelineFilters::default(),
+        &TimelineFilters::new("", false),
     ));
     let first = html.find("data-item-id=\"1\"").expect("{html} missing 1");
     let second = html.find("data-item-id=\"2\"").expect("{html} missing 2");
@@ -153,9 +169,80 @@ fn release_order_splits_watched_runs_into_per_year_details() {
         ],
         &TimelineFilters::default(),
     ));
-    assert_eq!(html.matches("<details class=\"watched-run\">").count(), 2);
+    assert_eq!(html.matches("class=\"watched-run\"").count(), 2);
     assert!(html.contains("<h2>2020</h2>"), "{html}");
     assert!(html.contains("<h2>2021</h2>"), "{html}");
+    assert!(!html.contains("<article"), "{html}");
+}
+
+#[test]
+fn focused_watched_item_opens_only_its_watched_run_eagerly() {
+    let filters = TimelineFilters {
+        focus: Some(2),
+        ..TimelineFilters::default()
+    };
+    let html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![
+            item(1, "First Watched", Some("2020-01-02"), true),
+            item(2, "Focused Watched", Some("2020-02-02"), true),
+            item(3, "Unwatched", Some("2020-03-02"), false),
+            item(4, "Later Watched", Some("2020-04-02"), true),
+        ],
+        &filters,
+    ));
+    assert_eq!(html.matches("class=\"watched-run\"").count(), 2, "{html}");
+    assert!(html.contains("<article data-item-id=\"1\""), "{html}");
+    assert!(html.contains("<article data-item-id=\"2\""), "{html}");
+    assert!(html.contains("<article data-item-id=\"3\""), "{html}");
+    assert!(!html.contains("<article data-item-id=\"4\""), "{html}");
+    assert_eq!(
+        html.matches("class=\"watched-run-loading\"").count(),
+        1,
+        "{html}"
+    );
+    assert!(
+        html.contains("hx-get=\"/watchlists/1/watched-run?start=4&amp;query=\""),
+        "{html}"
+    );
+    assert!(
+        !html.contains("hx-get=\"/watchlists/1/watched-run?start=1"),
+        "{html}"
+    );
+}
+
+#[test]
+fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
+    let snapshot = detail(
+        ItemOrderMode::Release,
+        vec![
+            item(1, "Alpha One", Some("2020-01-02"), true),
+            item(2, "Alpha Two", Some("2020-02-02"), true),
+            item(3, "Beta Three", Some("2020-03-02"), false),
+            item(4, "Alpha Four", Some("2021-01-02"), true),
+        ],
+    );
+    let first_run = TimelineView::render_watched_run(&snapshot, "alpha", 1)
+        .unwrap()
+        .expect("watched run");
+    assert!(first_run.contains("data-item-id=\"1\""), "{first_run}");
+    assert!(first_run.contains("data-item-id=\"2\""), "{first_run}");
+    assert!(!first_run.contains("data-item-id=\"3\""), "{first_run}");
+    assert!(!first_run.contains("data-item-id=\"4\""), "{first_run}");
+    assert!(
+        !first_run.contains("<details class=\"watched-run\""),
+        "{first_run}"
+    );
+    assert!(
+        TimelineView::render_watched_run(&snapshot, "alpha", 3)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        TimelineView::render_watched_run(&snapshot, "missing", 1)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -192,7 +279,7 @@ fn showing_watched_items_does_not_collapse_watched_runs() {
         ],
         &TimelineFilters::new("", false),
     ));
-    assert!(!html.contains("<details class=\"watched-run\">"), "{html}");
+    assert!(!html.contains("class=\"watched-run\""), "{html}");
     assert!(html.contains("data-item-id=\"1\""), "{html}");
 }
 

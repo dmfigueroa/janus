@@ -521,6 +521,14 @@ button.watchlist-actions-trigger {
     display: inline;
   }
 
+  .watched-run-loading {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--size-3) 0;
+    color: var(--fg-muted);
+    font-size: var(--font-size-sm);
+  }
+
   .reorder-handle {
     display: inline-grid;
     place-items: center;

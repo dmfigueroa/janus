@@ -117,9 +117,14 @@ async fn existing_watchlist_keeps_release_item_order() {
         .unwrap(),
     )
     .await;
-    assert!(html.contains("<details class=\"watched-run\">"), "{html}");
+    assert!(html.contains("<details class=\"watched-run\""), "{html}");
     assert!(
-        html.find("data-item-id=\"102\"").unwrap() < html.find("data-item-id=\"101\"").unwrap()
+        !html.contains("<article data-item-id=\"102\""),
+        "collapsed watched run should not render articles initially: {html}"
+    );
+    assert!(
+        html.find("data-watched-run-ids=\"102\"").unwrap()
+            < html.find("data-item-id=\"101\"").unwrap()
     );
     assert!(
         html.find("data-item-id=\"101\"").unwrap() < html.find("data-item-id=\"103\"").unwrap()
@@ -142,8 +147,69 @@ async fn existing_watchlist_filters_unwatched_query() {
     )
     .await;
     assert!(filtered.contains("data-item-id=\"101\""));
-    assert!(filtered.contains("<details class=\"watched-run\">"));
+    assert!(filtered.contains("<details class=\"watched-run\""));
+    assert!(!filtered.contains("<article data-item-id=\"102\""));
     assert!(!filtered.contains("data-item-id=\"103\""));
+}
+
+#[tokio::test]
+async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
+    let fixture = Fixture::v1().await;
+    let app = detail_app(&fixture).await;
+
+    let run = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/watched-run?start=102&query=show")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(run.status(), StatusCode::OK);
+    let run_html = body(run).await;
+    assert!(
+        run_html.contains("<article data-item-id=\"102\""),
+        "{run_html}"
+    );
+    assert!(!run_html.contains("data-item-id=\"101\""), "{run_html}");
+    assert!(
+        !run_html.contains("<details class=\"watched-run\""),
+        "{run_html}"
+    );
+
+    let missing_run = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/watched-run?start=101")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_run.status(), StatusCode::NOT_FOUND);
+
+    let focused_page = body(
+        app.oneshot(
+            Request::builder()
+                .uri("/watchlists/41?focus=102")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert!(
+        focused_page.contains("<article data-item-id=\"102\""),
+        "{focused_page}"
+    );
+    assert!(
+        !focused_page.contains("watched-run-loading"),
+        "{focused_page}"
+    );
 }
 
 #[tokio::test]

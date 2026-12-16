@@ -95,7 +95,7 @@ class WatchlistReorder extends HTMLElement {
     });
     this.announce("Saving order…");
     const expanded = [...this.querySelectorAll(":scope > details[open]")].flatMap((group) =>
-      [...group.querySelectorAll("article")].map((item) => item.dataset.itemId),
+      WatchlistReorderGroups.runItemIds(group),
     );
     const activeId = row.dataset.itemId;
     const scroll = window.scrollY;
@@ -137,11 +137,7 @@ class WatchlistReorder extends HTMLElement {
     });
   }
   restore(expanded, activeId, scroll) {
-    this.querySelectorAll(":scope > details").forEach((group) => {
-      group.open = [...group.querySelectorAll("article")].some(
-        (item) => expanded.includes(item.dataset.itemId) || item.dataset.itemId === activeId,
-      );
-    });
+    WatchlistReorderGroups.restoreExpanded(this, expanded, activeId);
     this.initializeGroups();
     this.querySelector(`[data-item-id="${activeId}"] button`)?.focus({ preventScroll: true });
     window.scrollTo({ top: scroll });

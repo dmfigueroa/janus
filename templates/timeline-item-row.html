@@ -1,0 +1,77 @@
+  <article data-item-id="{{row.id}}"{% if row.watched %} class="is-watched"{% endif %}>
+    {% if view.custom %}<button
+      type="button"
+      class="reorder-handle"
+      aria-label="Move {{row.title}}. Use Alt and arrow keys to reorder"
+    >
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-grip"></use>
+      </svg></button
+    >{% endif %}
+    {% let focus_oob = false %}{% include "watchlist-queue-pick.html" %}
+    <details class="index-accordion">
+      <summary class="index-pick">
+        {% include "watchlist-queue-item.html" %}
+        <svg class="index-chevron" aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-chevron-down"></use>
+        </svg>
+      </summary>
+      <div class="index-panel-body">
+        <div class="timeline-art {{row.media}}">
+          {% if !row.poster.is_empty() %}
+          <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
+          {% endif %}
+          <span>{{row.media}}</span>
+        </div>
+        <dl class="index-details">
+          {% for detail in row.details %}
+          <div class="index-detail{% if detail.wide %} is-wide{% endif %}">
+            <dt>{{detail.label}}</dt>
+            <dd dir="auto">{{detail.value}}</dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </div>
+    </details>
+    <div class="item-controls">
+      <div class="item-actions" data-item-actions="{{row.id}}">
+        <button
+          type="button"
+          class="item-actions-trigger"
+          data-item-actions-trigger="{{row.id}}"
+          aria-label="More actions for {{row.title}}"
+          popovertarget="item-actions-menu-{{row.id}}"
+          hx-get="/watchlists/{{view.id}}/items/{{row.id}}/menu?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+          hx-trigger="click[!document.getElementById('item-actions-menu-{{row.id}}')?.childElementCount]"
+          hx-target="#item-actions-menu-{{row.id}}"
+          hx-swap="innerHTML"
+          hx-sync="#item-actions-menu-{{row.id}}:replace"
+        >
+          <svg aria-hidden="true" width="16" height="16">
+            <use href="#janus-icon-item-menu"></use>
+          </svg>
+        </button>
+        <div id="item-actions-menu-{{row.id}}" class="item-actions-menu" popover="auto"></div>
+      </div>
+      <button
+        type="button"
+        class="item-status{% if row.watched %} is-watched{% endif %}"
+        aria-pressed="{% if row.watched %}true{% else %}false{% endif %}"
+        aria-label="{% if row.watched %}Mark {{row.title}} unwatched{% else %}Mark {{row.title}} watched{% endif %}"
+        hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
+        hx-include="#timeline-focus"
+        hx-target=".timeline"
+        hx-select=".timeline > *"
+        hx-select-oob="#queue-focus"
+        hx-swap="innerHTML"
+        hx-sync="closest .timeline:queue"
+        hx-indicator="closest .timeline"
+        hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
+        hx-vals='{"isWatched":{% if row.watched %}false{% else %}true{% endif %},"updateWatchlistRecency":true}'
+      >
+        <svg aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-item-check"></use>
+        </svg>
+      </button>
+    </div>
+  </article>

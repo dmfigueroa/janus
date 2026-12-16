@@ -34,4 +34,18 @@ export class WatchlistReorderGroups {
   static destroy(watchlist) {
     this.containers(watchlist).forEach((container) => Sortable.get(container)?.destroy());
   }
+
+  static runItemIds(group) {
+    const articleIds = [...group.querySelectorAll("article")].map((item) => item.dataset.itemId);
+    if (articleIds.length > 0) return articleIds;
+    return (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
+  }
+
+  static restoreExpanded(watchlist, expanded, activeId) {
+    watchlist.querySelectorAll(":scope > details").forEach((group) => {
+      if (!this.runItemIds(group).some((id) => expanded.includes(id) || id === activeId)) return;
+      if (group.querySelector(".watched-run-loading")) window.htmx?.process?.(group);
+      group.open = true;
+    });
+  }
 }
