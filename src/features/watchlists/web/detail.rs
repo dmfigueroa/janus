@@ -48,9 +48,27 @@ fn detail_etag(
     filters: &super::super::timeline::TimelineFilters,
     expand: Option<i64>,
 ) -> String {
+    detail_etag_for_render_version(
+        crate::RENDER_VERSION,
+        watchlist,
+        counts,
+        revision,
+        filters,
+        expand,
+    )
+}
+
+fn detail_etag_for_render_version(
+    render_version: &str,
+    watchlist: &WatchlistRecord,
+    counts: ItemCounts,
+    revision: i64,
+    filters: &super::super::timeline::TimelineFilters,
+    expand: Option<i64>,
+) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"watchlist-detail-v1");
-    hash_str(&mut hasher, crate::PWA_VERSION);
+    hash_str(&mut hasher, render_version);
     hasher.update(watchlist.id.to_le_bytes());
     hash_str(&mut hasher, &watchlist.name);
     hash_opt_str(&mut hasher, watchlist.description.as_deref());
@@ -92,5 +110,41 @@ fn hash_opt_i64(hasher: &mut Sha256, value: Option<i64>) {
             hasher.update(number.to_le_bytes());
         }
         None => hasher.update([0]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::watchlists::{ItemOrderMode, TimelineFilters};
+
+    fn sample_watchlist() -> WatchlistRecord {
+        WatchlistRecord {
+            id: 41,
+            name: "Sample".to_owned(),
+            description: None,
+            created_at: "2026-01-01 00:00:00".to_owned(),
+            updated_at: Some("2026-01-01 00:00:00".to_owned()),
+            last_watched_at: None,
+            last_item_added_at: None,
+            rotation_entry_position: None,
+            item_order_mode: ItemOrderMode::Release,
+            paused_at: None,
+        }
+    }
+
+    #[test]
+    fn detail_etag_changes_when_render_version_changes() {
+        let watchlist = sample_watchlist();
+        let counts = ItemCounts {
+            total_items: 10,
+            watched_items: 4,
+        };
+        let filters = TimelineFilters::default();
+        let before =
+            detail_etag_for_render_version("build-a", &watchlist, counts, 0, &filters, None);
+        let after =
+            detail_etag_for_render_version("build-b", &watchlist, counts, 0, &filters, None);
+        assert_ne!(before, after);
     }
 }

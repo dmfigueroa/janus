@@ -19,6 +19,17 @@ fn embedded_assets_are_versioned_by_their_bytes() {
     }
 }
 
+#[test]
+fn render_version_incorporates_server_sources_beyond_pwa_assets() {
+    assert_eq!(janus_v2::RENDER_VERSION.len(), 64);
+    assert!(
+        janus_v2::RENDER_VERSION
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    );
+    assert_ne!(janus_v2::RENDER_VERSION, janus_v2::PWA_VERSION);
+}
+
 async fn get(uri: &str) -> axum::response::Response {
     janus_v2::router()
         .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
