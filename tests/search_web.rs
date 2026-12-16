@@ -795,6 +795,11 @@ async fn search_web_custom_item_entry_points_and_validation() {
     assert!(prefilled_custom.contains("value=\"41\""));
     assert!(prefilled_custom.contains("data-anticipated"));
     assert!(prefilled_custom.contains("checked"));
+    let marker = "name=\"providerId\" value=\"";
+    let start = prefilled_custom.find(marker).unwrap() + marker.len();
+    let end = prefilled_custom[start..].find('"').unwrap() + start;
+    let draft_id = &prefilled_custom[start..end];
+    assert!(draft_id.starts_with("custom-"));
 
     let (status, _, bad_title) = send(
         &harness.app,
@@ -804,12 +809,15 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41",
+        &format!(
+            "providerId={draft_id}&title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41"
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(bad_title.contains("Title is required."));
     assert!(bad_title.contains("Draft"));
+    assert!(bad_title.contains(&format!("name=\"providerId\" value=\"{draft_id}\"")));
 
     let (status, _, bad_date) = send(
         &harness.app,
@@ -819,18 +827,39 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41",
+        &format!(
+            "providerId={draft_id}&title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41"
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(bad_date.contains("Release date must be a valid calendar date."));
     assert!(bad_date.contains("value=\"Valid\""));
+    assert!(bad_date.contains(&format!("name=\"providerId\" value=\"{draft_id}\"")));
 }
 
 #[tokio::test]
 async fn search_web_custom_item_single_step_add_and_json_compat() {
     let harness = Harness::new(vec![]).await;
 
+    let (status, _, form_html) = send(
+        &harness.app,
+        "GET",
+        "/search/custom?query=Local%20Screening&type=book&watchlist=41",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let marker = "name=\"providerId\" value=\"";
+    let start = form_html.find(marker).unwrap() + marker.len();
+    let end = form_html[start..].find('"').unwrap() + start;
+    let retry_id = &form_html[start..end];
+    assert!(retry_id.starts_with("custom-"));
+
+    let submit_body = format!(
+        "providerId={retry_id}&title=Local%20Screening&mediaType=book&year=2026-05-14&overview=Hand%20picked&watchlistId=41&insertionPosition=beginning"
+    );
     let (status, headers, notice_html) = send(
         &harness.app,
         "POST",
@@ -839,7 +868,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=Local%20Screening&mediaType=book&year=2026-05-14&overview=Hand%20picked&watchlistId=41&insertionPosition=beginning",
+        &submit_body,
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -849,6 +878,28 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
     assert!(trigger.contains("#custom-item-dialog"));
     assert!(trigger.contains("Added to watchlist"));
     assert!(notice_html.contains("Added to watchlist"));
+
+    // Simulating a lost response and user retry with the same rendered form must deduplicate.
+    let (status, headers, retry_html) = send(
+        &harness.app,
+        "POST",
+        "/search/custom",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        &submit_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-reswap"], "none");
+    assert!(retry_html.contains("Already in watchlist"));
+    let count = query(
+        &harness.database,
+        "SELECT count(*) AS total FROM watchlist_items WHERE watchlist_id = 41 AND title = 'Local Screening'",
+    )
+    .await;
+    assert_eq!(count[0].try_get::<i64>("", "total").unwrap(), 1);
 
     let (status, _, draft_json) = send(
         &harness.app,

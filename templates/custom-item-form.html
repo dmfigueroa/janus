@@ -9,6 +9,7 @@
   hx-disabled-elt="#custom-item-form input:not([disabled]), #custom-item-form button:not([disabled]), #custom-item-form select:not([disabled]), #custom-item-form textarea:not([disabled])"
   hx-indicator="#custom-item-pending"
 >
+  <input type="hidden" name="providerId" value="{{ custom_form.provider_id }}" />
   <fieldset class="dialog-fields">
     <legend class="visually-hidden">Add custom item</legend>
     <div class="form-field">

@@ -1,7 +1,9 @@
 use crate::features::search::SearchableMediaType;
 use crate::features::search::destination::{ListChoice, anticipated_choice};
+use crate::features::watchlists::addition::new_custom_id;
 
 pub(in crate::features::search::web) struct CustomFormView {
+    pub(in crate::features::search::web) provider_id: String,
     pub(in crate::features::search::web) title: String,
     pub(in crate::features::search::web) media_type: String,
     pub(in crate::features::search::web) year: String,
@@ -33,6 +35,7 @@ impl CustomFormView {
         let has_lists = !watchlists.is_empty();
         let has_multiple_lists = watchlists.len() > 1;
         Self {
+            provider_id: new_custom_id(),
             title: query.trim().to_owned(),
             media_type: default_custom_media_type(media_type).to_owned(),
             year: String::new(),
@@ -78,6 +81,18 @@ impl CustomFormView {
     pub(in crate::features::search::web) fn beginning_selected(&self) -> bool {
         self.insertion_position == "beginning"
     }
+
+    pub(in crate::features::search::web) fn with_errors(
+        mut self,
+        title_error: &str,
+        year_error: &str,
+        form_error: &str,
+    ) -> Self {
+        self.title_error = title_error.to_owned();
+        self.year_error = year_error.to_owned();
+        self.form_error = form_error.to_owned();
+        self
+    }
 }
 
 fn default_custom_media_type(media_type: SearchableMediaType) -> &'static str {
@@ -95,6 +110,7 @@ fn default_custom_media_type(media_type: SearchableMediaType) -> &'static str {
 impl Default for CustomFormView {
     fn default() -> Self {
         Self {
+            provider_id: String::new(),
             title: String::new(),
             media_type: "movie".to_owned(),
             year: String::new(),

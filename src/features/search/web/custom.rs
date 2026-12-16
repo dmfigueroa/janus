@@ -5,7 +5,7 @@ use super::view::{CustomFormView, CustomItemFormTemplate, detail_json, detail_vi
 use crate::AppState;
 use crate::features::search::SearchableMediaType;
 use crate::features::search::destination::{ListChoice, last_added_choices};
-use crate::features::watchlists::addition::{add_custom_item, new_custom_id};
+use crate::features::watchlists::addition::{WatchlistWriteResult, add_custom_item, new_custom_id};
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use axum::{
@@ -28,12 +28,88 @@ pub(crate) struct CustomFormQuery {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CustomItemFormInput {
+    provider_id: String,
     title: String,
     media_type: String,
     year: String,
     overview: String,
     watchlist_id: Option<i64>,
     insertion_position: String,
+}
+
+struct ParsedCustom {
+    media_type: &'static str,
+    title: ItemTitle,
+    release_date: Option<ReleaseDate>,
+}
+
+enum ParseError {
+    MediaType,
+    Title(&'static str, &'static str),
+    Year(&'static str, &'static str),
+}
+
+impl CustomItemFormInput {
+    fn parse(&self) -> Result<ParsedCustom, ParseError> {
+        let media_type =
+            normalize_creatable_media_type(&self.media_type).ok_or(ParseError::MediaType)?;
+        let title = ItemTitle::parse(&self.title)
+            .map_err(|error| ParseError::Title(media_type, error.message()))?;
+        let trimmed_year = self.year.trim();
+        let release_date = if trimmed_year.is_empty() {
+            None
+        } else {
+            let parsed = ReleaseDate::parse(trimmed_year)
+                .map_err(|error| ParseError::Year(media_type, error.message()))?;
+            Some(parsed)
+        };
+        Ok(ParsedCustom {
+            media_type,
+            title,
+            release_date,
+        })
+    }
+
+    fn to_add_form(&self, watchlist_id: i64, parsed: &ParsedCustom) -> AddForm {
+        AddForm {
+            watchlist_id,
+            provider: "custom".to_owned(),
+            provider_id: self.provider_id.clone(),
+            media_type: parsed.media_type.to_owned(),
+            title: parsed.title.as_str().to_owned(),
+            year: String::new(),
+            release_date: parsed
+                .release_date
+                .as_ref()
+                .map(|date| date.as_str().to_owned())
+                .unwrap_or_default(),
+            parent_title: String::new(),
+            episode: String::new(),
+            insertion_position: self.insertion_position.clone(),
+            reference_item_id: None,
+            quick_add: false,
+        }
+    }
+
+    fn into_error_view(
+        self,
+        media_type: &str,
+        watchlists: Vec<ListChoice>,
+        errors: (&str, &str, &str),
+    ) -> CustomFormView {
+        let selected_id = self.watchlist_id;
+        let insertion = self.insertion_position;
+        CustomFormView {
+            provider_id: self.provider_id,
+            title: self.title,
+            media_type: media_type.to_owned(),
+            year: self.year,
+            overview: self.overview,
+            ..CustomFormView::default()
+        }
+        .with_errors(errors.0, errors.1, errors.2)
+        .with_destinations(watchlists, selected_id, &insertion)
+    }
 }
 
 pub(crate) async fn custom_form(
@@ -57,84 +133,23 @@ pub(crate) async fn custom_form(
 pub(crate) async fn submit_custom_item(
     State(state): State<AppState>,
     format: ResponseFormat,
-    FormOrJson(input): FormOrJson<CustomItemFormInput>,
+    FormOrJson(mut input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
+    input.provider_id = resolve_provider_id(&input.provider_id);
     let watchlists = match load_watchlist_choices(&state).await {
         Ok(watchlists) => watchlists,
-        Err(response) => return response_for_load_error(format, input, response),
+        Err(message) => return response_for_load_error(format, input, message),
     };
-    let Some(media_type) = normalize_creatable_media_type(&input.media_type) else {
-        return custom_form_error(
-            format,
-            input,
-            "movie",
-            watchlists,
-            ("", "", "Invalid media type."),
-            "Invalid custom item.",
-        );
+    let parsed = match input.parse() {
+        Ok(parsed) => parsed,
+        Err(error) => return parse_error_response(format, input, watchlists, error),
     };
-    let title = match ItemTitle::parse(&input.title) {
-        Ok(title) => title,
-        Err(error) => {
-            return custom_form_error(
-                format,
-                input,
-                media_type,
-                watchlists,
-                (error.message(), "", ""),
-                error.message(),
-            );
-        }
-    };
-    let trimmed_year = input.year.trim();
-    let release_date = if trimmed_year.is_empty() {
-        None
-    } else {
-        match ReleaseDate::parse(trimmed_year) {
-            Ok(date) => Some(date),
-            Err(error) => {
-                return custom_form_error(
-                    format,
-                    input,
-                    media_type,
-                    watchlists,
-                    ("", error.message(), ""),
-                    error.message(),
-                );
-            }
-        }
-    };
-    let release_date_text = release_date
-        .as_ref()
-        .map(|date| date.as_str().to_owned())
-        .unwrap_or_default();
     let Some(watchlist_id) = input.watchlist_id else {
-        let draft = CustomDraft {
-            media_type,
-            title: title.into_inner(),
-            release_date,
-        };
-        return handle_missing_watchlist(&state, format, input, draft, watchlists).await;
+        return missing_watchlist_response(&state, format, input, parsed, watchlists).await;
     };
-    let add_form = AddForm {
-        watchlist_id,
-        provider: "custom".to_owned(),
-        provider_id: new_custom_id(),
-        media_type: media_type.to_owned(),
-        title: title.into_inner(),
-        year: String::new(),
-        release_date: release_date_text,
-        parent_title: String::new(),
-        episode: String::new(),
-        insertion_position: input.insertion_position.clone(),
-        reference_item_id: None,
-        quick_add: false,
-    };
-    let addition = match parse_custom_web_addition(add_form) {
+    let addition = match parse_custom_web_addition(input.to_add_form(watchlist_id, &parsed)) {
         Ok(addition) => addition,
-        Err(result) => {
-            return custom_add_failure(format, input, media_type, watchlists, &result);
-        }
+        Err(result) => return add_failure(format, input, parsed.media_type, watchlists, &result),
     };
     let result = add_custom_item(&state.lists, &addition).await;
     if format.representation() == Representation::Json {
@@ -143,123 +158,111 @@ pub(crate) async fn submit_custom_item(
     if result.success() {
         return vary(format, custom_saved_response(result.message()));
     }
-    custom_add_failure(format, input, media_type, watchlists, &result)
+    add_failure(format, input, parsed.media_type, watchlists, &result)
 }
 
-struct CustomDraft<'a> {
-    media_type: &'a str,
-    title: String,
-    release_date: Option<ReleaseDate>,
+fn resolve_provider_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        new_custom_id()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
-async fn handle_missing_watchlist(
+fn parse_error_response(
+    format: ResponseFormat,
+    input: CustomItemFormInput,
+    watchlists: Vec<ListChoice>,
+    error: ParseError,
+) -> Response {
+    let (media_type, errors, json_message) = match error {
+        ParseError::MediaType => (
+            "movie",
+            ("", "", "Invalid media type."),
+            "Invalid custom item.",
+        ),
+        ParseError::Title(media_type, message) => (media_type, (message, "", ""), message),
+        ParseError::Year(media_type, message) => (media_type, ("", message, ""), message),
+    };
+    if format.representation() == Representation::Json {
+        return add_response(format, &validation(json_message), false);
+    }
+    let form = input.into_error_view(media_type, watchlists, errors);
+    render(format, CustomItemFormTemplate { custom_form: &form })
+}
+
+async fn missing_watchlist_response(
     state: &AppState,
     format: ResponseFormat,
     input: CustomItemFormInput,
-    draft: CustomDraft<'_>,
+    parsed: ParsedCustom,
     watchlists: Vec<ListChoice>,
 ) -> Response {
     if format.representation() == Representation::Json {
-        let summaries = match state.lists.all_summaries().await {
-            Ok(summaries) => summaries,
-            Err(error) => {
-                eprintln!("Custom item watchlist load failed: {error}");
-                return vary(
-                    format,
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Unable to load watchlists. Please try again.",
-                    )
-                        .into_response(),
-                );
-            }
-        };
-        let release_date_text = draft
-            .release_date
-            .as_ref()
-            .map(|date| date.as_str().to_owned())
-            .unwrap_or_default();
-        let display_year = draft
-            .release_date
-            .as_ref()
-            .map(|date| date.as_str()[..4].to_owned())
-            .unwrap_or_default();
-        let detail_query = DetailQuery {
-            provider: "custom".to_owned(),
-            provider_id: new_custom_id(),
-            media_type: draft.media_type.to_owned(),
-            title: draft.title,
-            year: display_year,
-            release_date: release_date_text,
-            overview: input.overview.trim().to_owned(),
-            poster: String::new(),
-            backdrop: String::new(),
-            rating: String::new(),
-            watchlist: None,
-        };
-        let view = detail_view(&detail_query, &summaries);
-        return vary(format, Json(detail_json(&view)).into_response());
+        return json_draft_response(state, format, input, parsed).await;
     }
     let message = if watchlists.is_empty() {
         "Create a watchlist before adding media."
     } else {
         "Choose a watchlist."
     };
-    custom_form_error(
-        format,
-        input,
-        draft.media_type,
-        watchlists,
-        ("", "", message),
-        message,
-    )
+    let form = input.into_error_view(parsed.media_type, watchlists, ("", "", message));
+    render(format, CustomItemFormTemplate { custom_form: &form })
 }
 
-fn custom_add_failure(
+async fn json_draft_response(
+    state: &AppState,
+    format: ResponseFormat,
+    input: CustomItemFormInput,
+    parsed: ParsedCustom,
+) -> Response {
+    let summaries = match state.lists.all_summaries().await {
+        Ok(summaries) => summaries,
+        Err(error) => {
+            eprintln!("Custom item watchlist load failed: {error}");
+            let body = "Unable to load watchlists. Please try again.";
+            return vary(
+                format,
+                (StatusCode::INTERNAL_SERVER_ERROR, body).into_response(),
+            );
+        }
+    };
+    let release_date_text = parsed
+        .release_date
+        .as_ref()
+        .map(|date| date.as_str().to_owned())
+        .unwrap_or_default();
+    let display_year = parsed
+        .release_date
+        .as_ref()
+        .map(|date| date.as_str()[..4].to_owned())
+        .unwrap_or_default();
+    let detail_query = DetailQuery {
+        provider: "custom".to_owned(),
+        provider_id: input.provider_id,
+        media_type: parsed.media_type.to_owned(),
+        title: parsed.title.into_inner(),
+        year: display_year,
+        release_date: release_date_text,
+        overview: input.overview.trim().to_owned(),
+        ..DetailQuery::default()
+    };
+    let view = detail_view(&detail_query, &summaries);
+    vary(format, Json(detail_json(&view)).into_response())
+}
+
+fn add_failure(
     format: ResponseFormat,
     input: CustomItemFormInput,
     media_type: &str,
     watchlists: Vec<ListChoice>,
-    result: &crate::features::watchlists::addition::WatchlistWriteResult,
+    result: &WatchlistWriteResult,
 ) -> Response {
     if format.representation() == Representation::Json {
         return add_response(format, result, false);
     }
-    let message = result.message().to_owned();
-    let form = CustomFormView {
-        title: input.title,
-        media_type: media_type.to_owned(),
-        year: input.year,
-        overview: input.overview,
-        form_error: message,
-        ..CustomFormView::default()
-    }
-    .with_destinations(watchlists, input.watchlist_id, &input.insertion_position);
-    render(format, CustomItemFormTemplate { custom_form: &form })
-}
-
-fn custom_form_error(
-    format: ResponseFormat,
-    input: CustomItemFormInput,
-    media_type: &str,
-    watchlists: Vec<ListChoice>,
-    field_error: (&str, &str, &str),
-    json_message: &str,
-) -> Response {
-    if format.representation() == Representation::Json {
-        return add_response(format, &validation(json_message), false);
-    }
-    let form = CustomFormView {
-        title: input.title,
-        media_type: media_type.to_owned(),
-        year: input.year,
-        overview: input.overview,
-        title_error: field_error.0.to_owned(),
-        year_error: field_error.1.to_owned(),
-        form_error: field_error.2.to_owned(),
-        ..CustomFormView::default()
-    }
-    .with_destinations(watchlists, input.watchlist_id, &input.insertion_position);
+    let form = input.into_error_view(media_type, watchlists, ("", "", result.message()));
     render(format, CustomItemFormTemplate { custom_form: &form })
 }
 
@@ -275,14 +278,11 @@ fn response_for_load_error(
         );
     }
     let media_type = normalize_creatable_media_type(&input.media_type).unwrap_or("movie");
-    let form = CustomFormView {
-        title: input.title,
-        media_type: media_type.to_owned(),
-        year: input.year,
-        overview: input.overview,
-        form_error: "Unable to create custom item. Please try again.".to_owned(),
-        ..CustomFormView::default()
-    };
+    let form = input.into_error_view(
+        media_type,
+        Vec::new(),
+        ("", "", "Unable to create custom item. Please try again."),
+    );
     render_status(
         format,
         StatusCode::INTERNAL_SERVER_ERROR,
