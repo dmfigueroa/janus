@@ -35,5 +35,14 @@
       <line x1="18" y1="6" x2="6" y2="18"></line>
     </svg>
   </button>
+  <form
+    id="custom-watchlist-filter"
+    hidden
+    hx-get="/search/watchlists?scope=custom"
+    hx-target="#custom-watchlist-options"
+    hx-swap="outerHTML"
+    hx-include="#custom-item-form input[name='watchlistId']:checked"
+    hx-sync="#custom-watchlist-options:abort"
+  ></form>
   {% include "custom-item-form.html" %}
 </dialog>

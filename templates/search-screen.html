@@ -7,6 +7,25 @@
     <p class="search-lede">Find movies, shows, games, books, and comics.</p>
     <p class="search-notice">{{ view.notice }}</p>
   </header>
+  {% if let Some(watchlist) = &view.active_watchlist %}
+  <p class="search-context" role="status">
+    <span class="search-context-target">
+      Adding to <a href="/watchlists/{{ watchlist.id }}" dir="auto">{{ watchlist.name }}</a>
+    </span>
+    <a
+      class="search-context-clear"
+      href="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page=1"
+      hx-get="/search?type={{ view.media_type }}&amp;page=1"
+      hx-include="#search-query"
+      hx-target="#search-screen"
+      hx-select="#search-screen"
+      hx-swap="outerHTML"
+      hx-push-url="true"
+      hx-sync="#search-screen:replace"
+      >Switch list</a
+    >
+  </p>
+  {% endif %}
   <form
     id="search-form"
     class="search-form"
@@ -51,6 +70,9 @@
     </div>
     <input type="hidden" name="type" value="{{ view.media_type }}" />
     <input type="hidden" name="page" value="1" />
+    {% if let Some(watchlist) = &view.active_watchlist %}
+    <input type="hidden" name="watchlist" value="{{ watchlist.id }}" />
+    {% endif %}
     <button type="submit">
       <span class="search-submit-label">Search</span>
       <span id="search-indicator" class="htmx-indicator" role="status">Searching...</span>
@@ -61,8 +83,8 @@
     <a
       role="tab"
       aria-selected="{{ tab.selected }}"
-      href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1"
-      hx-get="/search?type={{ tab.value }}&amp;page=1"
+      href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
+      hx-get="/search?type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
       hx-include="#search-query"
       hx-target="#search-screen"
       hx-select="#search-screen"

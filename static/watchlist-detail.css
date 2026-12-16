@@ -249,8 +249,66 @@
 
 .watchlist-actions {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-1);
   margin-inline-start: auto;
   flex-shrink: 0;
+}
+
+.watchlist-add-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-1);
+  min-height: var(--control-size);
+  padding: 0 var(--size-3);
+  border: var(--border-size-1) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  transition:
+    transform var(--motion-duration-fast) var(--ease-out),
+    background-color var(--motion-duration) ease;
+}
+
+.watchlist-add-link:active {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .watchlist-add-link:hover {
+    background: var(--bg-subtle);
+  }
+}
+
+.timeline-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--size-3);
+  padding: var(--size-7) var(--size-4);
+  color: var(--fg-muted);
+  text-align: center;
+}
+
+.timeline-empty p {
+  margin: 0;
+}
+
+.timeline-empty-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-size-lg);
+  padding: 0 var(--size-4);
+  border-radius: var(--radius-control);
+  background: var(--accent-strong);
+  color: var(--fg-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
 }
 
 button.watchlist-actions-trigger {

@@ -226,7 +226,8 @@ pub fn database_router_with_providers(
             .route("/search/watchlists", get(features::search::web::watchlists))
             .route(
                 "/search/custom",
-                axum::routing::post(features::search::web::prepare_custom_item),
+                get(features::search::web::custom_form)
+                    .post(features::search::web::submit_custom_item),
             )
             .route(
                 "/search/add",

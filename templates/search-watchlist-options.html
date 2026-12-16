@@ -1,8 +1,8 @@
 <div
-  id="search-watchlist-options"
+  id="{{ options_id }}"
   class="search-watchlist-options"
   role="radiogroup"
-  aria-labelledby="search-watchlist-field-label"
+  aria-labelledby="{{ label_id }}"
 >
   {% if watchlists.is_empty() %}
   <p class="search-watchlist-empty">No watchlists match.</p>
@@ -13,6 +13,7 @@
       name="watchlistId"
       value="{{ list.id }}"
       data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+      {% if list.is_anticipated(anticipated_id) %}data-anticipated{% endif %}
       required
       {% if list.is_selected(selected_id) %}checked{% endif %}
     />

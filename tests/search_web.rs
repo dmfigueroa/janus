@@ -337,19 +337,24 @@ async fn search_web_detail_sheet_tv_markup() {
     assert!(detail.contains("hx-post=\"/search/add\""));
     assert!(detail.contains("commandfor=\"search-dialog\""));
     assert!(detail.contains("id=\"search-watchlist-input\""));
-    assert!(detail.contains("hx-get=\"/search/watchlists\""));
+    assert!(detail.contains("hx-get=\"/search/watchlists"));
     assert!(detail.contains("id=\"search-watchlist-options\""));
     assert!(detail.contains("name=\"watchlistId\""));
     assert!(detail.contains("search-meta-badge"));
     assert!(detail.contains("search-meta-star"));
+    assert!(detail.contains("class=\"search-watchlist-picker\""));
+    assert!(detail.contains("Adding to"));
     let options_start = detail.find("id=\"search-watchlist-options\"").unwrap();
-    assert!(!detail[options_start..].contains("checked"));
+    assert!(detail[options_start..].contains("checked"));
+    assert!(detail[options_start..].contains("data-anticipated"));
+    let insertion_start = detail.find("id=\"search-insertion\"").unwrap();
+    assert!(detail[insertion_start..].contains("value=\"end\" checked"));
     assert!(detail.contains("search-add-submit\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 
 #[tokio::test]
-async fn search_web_detail_lists_follow_last_added_order_without_preselection() {
+async fn search_web_detail_anticipates_last_added_explicit_context_and_single_list() {
     let harness = Harness::new(vec![]).await;
     harness
         .database
@@ -385,8 +390,29 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     let custom_option = detail.find("value=\"41\"").unwrap();
     let release_option = detail.find("value=\"42\"").unwrap();
     assert!(release_option < custom_option, "last added list first");
-    let options_start = detail.find("id=\"search-watchlist-options\"").unwrap();
-    assert!(!detail[options_start..].contains("checked"));
+    let release_slice = &detail[release_option..custom_option];
+    assert!(
+        release_slice.contains("checked") && release_slice.contains("data-anticipated"),
+        "most recently added list is anticipated and pre-selected"
+    );
+
+    let (status, _, explicit_detail) = send(
+        &harness.app,
+        "GET",
+        "/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&year=1999&watchlist=41",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let explicit_custom = explicit_detail.find("value=\"41\"").unwrap();
+    let explicit_release = explicit_detail.find("value=\"42\"").unwrap();
+    assert!(
+        !explicit_detail[explicit_release..explicit_custom].contains("checked"),
+        "explicit watchlist context overrides default recency selection"
+    );
+    assert!(explicit_detail[explicit_custom..].contains("data-anticipated"));
+    assert!(explicit_detail[explicit_custom..].contains("checked"));
 
     let (status, _, filtered) = send(
         &harness.app,
@@ -402,6 +428,18 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     assert!(filtered.contains("checked"));
     assert!(!filtered.contains("value=\"42\""));
 
+    let (status, _, custom_scope) = send(
+        &harness.app,
+        "GET",
+        "/search/watchlists?scope=custom&q=caf%C3%A9&watchlistId=41&anticipatedId=41",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(custom_scope.contains("id=\"custom-watchlist-options\""));
+    assert!(custom_scope.contains("data-anticipated"));
+
     let (status, _, none_found) = send(
         &harness.app,
         "GET",
@@ -412,7 +450,113 @@ async fn search_web_detail_lists_follow_last_added_order_without_preselection() 
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(none_found.contains("No watchlists match."));
+
+    harness
+        .database
+        .execute_unprepared("DELETE FROM watchlists WHERE id = 41")
+        .await
+        .unwrap();
+    let (status, _, single_detail) = send(
+        &harness.app,
+        "GET",
+        "/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&year=1999",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(single_detail.contains("search-add-single"));
+    assert!(!single_detail.contains("search-watchlist-picker"));
+    assert!(single_detail.contains("value=\"42\""));
+    assert!(single_detail.contains("checked"));
     assert_eq!(harness.transport.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context() {
+    let harness = Harness::new(vec![
+        FixtureRoute {
+            path_contains: "/search/movie".into(),
+            body: FixtureBody::Json(fight_club()),
+        },
+        FixtureRoute {
+            path_contains: "/movie/550".into(),
+            body: FixtureBody::Json(movie("Canonical Movie Title")),
+        },
+    ])
+    .await;
+
+    let (status, _, page) = send(
+        &harness.app,
+        "GET",
+        "/search?query=fight%20club&type=movie&watchlist=41",
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("class=\"search-context\""));
+    assert!(page.contains("href=\"/watchlists/41\""));
+    assert!(page.contains("name=\"watchlist\" value=\"41\""));
+    assert!(page.contains("&amp;watchlist=41") || page.contains("&watchlist=41"));
+    assert!(page.contains("class=\"search-quick-add\""));
+    assert!(page.contains("name=\"quickAdd\" value=\"true\""));
+    assert!(page.contains(
+        "hx-get=\"/search?query=fight%20club&amp;type=movie&amp;page=2&amp;watchlist=41\""
+    ));
+
+    let (status, _, empty_contextual) = send(
+        &harness.app,
+        "GET",
+        "/search?type=book&watchlist=41",
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        empty_contextual
+            .contains("hx-get=\"/search/custom?query=&amp;type=book&amp;watchlist=41\"")
+    );
+
+    let (status, headers, quick_ok) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end&quickAdd=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-reswap"], "none");
+    assert!(quick_ok.contains("Added to watchlist"));
+
+    let (status, headers, quick_err) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "watchlistId=999&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end&quickAdd=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["hx-reswap"], "none");
+    assert!(quick_err.contains("Watchlist not found."));
+
+    let (status, _, detail_page) = send(&harness.app, "GET", "/watchlists/41", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(detail_page.contains("href=\"/search?watchlist=41\""));
+
+    let (status, _, empty_list) = send(&harness.app, "GET", "/watchlists/42", &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(empty_list.contains("href=\"/search?watchlist=42\""));
+    assert!(empty_list.contains("This watchlist has no items yet."));
 }
 
 #[tokio::test]
@@ -637,6 +781,21 @@ async fn search_web_custom_item_entry_points_and_validation() {
     assert!(final_results.contains("Can't find what you're looking for?"));
     assert!(final_results.contains("Create Custom Item"));
 
+    let (status, _, prefilled_custom) = send(
+        &harness.app,
+        "GET",
+        "/search/custom?query=Local%20Film&type=book&watchlist=41",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(prefilled_custom.contains("value=\"Local Film\""));
+    assert!(prefilled_custom.contains("value=\"book\" selected"));
+    assert!(prefilled_custom.contains("value=\"41\""));
+    assert!(prefilled_custom.contains("data-anticipated"));
+    assert!(prefilled_custom.contains("checked"));
+
     let (status, _, bad_title) = send(
         &harness.app,
         "POST",
@@ -645,7 +804,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=%20%20&mediaType=book&year=2026&overview=Draft",
+        "title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41",
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -660,7 +819,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=Valid&mediaType=movie&year=2026-02-30",
+        "title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41",
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -669,10 +828,10 @@ async fn search_web_custom_item_entry_points_and_validation() {
 }
 
 #[tokio::test]
-async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates() {
+async fn search_web_custom_item_single_step_add_and_json_compat() {
     let harness = Harness::new(vec![]).await;
 
-    let (status, headers, detail_html) = send(
+    let (status, headers, notice_html) = send(
         &harness.app,
         "POST",
         "/search/custom",
@@ -680,30 +839,42 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        "title=Local%20Screening&mediaType=book&year=2026-05-14&overview=Hand%20picked",
+        "title=Local%20Screening&mediaType=book&year=2026-05-14&overview=Hand%20picked&watchlistId=41&insertionPosition=beginning",
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(headers["hx-retarget"], "#search-dialog");
-    assert_eq!(headers["hx-reswap"], "innerHTML");
-    assert!(
-        headers["hx-trigger"]
-            .to_str()
-            .unwrap()
-            .contains("custom-item-created")
-    );
-    assert!(detail_html.contains("Local Screening"));
-    assert!(detail_html.contains("value=\"custom\""));
-    assert!(detail_html.contains("value=\"2026-05-14\""));
+    assert_eq!(headers["hx-reswap"], "none");
+    let trigger = headers["hx-trigger"].to_str().unwrap();
+    assert!(trigger.contains("custom-item-created"));
+    assert!(trigger.contains("#custom-item-dialog"));
+    assert!(trigger.contains("Added to watchlist"));
+    assert!(notice_html.contains("Added to watchlist"));
 
-    let marker = "name=\"providerId\" value=\"";
-    let start = detail_html.find(marker).unwrap() + marker.len();
-    let end = detail_html[start..].find('"').unwrap() + start;
-    let custom_id = &detail_html[start..end];
+    let (status, _, draft_json) = send(
+        &harness.app,
+        "POST",
+        "/search/custom",
+        &[
+            ("content-type", "application/json"),
+            ("accept", "application/json"),
+        ],
+        &json!({
+            "title": "JSON Draft Item",
+            "mediaType": "book",
+            "year": "2026-05-14",
+            "overview": "Draft"
+        })
+        .to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let draft: Value = serde_json::from_str(&draft_json).unwrap();
+    assert_eq!(draft["provider"], json!("custom"));
+    let custom_id = draft["providerId"].as_str().unwrap();
     assert!(custom_id.starts_with("custom-"));
 
     let form_body = format!(
-        "watchlistId=41&provider=custom&providerId={custom_id}&mediaType=book&title=Local%20Screening&releaseDate=2026-05-14&insertionPosition=beginning"
+        "watchlistId=41&provider=custom&providerId={custom_id}&mediaType=book&title=JSON%20Draft%20Item&releaseDate=2026-05-14&insertionPosition=beginning"
     );
     let (status, headers, _) = send(
         &harness.app,
@@ -737,7 +908,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
             "provider": "custom",
             "providerId": custom_id,
             "mediaType": "book",
-            "title": "Local Screening",
+            "title": "JSON Draft Item",
             "releaseDate": "2026-05-14",
             "insertionPosition": "beginning"
         })
@@ -768,6 +939,7 @@ async fn search_web_custom_item_handoff_add_reconciles_detail_and_deduplicates()
     let (status, _, watchlist_page) = send(&harness.app, "GET", "/watchlists/41", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(watchlist_page.contains("Local Screening"));
+    assert!(watchlist_page.contains("JSON Draft Item"));
     assert!(watchlist_page.contains("2026"));
 }
 

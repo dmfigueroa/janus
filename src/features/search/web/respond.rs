@@ -14,7 +14,11 @@ struct SearchAlert<'a> {
     message: &'a str,
 }
 
-pub(super) fn add_response(format: ResponseFormat, result: &WatchlistWriteResult) -> Response {
+pub(super) fn add_response(
+    format: ResponseFormat,
+    result: &WatchlistWriteResult,
+    quick_add: bool,
+) -> Response {
     let body = json!({
         "success": result.success(),
         "code": result.code(),
@@ -26,6 +30,12 @@ pub(super) fn add_response(format: ResponseFormat, result: &WatchlistWriteResult
     }
     if result.success() {
         return vary(format, saved(result.message()));
+    }
+    if quick_add {
+        return vary(
+            format,
+            crate::http::htmx_notice_response(None, result.message()),
+        );
     }
     match (SearchAlert {
         message: result.message(),
@@ -45,6 +55,16 @@ pub(super) fn add_response(format: ResponseFormat, result: &WatchlistWriteResult
             )
         }
     }
+}
+
+pub(super) fn custom_saved_response(message: &str) -> Response {
+    let trigger = json!({
+        "dialog-close": "#custom-item-dialog",
+        "custom-item-created": {},
+        "search-added": {"message": message}
+    })
+    .to_string();
+    crate::http::htmx_notice_response(Some(&trigger), message)
 }
 
 fn json_status(result: &WatchlistWriteResult) -> StatusCode {
