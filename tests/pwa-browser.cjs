@@ -35,6 +35,7 @@ async function waitForActiveWorker(page) {
     undefined,
     { timeout: 20_000 },
   );
+  await page.evaluate(() => navigator.serviceWorker.ready);
 }
 
 async function showWaitingUpdate(page, label) {
