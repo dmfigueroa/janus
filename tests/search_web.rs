@@ -167,12 +167,14 @@ async fn search_web_nav_shell_no_tmdb_calls() {
     assert!(page.contains("href=\"/search\""));
     assert!(page.contains("aria-current=\"page\""));
     assert!(page.contains("hx-get=\"/search\""));
-    assert!(page.contains("hx-include=\"#search-query\""));
+    assert!(page.contains("hx-include=\"#search-query, #search-active-watchlist\""));
     assert!(page.contains("hx-target=\"#search-results\""));
     assert!(page.contains("hx-sync=\"#search-screen:replace\""));
     assert!(page.contains("Movies"));
     assert!(page.contains("aria-selected=\"true\""));
     assert!(page.contains("/static/search-sheet-swipe.js"));
+    assert!(page.contains("/static/search-picker.js"));
+    assert!(page.contains("id=\"search-preferred-watchlist\""));
     assert!(page.contains("type=\"module\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
@@ -495,15 +497,23 @@ async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("class=\"search-context\""));
+    assert!(page.contains("id=\"search-context\""));
     assert!(page.contains("href=\"/watchlists/41\""));
-    assert!(page.contains("name=\"watchlist\" value=\"41\""));
+    assert!(page.contains(
+        "id=\"search-active-watchlist\" type=\"hidden\" name=\"watchlist\" value=\"41\""
+    ));
+    assert!(page.contains(
+        "id=\"search-quick-watchlist-id\" type=\"hidden\" name=\"watchlistId\" value=\"41\""
+    ));
     assert!(page.contains("&amp;watchlist=41") || page.contains("&watchlist=41"));
     assert!(page.contains("class=\"search-quick-add\""));
     assert!(page.contains("name=\"quickAdd\" value=\"true\""));
-    assert!(page.contains(
-        "hx-get=\"/search?query=fight%20club&amp;type=movie&amp;page=2&amp;watchlist=41\""
-    ));
+    assert!(page.contains("hx-get=\"/search?query=fight%20club&amp;type=movie&amp;page=2\""));
+    assert!(page.contains("hx-include=\"#search-active-watchlist\""));
+    assert!(
+        !page.contains("command=\"show-modal\"\n          hx-get=\"/search/detail\""),
+        "search hit cards must not open #search-dialog before /search/detail swaps"
+    );
 
     let (status, _, empty_contextual) = send(
         &harness.app,
@@ -514,10 +524,9 @@ async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        empty_contextual
-            .contains("hx-get=\"/search/custom?query=&amp;type=book&amp;watchlist=41\"")
-    );
+    assert!(empty_contextual.contains("hx-get=\"/search/custom?query=&amp;type=book\""));
+    assert!(empty_contextual.contains("hx-include=\"#search-preferred-watchlist\""));
+    assert!(empty_contextual.contains("id=\"search-preferred-watchlist\""));
 
     let (status, headers, quick_ok) = send(
         &harness.app,
@@ -1023,4 +1032,114 @@ async fn search_web_add_missing_anchor_keeps_invalid_reference_response() {
         "Reference item is required for anchored insertion."
     );
     assert!(harness.transport.calls().is_empty());
+}
+
+#[tokio::test]
+async fn search_web_detail_opens_after_swap_and_add_syncs_preferred_and_scoped_context() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/movie/550".into(),
+        body: FixtureBody::Json(movie("Fight Club")),
+    }])
+    .await;
+
+    let (status, detail_headers, detail_body) = send(
+        &harness.app,
+        "GET",
+        "/search/detail?provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        detail_headers["hx-trigger-after-swap"],
+        "{\"dialog-open\":\"#search-dialog\"}"
+    );
+    assert!(detail_body.contains("data-search-target-name"));
+
+    let (status, headers, body) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+            (
+                "hx-current-url",
+                "http://127.0.0.1/search?query=fight+club&type=movie&page=1&watchlist=42",
+            ),
+        ],
+        "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers["hx-replace-url"],
+        "/search?query=fight+club&type=movie&page=1&watchlist=41"
+    );
+    assert!(body.contains("id=\"search-preferred-watchlist\""));
+    assert!(body.contains("value=\"41\""));
+    assert!(body.contains("id=\"search-context\""));
+    assert!(body.contains("href=\"/watchlists/41\""));
+    assert!(body.contains("id=\"search-active-watchlist\""));
+    assert!(body.contains("id=\"search-quick-watchlist-id\""));
+
+    let (status, dup_headers, dup_body) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+            ("hx-current-url", "http://127.0.0.1/search?query=fight+club"),
+        ],
+        "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(dup_headers.get("hx-replace-url").is_none());
+    assert!(dup_body.contains("Already in watchlist"));
+    assert!(dup_body.contains("id=\"search-preferred-watchlist\""));
+    assert!(!dup_body.contains("id=\"search-context\""));
+}
+
+#[tokio::test]
+async fn search_web_stamp_last_added_beats_same_second_and_iso_timestamps() {
+    let harness = Harness::new(vec![FixtureRoute {
+        path_contains: "/movie/550".into(),
+        body: FixtureBody::Json(movie("Fight Club")),
+    }])
+    .await;
+    harness
+        .database
+        .execute_unprepared(
+            "UPDATE watchlists SET created_at = '2026-12-16T00:00:00Z', last_item_added_at = '2026-12-16T00:00:00Z' WHERE id = 42",
+        )
+        .await
+        .unwrap();
+
+    let (status, _, _) = send(
+        &harness.app,
+        "POST",
+        "/search/add",
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("hx-request", "true"),
+        ],
+        "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _, detail) = send(
+        &harness.app,
+        "GET",
+        "/search/detail?provider=tmdb&providerId=603&mediaType=movie&title=The%20Matrix",
+        &[("hx-request", "true")],
+        "",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let summary_end = detail.find("id=\"search-watchlist-options\"").unwrap();
+    assert!(detail[..summary_end].contains("Café"));
 }

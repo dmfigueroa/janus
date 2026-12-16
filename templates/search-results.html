@@ -18,16 +18,11 @@
         <input type="hidden" name="backdrop" value="{{ hit.backdrop }}" />
         <input type="hidden" name="releaseDate" value="{{ hit.release_date }}" />
         <input type="hidden" name="rating" value="{{ hit.rating_label }}" />
-        {% if let Some(watchlist) = &view.active_watchlist %}
-        <input type="hidden" name="watchlist" value="{{ watchlist.id }}" />
-        {% endif %}
         <button
           type="button"
           class="search-hit-button"
-          commandfor="search-dialog"
-          command="show-modal"
           hx-get="/search/detail"
-          hx-include="closest form"
+          hx-include="closest form, #search-preferred-watchlist"
           hx-target="#search-dialog"
           hx-swap="innerHTML"
           hx-sync="#search-dialog:replace"
@@ -58,9 +53,8 @@
           </span>
         </button>
       </form>
-      {% if let Some(watchlist) = &view.active_watchlist %}
+      {% if view.active_watchlist.is_some() %}
       <form class="search-quick-add" method="post" action="/search/add">
-        <input type="hidden" name="watchlistId" value="{{ watchlist.id }}" />
         <input type="hidden" name="provider" value="{{ hit.provider }}" />
         <input type="hidden" name="providerId" value="{{ hit.provider_id }}" />
         <input type="hidden" name="mediaType" value="{{ hit.media_type }}" />
@@ -71,9 +65,9 @@
         <button
           type="button"
           class="search-quick-add-button"
-          aria-label="Add {{ hit.title }} to {{ watchlist.name }}"
+          aria-label="Quick add {{ hit.title }}"
           hx-post="/search/add"
-          hx-include="closest form"
+          hx-include="closest form, #search-quick-watchlist-id"
           hx-swap="none"
           hx-disabled-elt="this"
           hx-indicator="this"
@@ -89,7 +83,8 @@
     <div
       id="search-more"
       class="search-more"
-      hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
+      hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}"
+      hx-include="#search-active-watchlist"
       hx-trigger="revealed"
       hx-target="this"
       hx-swap="outerHTML"
@@ -109,7 +104,8 @@
         commandfor="custom-item-dialog"
         command="show-modal"
         data-custom-item-open
-        hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
+        hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}"
+        hx-include="#search-preferred-watchlist"
         hx-target="#custom-item-form"
         hx-swap="outerHTML"
         hx-sync="#custom-item-dialog:replace"
@@ -130,7 +126,8 @@
       commandfor="custom-item-dialog"
       command="show-modal"
       data-custom-item-open
-      hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
+      hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}"
+      hx-include="#search-preferred-watchlist"
       hx-target="#custom-item-form"
       hx-swap="outerHTML"
       hx-sync="#custom-item-dialog:replace"

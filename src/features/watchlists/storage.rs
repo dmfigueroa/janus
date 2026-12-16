@@ -70,15 +70,37 @@ pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {
         .col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())
 }
 
+pub(super) fn next_last_added_stamp() -> SimpleExpr {
+    let latest_added = Query::select()
+        .expr(Func::max(Func::cust("julianday").arg(Func::coalesce([
+            Expr::col(watchlists::Column::LastItemAddedAt),
+            Expr::col(watchlists::Column::CreatedAt),
+        ]))))
+        .from(watchlists::Entity)
+        .to_owned();
+    let next_slot = SimpleExpr::from(Func::coalesce([
+        SimpleExpr::SubQuery(
+            None,
+            Box::new(SubQueryStatement::SelectStatement(latest_added)),
+        ),
+        Expr::val(0),
+    ]))
+    .add(Expr::val(1.0_f64).div(Expr::val(86_400_000.0_f64)));
+    let max_day = Func::cust("MAX")
+        .arg(Func::cust("julianday").arg("now"))
+        .arg(next_slot);
+    Func::cust("strftime")
+        .arg(ROTATION_STAMP_FORMAT)
+        .arg(max_day)
+        .into()
+}
+
 pub(super) async fn stamp_last_added(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
     update_watchlists()
-        .col_expr(
-            watchlists::Column::LastItemAddedAt,
-            Expr::current_timestamp(),
-        )
+        .col_expr(watchlists::Column::LastItemAddedAt, next_last_added_stamp())
         .filter(watchlists::Column::Id.eq(watchlist_id))
         .exec(transaction)
         .await?;

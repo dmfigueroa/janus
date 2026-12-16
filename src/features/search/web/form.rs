@@ -4,7 +4,21 @@ use crate::features::watchlists::addition::{
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::integrations::{comicvine, google_books, rawg};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+
+pub(super) fn deserialize_optional_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    match value.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse::<i64>()
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

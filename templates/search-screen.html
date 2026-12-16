@@ -1,4 +1,14 @@
 <div id="search-screen" class="search-page">
+  <input
+    id="search-preferred-watchlist"
+    type="hidden"
+    name="watchlist"
+    value="{% if let Some(watchlist) = &view.active_watchlist %}{{ watchlist.id }}{% endif %}"
+    {% if view.active_watchlist.is_none() %}disabled{% endif %}
+  />
+  {% if let Some(watchlist) = &view.active_watchlist %}
+  <input id="search-quick-watchlist-id" type="hidden" name="watchlistId" value="{{ watchlist.id }}" />
+  {% endif %}
   <header class="search-heading">
     <h1>
       <span class="search-accent">Discover</span>
@@ -8,7 +18,7 @@
     <p class="search-notice">{{ view.notice }}</p>
   </header>
   {% if let Some(watchlist) = &view.active_watchlist %}
-  <p class="search-context" role="status">
+  <p id="search-context" class="search-context" role="status">
     <span class="search-context-target">
       Adding to <a href="/watchlists/{{ watchlist.id }}" dir="auto">{{ watchlist.name }}</a>
     </span>
@@ -71,7 +81,7 @@
     <input type="hidden" name="type" value="{{ view.media_type }}" />
     <input type="hidden" name="page" value="1" />
     {% if let Some(watchlist) = &view.active_watchlist %}
-    <input type="hidden" name="watchlist" value="{{ watchlist.id }}" />
+    <input id="search-active-watchlist" type="hidden" name="watchlist" value="{{ watchlist.id }}" />
     {% endif %}
     <button type="submit">
       <span class="search-submit-label">Search</span>
@@ -84,8 +94,8 @@
       role="tab"
       aria-selected="{{ tab.selected }}"
       href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
-      hx-get="/search?type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
-      hx-include="#search-query"
+      hx-get="/search?type={{ tab.value }}&amp;page=1"
+      hx-include="#search-query, #search-active-watchlist"
       hx-target="#search-screen"
       hx-select="#search-screen"
       hx-swap="outerHTML"

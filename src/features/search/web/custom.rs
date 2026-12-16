@@ -1,6 +1,11 @@
 use super::DetailQuery;
-use super::form::{AddForm, normalize_creatable_media_type, parse_custom_web_addition, validation};
-use super::respond::{add_response, custom_saved_response, render, render_status, vary};
+use super::form::{
+    AddForm, deserialize_optional_i64, normalize_creatable_media_type, parse_custom_web_addition,
+    validation,
+};
+use super::respond::{
+    add_response, custom_saved_response, render, render_status, resolve_scoped_context, vary,
+};
 use super::view::{CustomFormView, CustomItemFormTemplate, detail_json, detail_view};
 use crate::AppState;
 use crate::features::search::SearchableMediaType;
@@ -11,7 +16,7 @@ use crate::http::{FormOrJson, Representation, ResponseFormat};
 use axum::{
     Json,
     extract::{Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -22,6 +27,7 @@ pub(crate) struct CustomFormQuery {
     query: String,
     #[serde(rename = "type")]
     media_type: String,
+    #[serde(deserialize_with = "deserialize_optional_i64")]
     watchlist: Option<i64>,
 }
 
@@ -133,6 +139,7 @@ pub(crate) async fn custom_form(
 pub(crate) async fn submit_custom_item(
     State(state): State<AppState>,
     format: ResponseFormat,
+    headers: HeaderMap,
     FormOrJson(mut input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
     input.provider_id = resolve_provider_id(&input.provider_id);
@@ -153,10 +160,14 @@ pub(crate) async fn submit_custom_item(
     };
     let result = add_custom_item(&state.lists, &addition).await;
     if format.representation() == Representation::Json {
-        return add_response(format, &result, false);
+        return add_response(format, &result, false, watchlist_id, None);
     }
     if result.success() {
-        return vary(format, custom_saved_response(result.message()));
+        let scoped = resolve_scoped_context(&state, &headers, watchlist_id).await;
+        return vary(
+            format,
+            custom_saved_response(result.message(), watchlist_id, scoped.as_ref()),
+        );
     }
     add_failure(format, input, parsed.media_type, watchlists, &result)
 }
@@ -186,7 +197,7 @@ fn parse_error_response(
         ParseError::Year(media_type, message) => (media_type, ("", message, ""), message),
     };
     if format.representation() == Representation::Json {
-        return add_response(format, &validation(json_message), false);
+        return add_response(format, &validation(json_message), false, 0, None);
     }
     let form = input.into_error_view(media_type, watchlists, errors);
     render(format, CustomItemFormTemplate { custom_form: &form })
@@ -260,7 +271,7 @@ fn add_failure(
     result: &WatchlistWriteResult,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return add_response(format, result, false);
+        return add_response(format, result, false, 0, None);
     }
     let form = input.into_error_view(media_type, watchlists, ("", "", result.message()));
     render(format, CustomItemFormTemplate { custom_form: &form })

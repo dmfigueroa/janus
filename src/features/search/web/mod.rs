@@ -8,9 +8,9 @@ mod watchlists;
 pub(crate) use custom::{custom_form, submit_custom_item};
 pub(crate) use watchlists::watchlists;
 
-use form::{AddForm, parse_addition, parse_custom_web_addition};
+use form::{AddForm, deserialize_optional_i64, parse_addition, parse_custom_web_addition};
 use json::search_json;
-use respond::{add_response, render, vary};
+use respond::{add_response, render, render_open_dialog, resolve_scoped_context, vary};
 use view::{
     CustomFormView, SearchDetail, SearchPage, SearchResults, SearchScreen, detail_json,
     detail_view, search_view,
@@ -37,7 +37,7 @@ pub(crate) struct SearchQuery {
     media_type: String,
     #[serde(default)]
     page: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_i64")]
     watchlist: Option<i64>,
 }
 
@@ -64,7 +64,7 @@ pub(crate) struct DetailQuery {
     pub(super) backdrop: String,
     #[serde(default)]
     pub(super) rating: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_i64")]
     pub(super) watchlist: Option<i64>,
 }
 
@@ -146,28 +146,36 @@ pub(crate) async fn detail(
     let view = detail_view(&query, &summaries);
     match format.representation() {
         Representation::Json => vary(format, Json(detail_json(&view)).into_response()),
-        Representation::Page | Representation::Html => render(format, SearchDetail { view: &view }),
+        Representation::Page => render(format, SearchDetail { view: &view }),
+        Representation::Html => {
+            render_open_dialog(format, SearchDetail { view: &view }, "#search-dialog")
+        }
     }
 }
 
 pub(crate) async fn add(
     State(state): State<AppState>,
     format: ResponseFormat,
+    headers: HeaderMap,
     FormOrJson(form): FormOrJson<AddForm>,
 ) -> Response {
     let quick_add = form.quick_add;
-    if form.provider == "custom" {
-        let addition = match parse_custom_web_addition(form) {
-            Ok(addition) => addition,
-            Err(result) => return add_response(format, &result, quick_add),
-        };
-        let result = add_custom_item(&state.lists, &addition).await;
-        return add_response(format, &result, quick_add);
-    }
-    let addition = match parse_addition(form) {
-        Ok(addition) => addition,
-        Err(result) => return add_response(format, &result, quick_add),
+    let watchlist_id = form.watchlist_id;
+    let result = if form.provider == "custom" {
+        match parse_custom_web_addition(form) {
+            Ok(addition) => add_custom_item(&state.lists, &addition).await,
+            Err(result) => result,
+        }
+    } else {
+        match parse_addition(form) {
+            Ok(addition) => add_provider_media(&state.lists, &state.providers, &addition).await,
+            Err(result) => result,
+        }
     };
-    let result = add_provider_media(&state.lists, &state.providers, &addition).await;
-    add_response(format, &result, quick_add)
+    let scoped = if result.success() && format.representation() != Representation::Json {
+        resolve_scoped_context(&state, &headers, watchlist_id).await
+    } else {
+        None
+    };
+    add_response(format, &result, quick_add, watchlist_id, scoped.as_ref())
 }

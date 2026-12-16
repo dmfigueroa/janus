@@ -5,6 +5,7 @@
 //! is anticipated first unless an explicit `?watchlist=` context overrides it.
 
 use crate::features::watchlists::{ItemOrderMode, WatchlistRecord};
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListChoice {
@@ -42,8 +43,8 @@ pub(crate) fn last_added_choices<'a>(
 ) -> Vec<ListChoice> {
     let mut ordered = records.into_iter().collect::<Vec<_>>();
     ordered.sort_by(|left, right| {
-        last_added_at(right)
-            .cmp(last_added_at(left))
+        comparable_timestamp(last_added_at(right))
+            .cmp(&comparable_timestamp(last_added_at(left)))
             .then(right.id.cmp(&left.id))
     });
     ordered
@@ -72,4 +73,13 @@ fn last_added_at(summary: &WatchlistRecord) -> &str {
         .last_item_added_at
         .as_deref()
         .unwrap_or(&summary.created_at)
+}
+
+fn comparable_timestamp(raw: &str) -> Cow<'_, str> {
+    let trimmed = raw.trim().strip_suffix('Z').unwrap_or(raw.trim());
+    if trimmed.contains('T') {
+        Cow::Owned(trimmed.replace('T', " "))
+    } else {
+        Cow::Borrowed(trimmed)
+    }
 }

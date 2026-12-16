@@ -594,6 +594,7 @@
 :is(#search-add-form, #custom-item-form):has(
     input[name="watchlistId"]:not([data-anticipated]):checked
   )
+  .search-watchlist-picker:not([data-target-synced])
   .search-target-default {
   display: none;
 }
@@ -601,6 +602,7 @@
 :is(#search-add-form, #custom-item-form):has(
     input[name="watchlistId"]:not([data-anticipated]):checked
   )
+  .search-watchlist-picker:not([data-target-synced])
   .search-target-changed {
   display: inline;
   color: var(--fg-default);
