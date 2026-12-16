@@ -1,6 +1,8 @@
 use super::super::format::{display_year, format_count};
-use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem};
-use super::{Row, TimelineView};
+use super::super::{
+    ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot,
+};
+use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
 
 #[derive(Debug)]
@@ -168,6 +170,7 @@ struct WatchedRunView<'a> {
     custom: bool,
     query: &'a str,
     unwatched: bool,
+    mode: TimelineMode,
     rows: Vec<Row>,
 }
 
@@ -178,6 +181,10 @@ impl WatchedRunView<'_> {
 
     fn focused_id(&self) -> Option<i64> {
         None
+    }
+
+    fn is_reel(&self) -> bool {
+        self.mode.is_reel()
     }
 }
 
@@ -197,12 +204,42 @@ impl TimelineView {
         detail: &WatchlistDetail,
         query: &str,
         start_item_id: i64,
+        mode: TimelineMode,
     ) -> Result<Option<String>, askama::Error> {
-        let list = &detail.watchlist.watchlist;
+        Self::render_watched_run_parts(
+            &detail.watchlist.watchlist,
+            &detail.items,
+            query,
+            start_item_id,
+            mode,
+        )
+    }
+
+    pub(crate) fn render_watched_run_snapshot(
+        snapshot: &WatchlistSnapshot,
+        query: &str,
+        start_item_id: i64,
+        mode: TimelineMode,
+    ) -> Result<Option<String>, askama::Error> {
+        Self::render_watched_run_parts(
+            &snapshot.watchlist.watchlist,
+            &snapshot.items,
+            query,
+            start_item_id,
+            mode,
+        )
+    }
+
+    fn render_watched_run_parts(
+        list: &WatchlistRecord,
+        items: &[WatchlistItem],
+        query: &str,
+        start_item_id: i64,
+        mode: TimelineMode,
+    ) -> Result<Option<String>, askama::Error> {
         let custom = list.item_order_mode == ItemOrderMode::Custom;
         let normalized_query = query.trim().to_ascii_lowercase();
-        let filtered: Vec<&WatchlistItem> = detail
-            .items
+        let filtered: Vec<&WatchlistItem> = items
             .iter()
             .filter(|item| item.matches_text(&normalized_query))
             .collect();
@@ -222,6 +259,7 @@ impl TimelineView {
             custom,
             query,
             unwatched: true,
+            mode,
             rows,
         };
         WatchedRunTemplate { view }.render().map(Some)

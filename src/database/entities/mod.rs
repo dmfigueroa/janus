@@ -6,4 +6,5 @@ pub mod lineups;
 pub mod media_type;
 pub mod system_lineup_key;
 pub mod watchlist_items;
+pub mod watchlist_revisions;
 pub mod watchlists;

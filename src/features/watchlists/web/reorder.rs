@@ -3,6 +3,7 @@ use super::{Failure, Filters, failure, load_timeline};
 use crate::http::{FormOrJson, ResponseFormat};
 use axum::{
     extract::{Path, Query, State},
+    http::HeaderMap,
     response::{Html, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -19,11 +20,12 @@ pub struct ReorderRequest {
 pub async fn reorder(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Query(filters): Query<Filters>,
     format: ResponseFormat,
     FormOrJson(request): FormOrJson<ReorderRequest>,
 ) -> Result<Response, Failure> {
-    let mut filters = filters.timeline();
+    let mut filters = filters.timeline(&headers);
     filters.focus = request.focus.or(filters.focus);
     let moved_item_id = request.moved_item_id;
     let result = reorder_result(&lists, id, request).await;

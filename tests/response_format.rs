@@ -362,3 +362,28 @@ async fn revalidate_html_skips_etag_when_status_is_not_ok() {
     assert!(response.headers().get(header::ETAG).is_none());
     assert!(response.headers().get(header::CACHE_CONTROL).is_none());
 }
+
+#[tokio::test]
+async fn revalidate_html_preserves_handler_provided_etag() {
+    async fn pretagged() -> Response {
+        (
+            [
+                (header::ETAG, "\"revision-1\""),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            Html("<p>fast</p>".to_owned()),
+        )
+            .into_response()
+    }
+    let response = Router::new()
+        .route("/", get(pretagged))
+        .layer(axum::middleware::from_fn(revalidate_html))
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::ETAG], "\"revision-1\"");
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), b"<p>fast</p>");
+}

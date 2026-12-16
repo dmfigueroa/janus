@@ -4,6 +4,13 @@ const fs = require("node:fs");
 const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
 
+async function switchView(page, view) {
+  const response = page.waitForResponse((entry) => entry.url().endsWith("/view"));
+  await page.locator(`watchlist-view [value="${view}"]`).click();
+  assert.equal((await response).status(), 200);
+  await page.locator(`.timeline[data-view="${view}"]`).waitFor();
+}
+
 async function assertCompactReel(page, baseURL) {
   await page.goto(`${baseURL}/watchlists/41?query=A%20Show&unwatched=false`);
   const heading = page.locator(".reel-parent");
@@ -12,11 +19,13 @@ async function assertCompactReel(page, baseURL) {
   assert.equal(await cards.locator(".item-parent:visible").count(), 0);
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const first = await cards.first().boundingBox();
-    const second = await cards.nth(1).boundingBox();
+    const [first, second, handle, actions] = await Promise.all([
+      cards.first().boundingBox(),
+      cards.nth(1).boundingBox(),
+      cards.first().locator(".reorder-handle").boundingBox(),
+      cards.first().locator(".item-controls").boundingBox(),
+    ]);
     assert.equal(first.y, second.y);
-    const handle = await cards.first().locator(".reorder-handle").boundingBox();
-    const actions = await cards.first().locator(".item-controls").boundingBox();
     assert.equal(handle.height, actions.height);
     assert.equal(handle.y, actions.y);
     assert.ok(handle.x + handle.width < actions.x);
@@ -24,10 +33,10 @@ async function assertCompactReel(page, baseURL) {
   await cards.first().locator(".item-actions-trigger").click();
   await cards.first().locator(".item-actions-menu:popover-open").waitFor();
   await page.keyboard.press("Escape");
-  await page.locator('watchlist-view [value="index"]').click();
+  await switchView(page, "index");
   assert.equal(await heading.isVisible(), false);
   assert.equal(await cards.first().locator(".item-parent").isVisible(), true);
-  await page.locator('watchlist-view [value="reel"]').click();
+  await switchView(page, "reel");
 }
 
 async function assertFocusSurvivesMutations(page, baseURL) {
@@ -126,17 +135,13 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
         viewport: { width: 390, height: 844 },
       });
       await page.goto(`${server.baseURL}/watchlists/100`);
-      const index = page
-        .locator("watchlist-view")
-        .getByRole("button", { name: "Index", exact: true });
-      const reel = page
-        .locator("watchlist-view")
-        .getByRole("button", { name: "Reel", exact: true });
+      const index = page.locator('watchlist-view [value="index"]');
+      const reel = page.locator('watchlist-view [value="reel"]');
       const row = page.locator('[data-item-id="10024"]');
       const art = row.locator(".timeline-art");
       assert.equal(await index.getAttribute("aria-pressed"), "true");
       await assertIndexAccordion(page, row);
-      await reel.click();
+      await switchView(page, "reel");
       assert.equal(await art.isVisible(), true);
       await page.reload();
       assert.equal(await reel.getAttribute("aria-pressed"), "true");
@@ -155,19 +160,14 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       await page.waitForFunction(
         () => document.querySelector("#focus-item-10024")?.getAttribute("aria-pressed") === "true",
       );
-      assert.equal(
-        await page.evaluate(
-          () => window.originalRow === document.querySelector('[data-item-id="10012"]'),
-        ),
-        true,
-        "Changing Focus must preserve the existing timeline rows",
+      const sameRow = await page.evaluate(
+        () => window.originalRow === document.querySelector('[data-item-id="10012"]'),
       );
+      assert.equal(sameRow, true, "Changing Focus must preserve the existing timeline rows");
       assert.doesNotMatch(await response.text(), /class="timeline"/);
       await page.locator("#reel-detail[open] .dialog-close").click();
       await page.locator("#focus-item-10012").click();
-      await page.waitForFunction(
-        () => document.querySelector("#focus-item-10012")?.getAttribute("aria-pressed") === "true",
-      );
+      await page.locator('#focus-item-10012[aria-pressed="true"]').waitFor();
       assert.equal(await page.locator('.queue-pick[aria-pressed="true"]').count(), 1);
       await page.locator("#reel-detail[open]").waitFor();
       await page.keyboard.press("Escape");
@@ -184,7 +184,7 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
       await page.locator("#reel-detail[open] .queue-watch").click();
       await page.locator('[data-item-id="103"].is-watched').waitFor();
       assert.equal(await page.locator("#reel-detail").isVisible(), false);
-      await index.click();
+      await switchView(page, "index");
       await page.reload();
       assert.equal(await index.getAttribute("aria-pressed"), "true");
       await page.addInitScript(() => {
@@ -195,9 +195,9 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
         });
       });
       await page.reload();
-      await reel.click();
+      await switchView(page, "reel");
       assert.equal(await reel.getAttribute("aria-pressed"), "true");
-      await index.click();
+      await switchView(page, "index");
       assert.equal(await index.getAttribute("aria-pressed"), "true");
     } finally {
       if (browser) await browser.close();

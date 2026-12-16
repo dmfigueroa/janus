@@ -1,6 +1,7 @@
 {% if view.custom %}
 <watchlist-reorder
   class="timeline"
+  data-view="{{view.mode_str()}}"
   hx-post="/watchlists/{{view.id}}/reorder?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
   hx-include="#timeline-focus"
   hx-trigger="reorder"
@@ -13,7 +14,7 @@
   {% include "timeline-items.html" %}
 </watchlist-reorder>
 {% else %}
-<div class="timeline" hx-sync="this:queue">{% include "timeline-items.html" %}</div>
+<div class="timeline" data-view="{{view.mode_str()}}" hx-sync="this:queue">{% include "timeline-items.html" %}</div>
 {% endif %}
 {% if progress_oob %}
 <div

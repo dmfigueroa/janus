@@ -12,15 +12,25 @@ use std::{
 fn main() {
     let static_dir = Path::new("static");
     let pwa_dir = Path::new("pwa");
+    let templates_dir = Path::new("templates");
+    let src_dir = Path::new("src");
+    let askama_config = Path::new("askama.toml");
     println!("cargo:rerun-if-changed={}", static_dir.display());
     println!("cargo:rerun-if-changed={}", pwa_dir.display());
+    println!("cargo:rerun-if-changed={}", templates_dir.display());
+    println!("cargo:rerun-if-changed={}", src_dir.display());
+    println!("cargo:rerun-if-changed={}", askama_config.display());
 
     let assets = embedded_assets(static_dir);
+    let (pwa_code, pwa_ver) = render_pwa(&assets, pwa_dir);
+    let render_ver = render_version(&pwa_ver, templates_dir, src_dir, askama_config);
     let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    fs::write(output.join("static_assets.rs"), render_manifest(&assets))
-        .expect("static asset manifest must be writable");
-    fs::write(output.join("pwa_assets.rs"), render_pwa(&assets, pwa_dir))
-        .expect("PWA manifest must be writable");
+    fs::write(
+        output.join("static_assets.rs"),
+        render_manifest(&assets, &render_ver),
+    )
+    .expect("static asset manifest must be writable");
+    fs::write(output.join("pwa_assets.rs"), pwa_code).expect("PWA manifest must be writable");
 }
 
 struct Asset {
@@ -98,8 +108,13 @@ fn content_type(path: &str) -> Option<&'static str> {
     }
 }
 
-fn render_manifest(assets: &[Asset]) -> String {
+fn render_manifest(assets: &[Asset], render_version: &str) -> String {
     let mut code = String::new();
+    writeln!(
+        code,
+        "/// Build-time fingerprint of static assets, templates, and Rust sources.\npub const RENDER_VERSION: &str = {render_version:?};\n"
+    )
+    .expect("writing to a String cannot fail");
     code.push_str("pub static EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n");
     for asset in assets {
         let source = asset
@@ -166,7 +181,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Generated PWA sources and the cache version derived from every browser asset.
-fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> String {
+fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
     let manifest_template = read_template(pwa_dir, "manifest.webmanifest");
     let worker_template = read_template(pwa_dir, "service-worker.js");
     let version = pwa_version(assets, &manifest_template, &worker_template);
@@ -187,7 +202,49 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> String {
         .expect("writing to a String cannot fail");
     push_generated_constant(&mut code, "MANIFEST_BODY", &manifest);
     push_generated_constant(&mut code, "SERVICE_WORKER_BODY", &worker);
-    code
+    (code, version)
+}
+
+/// Deterministic fingerprint covering browser assets, Askama templates/config, and Rust sources.
+/// Optional paths (`templates/`, `askama.toml`) may be absent during Dockerfile's stub dependency build.
+fn render_version(
+    pwa_version: &str,
+    templates_dir: &Path,
+    src_dir: &Path,
+    askama_config: &Path,
+) -> String {
+    let mut hasher = Sha256::new();
+    hash_chunk(&mut hasher, b"pwa", pwa_version.as_bytes());
+    if askama_config.is_file() {
+        let bytes = fs::read(askama_config).expect("askama.toml must be readable");
+        hash_chunk(&mut hasher, b"askama.toml", &bytes);
+    }
+    for (prefix, directory) in [("templates", templates_dir), ("src", src_dir)] {
+        if !directory.is_dir() {
+            continue;
+        }
+        let mut sources = BTreeMap::new();
+        collect_sources(directory, directory, &mut sources);
+        for (relative, source) in sources {
+            println!("cargo:rerun-if-changed={}", source.display());
+            let bytes = fs::read(&source).expect("server render source must be readable");
+            let key = format!("{prefix}/{relative}");
+            hash_chunk(&mut hasher, key.as_bytes(), &bytes);
+        }
+    }
+    let digest = hasher.finalize();
+    let mut version = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        write!(version, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    version
+}
+
+fn hash_chunk(hasher: &mut Sha256, label: &[u8], bytes: &[u8]) {
+    hasher.update((label.len() as u64).to_le_bytes());
+    hasher.update(label);
+    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
 }
 
 fn read_template(directory: &Path, name: &str) -> String {

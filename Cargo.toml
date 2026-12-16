@@ -15,6 +15,7 @@ unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
 axum = "=0.8.9"
 http-body-util = "0.1"
+tower-http = { version = "0.6", features = ["compression-br", "compression-gzip"] }
 tokio = { version = "=1.54.1", features = [
   "macros",
   "rt-multi-thread",
@@ -41,6 +42,8 @@ rmcp = { version = "=3.9.0", features = ["transport-streamable-http-server"] }
 sha2 = "0.10"
 
 [dev-dependencies]
+brotli = "9"
+flate2 = "1"
 tower = { version = "0.5", features = ["util"] }
 
 [lints.clippy]

@@ -1,5 +1,7 @@
 use super::super::format::{format_release_date, format_runtime, format_timestamp_date};
 use super::super::{MediaType, WatchlistItem};
+use super::{TimelineView, poster};
+use askama::Template;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct DetailField {
@@ -198,4 +200,29 @@ pub(super) fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {
     }
 
     fields
+}
+
+struct ItemDetailsView {
+    media: &'static str,
+    poster: String,
+    details: Vec<DetailField>,
+}
+
+#[derive(Template)]
+#[template(path = "timeline-item-details.html")]
+struct ItemDetailsTemplate {
+    item: ItemDetailsView,
+}
+
+impl TimelineView {
+    pub fn render_item_details(item: &WatchlistItem) -> Result<String, askama::Error> {
+        ItemDetailsTemplate {
+            item: ItemDetailsView {
+                media: item.media_type.as_str(),
+                poster: poster(item.poster_path.as_deref().unwrap_or("")),
+                details: fields_for_item(item),
+            },
+        }
+        .render()
+    }
 }

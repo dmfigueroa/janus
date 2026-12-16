@@ -163,7 +163,8 @@ watchlist-view .filter-button[aria-pressed="true"] {
 .timeline-art {
   pointer-events: none;
   position: relative;
-  display: none;
+  display: grid;
+  place-items: center;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
@@ -180,18 +181,9 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 }
 
-.reel-label,
-.reel-parent {
-  display: none;
-}
-
-.watchlist-toolbar:not(:has([value="reel"][aria-pressed="true"])) ~ .watchlist-queue .timeline {
+.watchlist-queue .timeline[data-view="index"] {
   --index-handle-space: calc(var(--size-7) + var(--size-2));
   --index-controls-space: calc(var(--control-size-lg) + var(--status-control-size) + 1.25rem);
-
-  .queue-pick {
-    display: none;
-  }
 
   article {
     display: block;
@@ -314,9 +306,12 @@ watchlist-view .filter-button[aria-pressed="true"] {
     border-block-start: var(--border-size-1) solid var(--border);
   }
 
+  .index-details-loading {
+    color: var(--fg-muted);
+    font-size: var(--font-size-sm);
+  }
+
   .index-panel-body .timeline-art {
-    display: grid;
-    place-items: center;
     flex: none;
     inline-size: min(26%, var(--size-10));
     aspect-ratio: 2 / 3;
@@ -400,7 +395,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
   }
 }
 
-.watchlist-toolbar:has([value="reel"][aria-pressed="true"]) ~ .watchlist-queue .timeline {
+.watchlist-queue .timeline[data-view="reel"] {
   --reel-columns: repeat(auto-fill, minmax(min(100%, max(42%, 8rem)), 1fr));
 
   display: grid;
@@ -420,41 +415,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     display: grid;
     grid-template-columns: var(--reel-columns);
     gap: var(--size-3);
-  }
-
-  .index-accordion {
-    display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .index-pick {
-    display: block;
-    list-style: none;
-    padding: 0;
-    pointer-events: none;
-  }
-
-  .index-pick::-webkit-details-marker {
-    display: none;
-  }
-
-  .index-accordion::details-content {
-    display: block;
-    content-visibility: visible;
-    block-size: auto;
-    overflow: visible;
-    contain: none;
-    transition: none;
-  }
-
-  .index-panel-body {
-    display: contents;
-  }
-
-  .index-chevron,
-  .index-details {
-    display: none;
   }
 
   article {
@@ -477,8 +437,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     position: absolute;
     inset: 0;
     z-index: -1;
-    display: grid;
-    place-items: center;
     border-radius: inherit;
     background: color-mix(in srgb, var(--accent) 16%, #211a26);
     color: var(--fg-on-accent);

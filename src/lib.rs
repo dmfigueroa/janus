@@ -4,7 +4,7 @@ mod assets;
 mod database;
 pub mod integrations;
 mod pwa;
-pub use assets::{EmbeddedAsset, asset_url, static_assets};
+pub use assets::{EmbeddedAsset, RENDER_VERSION, asset_url, static_assets};
 pub use database::entities::lineups::Model as LineupModel;
 pub use database::{
     entities::{authors::Authors, lineup_kind::LineupKind},
@@ -36,6 +36,7 @@ pub fn router() -> Router {
         StreamableHttpService::new(|| Ok(SetupMcp), sessions(), mcp_http_config()),
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
+    .layer(http::compression_layer())
 }
 
 fn base_router(database_ready: bool) -> Router {
@@ -150,6 +151,7 @@ pub fn database_router_with_providers(
                 "/watchlists/{id}",
                 get(watchlists_web::detail).post(watchlists_web::update),
             )
+            .route("/watchlists/{id}/view", post(watchlists_web::set_view))
             .route(
                 "/watchlists/{id}/focus/{item_id}",
                 get(watchlists_web::select_focus),
@@ -160,6 +162,10 @@ pub fn database_router_with_providers(
                 get(watchlists_web::watched_run),
             )
             .route("/watchlists/{id}/reorder", post(watchlists_web::reorder))
+            .route(
+                "/watchlists/{id}/items/{item_id}/details",
+                get(watchlists_web::item_details),
+            )
             .route(
                 "/watchlists/{id}/items/{item_id}/menu",
                 get(watchlists_web::item_menu),
@@ -253,6 +259,7 @@ pub fn database_router_with_providers(
         features::watchlists::mcp::compatibility,
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
+    .layer(http::compression_layer())
 }
 
 fn mcp_http_config() -> StreamableHttpServerConfig {
@@ -292,9 +299,9 @@ pub use features::watchlists::{
     ItemFieldUpdates, ItemMetadataError, ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType,
     ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate, RemovalLabels, RemovalResult,
     RotateCard, RotateOutcome, RuntimeMinutes, SeasonNumber, SetWatched, SetWatchedOutcome,
-    SkipOutcome, SummarySelection, TimelineFilters, TimelineView, UndoOutcome, VoteAverage,
-    WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, Watchlists, build_stats,
+    SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView, UndoOutcome,
+    VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle,
+    WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,

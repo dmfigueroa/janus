@@ -1,12 +1,12 @@
 use super::super::browse::{BrowseCard, BrowseView};
-use super::super::timeline::TimelineView;
+use super::super::timeline::{TimelineMode, TimelineView};
 use super::super::{RemovalLabels, Watchlists, move_web};
-use super::{Failure, default_unwatched, failure};
+use super::{Failure, default_unwatched, failure, view};
 use askama::Template;
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::Html,
+    http::{HeaderMap, StatusCode},
+    response::{Html, Response},
 };
 use serde::Deserialize;
 
@@ -78,12 +78,11 @@ pub async fn card_menu(
 ) -> Result<Html<String>, Failure> {
     let (surface, target) = surface_target(params.surface.trim())
         .ok_or((StatusCode::BAD_REQUEST, "Unknown card menu surface"))?;
-    let detail = lists
-        .detail(id)
+    let summary = lists
+        .summary(id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    let summary = &detail.watchlist;
     let menu_id = if params.menu_id.trim().is_empty() {
         format!("card-menu-{id}-{surface}")
     } else {
@@ -160,25 +159,43 @@ pub async fn item_menu(
         .map_err(failure)
 }
 
+pub async fn item_details(
+    State(lists): State<Watchlists>,
+    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+) -> Result<Html<String>, Failure> {
+    let stored = lists
+        .item(watchlist_id, item_id)
+        .await
+        .map_err(failure)?
+        .ok_or((StatusCode::NOT_FOUND, "Watchlist item not found"))?;
+    TimelineView::render_item_details(&stored)
+        .map(Html)
+        .map_err(failure)
+}
+
 #[derive(Deserialize)]
 pub struct WatchedRunQuery {
     start: i64,
     #[serde(default)]
     query: String,
+    view: Option<TimelineMode>,
 }
 
 pub async fn watched_run(
     State(lists): State<Watchlists>,
     Path(watchlist_id): Path<i64>,
+    headers: HeaderMap,
     Query(params): Query<WatchedRunQuery>,
-) -> Result<Html<String>, Failure> {
-    let detail = lists
-        .detail(watchlist_id)
+) -> Result<Response, Failure> {
+    let snapshot = lists
+        .snapshot(watchlist_id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    let html = TimelineView::render_watched_run(&detail, &params.query, params.start)
-        .map_err(failure)?
-        .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
-    Ok(Html(html))
+    let mode = view::resolve_mode(params.view, &headers);
+    let html =
+        TimelineView::render_watched_run_snapshot(&snapshot, &params.query, params.start, mode)
+            .map_err(failure)?
+            .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
+    Ok(view::cookie_vary_html(html))
 }
