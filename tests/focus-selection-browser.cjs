@@ -57,6 +57,12 @@ function assertNear(actual, expected, tolerance, label) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} vs ${expected}`);
 }
 
+function finishAnimations(locator) {
+  return locator.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
+}
+
 async function assertIndexAccordion(page, row) {
   const accordion = row.locator("details.index-accordion");
   const trigger = row.locator("summary.index-pick");
@@ -84,9 +90,7 @@ async function assertIndexAccordion(page, row) {
   await trigger.click();
   assert.equal(await accordion.evaluate((element) => element.open), true);
   await art.waitFor({ state: "visible" });
-  await accordion.evaluate((element) =>
-    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-  );
+  await finishAnimations(accordion);
   assert.equal(await details.isVisible(), true);
   assert.match(await details.innerText(), /Movie[\s\S]*January 1, 2020[\s\S]*TMDB/i);
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
@@ -105,6 +109,7 @@ async function assertIndexAccordion(page, row) {
   );
   assert.equal(await accordion.evaluate((element) => element.open), false);
   await art.waitFor({ state: "hidden" });
+  await finishAnimations(accordion);
   const chevronCollapsed = await chevron.boundingBox();
   assertNear(chevronCollapsed.x, chevronBefore.x, 0.5, "chevron x on collapse");
   assertNear(chevronCollapsed.y, chevronBefore.y, 0.5, "chevron y on collapse");

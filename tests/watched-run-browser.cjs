@@ -10,6 +10,7 @@ const {
   patchHtmlDialogElement,
   patchXPathEvaluate,
 } = require("./jsdom-polyfills.cjs");
+const { installReorderModules, stubClientRects } = require("./reorder-browser-fixtures.cjs");
 
 const root = path.resolve(__dirname, "..");
 const readStatic = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
@@ -19,23 +20,11 @@ const HTMX_CONFIG =
 const sendHtml = (response, html) =>
   response.writeHead(200, { "content-type": "text/html" }).end(html);
 
-const lazyWatchedRun = `<details
-  class="watched-run"
-  data-watched-run-ids="105"
-  hx-get="/watchlists/41/watched-run?start=105&amp;query="
-  hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]"
-  hx-target="#watched-run-loading-105"
-  hx-swap="outerHTML"
-  hx-sync="this:replace"
-><summary>1 watched item hidden</summary><p id="watched-run-loading-105" class="watched-run-loading" role="status">Loading…</p></details>`;
+const lazyWatchedRun =
+  '<details class="watched-run" data-watched-run-ids="105" hx-get="/watchlists/41/watched-run?start=105&amp;query=" hx-trigger="toggle[this.open && !!this.querySelector(\'.watched-run-loading\')]" hx-target="#watched-run-loading-105" hx-swap="outerHTML" hx-sync="this:replace"><summary>1 watched item hidden</summary><p id="watched-run-loading-105" class="watched-run-loading" role="status">Loading…</p></details>';
 
-function detailDocument(bodyHtml) {
-  return `<!doctype html><html><head><meta name="htmx-config" content='${HTMX_CONFIG}' /></head><body>
-    <main class="watchlist"><div class="timeline">${bodyHtml}</div></main>
-    <span id="watchlist-refresh" hidden hx-get="/watchlists/41" hx-trigger="watchlist-item-saved from:body" hx-target=".watchlist" hx-select=".watchlist" hx-swap="outerHTML"></span>
-    <p id="request-error" role="alert" hidden></p>
-  </body></html>`;
-}
+const detailDocument = (bodyHtml) =>
+  `<!doctype html><html><head><meta name="htmx-config" content='${HTMX_CONFIG}' /></head><body><main class="watchlist"><div class="timeline">${bodyHtml}</div></main><span id="watchlist-refresh" hidden hx-get="/watchlists/41" hx-trigger="watchlist-item-saved from:body" hx-target=".watchlist" hx-select=".watchlist" hx-swap="outerHTML"></span><p id="request-error" role="alert" hidden></p></body></html>`;
 
 async function withServerDom(handler, urlPath, run) {
   const server = http.createServer(handler);
@@ -152,6 +141,64 @@ test("watchlist refresh restores an expanded lazy watched run and fetches its ro
       assert.equal(watchedRunFetches, 2);
       assert.equal(document.querySelector("details.watched-run").open, true);
       assert.ok(document.querySelector('details.watched-run > article[data-item-id="105"]'));
+    },
+  );
+});
+
+test("failed reorder recovery passes expand and restores focus after lazy watched-run load", async () => {
+  const recoveryUrls = [];
+  const row105 =
+    '<article data-item-id="105" class="is-watched"><button type="button" class="reorder-handle">Move 105</button></article>';
+  const row106 =
+    '<article data-item-id="106"><button type="button" class="reorder-handle">Move 106</button></article>';
+  const reorderPage = (
+    runHtml,
+  ) => `<!doctype html><html><head><meta name="htmx-config" content='${HTMX_CONFIG}' /></head><body>
+    <span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-swap="innerHTML"></span>
+    <watchlist-reorder class="timeline" hx-post="/watchlists/41/reorder" hx-trigger="reorder" hx-target="this" hx-select=".timeline > *" hx-swap="innerHTML">
+      <p id="reorder-status" role="status"></p>${runHtml}${row106}
+    </watchlist-reorder>
+  </body></html>`;
+  await withServerDom(
+    (request, response) => {
+      if (request.method === "POST" && request.url === "/watchlists/41/reorder") {
+        return response.writeHead(500).end("fail");
+      }
+      if (request.url === "/watchlists/41") {
+        return sendHtml(
+          response,
+          reorderPage(`<details class="watched-run" open>${row105}</details>`),
+        );
+      }
+      if (request.url.startsWith("/watchlists/41?")) {
+        recoveryUrls.push(request.url);
+        return sendHtml(response, reorderPage(lazyWatchedRun));
+      }
+      if (request.url === "/watchlists/41/watched-run?start=105&query=") {
+        return sendHtml(response, row105);
+      }
+      response.writeHead(404).end();
+    },
+    "/watchlists/41",
+    async (window, document) => {
+      window.scrollTo = () => {};
+      stubClientRects(window);
+      window.eval(readStatic("static/vendor/Sortable.min.js"));
+      installReorderModules(window);
+      const handle = document.querySelector('[data-item-id="105"] button');
+      handle.focus();
+      const restored = new Promise((resolve) => {
+        document.addEventListener("htmx:afterSettle", () => {
+          if (document.activeElement?.closest("article")?.dataset.itemId === "105") resolve();
+        });
+      });
+      handle.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),
+      );
+      await restored;
+      assert.equal(recoveryUrls.length, 1);
+      assert.equal(new URL(recoveryUrls[0], "http://127.0.0.1").searchParams.get("expand"), "105");
+      assert.equal(document.activeElement.closest("article").dataset.itemId, "105");
     },
   );
 });

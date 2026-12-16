@@ -41,11 +41,31 @@ export class WatchlistReorderGroups {
     return (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
   }
 
-  static restoreExpanded(watchlist, expanded, activeId) {
-    watchlist.querySelectorAll(":scope > details").forEach((group) => {
-      if (!this.runItemIds(group).some((id) => expanded.includes(id) || id === activeId)) return;
-      if (group.querySelector(".watched-run-loading")) window.htmx?.process?.(group);
-      group.open = true;
-    });
+  static focusAfterLazyLoad(watchlist, group, activeId, signal) {
+    group.addEventListener(
+      "htmx:afterSettle",
+      () => {
+        watchlist
+          .querySelector(`[data-item-id="${activeId}"] button`)
+          ?.focus({ preventScroll: true });
+      },
+      { once: true, signal },
+    );
+  }
+
+  static restoreGroup(watchlist, group, expanded, activeId, signal) {
+    const ids = this.runItemIds(group);
+    if (!ids.some((id) => expanded.includes(id) || id === activeId)) return;
+    if (group.querySelector(".watched-run-loading")) {
+      window.htmx?.process?.(group);
+      if (ids.includes(activeId)) this.focusAfterLazyLoad(watchlist, group, activeId, signal);
+    }
+    group.open = true;
+  }
+
+  static restoreExpanded(watchlist, expanded, activeId, signal) {
+    watchlist
+      .querySelectorAll(":scope > details")
+      .forEach((group) => this.restoreGroup(watchlist, group, expanded, activeId, signal));
   }
 }

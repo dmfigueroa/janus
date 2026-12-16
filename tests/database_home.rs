@@ -192,14 +192,15 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
     assert_eq!(missing_run.status(), StatusCode::NOT_FOUND);
 
     let focused_page = body(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41?focus=102")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41?focus=102")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
     )
     .await;
     assert!(
@@ -209,6 +210,26 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
     assert!(
         !focused_page.contains("watched-run-loading"),
         "{focused_page}"
+    );
+
+    let expanded_page = body(
+        app.oneshot(
+            Request::builder()
+                .uri("/watchlists/41?expand=102")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert!(
+        expanded_page.contains("<article data-item-id=\"102\""),
+        "{expanded_page}"
+    );
+    assert!(
+        !expanded_page.contains("watched-run-loading"),
+        "{expanded_page}"
     );
 }
 

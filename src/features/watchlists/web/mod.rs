@@ -32,6 +32,7 @@ pub struct Filters {
     #[serde(default = "default_unwatched")]
     unwatched: bool,
     focus: Option<i64>,
+    expand: Option<i64>,
 }
 
 fn default_unwatched() -> bool {
@@ -61,7 +62,8 @@ pub async fn detail(
     Path(id): Path<i64>,
     Query(filters): Query<Filters>,
 ) -> Result<Html<String>, Failure> {
-    load_timeline(&lists, id, filters.timeline(), &[])
+    let expanded: Vec<i64> = filters.expand.into_iter().collect();
+    load_timeline(&lists, id, filters.timeline(), &expanded)
         .await?
         .render_page()
         .map(Html)

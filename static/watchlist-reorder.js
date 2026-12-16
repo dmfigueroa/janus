@@ -109,7 +109,7 @@ class WatchlistReorder extends HTMLElement {
       // A failed response may follow a committed write. Re-read without retrying it.
       this.announce("Unable to save order. Restoring current order…");
       try {
-        await this.request(this.recovery, "reconcile");
+        await this.request(this.recovery, "reconcile", { expand: activeId });
         this.announce("Current order restored. Check the order before trying again.");
       } catch {
         this.announce("Unable to reload order. Refresh before reordering again.");
@@ -137,7 +137,7 @@ class WatchlistReorder extends HTMLElement {
     });
   }
   restore(expanded, activeId, scroll) {
-    WatchlistReorderGroups.restoreExpanded(this, expanded, activeId);
+    WatchlistReorderGroups.restoreExpanded(this, expanded, activeId, this.#events?.signal);
     this.initializeGroups();
     this.querySelector(`[data-item-id="${activeId}"] button`)?.focus({ preventScroll: true });
     window.scrollTo({ top: scroll });
