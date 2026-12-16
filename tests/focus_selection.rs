@@ -269,3 +269,277 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         .unwrap();
     assert_eq!(missing_details.status(), 404);
 }
+
+#[tokio::test]
+async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query() {
+    let fixture = Fixture::v1().await;
+    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+
+    // Focusing the first unwatched item shows the Up next badge.
+    let first_unwatched = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/focus/101?focus=103")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first_unwatched.status(), 200);
+    let first_html = body(first_unwatched).await;
+    assert!(first_html.contains("class=\"up-next\""), "{first_html}");
+
+    // Focusing a later unwatched item does not show Up next.
+    let later_unwatched = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/focus/103?focus=101")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(later_unwatched.status(), 200);
+    let later_html = body(later_unwatched).await;
+    assert!(!later_html.contains("class=\"up-next\""), "{later_html}");
+
+    // Previous focus on a watched item while unwatched=true still emits both OOB buttons.
+    let watched_previous = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/focus/103?focus=102&unwatched=true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(watched_previous.status(), 200);
+    let watched_html = body(watched_previous).await;
+    assert!(
+        watched_html.contains("id=\"focus-item-102\""),
+        "{watched_html}"
+    );
+    assert!(
+        watched_html.contains("id=\"focus-item-103\""),
+        "{watched_html}"
+    );
+    assert_eq!(watched_html.matches("class=\"queue-pick\"").count(), 2);
+
+    // Missing item falls back to default focus with a disabled timeline-focus input.
+    let missing_item = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/focus/999999?focus=103")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_item.status(), 200);
+    let missing_html = body(missing_item).await;
+    assert!(
+        missing_html.contains("name=\"focus\" value=\"101\" disabled"),
+        "{missing_html}"
+    );
+    assert!(
+        missing_html.contains("id=\"focus-item-103\""),
+        "{missing_html}"
+    );
+    assert!(
+        missing_html.contains("id=\"focus-item-101\""),
+        "{missing_html}"
+    );
+
+    // Query filters the default previous focus when focus query param is absent.
+    let filtered_default = app
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41/focus/103?query=Last")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(filtered_default.status(), 200);
+    let filtered_html = body(filtered_default).await;
+    assert!(
+        filtered_html.contains("id=\"focus-item-103\""),
+        "{filtered_html}"
+    );
+    assert!(
+        !filtered_html.contains("id=\"focus-item-101\""),
+        "{filtered_html}"
+    );
+    assert_eq!(filtered_html.matches("class=\"queue-pick\"").count(), 1);
+}
+
+#[tokio::test]
+async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutations() {
+    use axum::http::{StatusCode, header};
+    use http_body_util::BodyExt as _;
+    use std::io::Read as _;
+
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let app = janus_v2::database_router(database.clone());
+
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::ACCEPT_ENCODING, "br, gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(first.headers()[header::CONTENT_ENCODING], "br");
+    assert_eq!(first.headers()[header::CACHE_CONTROL], "no-cache");
+    assert_eq!(first.headers()[header::VARY], "Cookie");
+    let etag = first.headers()[header::ETAG].to_str().unwrap().to_owned();
+    let compressed = first.into_body().collect().await.unwrap().to_bytes();
+    let mut decoded = String::new();
+    brotli::Decompressor::new(compressed.as_ref(), 4096)
+        .read_to_string(&mut decoded)
+        .unwrap();
+    assert!(decoded.contains("Last"), "{decoded}");
+
+    // Matching If-None-Match returns 304 Not Modified with empty body.
+    let cached = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::ACCEPT_ENCODING, "br, gzip")
+                .header(header::IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(cached.headers()[header::ETAG].to_str().unwrap(), etag);
+    assert_eq!(cached.headers()[header::CACHE_CONTROL], "no-cache");
+    assert_eq!(cached.headers()[header::VARY], "Cookie");
+    assert!(cached.headers().get(header::CONTENT_ENCODING).is_none());
+    assert!(
+        cached
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty()
+    );
+
+    // Changing view cookie or filters invalidates the ETag.
+    let reel = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::COOKIE, "janus_watchlist_view=reel")
+                .header(header::IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reel.status(), StatusCode::OK);
+    assert_ne!(reel.headers()[header::ETAG].to_str().unwrap(), etag);
+
+    // Editing an item title (which leaves watchlists.updated_at and counts unchanged) invalidates ETag.
+    let edited = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/items/101")
+                .header("HX-Request", "true")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("title=Renamed+First"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.status(), StatusCode::OK);
+
+    let after_edit = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_edit.status(), StatusCode::OK);
+    let etag_after_edit = after_edit.headers()[header::ETAG]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(etag_after_edit, etag);
+    assert!(body(after_edit).await.contains("Renamed First"));
+
+    // Reordering items (which leaves watchlists.updated_at and counts unchanged) invalidates ETag.
+    let reordered = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/reorder")
+                .header("HX-Request", "true")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "movedItemId=103&referenceItemId=101&position=before",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reordered.status(), StatusCode::OK);
+
+    let after_reorder = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::IF_NONE_MATCH, &etag_after_edit)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_reorder.status(), StatusCode::OK);
+    let etag_after_reorder = after_reorder.headers()[header::ETAG]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(etag_after_reorder, etag_after_edit);
+
+    // Deleting the watchlist returns 404 even when the client sends the previous ETag.
+    let lists = janus_v2::Watchlists(database);
+    assert_eq!(
+        lists.delete_watchlist(41).await.unwrap(),
+        janus_v2::DeleteOutcome::Deleted
+    );
+    let after_delete = app
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::IF_NONE_MATCH, &etag_after_reorder)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_delete.status(), StatusCode::NOT_FOUND);
+}

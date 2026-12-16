@@ -1,7 +1,8 @@
+use super::storage::{bump_revision, immediate};
 use super::{MediaType, WatchlistItem, Watchlists};
 use crate::database::entities::watchlist_items;
 use sea_orm::{
-    ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect,
+    ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
     sea_query::{Expr, ExprTrait, Func},
 };
 
@@ -125,11 +126,16 @@ impl Watchlists {
         watchlist_id: i64,
         item_id: i64,
     ) -> Result<RemovalResult, DbErr> {
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let deleted = watchlist_items::Entity::delete_many()
             .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
             .filter(watchlist_items::Column::Id.eq(item_id))
-            .exec(&self.0)
+            .exec(&transaction)
             .await?;
+        if deleted.rows_affected > 0 {
+            bump_revision(&transaction, watchlist_id).await?;
+        }
+        transaction.commit().await?;
         Ok(RemovalResult {
             removed_count: deleted.rows_affected,
         })
@@ -141,11 +147,16 @@ impl Watchlists {
         watchlist_id: i64,
         parent_id: &str,
     ) -> Result<RemovalResult, DbErr> {
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let deleted = watchlist_items::Entity::delete_many()
             .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
             .filter(watchlist_items::Column::ParentId.eq(parent_id))
-            .exec(&self.0)
+            .exec(&transaction)
             .await?;
+        if deleted.rows_affected > 0 {
+            bump_revision(&transaction, watchlist_id).await?;
+        }
+        transaction.commit().await?;
         Ok(RemovalResult {
             removed_count: deleted.rows_affected,
         })

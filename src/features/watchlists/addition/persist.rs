@@ -9,7 +9,7 @@ use sea_orm::{
     QuerySelect, Set, TransactionTrait, TryInsertResult, sea_query::Expr,
 };
 
-use super::super::storage::{item_order_mode, stamp_last_added};
+use super::super::storage::{bump_revision, item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, validate_addition_destination};
 use super::order::{CustomOrderPlan, StoredOrderItem, plan_custom_order};
@@ -139,6 +139,7 @@ async fn write_items(
         && count > 0
     {
         stamp_last_added(transaction, watchlist_id).await?;
+        bump_revision(transaction, watchlist_id).await?;
     }
     Ok(inserted)
 }

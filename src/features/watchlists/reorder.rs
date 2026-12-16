@@ -1,3 +1,4 @@
+use super::storage::bump_revision;
 use super::{ItemOrderMode, Watchlists};
 use crate::database::entities::watchlist_items;
 use sea_orm::{
@@ -117,6 +118,7 @@ impl Watchlists {
             })
             .collect::<Vec<_>>();
         assign_custom_ranks(&transaction, id, &changed_ranks).await?;
+        bump_revision(&transaction, id).await?;
         transaction.commit().await?;
         Ok(ReorderOutcome::Reordered)
     }

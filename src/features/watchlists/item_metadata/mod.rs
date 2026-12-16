@@ -7,10 +7,11 @@ pub use values::{
     VoteAverage, format_vote_average,
 };
 
+use super::storage::{bump_revision, immediate};
 use super::write::UpdateOutcome;
 use super::{FieldPatch, Watchlists};
 use crate::database::entities::watchlist_items;
-use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, sea_query::Expr};
+use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, TransactionTrait, sea_query::Expr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemMetadataError {
@@ -194,11 +195,15 @@ impl Watchlists {
         {
             update = update.col_expr(watchlist_items::Column::PosterPath, Expr::val(value));
         }
-        let updated = update.exec(&self.0).await?;
-        Ok(if updated.rows_affected > 0 {
-            UpdateOutcome::Updated
+        let transaction = self.0.begin_with_options(immediate()).await?;
+        let updated = update.exec(&transaction).await?;
+        if updated.rows_affected > 0 {
+            bump_revision(&transaction, changes.watchlist_id).await?;
+            transaction.commit().await?;
+            Ok(UpdateOutcome::Updated)
         } else {
-            UpdateOutcome::NotFound
-        })
+            transaction.rollback().await?;
+            Ok(UpdateOutcome::NotFound)
+        }
     }
 }

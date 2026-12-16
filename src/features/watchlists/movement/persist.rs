@@ -8,7 +8,9 @@ use sea_orm::{
 
 use super::{MoveFailure, MoveSource};
 use crate::features::watchlists::{
-    ItemOrderMode, MediaType, WatchlistRecord, addition::InsertionIntent, storage::stamp_last_added,
+    ItemOrderMode, MediaType, WatchlistRecord,
+    addition::InsertionIntent,
+    storage::{bump_revision, stamp_last_added},
 };
 
 pub(super) async fn select_source(
@@ -128,6 +130,12 @@ pub(super) async fn move_rows(
         .await?;
     }
     stamp_last_added(transaction, destination.id).await?;
+    bump_revision(transaction, destination.id).await?;
+    if let Some(source_id) = items.first().map(|item| item.watchlist_id)
+        && source_id != destination.id
+    {
+        bump_revision(transaction, source_id).await?;
+    }
     Ok(Ok(()))
 }
 

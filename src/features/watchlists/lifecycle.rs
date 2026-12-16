@@ -1,4 +1,4 @@
-use super::storage::{immediate, next_rotation_position, update_watchlists};
+use super::storage::{bump_revision, immediate, next_rotation_position, update_watchlists};
 use super::{ItemOrderMode, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
@@ -61,6 +61,7 @@ impl Watchlists {
     ///
     /// Returns database failures.
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let paused_at = Func::coalesce([
             Expr::col(watchlists::Column::PausedAt),
             Expr::current_timestamp(),
@@ -68,8 +69,12 @@ impl Watchlists {
         let updated = update_watchlists()
             .col_expr(watchlists::Column::PausedAt, paused_at.into())
             .filter(watchlists::Column::Id.eq(watchlist_id))
-            .exec(&self.0)
+            .exec(&transaction)
             .await?;
+        if updated.rows_affected > 0 {
+            bump_revision(&transaction, watchlist_id).await?;
+        }
+        transaction.commit().await?;
         Ok(lifecycle_outcome(updated.rows_affected > 0))
     }
 
@@ -79,14 +84,19 @@ impl Watchlists {
     ///
     /// Returns database failures.
     pub async fn resume_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let updated = update_watchlists()
             .col_expr(
                 watchlists::Column::PausedAt,
                 Expr::val(Option::<String>::None),
             )
             .filter(watchlists::Column::Id.eq(watchlist_id))
-            .exec(&self.0)
+            .exec(&transaction)
             .await?;
+        if updated.rows_affected > 0 {
+            bump_revision(&transaction, watchlist_id).await?;
+        }
+        transaction.commit().await?;
         Ok(lifecycle_outcome(updated.rows_affected > 0))
     }
 
@@ -117,6 +127,7 @@ impl Watchlists {
             .filter(watchlists::Column::PausedAt.is_null())
             .exec(&transaction)
             .await?;
+        bump_revision(&transaction, watchlist_id).await?;
         transaction.commit().await?;
         Ok(SkipOutcome::Skipped)
     }
@@ -191,6 +202,7 @@ impl Watchlists {
             previous_position,
             applied_position,
         };
+        bump_revision(&transaction, command.watchlist_id).await?;
         transaction.commit().await?;
         Ok(RotateOutcome::Applied(receipt))
     }
@@ -246,6 +258,7 @@ impl Watchlists {
             .filter(watchlists::Column::Id.eq(receipt.watchlist_id))
             .exec(&transaction)
             .await?;
+        bump_revision(&transaction, receipt.watchlist_id).await?;
         transaction.commit().await?;
         Ok(UndoOutcome::Restored)
     }

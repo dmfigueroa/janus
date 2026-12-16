@@ -4,9 +4,11 @@
 //! are composed here from private SQLite mechanics and derived summary rules.
 //! Web and MCP adapters consume these types rather than coordinating queries.
 
+use axum::http::HeaderValue;
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use super::ItemOrderMode;
 use super::Watchlists;
@@ -54,6 +56,12 @@ impl WatchlistItem {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct WatchlistSnapshot {
+    pub watchlist: WatchlistSummary,
+    pub items: Vec<WatchlistItem>,
+}
+
 /// A consistent watchlist snapshot: summary, ordered items and order token.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistDetail {
@@ -62,14 +70,32 @@ pub struct WatchlistDetail {
     pub order_token: String,
 }
 
+pub(crate) enum ConditionalSnapshot {
+    NotModified {
+        etag: String,
+    },
+    Snapshot {
+        snapshot: Box<WatchlistSnapshot>,
+        etag: String,
+    },
+}
+
+pub(crate) struct FocusSnapshot {
+    pub watchlist_id: i64,
+    pub custom_order: bool,
+    pub requested: Option<WatchlistItem>,
+    pub previous: Option<WatchlistItem>,
+    pub default_focused: Option<WatchlistItem>,
+}
+
 impl Watchlists {
-    /// Reads one watchlist, its items in stored order and its order token from
-    /// a single transaction.
+    /// Reads one watchlist and its ordered items in a single transaction without
+    /// computing an MCP order token.
     ///
     /// # Errors
     ///
     /// Returns [`DbErr`] when the database read or stored-value decoding fails.
-    pub async fn detail(&self, id: i64) -> Result<Option<WatchlistDetail>, DbErr> {
+    pub async fn snapshot(&self, id: i64) -> Result<Option<WatchlistSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
         let Some(watchlist) = storage::watchlist(&transaction, id).await? else {
             return Ok(None);
@@ -78,11 +104,131 @@ impl Watchlists {
         let items = storage::items(&transaction, id, mode).await?;
         transaction.commit().await?;
         let stats = summary::stats_from_items(&items);
-        let order_token = order_token(id, mode, &items);
-        Ok(Some(WatchlistDetail {
+        Ok(Some(WatchlistSnapshot {
             watchlist: WatchlistSummary { watchlist, stats },
             items,
+        }))
+    }
+
+    /// Reads one watchlist, its items in stored order and its order token from
+    /// a single transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
+    pub async fn detail(&self, id: i64) -> Result<Option<WatchlistDetail>, DbErr> {
+        let Some(snapshot) = self.snapshot(id).await? else {
+            return Ok(None);
+        };
+        let mode = snapshot.watchlist.watchlist.item_order_mode;
+        let order_token = order_token(id, mode, &snapshot.items);
+        Ok(Some(WatchlistDetail {
+            watchlist: snapshot.watchlist,
+            items: snapshot.items,
             order_token,
+        }))
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
+    pub async fn summary(&self, id: i64) -> Result<Option<WatchlistSummary>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let Some(header) = storage::watchlist(&transaction, id).await? else {
+            return Ok(None);
+        };
+        let summaries = hydrate(&transaction, vec![header], &[id]).await?;
+        transaction.commit().await?;
+        Ok(summaries.into_iter().next())
+    }
+
+    /// Checks a revision-based ETag before loading all items, keeping the full read
+    /// inside the same SQLite snapshot transaction on a cache miss.
+    pub(crate) async fn detail_if_modified(
+        &self,
+        id: i64,
+        if_none_match: Option<&HeaderValue>,
+        etag_for: impl FnOnce(&WatchlistRecord, storage::ItemCounts, i64) -> String,
+    ) -> Result<Option<ConditionalSnapshot>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let Some(watchlist) = storage::watchlist(&transaction, id).await? else {
+            return Ok(None);
+        };
+        let counts = storage::counts_for(&transaction, &[id])
+            .await?
+            .remove(&id)
+            .unwrap_or_default();
+        let revision = storage::revision(&transaction, id).await?;
+        let etag = etag_for(&watchlist, counts, revision);
+        if crate::http::if_none_match_matches(if_none_match, &etag) {
+            transaction.commit().await?;
+            return Ok(Some(ConditionalSnapshot::NotModified { etag }));
+        }
+        let mode = watchlist.item_order_mode;
+        let items = storage::items(&transaction, id, mode).await?;
+        transaction.commit().await?;
+        let stats = summary::stats_from_items(&items);
+        Ok(Some(ConditionalSnapshot::Snapshot {
+            snapshot: Box::new(WatchlistSnapshot {
+                watchlist: WatchlistSummary { watchlist, stats },
+                items,
+            }),
+            etag,
+        }))
+    }
+
+    pub(crate) async fn focus_snapshot(
+        &self,
+        watchlist_id: i64,
+        item_id: i64,
+        previous_focus: Option<i64>,
+        normalized_query: &str,
+        unwatched_only: bool,
+    ) -> Result<Option<FocusSnapshot>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let Some(mode) = storage::item_order_mode(&transaction, watchlist_id).await? else {
+            return Ok(None);
+        };
+        let mut ids = Vec::with_capacity(2);
+        ids.push(item_id);
+        if let Some(previous_id) = previous_focus
+            && previous_id != item_id
+        {
+            ids.push(previous_id);
+        }
+        let fetched = storage::items_by_ids(&transaction, watchlist_id, &ids).await?;
+        let requested = fetched
+            .iter()
+            .find(|item| item.id == item_id && item.matches_text(normalized_query))
+            .cloned();
+        let previous = previous_focus.and_then(|previous_id| {
+            fetched
+                .iter()
+                .find(|item| item.id == previous_id && item.matches_text(normalized_query))
+                .cloned()
+        });
+        let needs_default = previous_focus.is_none()
+            || requested.is_none()
+            || requested.as_ref().is_some_and(WatchlistItem::is_unwatched);
+        let default_focused = if needs_default {
+            storage::default_focused_item(
+                &transaction,
+                watchlist_id,
+                mode,
+                normalized_query,
+                unwatched_only,
+            )
+            .await?
+        } else {
+            None
+        };
+        transaction.commit().await?;
+        Ok(Some(FocusSnapshot {
+            watchlist_id,
+            custom_order: mode == ItemOrderMode::Custom,
+            requested,
+            previous,
+            default_focused,
         }))
     }
 
@@ -209,13 +355,17 @@ async fn hydrate<C: ConnectionTrait>(
 }
 
 fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {
-    let ids = items
-        .iter()
-        .map(|item| item.id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    format!(
-        "sha256:{:x}",
-        Sha256::digest(format!("{id}:{}:{ids}", mode.as_str()))
-    )
+    let mut hasher = Sha256::new();
+    let mut buffer = String::with_capacity(32);
+    let _ = write!(buffer, "{id}:{}:", mode.as_str());
+    hasher.update(buffer.as_bytes());
+    for (index, item) in items.iter().enumerate() {
+        buffer.clear();
+        if index > 0 {
+            buffer.push(',');
+        }
+        let _ = write!(buffer, "{}", item.id);
+        hasher.update(buffer.as_bytes());
+    }
+    format!("sha256:{:x}", hasher.finalize())
 }
