@@ -88,7 +88,7 @@ async fn reads_refresh_release_order_and_year_headings_after_v1_write() {
     let released = body(
         app.oneshot(
             Request::builder()
-                .uri("/watchlists/41")
+                .uri("/watchlists/41?unwatched=false")
                 .body(Body::empty())
                 .unwrap(),
         )

@@ -2,11 +2,13 @@ mod focus;
 mod form;
 mod item;
 mod lazy;
+mod reorder;
 
 pub use focus::select_focus;
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
-pub use lazy::{card_menu, item_menu, section_cards};
+pub use lazy::{card_menu, item_menu, section_cards, watched_run};
+pub use reorder::reorder;
 
 use super::Watchlists;
 use super::browse::BrowseView;
@@ -30,6 +32,7 @@ pub struct Filters {
     #[serde(default = "default_unwatched")]
     unwatched: bool,
     focus: Option<i64>,
+    expand: Option<i64>,
 }
 
 fn default_unwatched() -> bool {
@@ -59,7 +62,8 @@ pub async fn detail(
     Path(id): Path<i64>,
     Query(filters): Query<Filters>,
 ) -> Result<Html<String>, Failure> {
-    load_timeline(&lists, id, filters.timeline())
+    let expanded: Vec<i64> = filters.expand.into_iter().collect();
+    load_timeline(&lists, id, filters.timeline(), &expanded)
         .await?
         .render_page()
         .map(Html)
@@ -70,13 +74,18 @@ async fn load_timeline(
     lists: &Watchlists,
     id: i64,
     filters: TimelineFilters,
+    expanded_item_ids: &[i64],
 ) -> Result<TimelineView, Failure> {
     let detail = lists
         .detail(id)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    Ok(TimelineView::new(&detail, &filters))
+    Ok(TimelineView::with_expanded(
+        &detail,
+        &filters,
+        expanded_item_ids,
+    ))
 }
 
 #[derive(Deserialize, Default)]
@@ -149,89 +158,6 @@ fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReorderRequest {
-    moved_item_id: i64,
-    reference_item_id: i64,
-    position: String,
-    focus: Option<i64>,
-}
-
-pub async fn reorder(
-    State(lists): State<Watchlists>,
-    Path(id): Path<i64>,
-    Query(filters): Query<Filters>,
-    format: ResponseFormat,
-    FormOrJson(request): FormOrJson<ReorderRequest>,
-) -> Result<Response, Failure> {
-    let mut filters = filters.timeline();
-    filters.focus = request.focus.or(filters.focus);
-    let result = reorder_result(&lists, id, request).await;
-    format
-        .respond(&result, async {
-            load_timeline(&lists, id, filters)
-                .await?
-                .render_fragment(result.message.unwrap_or("Order saved."))
-                .map(Html)
-                .map_err(failure)
-        })
-        .await
-}
-
-#[derive(Serialize)]
-struct ReorderResponse {
-    success: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<&'static str>,
-}
-
-impl ReorderResponse {
-    fn rejected(code: &'static str, message: &'static str) -> Self {
-        Self {
-            success: false,
-            code: Some(code),
-            message: Some(message),
-        }
-    }
-}
-
-async fn reorder_result(lists: &Watchlists, id: i64, request: ReorderRequest) -> ReorderResponse {
-    use super::reorder::{Reorder, ReorderFailure, ReorderOutcome, ReorderPosition};
-    if request.moved_item_id == request.reference_item_id {
-        let failure = ReorderFailure::InvalidReorder;
-        return ReorderResponse::rejected(failure.code(), failure.message());
-    }
-    let position = match request.position.as_str() {
-        "before" => ReorderPosition::Before,
-        "after" => ReorderPosition::After,
-        _ => {
-            return ReorderResponse::rejected("validation_error", "Invalid position");
-        }
-    };
-    let input = Reorder {
-        moved_item_id: request.moved_item_id,
-        reference_item_id: request.reference_item_id,
-        position,
-    };
-    match lists.reorder(id, input).await {
-        Ok(ReorderOutcome::Reordered) => ReorderResponse {
-            success: true,
-            code: None,
-            message: None,
-        },
-        Ok(ReorderOutcome::Rejected(failure)) => {
-            ReorderResponse::rejected(failure.code(), failure.message())
-        }
-        Err(error) => {
-            eprintln!("Reorder failed for watchlist {id}: {error}");
-            ReorderResponse::rejected("internal_error", "Unable to reorder watchlist items.")
-        }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct WatchedFields {
     is_watched: bool,
     #[serde(default = "recency_enabled")]
@@ -284,7 +210,7 @@ pub async fn set_item_watched(
                     if filters.unwatched && fields.is_watched && filters.focus == Some(item_id) {
                         filters.focus = None;
                     }
-                    load_timeline(&lists, watchlist_id, filters)
+                    load_timeline(&lists, watchlist_id, filters, &[])
                         .await?
                         .render_watched_fragment("")
                         .map(Html)

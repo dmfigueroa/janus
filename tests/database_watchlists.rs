@@ -1106,7 +1106,7 @@ async fn web_order_mode_release_page_groups_by_year_without_reorder() {
     assert!(release_page.contains("<h2>2021</h2>"));
     assert_eq!(
         release_page
-            .matches("<details class=\"watched-run\">")
+            .matches("<details class=\"watched-run\"")
             .count(),
         2
     );
@@ -1178,7 +1178,7 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
     assert!(!custom_page.contains("<h2>2021</h2>"));
     assert_eq!(
         custom_page
-            .matches("<details class=\"watched-run\">")
+            .matches("<details class=\"watched-run\"")
             .count(),
         1
     );
@@ -1247,7 +1247,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
         reordered_page.find("data-item-id=\"104\"").unwrap()
             < reordered_page.find("data-item-id=\"101\"").unwrap()
     );
-    assert!(!reordered_page.contains("<details class=\"watched-run\">"));
+    assert!(!reordered_page.contains("<details class=\"watched-run\""));
 }
 
 #[tokio::test]

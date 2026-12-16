@@ -171,11 +171,17 @@ function handleDocumentClick(event) {
   }
 }
 
+function watchedRunItemIds(group) {
+  const articleIds = [...group.querySelectorAll("article")].map((row) => row.dataset.itemId);
+  if (articleIds.length > 0) return articleIds;
+  return (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
+}
+
 function captureExpandedRuns(event) {
   const target = event.detail?.target;
   if (!(target instanceof Element) || !target.matches(".watchlist")) return;
-  expandedWatchedIds = [...target.querySelectorAll("details.watched-run[open]")].flatMap((group) =>
-    [...group.querySelectorAll("article")].map((row) => row.dataset.itemId),
+  expandedWatchedIds = [...target.querySelectorAll("details.watched-run[open]")].flatMap(
+    watchedRunItemIds,
   );
 }
 
@@ -188,15 +194,16 @@ function restoreAfterSwap(event) {
       dialog.querySelector('[aria-invalid="true"]') ?? dialog.querySelector("[autofocus]");
     if (focusTarget instanceof HTMLElement) focusTarget.focus();
   }
-  if (expandedWatchedIds && target.matches(".watchlist")) {
-    const ids = expandedWatchedIds;
-    expandedWatchedIds = null;
-    document.querySelectorAll(".watchlist details.watched-run").forEach((group) => {
-      group.open = [...group.querySelectorAll("article")].some((row) =>
-        ids.includes(row.dataset.itemId),
-      );
-    });
-  }
+}
+
+function restoreExpandedRuns(event) {
+  const target = event.detail?.target;
+  if (!expandedWatchedIds || !(target instanceof Element) || !target.matches(".watchlist")) return;
+  const ids = expandedWatchedIds;
+  expandedWatchedIds = null;
+  document.querySelectorAll(".watchlist details.watched-run").forEach((group) => {
+    if (watchedRunItemIds(group).some((id) => ids.includes(id))) group.open = true;
+  });
 }
 
 const { signal } = createPageController();
@@ -211,6 +218,7 @@ document.addEventListener("dialog-open", openTriggeredDialog, { signal });
 document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
 document.addEventListener("htmx:beforeSwap", captureExpandedRuns, { signal });
 document.addEventListener("htmx:afterSwap", restoreAfterSwap, { signal });
+document.addEventListener("htmx:afterSettle", restoreExpandedRuns, { signal });
 document.addEventListener("htmx:sendError", showSendError, { signal });
 document.addEventListener("htmx:afterRequest", clearRequestErrorOnSuccess, { signal });
 document.addEventListener("htmx:afterRequest", scheduleDetachedListQueue, { signal });
