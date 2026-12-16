@@ -46,15 +46,8 @@
       <span>{{ view.year_label }}</span>
     </span>
     <span class="search-meta-item">
-      <svg
-        class="search-meta-icon search-meta-star"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-      >
-        <path
-          d="M12 2.5l2.83 6.18 6.77.74-5.05 4.6 1.4 6.63L12 17.77 6.05 20.65l1.4-6.63-5.05-4.6 6.77-.74L12 2.5z"
-        ></path>
+      <svg class="search-meta-icon search-meta-star" aria-hidden="true">
+        <use href="#janus-icon-star"></use>
       </svg>
       <span>{{ view.rating_label }}</span>
     </span>
@@ -105,19 +98,8 @@
           <span class="search-target-toggle">
             <span class="is-closed">Change</span>
             <span class="is-open">Done</span>
-            <svg
-              class="search-target-chevron"
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="m6 9 6 6 6-6"></path>
+            <svg class="search-target-chevron" aria-hidden="true" width="14" height="14">
+              <use href="#janus-icon-chevron-down"></use>
             </svg>
           </span>
         </summary>
