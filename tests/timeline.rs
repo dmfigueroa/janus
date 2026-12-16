@@ -1,6 +1,6 @@
 use janus_v2::{
-    ItemOrderMode, MediaType, TimelineFilters, TimelineView, WatchlistDetail, WatchlistItem,
-    WatchlistRecord, WatchlistStats, WatchlistSummary,
+    ItemOrderMode, MediaType, TimelineFilters, TimelineMode, TimelineView, WatchlistDetail,
+    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
 };
 
 fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> WatchlistItem {
@@ -222,7 +222,7 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
             item(4, "Alpha Four", Some("2021-01-02"), true),
         ],
     );
-    let first_run = TimelineView::render_watched_run(&snapshot, "alpha", 1)
+    let first_run = TimelineView::render_watched_run(&snapshot, "alpha", 1, TimelineMode::Index)
         .unwrap()
         .expect("watched run");
     assert!(first_run.contains("data-item-id=\"1\""), "{first_run}");
@@ -233,13 +233,26 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
         !first_run.contains("<details class=\"watched-run\""),
         "{first_run}"
     );
+    assert!(!first_run.contains("class=\"queue-pick\""), "{first_run}");
     assert!(
-        TimelineView::render_watched_run(&snapshot, "alpha", 3)
+        first_run.contains("class=\"index-accordion\""),
+        "{first_run}"
+    );
+    let reel_run = TimelineView::render_watched_run(&snapshot, "alpha", 1, TimelineMode::Reel)
+        .unwrap()
+        .expect("reel watched run");
+    assert!(reel_run.contains("class=\"queue-pick\""), "{reel_run}");
+    assert!(
+        !reel_run.contains("class=\"index-accordion\""),
+        "{reel_run}"
+    );
+    assert!(
+        TimelineView::render_watched_run(&snapshot, "alpha", 3, TimelineMode::Index)
             .unwrap()
             .is_none()
     );
     assert!(
-        TimelineView::render_watched_run(&snapshot, "missing", 1)
+        TimelineView::render_watched_run(&snapshot, "missing", 1, TimelineMode::Index)
             .unwrap()
             .is_none()
     );
@@ -337,28 +350,54 @@ fn missing_poster_renders_placeholder() {
 }
 
 #[test]
-fn timeline_items_share_one_detail_dialog_and_load_artwork_lazily() {
+fn timeline_items_share_one_detail_dialog_and_split_index_and_reel_markup() {
     let movie = item(2, "Second", None, false);
     let mut book = item(3, "Third", None, false);
     book.media_type = MediaType::Book;
     book.poster_path = Some("https://images.example/book.jpg".into());
     let items = vec![movie, book];
-    let mut filters = TimelineFilters::default();
-    let page = view(ItemOrderMode::Custom, items.clone(), &filters)
+    let index_page = view(
+        ItemOrderMode::Custom,
+        items.clone(),
+        &TimelineFilters::default(),
+    )
+    .render_page()
+    .unwrap();
+    assert!(index_page.contains("data-view=\"index\""), "{index_page}");
+    assert_eq!(index_page.matches("class=\"poster-slot\"").count(), 1);
+    assert_eq!(index_page.matches("class=\"timeline-art ").count(), 0);
+    assert_eq!(index_page.matches("class=\"queue-pick\"").count(), 0);
+    assert_eq!(index_page.matches("class=\"index-details\"").count(), 0);
+    assert_eq!(index_page.matches("class=\"index-accordion\"").count(), 2);
+    assert_eq!(index_page.matches("id=\"reel-detail\"").count(), 1);
+    assert!(
+        index_page.contains("hx-get=\"/watchlists/1/items/2/details\""),
+        "{index_page}"
+    );
+
+    let mut reel_filters = TimelineFilters {
+        mode: TimelineMode::Reel,
+        ..TimelineFilters::default()
+    };
+    let reel_page = view(ItemOrderMode::Custom, items.clone(), &reel_filters)
         .render_page()
         .unwrap();
-    assert!(page.contains(">Movie</span>"), "{page}");
-    assert!(page.contains("data-media=\"book\""), "{page}");
-    assert_eq!(page.matches("class=\"poster-slot\"").count(), 1);
-    assert_eq!(page.matches("class=\"timeline-art ").count(), 2);
-    assert_eq!(page.matches("id=\"reel-detail\"").count(), 1);
-    assert!(page.contains("loading=\"lazy\""), "{page}");
+    assert!(reel_page.contains("data-view=\"reel\""), "{reel_page}");
+    assert!(reel_page.contains(">Movie</span>"), "{reel_page}");
+    assert!(reel_page.contains("data-media=\"book\""), "{reel_page}");
+    assert_eq!(reel_page.matches("class=\"poster-slot\"").count(), 1);
+    assert_eq!(reel_page.matches("class=\"timeline-art ").count(), 2);
+    assert_eq!(reel_page.matches("class=\"queue-pick\"").count(), 2);
+    assert_eq!(reel_page.matches("class=\"index-accordion\"").count(), 0);
+    assert_eq!(reel_page.matches("class=\"index-details\"").count(), 0);
+    assert_eq!(reel_page.matches("id=\"reel-detail\"").count(), 1);
+    assert!(reel_page.contains("loading=\"lazy\""), "{reel_page}");
     assert!(
-        page.contains("src=\"https://images.example/book.jpg\""),
-        "{page}"
+        reel_page.contains("src=\"https://images.example/book.jpg\""),
+        "{reel_page}"
     );
-    filters.focus = Some(3);
-    let html = fragment(&view(ItemOrderMode::Custom, items, &filters));
+    reel_filters.focus = Some(3);
+    let html = fragment(&view(ItemOrderMode::Custom, items, &reel_filters));
     assert!(html.contains(">Book</span>"), "{html}");
     assert!(html.contains("data-media=\"movie\""), "{html}");
 }
@@ -447,18 +486,30 @@ fn episode_row_renders_parent_sequence_and_release_date() {
     first.media_type = MediaType::Episode;
     first.season = Some(1);
     first.episode = Some("2".into());
-    let html = fragment(&view(
+    let index_html = fragment(&view(
         ItemOrderMode::Custom,
-        vec![first],
+        vec![first.clone()],
         &TimelineFilters::default(),
     ));
     assert!(
-        html.contains("<p class=\"item-parent\">Parent</p>"),
-        "{html}"
+        index_html.contains("<p class=\"item-parent\">Parent</p>"),
+        "{index_html}"
     );
-    assert!(html.contains("<span>S1 E2</span>"), "{html}");
-    assert!(html.contains(r#"<span class="reel-label">S1 E2</span>"#));
-    assert!(html.contains("<span>January 2, 2020</span>"), "{html}");
+    assert!(index_html.contains("<span>S1 E2</span>"), "{index_html}");
+    assert!(!index_html.contains("class=\"reel-label\""), "{index_html}");
+    assert!(
+        index_html.contains("<span>January 2, 2020</span>"),
+        "{index_html}"
+    );
+    let reel_html = fragment(&view(
+        ItemOrderMode::Custom,
+        vec![first],
+        &TimelineFilters {
+            mode: TimelineMode::Reel,
+            ..TimelineFilters::default()
+        },
+    ));
+    assert!(reel_html.contains(r#"<span class="reel-label">S1 E2</span>"#));
 }
 
 #[test]
@@ -502,7 +553,10 @@ fn reel_prefixes_numeric_custom_episodes() {
     let html = fragment(&view(
         ItemOrderMode::Custom,
         vec![episode],
-        &TimelineFilters::default(),
+        &TimelineFilters {
+            mode: TimelineMode::Reel,
+            ..TimelineFilters::default()
+        },
     ));
     assert!(html.contains(r#"<span class="reel-label">Ep. 23</span>"#));
 }
@@ -525,22 +579,36 @@ fn assert_detail_pair(html: &str, label: &str, value: &str, wide: bool) {
 }
 
 #[test]
-fn movie_accordion_renders_release_runtime_rating_source_and_added_details() {
+fn movie_accordion_renders_lazy_trigger_and_details_panel() {
     let mut movie = item(1, "Arrival", Some("2016-11-11"), false);
     movie.runtime = Some(116);
     movie.vote_average = Some(7.64);
     movie.source = "tmdb".into();
     movie.added_at = "2024-03-05 14:22:00".into();
-    let html = fragment(&view(
+    let row_html = fragment(&view(
         ItemOrderMode::Release,
-        vec![movie],
+        vec![movie.clone()],
         &TimelineFilters::default(),
     ));
+    assert!(row_html.contains("class=\"index-accordion\""), "{row_html}");
     assert!(
-        html.contains(r#"<details class="index-accordion">"#),
-        "{html}"
+        row_html.contains("hx-get=\"/watchlists/1/items/1/details\""),
+        "{row_html}"
     );
-    assert!(html.contains(r#"<summary class="index-pick">"#), "{html}");
+    assert!(
+        row_html.contains(
+            "hx-trigger=\"toggle[this.open && !!this.querySelector('.index-details-loading')]\""
+        ),
+        "{row_html}"
+    );
+    assert!(
+        row_html.contains(r#"<summary class="index-pick">"#),
+        "{row_html}"
+    );
+    assert!(!row_html.contains("class=\"index-details\""), "{row_html}");
+    assert!(!row_html.contains("class=\"queue-pick\""), "{row_html}");
+
+    let html = TimelineView::render_item_details(&movie).unwrap();
     assert_detail_pair(&html, "Type", "Movie", false);
     assert_detail_pair(&html, "Released", "November 11, 2016", false);
     assert_detail_pair(&html, "Runtime", "1h 56m", false);
@@ -558,11 +626,7 @@ fn episode_accordion_renders_series_spelled_sequence_aired_runtime_and_rating() 
     episode.episode = Some("14".into());
     episode.runtime = Some(47);
     episode.vote_average = Some(9.9);
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![episode],
-        &TimelineFilters::default(),
-    ));
+    let html = TimelineView::render_item_details(&episode).unwrap();
     assert_detail_pair(&html, "Series", "Breaking Bad", true);
     assert_detail_pair(&html, "Type", "Episode", false);
     assert_detail_pair(&html, "Episode", "Season 5, Episode 14", false);
@@ -587,11 +651,7 @@ fn book_accordion_renders_untruncated_authors_published_rating_and_google_books_
         ]
         .into(),
     );
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![book],
-        &TimelineFilters::default(),
-    ));
+    let html = TimelineView::render_item_details(&book).unwrap();
     assert_detail_pair(
         &html,
         "Authors",
@@ -627,11 +687,11 @@ fn game_comic_anime_and_manga_accordions_use_media_specific_labels() {
     manga.parent_title = Some("One Piece".into());
     manga.episode = Some("1".into());
 
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![game, comic, anime, manga],
-        &TimelineFilters::default(),
-    ));
+    let html = [game, comic, anime, manga]
+        .iter()
+        .map(|entry| TimelineView::render_item_details(entry).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_detail_pair(&html, "Type", "Game", false);
     assert_detail_pair(&html, "Released", "February 24, 2017", false);
     assert_detail_pair(&html, "Source", "RAWG", false);
@@ -652,11 +712,7 @@ fn accordion_omits_absent_and_invalid_optional_fields() {
     sparse.vote_average = Some(0.0);
     sparse.runtime = Some(0);
     sparse.added_at = "1970-01-01 00:00:00".into();
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![sparse],
-        &TimelineFilters::default(),
-    ));
+    let html = TimelineView::render_item_details(&sparse).unwrap();
     assert_detail_pair(&html, "Type", "Movie", false);
     for omitted in [
         "<dt>Series</dt>",

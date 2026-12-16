@@ -1,9 +1,9 @@
 {% let next_row = view.default_focused_row() %}
 {% let focused_id = view.focused_id() %}
 <p id="reorder-status" role="status" aria-live="polite">{{message}}</p>
-{% if let Some(parent) = view.shared_episode_parent() %}
+{% if view.is_reel() %}{% if let Some(parent) = view.shared_episode_parent() %}
 <h2 class="reel-parent" dir="auto">{{parent}}</h2>
-{% endif %}
+{% endif %}{% endif %}
 {% for run in view.runs %}{% if run.heading %}
 <div class="timeline-year"><h2>{{run.year}}</h2></div>
 {% endif %}{% if run.is_watched() %}
