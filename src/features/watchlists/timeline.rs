@@ -6,7 +6,10 @@
 
 mod details;
 mod focus;
+mod mode;
 mod runs;
+
+pub use mode::{TimelineFilters, TimelineMode};
 
 use super::dialog::WatchlistForm;
 use super::format::{format_authors, format_count, format_release_date, format_runtime};
@@ -15,34 +18,6 @@ use askama::Template;
 use runs::Run;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
-
-/// Display filters applied to one detail snapshot.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TimelineFilters {
-    pub query: String,
-    pub unwatched: bool,
-    pub focus: Option<i64>,
-}
-
-impl TimelineFilters {
-    pub fn new(query: impl Into<String>, unwatched: bool) -> Self {
-        Self {
-            query: query.into(),
-            unwatched,
-            focus: None,
-        }
-    }
-
-    fn normalized_query(&self) -> String {
-        self.query.trim().to_ascii_lowercase()
-    }
-}
-
-impl Default for TimelineFilters {
-    fn default() -> Self {
-        Self::new("", true)
-    }
-}
 
 /// A detail snapshot rendered as release-year or custom-order timeline runs.
 #[derive(Debug)]
@@ -57,6 +32,7 @@ pub struct TimelineView {
     total: i64,
     query: String,
     unwatched: bool,
+    mode: TimelineMode,
     runs: Vec<Run>,
     shared_episode_parent: Option<String>,
     focus: Option<i64>,
@@ -125,6 +101,7 @@ impl TimelineView {
             total: stats.total_items,
             query: filters.query.clone(),
             unwatched: filters.unwatched,
+            mode: filters.mode,
             runs: runs::build_runs(&filtered, custom, filters.unwatched, &eager_ids),
             shared_episode_parent,
             focus,
@@ -135,6 +112,14 @@ impl TimelineView {
 
     fn rows(&self) -> impl Iterator<Item = &Row> {
         self.runs.iter().flat_map(Run::rows)
+    }
+
+    fn mode_str(&self) -> &'static str {
+        self.mode.as_str()
+    }
+
+    fn is_reel(&self) -> bool {
+        self.mode.is_reel()
     }
 
     fn shared_episode_parent(&self) -> Option<&str> {
@@ -199,6 +184,15 @@ impl TimelineView {
         self.render_timeline(message, true)
     }
 
+    pub fn render_view_switch(&self) -> Result<String, askama::Error> {
+        ViewSwitchFragment {
+            view: self,
+            message: "",
+            progress_oob: false,
+        }
+        .render()
+    }
+
     fn render_timeline(&self, message: &str, progress_oob: bool) -> Result<String, askama::Error> {
         Fragment {
             view: self,
@@ -223,7 +217,6 @@ struct Row {
     poster: String,
     media: String,
     media_label: &'static str,
-    details: Vec<details::DetailField>,
 }
 
 impl Row {
@@ -259,7 +252,6 @@ impl Row {
             poster: poster(item.poster_path.as_deref().unwrap_or("")),
             media_label: media_label(item.media_type),
             media: item.media_type.as_str().to_owned(),
-            details: details::fields_for_item(item),
         }
     }
 }
@@ -317,6 +309,14 @@ struct Page<'a> {
 #[derive(Template)]
 #[template(path = "watchlist-queue-fragment.html")]
 struct Fragment<'a> {
+    view: &'a TimelineView,
+    message: &'a str,
+    progress_oob: bool,
+}
+
+#[derive(Template)]
+#[template(path = "watchlist-view-switch.html")]
+struct ViewSwitchFragment<'a> {
     view: &'a TimelineView,
     message: &'a str,
     progress_oob: bool,

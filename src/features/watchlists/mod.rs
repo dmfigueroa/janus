@@ -62,7 +62,7 @@ pub mod item_dialog;
 pub mod reorder;
 
 mod timeline;
-pub use timeline::{TimelineFilters, TimelineView};
+pub use timeline::{TimelineFilters, TimelineMode, TimelineView};
 
 mod item_metadata;
 mod lifecycle;

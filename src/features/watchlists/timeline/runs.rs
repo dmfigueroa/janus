@@ -1,6 +1,6 @@
 use super::super::format::{display_year, format_count};
 use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem};
-use super::{Row, TimelineView};
+use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
 
 #[derive(Debug)]
@@ -168,6 +168,7 @@ struct WatchedRunView<'a> {
     custom: bool,
     query: &'a str,
     unwatched: bool,
+    mode: TimelineMode,
     rows: Vec<Row>,
 }
 
@@ -178,6 +179,10 @@ impl WatchedRunView<'_> {
 
     fn focused_id(&self) -> Option<i64> {
         None
+    }
+
+    fn is_reel(&self) -> bool {
+        self.mode.is_reel()
     }
 }
 
@@ -197,6 +202,7 @@ impl TimelineView {
         detail: &WatchlistDetail,
         query: &str,
         start_item_id: i64,
+        mode: TimelineMode,
     ) -> Result<Option<String>, askama::Error> {
         let list = &detail.watchlist.watchlist;
         let custom = list.item_order_mode == ItemOrderMode::Custom;
@@ -222,6 +228,7 @@ impl TimelineView {
             custom,
             query,
             unwatched: true,
+            mode,
             rows,
         };
         WatchedRunTemplate { view }.render().map(Some)

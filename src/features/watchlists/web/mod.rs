@@ -3,24 +3,26 @@ mod form;
 mod item;
 mod lazy;
 mod reorder;
+mod view;
 
 pub use focus::select_focus;
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
-pub use lazy::{card_menu, item_menu, section_cards, watched_run};
+pub use lazy::{card_menu, item_details, item_menu, section_cards, watched_run};
 pub use reorder::reorder;
+pub use view::set_view;
 
 use super::Watchlists;
 use super::browse::BrowseView;
 use super::dialog::WatchlistForm;
-use super::timeline::{TimelineFilters, TimelineView};
+use super::timeline::{TimelineFilters, TimelineMode, TimelineView};
 use super::write::{SetWatched, SetWatchedOutcome};
 use crate::http::{FormOrJson, Representation, ResponseFormat, with_api_vary};
 use askama::Template;
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -33,6 +35,7 @@ pub struct Filters {
     unwatched: bool,
     focus: Option<i64>,
     expand: Option<i64>,
+    view: Option<TimelineMode>,
 }
 
 fn default_unwatched() -> bool {
@@ -40,9 +43,10 @@ fn default_unwatched() -> bool {
 }
 
 impl Filters {
-    fn timeline(self) -> TimelineFilters {
+    fn timeline(self, headers: &HeaderMap) -> TimelineFilters {
         let mut filters = TimelineFilters::new(self.query, self.unwatched);
         filters.focus = self.focus;
+        filters.mode = view::resolve_mode(self.view, headers);
         filters
     }
 }
@@ -60,13 +64,14 @@ fn failure(error: impl std::fmt::Display) -> Failure {
 pub async fn detail(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Query(filters): Query<Filters>,
-) -> Result<Html<String>, Failure> {
+) -> Result<Response, Failure> {
     let expanded: Vec<i64> = filters.expand.into_iter().collect();
-    load_timeline(&lists, id, filters.timeline(), &expanded)
+    load_timeline(&lists, id, filters.timeline(&headers), &expanded)
         .await?
         .render_page()
-        .map(Html)
+        .map(view::cookie_vary_html)
         .map_err(failure)
 }
 
@@ -182,6 +187,7 @@ struct WatchedBody {
 pub async fn set_item_watched(
     State(lists): State<Watchlists>,
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    headers: HeaderMap,
     Query(filters): Query<Filters>,
     format: ResponseFormat,
     FormOrJson(fields): FormOrJson<WatchedFields>,
@@ -205,7 +211,7 @@ pub async fn set_item_watched(
             };
             format
                 .respond(&body, async {
-                    let mut filters = filters.timeline();
+                    let mut filters = filters.timeline(&headers);
                     filters.focus = fields.focus.or(filters.focus);
                     if filters.unwatched && fields.is_watched && filters.focus == Some(item_id) {
                         filters.focus = None;

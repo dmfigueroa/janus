@@ -184,10 +184,7 @@
           <span>Unwatched</span>
         </label>
       </fieldset>
-      <watchlist-view class="filter-toggle" role="group" aria-label="Timeline view">
-        <button type="button" class="filter-button" value="index" aria-pressed="true">Index</button>
-        <button type="button" class="filter-button" value="reel" aria-pressed="false">Reel</button>
-      </watchlist-view>
+      {% include "watchlist-view-toggle.html" %}
     </div>
   </form>
   <span
