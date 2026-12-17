@@ -183,3 +183,23 @@ test("an open dialog delays the refresh until every dialog is closed", async () 
     session.close();
   }
 });
+
+test("a successful local POST quiets the self-echo until the quiet window ends", async () => {
+  const session = await start();
+  try {
+    const afterRequest = new session.window.CustomEvent("htmx:afterRequest", {
+      bubbles: true,
+      detail: { successful: true, requestConfig: { verb: "post" } },
+    });
+    session.window.document.body.dispatchEvent(afterRequest);
+    session.sources[0].emit("invalidate", '{"id":5,"scopes":[]}', "5");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(session.hits.length, 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    await waitForHits(session.hits, 1);
+    await waitForFresh(session.window);
+  } finally {
+    session.close();
+  }
+});

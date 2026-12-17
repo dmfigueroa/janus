@@ -165,7 +165,6 @@ fn replay(
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
     };
-    // Ids restart with the process, so a cursor above the tip is a gap.
     if last > latest {
         return (
             vec![LiveFrame::Refresh {
