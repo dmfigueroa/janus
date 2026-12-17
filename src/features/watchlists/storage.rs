@@ -154,8 +154,12 @@ pub(super) async fn items<C: ConnectionTrait>(
     database: &C,
     id: i64,
     mode: ItemOrderMode,
+    limit: Option<u64>,
 ) -> Result<Vec<WatchlistItem>, DbErr> {
-    apply_text_filter(id, mode, "").all(database).await
+    apply_text_filter(id, mode, "")
+        .limit(limit)
+        .all(database)
+        .await
 }
 
 pub(super) async fn items_by_ids<C: ConnectionTrait>(

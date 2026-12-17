@@ -781,6 +781,16 @@ button.watchlist-actions-trigger {
       background-color var(--motion-duration) ease;
   }
 
+  #timeline-more {
+    margin-block-start: -75svh;
+    padding-block-start: 75svh;
+    pointer-events: none;
+
+    button {
+      pointer-events: auto;
+    }
+  }
+
   .timeline-endcap {
     position: relative;
     z-index: 1;

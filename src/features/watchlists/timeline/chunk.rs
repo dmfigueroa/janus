@@ -2,7 +2,7 @@ use super::super::format::display_year_str;
 use super::{TimelineFilters, TimelineView, WatchlistItem, WatchlistSnapshot};
 use askama::Template;
 
-const CHUNK_SIZE: usize = 200;
+const CHUNK_SIZE: usize = 64;
 
 pub(super) struct Window<'a> {
     pub(super) items: &'a [&'a WatchlistItem],
@@ -12,7 +12,6 @@ pub(super) struct Window<'a> {
 
 pub(super) fn window<'a>(
     items: &'a [&'a WatchlistItem],
-    custom: bool,
     unwatched: bool,
     eager_ids: &[i64],
     after: Option<i64>,
@@ -37,9 +36,12 @@ pub(super) fn window<'a>(
         .iter()
         .enumerate()
         .filter(|(_, item)| !unwatched || !item.is_watched)
-        .skip(CHUNK_SIZE)
-        .find(|(index, _)| *index >= minimum)
-        .filter(|_| !custom);
+        .skip(if after.is_some() {
+            CHUNK_SIZE
+        } else {
+            super::INITIAL_ROWS
+        })
+        .find(|(index, _)| *index >= minimum);
     let count = boundary.map_or(remaining.len(), |(index, _)| index);
     Window {
         items: &remaining[..count],
@@ -71,7 +73,7 @@ impl TimelineView {
             &[],
             Some(after),
         );
-        if view.custom || view.is_empty() {
+        if view.is_empty() {
             return Ok(None);
         }
         Chunk { view: &view }.render().map(Some)
