@@ -23,6 +23,9 @@ pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
     compare_recency, progress, stats_from_items,
 };
+pub(crate) use watched_patch::{
+    SurgicalWatchedSnapshot, TimelineEdit, WatchedPatchSnapshot, WatchedRunItems,
+};
 pub use write::{SetWatched, SetWatchedOutcome};
 
 mod choices;
@@ -66,4 +69,5 @@ pub use timeline::{TimelineFilters, TimelineMode, TimelineView};
 
 mod item_metadata;
 mod lifecycle;
+mod watched_patch;
 mod write;

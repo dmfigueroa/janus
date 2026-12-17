@@ -1,5 +1,5 @@
 {% if run.is_watched() %}
-<details class="watched-run" data-watched-run-ids="{{run.item_ids_csv()}}"{% if run.is_open() %} open{% else %} hx-get="/watchlists/{{view.id}}/watched-run?start={{run.first_id()}}&amp;query={{view.query|urlencode}}" hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]" hx-target="#watched-run-loading-{{run.first_id()}}" hx-swap="outerHTML" hx-sync="this:replace"{% endif %}>
+<details class="watched-run" id="watched-run-{{run.first_id()}}" data-watched-run-ids="{{run.item_ids_csv()}}"{% if !run_oob.is_empty() %} hx-swap-oob="{{run_oob}}"{% endif %}{% if run.is_open() %} open{% else %} hx-get="/watchlists/{{view.id}}/watched-run?start={{run.first_id()}}&amp;query={{view.query|urlencode}}" hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]" hx-target="#watched-run-loading-{{run.first_id()}}" hx-swap="outerHTML" hx-sync="this:replace"{% endif %}>
   <summary>
     <svg
       class="watched-run-chevron"
@@ -24,10 +24,10 @@
   </summary>
   {% if run.is_lazy() %}
   <p id="watched-run-loading-{{run.first_id()}}" class="watched-run-loading" role="status">Loading…</p>
-  {% else %}{% for row in run.rows() %}
+  {% else %}{% let row_oob = "" %}{% for row in run.rows() %}
   {% include "timeline-item-row.html" %}
   {% endfor %}{% endif %}
 </details>
-{% else %}{% for row in run.rows() %}
+{% else %}{% let row_oob = "" %}{% for row in run.rows() %}
 {% include "timeline-item-row.html" %}
 {% endfor %}{% endif %}

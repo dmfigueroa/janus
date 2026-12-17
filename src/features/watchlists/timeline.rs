@@ -9,6 +9,7 @@ mod focus;
 mod mode;
 mod row;
 mod runs;
+mod watched_patch;
 mod watched_run;
 
 pub use mode::{TimelineFilters, TimelineMode};

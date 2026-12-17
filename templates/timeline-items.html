@@ -1,5 +1,7 @@
 {% let next_row = view.default_focused_row() %}
 {% let focused_id = view.focused_id() %}
+{% let row_oob = "" %}
+{% let run_oob = "" %}
 <p id="reorder-status" role="status" aria-live="polite">{{message}}</p>
 {% if view.is_reel() %}{% if let Some(parent) = view.shared_episode_parent() %}
 <h2 class="reel-parent" dir="auto">{{parent}}</h2>

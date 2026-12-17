@@ -65,12 +65,16 @@ pub(crate) fn format_authors(authors: &[String]) -> (String, String) {
     (format!("{visible} +{remaining} more"), full)
 }
 
-pub(crate) fn display_year(date: &str) -> String {
+pub(crate) fn display_year_str(date: &str) -> &str {
     if date.is_empty() {
-        "TBA".into()
+        "TBA"
     } else {
-        date.split_once('-').map_or(date, |(year, _)| year).into()
+        date.split_once('-').map_or(date, |(year, _)| year)
     }
+}
+
+pub(crate) fn display_year(date: &str) -> String {
+    display_year_str(date).into()
 }
 
 pub(crate) fn format_release_date(date: &str, include_year: bool) -> String {

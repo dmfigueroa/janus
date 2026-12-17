@@ -892,3 +892,534 @@ async fn json_watch_missing_item_is_not_found() {
     assert_eq!(missing_body["code"], "not_found");
     assert_eq!(missing_body["watchlistItemId"], 999999);
 }
+
+async fn seed_list(
+    lists: &Watchlists,
+    watchlist_id: i64,
+    mode: &str,
+    items: &[(i64, &str, &str, bool)],
+) {
+    execute(
+        lists,
+        "INSERT INTO watchlists(id, name, item_order_mode) VALUES(?, ?, ?)",
+        vec![
+            watchlist_id.into(),
+            format!("List {watchlist_id}").into(),
+            mode.into(),
+        ],
+    )
+    .await;
+    for (rank, (id, title, date, watched)) in items.iter().enumerate() {
+        execute(
+            lists,
+            "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, release_date, custom_rank, is_watched) \
+             VALUES(?, ?, ?, 'tmdb', 'movie', ?, ?, ?, ?)",
+            vec![
+                (*id).into(),
+                watchlist_id.into(),
+                format!("tmdb-{id}").into(),
+                (*title).into(),
+                (*date).into(),
+                (rank as i64 + 1).into(),
+                i64::from(*watched).into(),
+            ],
+        )
+        .await;
+    }
+}
+
+async fn post_htmx(
+    app: &axum::Router,
+    uri: &str,
+    body: &str,
+    cookie: Option<&str>,
+) -> (axum::http::HeaderMap, String) {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("hx-request", "true");
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body.to_owned())).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert_eq!(response.headers()["vary"], "HX-Request, Accept");
+    let headers = response.headers().clone();
+    (headers, response_text(response).await)
+}
+
+#[tokio::test]
+async fn htmx_watch_returns_surgical_single_row_on_large_list() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(
+        &lists,
+        "INSERT INTO watchlists(id, name, item_order_mode) VALUES(90, 'Large', 'custom')",
+        Vec::new(),
+    )
+    .await;
+    execute(
+        &lists,
+        "WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 2500) \
+         INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, release_date, custom_rank, is_watched) \
+         SELECT 10000 + n, 90, 'bulk-' || n, 'tmdb', 'movie', 'Bulk ' || n, '2020-01-01', n, 0 FROM seq",
+        Vec::new(),
+    )
+    .await;
+
+    let app = janus_v2::database_router(lists.0.clone());
+    let (_headers, html) = post_htmx(
+        &app,
+        "/watchlists/90/items/11250/watched?unwatched=false",
+        "isWatched=true&updateWatchlistRecency=true",
+        None,
+    )
+    .await;
+    assert!(!html.contains("class=\"timeline\""), "{html}");
+    assert_eq!(html.matches("<article ").count(), 1, "{html}");
+    assert!(
+        html.contains("data-item-id=\"11250\" id=\"timeline-item-11250\" class=\"is-watched\" hx-swap-oob=\"outerHTML\""),
+        "{html}"
+    );
+    assert!(!html.contains("timeline-item-10001"), "{html}");
+    assert!(!html.contains("timeline-item-12500"), "{html}");
+    assert!(html.contains("id=\"watchlist-progress\""), "{html}");
+    assert!(html.contains("1/2,500 Watched"), "{html}");
+    assert!(
+        html.contains("id=\"queue-focus\" hx-swap-oob=\"outerHTML\""),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn htmx_watch_up_next_shift_updates_only_the_one_other_affected_row() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_list(
+        &lists,
+        91,
+        "custom",
+        &[
+            (9101, "Alpha", "2020-01-01", false),
+            (9102, "Beta", "2020-01-02", true),
+            (9103, "Gamma", "2020-01-03", false),
+            (9104, "Delta", "2020-01-04", false),
+        ],
+    )
+    .await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    let (_headers, watched_first) = post_htmx(
+        &app,
+        "/watchlists/91/items/9101/watched?unwatched=false",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    assert_eq!(
+        watched_first.matches("<article ").count(),
+        2,
+        "{watched_first}"
+    );
+    assert!(
+        watched_first
+            .contains("id=\"timeline-item-9101\" class=\"is-watched\" hx-swap-oob=\"outerHTML\""),
+        "{watched_first}"
+    );
+    assert!(
+        watched_first
+            .contains("id=\"timeline-item-9103\" class=\"is-up-next\" hx-swap-oob=\"outerHTML\""),
+        "{watched_first}"
+    );
+    assert!(
+        !watched_first.contains("timeline-item-9102"),
+        "{watched_first}"
+    );
+    assert!(
+        !watched_first.contains("timeline-item-9104"),
+        "{watched_first}"
+    );
+
+    let (_headers, unwatched_first) = post_htmx(
+        &app,
+        "/watchlists/91/items/9101/watched?unwatched=false",
+        "isWatched=false",
+        None,
+    )
+    .await;
+    assert_eq!(
+        unwatched_first.matches("<article ").count(),
+        2,
+        "{unwatched_first}"
+    );
+    assert!(
+        unwatched_first
+            .contains("id=\"timeline-item-9101\" class=\"is-up-next\" hx-swap-oob=\"outerHTML\""),
+        "{unwatched_first}"
+    );
+    assert!(
+        unwatched_first.contains("id=\"timeline-item-9103\" hx-swap-oob=\"outerHTML\""),
+        "{unwatched_first}"
+    );
+    assert!(
+        !unwatched_first.contains("timeline-item-9102"),
+        "{unwatched_first}"
+    );
+    assert!(
+        !unwatched_first.contains("timeline-item-9104"),
+        "{unwatched_first}"
+    );
+}
+
+#[tokio::test]
+async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundaries() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_list(
+        &lists,
+        92,
+        "custom",
+        &[
+            (9201, "One", "2020-01-01", false),
+            (9202, "Two", "2021-01-01", false),
+            (9203, "Three", "2022-01-01", false),
+            (9204, "Four", "2023-01-01", false),
+            (9205, "Five", "2024-01-01", false),
+        ],
+    )
+    .await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    // Isolated collapse.
+    let (_headers, collapse) = post_htmx(
+        &app,
+        "/watchlists/92/items/9201/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    assert!(
+        collapse.contains(
+            "id=\"watched-run-9201\" data-watched-run-ids=\"9201\" hx-swap-oob=\"outerHTML:#timeline-item-9201\""
+        ),
+        "{collapse}"
+    );
+    // Up-next shifted from 9201 to 9202.
+    assert!(
+        collapse
+            .contains("id=\"timeline-item-9202\" class=\"is-up-next\" hx-swap-oob=\"outerHTML\""),
+        "{collapse}"
+    );
+
+    // Merge into previous across different release years in custom order.
+    let (_headers, merge_prev) = post_htmx(
+        &app,
+        "/watchlists/92/items/9202/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    let del_pos = merge_prev
+        .find("<div id=\"timeline-item-9202\" hx-swap-oob=\"delete\"></div>")
+        .expect("delete 9202");
+    let run_pos = merge_prev
+        .find(
+            "id=\"watched-run-9201\" data-watched-run-ids=\"9201,9202\" hx-swap-oob=\"outerHTML\"",
+        )
+        .expect("merged run 9201,9202");
+    assert!(del_pos < run_pos, "{merge_prev}");
+
+    // Collapse 9205, then merge 9204 into next (9205).
+    let _ = post_htmx(
+        &app,
+        "/watchlists/92/items/9205/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    let (_headers, merge_next) = post_htmx(
+        &app,
+        "/watchlists/92/items/9204/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    let del_next = merge_next
+        .find("<div id=\"watched-run-9205\" hx-swap-oob=\"delete\"></div>")
+        .expect("delete 9205");
+    let run_next = merge_next
+        .find("id=\"watched-run-9204\" data-watched-run-ids=\"9204,9205\" hx-swap-oob=\"outerHTML:#timeline-item-9204\"")
+        .expect("merged run 9204,9205");
+    assert!(del_next < run_next, "{merge_next}");
+
+    // Bridge 9201..9202 and 9204..9205 via 9203.
+    let (_headers, bridge) = post_htmx(
+        &app,
+        "/watchlists/92/items/9203/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    let del_item = bridge
+        .find("<div id=\"timeline-item-9203\" hx-swap-oob=\"delete\"></div>")
+        .expect("delete 9203");
+    let del_right = bridge
+        .find("<div id=\"watched-run-9204\" hx-swap-oob=\"delete\"></div>")
+        .expect("delete run 9204");
+    let bridged_run = bridge
+        .find("id=\"watched-run-9201\" data-watched-run-ids=\"9201,9202,9203,9204,9205\" hx-swap-oob=\"outerHTML\"")
+        .expect("bridged run");
+    assert!(
+        del_item < bridged_run && del_right < bridged_run,
+        "{bridge}"
+    );
+
+    // Release order does NOT merge across release years.
+    seed_list(
+        &lists,
+        93,
+        "release",
+        &[
+            (9301, "Old", "2020-01-01", true),
+            (9302, "NextYear", "2021-01-01", false),
+        ],
+    )
+    .await;
+    let (_headers, release_collapse) = post_htmx(
+        &app,
+        "/watchlists/93/items/9302/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    assert!(
+        release_collapse.contains(
+            "id=\"watched-run-9302\" data-watched-run-ids=\"9302\" hx-swap-oob=\"outerHTML:#timeline-item-9302\""
+        ),
+        "{release_collapse}"
+    );
+    assert!(
+        !release_collapse.contains("watched-run-9301"),
+        "{release_collapse}"
+    );
+}
+
+#[tokio::test]
+async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_list(
+        &lists,
+        94,
+        "custom",
+        &[
+            (9401, "One", "2020-01-01", true),
+            (9402, "Two", "2020-02-01", true),
+            (9403, "Three", "2020-03-01", true),
+        ],
+    )
+    .await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    // Middle split: [9401, 9402, 9403] -> [run 9401, item 9402, run 9403].
+    let (_headers, middle) = post_htmx(
+        &app,
+        "/watchlists/94/items/9402/watched?unwatched=true",
+        "isWatched=false",
+        None,
+    )
+    .await;
+    assert!(
+        middle.contains(
+            "id=\"watched-run-9401\" data-watched-run-ids=\"9401\" hx-swap-oob=\"outerHTML\""
+        ),
+        "{middle}"
+    );
+    assert!(
+        middle.contains("<div hx-swap-oob=\"afterend:#watched-run-9401\">"),
+        "{middle}"
+    );
+    assert!(
+        middle.contains("id=\"timeline-item-9402\" class=\"is-up-next\">"),
+        "{middle}"
+    );
+    assert!(
+        middle.contains("id=\"watched-run-9403\" data-watched-run-ids=\"9403\""),
+        "{middle}"
+    );
+
+    // Sole split: [9403] -> item 9403.
+    let (_headers, sole) = post_htmx(
+        &app,
+        "/watchlists/94/items/9403/watched?unwatched=true",
+        "isWatched=false",
+        None,
+    )
+    .await;
+    assert!(
+        sole.contains("id=\"timeline-item-9403\" hx-swap-oob=\"outerHTML:#watched-run-9403\""),
+        "{sole}"
+    );
+    assert!(!sole.contains("afterend:"), "{sole}");
+
+    // Reset to [9401, 9402, 9403] watched and test end split (unwatch 9403).
+    execute(
+        &lists,
+        "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 94",
+        Vec::new(),
+    )
+    .await;
+    let (_headers, end_split) = post_htmx(
+        &app,
+        "/watchlists/94/items/9403/watched?unwatched=true",
+        "isWatched=false",
+        None,
+    )
+    .await;
+    assert!(
+        end_split.contains(
+            "id=\"watched-run-9401\" data-watched-run-ids=\"9401,9402\" hx-swap-oob=\"outerHTML\""
+        ),
+        "{end_split}"
+    );
+    assert!(
+        end_split.contains("<div hx-swap-oob=\"afterend:#watched-run-9401\">"),
+        "{end_split}"
+    );
+    assert!(
+        end_split.contains("id=\"timeline-item-9403\" class=\"is-up-next\">"),
+        "{end_split}"
+    );
+    assert_eq!(
+        end_split.matches("class=\"watched-run\"").count(),
+        1,
+        "{end_split}"
+    );
+
+    // Start split on [9401, 9402]: unwatch 9401 -> item 9401 + afterend run 9402.
+    let (_headers, start_split) = post_htmx(
+        &app,
+        "/watchlists/94/items/9401/watched?unwatched=true",
+        "isWatched=false",
+        None,
+    )
+    .await;
+    assert!(
+        start_split.contains("id=\"timeline-item-9401\" class=\"is-up-next\" hx-swap-oob=\"outerHTML:#watched-run-9401\""),
+        "{start_split}"
+    );
+    assert!(
+        start_split.contains("<div hx-swap-oob=\"afterend:#timeline-item-9401\">"),
+        "{start_split}"
+    );
+    assert!(
+        start_split.contains("id=\"watched-run-9402\" data-watched-run-ids=\"9402\""),
+        "{start_split}"
+    );
+    // 9403 lost is-up-next.
+    assert!(
+        start_split.contains("id=\"timeline-item-9403\" hx-swap-oob=\"outerHTML\""),
+        "{start_split}"
+    );
+}
+
+#[tokio::test]
+async fn htmx_watch_handles_reel_focus_picks_eager_run_and_unchanged_full_reload() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    seed_list(
+        &lists,
+        95,
+        "custom",
+        &[
+            (9501, "First", "2020-01-01", true),
+            (9502, "Second", "2020-02-01", false),
+        ],
+    )
+    .await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    // Reel mode, unwatched=false: watching the last unwatched item shifts default focus to 9501 via OOB pick button.
+    let (_headers, reel_last) = post_htmx(
+        &app,
+        "/watchlists/95/items/9502/watched?unwatched=false",
+        "isWatched=true",
+        Some("janus_watchlist_view=reel"),
+    )
+    .await;
+    assert_eq!(reel_last.matches("<article ").count(), 1, "{reel_last}");
+    let focus_pick_start = reel_last
+        .find("id=\"focus-item-9501\"")
+        .expect("OOB focus-item-9501 button");
+    let focus_pick_end = reel_last[focus_pick_start..]
+        .find("</button>")
+        .expect("closing button");
+    let focus_pick = &reel_last[focus_pick_start..focus_pick_start + focus_pick_end];
+    assert!(
+        focus_pick.contains("hx-swap-oob=\"outerHTML\""),
+        "{focus_pick}"
+    );
+    assert!(focus_pick.contains("aria-pressed=\"true\""), "{focus_pick}");
+
+    // Repeat unchanged write in unwatched=true triggers FullReload with HX-Retarget & HX-Reswap.
+    let (reload_headers, reload_html) = post_htmx(
+        &app,
+        "/watchlists/95/items/9502/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    assert_eq!(reload_headers["hx-retarget"], ".timeline");
+    assert_eq!(reload_headers["hx-reswap"], "innerHTML");
+    assert!(
+        reload_html.contains("id=\"reorder-status\""),
+        "{reload_html}"
+    );
+    assert!(
+        reload_html.contains("id=\"watchlist-progress\""),
+        "{reload_html}"
+    );
+    assert!(
+        reload_html.contains("id=\"queue-focus\" hidden hx-swap-oob=\"outerHTML\""),
+        "{reload_html}"
+    );
+
+    // Eager merge when focus is inside the previous run puts delete BEFORE outerHTML <details open>.
+    seed_list(
+        &lists,
+        96,
+        "custom",
+        &[
+            (9601, "Focused", "2020-01-01", true),
+            (9602, "Next", "2020-02-01", false),
+        ],
+    )
+    .await;
+    let (_headers, eager_merge) = post_htmx(
+        &app,
+        "/watchlists/96/items/9602/watched?unwatched=true",
+        "isWatched=true&focus=9601",
+        None,
+    )
+    .await;
+    let del_pos = eager_merge
+        .find("<div id=\"timeline-item-9602\" hx-swap-oob=\"delete\"></div>")
+        .expect("delete before eager merge");
+    let details_pos = eager_merge
+        .find("id=\"watched-run-9601\" data-watched-run-ids=\"9601,9602\" hx-swap-oob=\"outerHTML\" open")
+        .expect("eager open details");
+    assert!(del_pos < details_pos, "{eager_merge}");
+    assert!(
+        eager_merge.contains("id=\"timeline-item-9601\""),
+        "{eager_merge}"
+    );
+    assert!(
+        eager_merge.contains("id=\"timeline-item-9602\" class=\"is-watched\">"),
+        "{eager_merge}"
+    );
+}

@@ -1,4 +1,4 @@
-<div id="queue-focus"{% if view.focused_row().is_none() %} hidden{% endif %}>
+<div id="queue-focus"{% if view.focused_row().is_none() %} hidden{% endif %}{% if queue_focus_oob %} hx-swap-oob="outerHTML"{% endif %}>
   {% if let Some(row) = view.focused_row() %}
   <input type="hidden" id="timeline-focus" name="focus" value="{{row.id}}"{% if view.focus.is_none() %} disabled{% endif %} />
   <dialog id="reel-detail" class="dialog" closedby="any" aria-label="Item details">
@@ -122,9 +122,7 @@
         hx-post="/watchlists/{{view.id}}/items/{{row.id}}/watched?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}{{view.focus_query()}}"
         hx-vals='{"isWatched":{% if row.watched %}false{% else %}true{% endif %},"updateWatchlistRecency":true}'
         hx-target=".timeline"
-        hx-select=".timeline > *"
-        hx-select-oob="#queue-focus"
-        hx-swap="innerHTML"
+        hx-swap="none"
         hx-sync=".timeline:queue"
         hx-indicator=".timeline"
         hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
