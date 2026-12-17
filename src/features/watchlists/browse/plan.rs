@@ -61,7 +61,7 @@ impl PlannedBrowse {
         self.into_view(cards)
     }
 
-    fn cards_for(&self, summaries: &[WatchlistSummary]) -> Vec<super::BrowseCard> {
+    fn cards_for(&self, summaries: &[WatchlistSummary]) -> Vec<BrowseCard> {
         let by_id = summaries
             .iter()
             .map(|summary| (summary.watchlist.id, summary))
@@ -73,7 +73,7 @@ impl PlannedBrowse {
             .collect()
     }
 
-    fn into_view(self, mut cards: Vec<super::BrowseCard>) -> BrowseView {
+    fn into_view(self, mut cards: Vec<BrowseCard>) -> BrowseView {
         let mut sections = self
             .sections
             .into_iter()
