@@ -1,10 +1,44 @@
-use super::model::{Admission, LineupPreview, RotationQueue, StagedLineup, WatchNow};
-use super::storage;
-use super::storage::StoredLineup;
-use super::view::{self, watch_now_key};
-use crate::features::watchlists::{CooldownCutoff, Watchlists, summaries_by_ids};
+use super::LineupReference;
+use super::rotation::{Admission, RotationQueue};
+use crate::database::entities::lineups;
+use crate::features::lineups::storage::{self, StoredLineup};
+use crate::features::watchlists::{CooldownCutoff, WatchlistSummary, Watchlists, summaries_by_ids};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::HashMap;
+
+pub(crate) const FEATURED_LIMIT: usize = 3;
+pub(crate) const UPCOMING_LIMIT: usize = 6;
+
+pub(crate) fn watch_now_key(reference: LineupReference) -> String {
+    match reference {
+        LineupReference::System(system_key) => format!("system-{}", system_key.as_str()),
+        LineupReference::Custom(id) => format!("custom-{id}"),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum WatchNow {
+    Empty,
+    Stage(StagedLineup),
+    Picker(Vec<LineupPreview>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StagedLineup {
+    pub identity: lineups::Model,
+    pub reference: LineupReference,
+    pub next_up: Vec<WatchlistSummary>,
+    pub has_more: bool,
+    pub other_lineups_visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineupPreview {
+    pub identity: lineups::Model,
+    pub reference: LineupReference,
+    pub eligible_count: usize,
+    pub next_up: Vec<WatchlistSummary>,
+}
 
 impl WatchNow {
     pub async fn load(lists: &Watchlists, selected_key: Option<&str>) -> Result<Self, DbErr> {
@@ -41,7 +75,7 @@ impl WatchNow {
         cutoff: &CooldownCutoff,
         enabled: Vec<StoredLineup>,
     ) -> Result<Self, DbErr> {
-        let mut queues = RotationQueue::load_all(database, cutoff, view::UPCOMING_LIMIT).await?;
+        let mut queues = RotationQueue::load_all(database, cutoff, UPCOMING_LIMIT).await?;
         let mut visible = enabled
             .into_iter()
             .filter_map(|entry| {
@@ -57,12 +91,12 @@ impl WatchNow {
                 identity: entry.identity().clone(),
                 reference: entry.reference(),
                 next_up: summaries_by_ids(database, &queue.watchlist_ids).await?,
-                has_more: queue.eligible_count > view::UPCOMING_LIMIT,
+                has_more: queue.eligible_count > UPCOMING_LIMIT,
                 other_lineups_visible: false,
             }));
         }
         for (_, queue) in &mut visible {
-            queue.watchlist_ids.truncate(view::FEATURED_LIMIT);
+            queue.watchlist_ids.truncate(FEATURED_LIMIT);
         }
         let mut shown = visible
             .iter()
@@ -112,13 +146,13 @@ impl StagedLineup {
     ) -> Result<Option<Self>, DbErr> {
         let admission: Admission = std::iter::once(selected).collect();
         let mut ids = admission
-            .load_next_ids(database, cutoff, view::UPCOMING_LIMIT + 1)
+            .load_next_ids(database, cutoff, UPCOMING_LIMIT + 1)
             .await?;
         if ids.is_empty() {
             return Ok(None);
         }
-        let has_more = ids.len() > view::UPCOMING_LIMIT;
-        ids.truncate(view::UPCOMING_LIMIT);
+        let has_more = ids.len() > UPCOMING_LIMIT;
+        ids.truncate(UPCOMING_LIMIT);
         let others: Admission = enabled
             .iter()
             .filter(|entry| entry.identity().id != selected.identity().id)

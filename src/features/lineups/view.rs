@@ -1,12 +1,10 @@
+use super::model::watch_now::{FEATURED_LIMIT, UPCOMING_LIMIT, watch_now_key};
 use super::{CustomLineup, LineupPreview, LineupReference, StagedLineup, WatchNow};
 use crate::features::watchlists::WatchlistSummary;
 use crate::features::watchlists::browse::{
     BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
 };
 use crate::features::watchlists::format::format_count;
-
-pub(super) const FEATURED_LIMIT: usize = 3;
-pub(super) const UPCOMING_LIMIT: usize = 6;
 
 #[derive(Debug)]
 pub struct UpcomingChip {
@@ -105,13 +103,6 @@ impl CustomLineupView {
             cards,
             empty,
         }
-    }
-}
-
-pub(super) fn watch_now_key(reference: LineupReference) -> String {
-    match reference {
-        LineupReference::System(system_key) => format!("system-{}", system_key.as_str()),
-        LineupReference::Custom(id) => format!("custom-{id}"),
     }
 }
 

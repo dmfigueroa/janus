@@ -1,8 +1,12 @@
+pub(super) mod rotation;
+pub(super) mod watch_now;
+
 use crate::database::entities::lineups;
-use crate::features::watchlists::{MediaType, WatchlistSummary};
+use crate::features::watchlists::WatchlistSummary;
 use std::{fmt, str::FromStr};
 
 pub use crate::database::entities::system_lineup_key::SystemLineupKey;
+pub use watch_now::{LineupPreview, StagedLineup, WatchNow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {
@@ -92,43 +96,7 @@ impl Lineup {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum WatchNow {
-    Empty,
-    Stage(StagedLineup),
-    Picker(Vec<LineupPreview>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct StagedLineup {
-    pub identity: lineups::Model,
-    pub reference: LineupReference,
-    pub next_up: Vec<WatchlistSummary>,
-    pub has_more: bool,
-    pub other_lineups_visible: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LineupPreview {
-    pub identity: lineups::Model,
-    pub reference: LineupReference,
-    pub eligible_count: usize,
-    pub next_up: Vec<WatchlistSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct LineupManagementData {
     pub lineups: Vec<Lineup>,
     pub watchlists: Vec<WatchlistSummary>,
-}
-
-#[derive(Default, Debug)]
-pub(super) struct RotationQueue {
-    pub(super) eligible_count: usize,
-    pub(super) watchlist_ids: Vec<i64>,
-}
-
-#[derive(Default, Debug)]
-pub(super) struct Admission {
-    pub(super) media_types: Vec<MediaType>,
-    pub(super) custom_lineup_ids: Vec<i64>,
 }

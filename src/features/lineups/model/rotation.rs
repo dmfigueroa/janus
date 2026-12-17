@@ -1,6 +1,6 @@
-use super::model::{Admission, RotationQueue, SystemLineupKey};
-use super::storage::StoredLineup;
+use super::SystemLineupKey;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
+use crate::features::lineups::storage::StoredLineup;
 use crate::features::watchlists::{
     CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, next_unwatched_media_type,
     select_rotating_watchlists,
@@ -14,8 +14,14 @@ use sea_orm::{
 };
 use std::collections::HashMap;
 
+#[derive(Default, Debug)]
+pub struct RotationQueue {
+    pub eligible_count: usize,
+    pub watchlist_ids: Vec<i64>,
+}
+
 impl RotationQueue {
-    pub(super) async fn load_all<C: ConnectionTrait>(
+    pub async fn load_all<C: ConnectionTrait>(
         database: &C,
         cutoff: &CooldownCutoff,
         limit: usize,
@@ -148,6 +154,12 @@ fn collect_queues(rows: Vec<QueryResult>) -> Result<HashMap<i64, RotationQueue>,
     Ok(queues)
 }
 
+#[derive(Default, Debug)]
+pub struct Admission {
+    media_types: Vec<MediaType>,
+    custom_lineup_ids: Vec<i64>,
+}
+
 impl<'a> FromIterator<&'a StoredLineup> for Admission {
     fn from_iter<I: IntoIterator<Item = &'a StoredLineup>>(lineups: I) -> Self {
         let mut admission = Self::default();
@@ -168,7 +180,7 @@ impl<'a> FromIterator<&'a StoredLineup> for Admission {
 }
 
 impl Admission {
-    pub(super) async fn load_next_ids<C: ConnectionTrait>(
+    pub async fn load_next_ids<C: ConnectionTrait>(
         &self,
         database: &C,
         cutoff: &CooldownCutoff,
@@ -182,7 +194,7 @@ impl Admission {
             .collect()
     }
 
-    pub(super) async fn has_eligible<C: ConnectionTrait>(
+    pub async fn has_eligible<C: ConnectionTrait>(
         &self,
         database: &C,
         cutoff: &CooldownCutoff,
