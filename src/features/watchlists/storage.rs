@@ -133,7 +133,7 @@ pub(super) async fn watchlist<C: ConnectionTrait>(
     watchlists::Entity::find_by_id(id).one(database).await
 }
 
-pub(super) async fn all_watchlists<C: ConnectionTrait>(
+pub(crate) async fn all_watchlists<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<WatchlistRecord>, DbErr> {
     watchlists::Entity::find().all(database).await

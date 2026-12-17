@@ -1,10 +1,12 @@
 use super::SystemLineupKey;
 use crate::database::entities::lineup_kind::LineupKind;
-use crate::database::entities::{lineup_watchlists, lineups, watchlists};
+use crate::database::entities::{lineup_watchlists, lineups, watchlist_items, watchlists};
+use crate::features::watchlists::{ItemOrderMode, MediaType};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, Order,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait, sea_query::Expr,
+    TransactionOptions, TransactionTrait,
+    sea_query::{Expr, ExprTrait, Query, SimpleExpr, SubQueryStatement},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -106,6 +108,51 @@ pub(super) async fn memberships<C: ConnectionTrait>(
             .insert(membership.watchlist_id);
     }
     Ok(grouped)
+}
+
+pub(super) async fn next_unwatched_media_types<C: ConnectionTrait>(
+    database: &C,
+    watchlist_ids: &[i64],
+) -> Result<HashMap<i64, MediaType>, DbErr> {
+    let mut media_types = HashMap::new();
+    if watchlist_ids.is_empty() {
+        return Ok(media_types);
+    }
+    for mode in [ItemOrderMode::Release, ItemOrderMode::Custom] {
+        let mut next_unwatched = Query::select();
+        next_unwatched
+            .column(watchlist_items::Column::MediaType)
+            .from(watchlist_items::Entity)
+            .and_where(
+                Expr::col((
+                    watchlist_items::Entity,
+                    watchlist_items::Column::WatchlistId,
+                ))
+                .equals((watchlists::Entity, watchlists::Column::Id)),
+            )
+            .and_where(Expr::col(watchlist_items::Column::IsWatched).eq(false))
+            .limit(1);
+        for expr in mode.order_exprs() {
+            next_unwatched.order_by_expr(expr, Order::Asc);
+        }
+        let rows: Vec<(i64, Option<MediaType>)> = watchlists::Entity::find()
+            .select_only()
+            .column(watchlists::Column::Id)
+            .expr(SimpleExpr::SubQuery(
+                None,
+                Box::new(SubQueryStatement::SelectStatement(next_unwatched)),
+            ))
+            .filter(watchlists::Column::ItemOrderMode.eq(mode))
+            .filter(watchlists::Column::Id.is_in(watchlist_ids.iter().copied()))
+            .into_tuple()
+            .all(database)
+            .await?;
+        media_types.extend(
+            rows.into_iter()
+                .filter_map(|(id, media_type)| Some((id, media_type?))),
+        );
+    }
+    Ok(media_types)
 }
 
 pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(

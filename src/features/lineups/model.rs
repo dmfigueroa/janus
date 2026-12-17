@@ -85,10 +85,6 @@ impl Lineup {
             Self::Custom(lineup) => &lineup.eligible_watchlists,
         }
     }
-
-    pub fn is_visible_on_watch_now(&self) -> bool {
-        self.identity().enabled && !self.eligible_watchlists().is_empty()
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

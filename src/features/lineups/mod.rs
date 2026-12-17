@@ -1,5 +1,6 @@
 pub mod manage_view;
 mod model;
+mod overview;
 mod rules;
 mod storage;
 pub mod view;
@@ -9,6 +10,7 @@ mod write;
 pub use model::{
     CustomLineup, Lineup, LineupManagementData, LineupReference, SystemLineup, SystemLineupKey,
 };
+pub use overview::{LineupOverview, WatchNowLineup, read_lineup_overviews, read_watch_now};
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
     LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,

@@ -7,7 +7,7 @@ use crate::features::PrimaryNav;
 use crate::features::lineups::manage_view::ManageLineupsView;
 use crate::features::lineups::write::{LineupMoveDirection, move_lineup};
 use crate::features::lineups::{
-    LineupChanges, LineupError, read_lineups, reorder_lineups, update_lineup,
+    LineupChanges, LineupError, read_lineup_overviews, read_lineups, reorder_lineups, update_lineup,
 };
 use crate::features::watchlists::Watchlists;
 use crate::features::watchlists::mcp::lineups::list_envelope;
@@ -19,6 +19,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
+use sea_orm::DbErr;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -49,20 +50,16 @@ pub(crate) async fn manage_lineups_page(
     headers: HeaderMap,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
-    let lineups = match read_lineups(&lists).await {
-        Ok(lineups) => lineups,
-        Err(error) => {
-            eprintln!("Manage Lineups failed: {error}");
-            return failure_response(
-                client,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to load lineups.",
-            );
-        }
-    };
     if client == ClientKind::JsonApi {
-        return json_response(StatusCode::OK, list_envelope(&lineups));
+        return match read_lineups(&lists).await {
+            Ok(lineups) => json_response(StatusCode::OK, list_envelope(&lineups)),
+            Err(error) => manage_load_failure(client, &error),
+        };
     }
+    let lineups = match read_lineup_overviews(&lists).await {
+        Ok(lineups) => lineups,
+        Err(error) => return manage_load_failure(client, &error),
+    };
     let view = ManageLineupsView::from_lineups(&lineups);
     let rendered = match client {
         ClientKind::Htmx => ManageLineupsFragment { view: &view }.render(),
@@ -83,6 +80,15 @@ pub(crate) async fn manage_lineups_page(
             )
         }
     }
+}
+
+fn manage_load_failure(client: ClientKind, error: &DbErr) -> Response {
+    eprintln!("Manage Lineups failed: {error}");
+    failure_response(
+        client,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Unable to load lineups.",
+    )
 }
 
 pub(crate) async fn enable_lineup_submit(
@@ -207,7 +213,7 @@ async fn render_reorder_response(
     moved_reference: Option<&str>,
     reorder_error: Option<&str>,
 ) -> Response {
-    match read_lineups(lists).await {
+    match read_lineup_overviews(lists).await {
         Ok(lineups) => {
             let view = ManageLineupsView::from_lineups(&lineups);
             let status_message = view.moved_status(moved_reference);
@@ -269,7 +275,7 @@ async fn render_manage_list_response(
     status: StatusCode,
     row_error: Option<(&str, &str)>,
 ) -> Response {
-    match read_lineups(lists).await {
+    match read_lineup_overviews(lists).await {
         Ok(lineups) => {
             let mut view = ManageLineupsView::from_lineups(&lineups);
             if let Some((reference, message)) = row_error

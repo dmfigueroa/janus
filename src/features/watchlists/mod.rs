@@ -17,7 +17,7 @@ pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in};
+pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,

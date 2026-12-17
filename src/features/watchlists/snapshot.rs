@@ -309,9 +309,7 @@ pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
     hydrate(database, headers, &ids).await
 }
 
-/// One cover selection per order mode; identifiers absent from `headers` are
-/// skipped.
-async fn hydrate<C: ConnectionTrait>(
+pub(crate) async fn hydrate<C: ConnectionTrait>(
     database: &C,
     headers: Vec<WatchlistRecord>,
     ids: &[i64],
