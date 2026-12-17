@@ -20,8 +20,7 @@ mod sync;
 pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
-use integrations::Providers;
-use integrations::tmdb::TmdbCatalog;
+use integrations::{Providers, tmdb::TmdbCatalog};
 use redirects::with_legacy_v2_redirects;
 use rmcp::transport::streamable_http_server::StreamableHttpService;
 use std::sync::Arc;
@@ -107,6 +106,7 @@ pub fn database_router_with_providers(
     use axum::routing::post;
     use features::lineups::web as lineups_web;
     use features::watchlists::web as watchlists_web;
+    use sync::PublishWrites;
     let state = AppState {
         lists: features::watchlists::Watchlists(database),
         providers,
@@ -252,6 +252,7 @@ pub fn database_router_with_providers(
                 axum::routing::post(features::search::web::add),
             )
             .route("/sync", get(sync::events))
+            .publish_writes(state.sync.clone())
             .with_state(state.clone())
             .merge(base_router(true))
             .nest_service(
@@ -261,6 +262,7 @@ pub fn database_router_with_providers(
                         Ok(features::watchlists::mcp::WatchlistMcp::new(
                             state.lists.clone(),
                             state.providers.clone(),
+                            state.sync.clone(),
                         ))
                     },
                     mcp_session::sessions(),
@@ -288,8 +290,7 @@ pub use features::watchlists::addition;
 pub use features::watchlists::browse;
 pub use features::watchlists::dialog;
 pub use features::watchlists::item_dialog;
-pub use features::watchlists::mcp;
-pub use features::watchlists::mcp::legacy_json_response;
+pub use features::watchlists::mcp::{self, legacy_json_response};
 pub use features::watchlists::merge::{
     MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest,
     MergeTarget,

@@ -18,7 +18,6 @@ impl EventId {
     }
 }
 
-#[allow(dead_code, reason = "write paths construct scopes in the next change")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     Watchlists,
@@ -60,10 +59,6 @@ struct HubInner {
 }
 
 struct HubState {
-    #[allow(
-        dead_code,
-        reason = "publish reads the next id once write paths call it"
-    )]
     next: u64,
     published: u64,
     recent: VecDeque<Invalidation>,
@@ -91,7 +86,6 @@ impl InvalidationHub {
         }
     }
 
-    #[allow(dead_code, reason = "write paths publish after the SSE route")]
     pub(crate) fn publish(&self, scopes: &[Scope]) -> Option<EventId> {
         if scopes.is_empty() {
             return None;
