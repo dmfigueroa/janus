@@ -1,5 +1,5 @@
 <div id="watch-now" class="watch-now" aria-busy="false">
-  {% if view.lineups.is_empty() %}
+  {% if view.is_empty() %}
   <div class="lineup-empty-state">
     <p class="lineup-empty" role="status">
       No lineups have eligible watchlists. Customize your lineups or add items to your lists.
@@ -13,7 +13,7 @@
     aria-labelledby="watch-now-stage-{{lineup.key}}"
   >
     <div class="watch-now-stage-head">
-      {% if view.lineups.len() > 1 %}
+      {% if lineup.other_lineups_visible %}
       <a
         class="watch-now-back"
         href="/"

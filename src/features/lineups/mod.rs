@@ -7,7 +7,8 @@ pub(crate) mod web;
 mod write;
 
 pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupReference, SystemLineup, SystemLineupKey,
+    CustomLineup, Lineup, LineupManagementData, LineupPreview, LineupReference, StagedLineup,
+    SystemLineup, SystemLineupKey, WatchNow,
 };
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
@@ -16,9 +17,11 @@ pub use write::{
 };
 
 use crate::features::watchlists::{
-    CooldownCutoff, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
+    CooldownCutoff, WatchlistRank, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
+    hydrate,
 };
-use sea_orm::{DbErr, TransactionTrait};
+use model::ranked::RankedLineup;
+use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
@@ -30,9 +33,16 @@ pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManageme
     let memberships = storage::memberships(&transaction).await?;
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
+    let ranks = summaries
+        .iter()
+        .map(WatchlistRank::from)
+        .collect::<Vec<_>>();
+    let summaries_by_id = by_id(&summaries);
     let lineups = configured
         .into_iter()
-        .map(|entry| build_lineup(entry, &summaries, &memberships, &cutoff))
+        .map(|entry| {
+            RankedLineup::build(entry, &ranks, &memberships, &cutoff).into_lineup(&summaries_by_id)
+        })
         .collect();
     Ok(LineupManagementData {
         lineups,
@@ -56,94 +66,46 @@ pub async fn read_lineup(
     let configured = storage::configured_lineups(&transaction).await?;
     let Some(entry) = configured
         .into_iter()
-        .find(|entry| matches_reference(entry, reference))
+        .find(|entry| entry.reference() == reference)
     else {
         transaction.commit().await?;
         return Ok(None);
     };
-    let mut summaries = all_summaries_in(&transaction).await?;
+    let ranks = WatchlistRank::load_sorted(&transaction).await?;
     let cutoff = CooldownCutoff::read(&transaction).await?;
     let memberships = match entry {
         storage::StoredLineup::System { .. } => HashMap::new(),
         storage::StoredLineup::Custom { .. } => storage::memberships(&transaction).await?,
     };
+    let ranked = RankedLineup::build(entry, &ranks, &memberships, &cutoff);
+    let shown = ranked
+        .configured
+        .iter()
+        .chain(&ranked.eligible)
+        .copied()
+        .collect();
+    let summaries = hydrate_shown(&transaction, &ranks, &shown).await?;
     transaction.commit().await?;
-    summaries.sort_by(compare_recency);
-    Ok(Some(build_lineup(entry, &summaries, &memberships, &cutoff)))
+    Ok(Some(ranked.into_lineup(&by_id(&summaries))))
 }
 
-fn matches_reference(entry: &storage::StoredLineup, reference: LineupReference) -> bool {
-    match (entry, reference) {
-        (storage::StoredLineup::System { system_key, .. }, LineupReference::System(key)) => {
-            *system_key == key
-        }
-        (storage::StoredLineup::Custom { identity }, LineupReference::Custom(id)) => {
-            identity.id == id
-        }
-        _ => false,
-    }
+async fn hydrate_shown<C: ConnectionTrait>(
+    database: &C,
+    ranks: &[WatchlistRank],
+    shown: &HashSet<i64>,
+) -> Result<Vec<WatchlistSummary>, DbErr> {
+    let headers = ranks
+        .iter()
+        .filter(|rank| shown.contains(&rank.watchlist.id))
+        .map(|rank| rank.watchlist.clone())
+        .collect::<Vec<_>>();
+    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
+    hydrate(database, headers, &ids).await
 }
 
-fn build_lineup(
-    entry: storage::StoredLineup,
-    summaries: &[WatchlistSummary],
-    memberships: &HashMap<i64, HashSet<i64>>,
-    cutoff: &CooldownCutoff,
-) -> Lineup {
-    match entry {
-        storage::StoredLineup::System {
-            identity,
-            system_key,
-        } => {
-            let eligible_watchlists = summaries
-                .iter()
-                .filter(|summary| is_eligible_system_watchlist(summary, system_key, cutoff))
-                .cloned()
-                .collect();
-            Lineup::System(SystemLineup {
-                identity,
-                system_key,
-                eligible_watchlists,
-            })
-        }
-        storage::StoredLineup::Custom { identity } => {
-            let member_ids = memberships.get(&identity.id);
-            let configured_watchlists = summaries
-                .iter()
-                .filter(|summary| {
-                    member_ids.is_some_and(|members| members.contains(&summary.watchlist.id))
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            let eligible_watchlists = configured_watchlists
-                .iter()
-                .filter(|summary| is_eligible_watchlist(summary, cutoff))
-                .cloned()
-                .collect();
-            Lineup::Custom(CustomLineup {
-                identity,
-                configured_watchlists,
-                eligible_watchlists,
-            })
-        }
-    }
-}
-
-fn is_eligible_watchlist(summary: &WatchlistSummary, cutoff: &CooldownCutoff) -> bool {
-    summary.eligible()
-        && summary.stats.next_unwatched.is_some()
-        && !summary.watchlist.is_cooling_down(cutoff)
-}
-
-fn is_eligible_system_watchlist(
-    summary: &WatchlistSummary,
-    system_key: SystemLineupKey,
-    cutoff: &CooldownCutoff,
-) -> bool {
-    is_eligible_watchlist(summary, cutoff)
-        && summary
-            .stats
-            .next_unwatched
-            .as_ref()
-            .is_some_and(|item| SystemLineupKey::for_media_type(item.media_type) == system_key)
+fn by_id(summaries: &[WatchlistSummary]) -> HashMap<i64, &WatchlistSummary> {
+    summaries
+        .iter()
+        .map(|summary| (summary.watchlist.id, summary))
+        .collect()
 }

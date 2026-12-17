@@ -1,4 +1,4 @@
-use super::SystemLineupKey;
+use super::{LineupReference, SystemLineupKey};
 use crate::database::entities::lineup_kind::LineupKind;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
 use sea_orm::{
@@ -27,6 +27,13 @@ impl StoredLineup {
 
     pub(super) fn is_system(&self) -> bool {
         matches!(self, Self::System { .. })
+    }
+
+    pub(super) fn reference(&self) -> LineupReference {
+        match self {
+            Self::System { system_key, .. } => LineupReference::System(*system_key),
+            Self::Custom { identity } => LineupReference::Custom(identity.id),
+        }
     }
 }
 

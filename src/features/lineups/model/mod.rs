@@ -1,8 +1,13 @@
+pub(super) mod ranked;
+pub(super) mod rotation;
+pub(super) mod watch_now;
+
 use crate::database::entities::lineups;
 use crate::features::watchlists::WatchlistSummary;
 use std::{fmt, str::FromStr};
 
 pub use crate::database::entities::system_lineup_key::SystemLineupKey;
+pub use watch_now::{LineupPreview, StagedLineup, WatchNow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {

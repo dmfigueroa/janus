@@ -14,15 +14,20 @@ pub use item_metadata::{
 };
 pub use item_order::ItemOrderMode;
 pub use lifecycle::{
-    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome,
+    UndoOutcome,
+};
+pub(crate) use rank::{
+    NEXT_MEDIA_TYPE, WatchlistRank, next_unwatched_media_type, select_rotating_watchlists,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in};
+pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
     compare_recency, progress, stats_from_items,
 };
+pub(crate) use summary_ids::summaries_by_ids;
 pub(crate) use watched_patch::{
     SurgicalWatchedSnapshot, TimelineEdit, WatchedPatchSnapshot, WatchedRunItems,
 };
@@ -34,10 +39,12 @@ mod delete;
 mod field_patch;
 mod item_order;
 pub mod merge;
+mod rank;
 mod remove;
 mod snapshot;
 pub(crate) mod storage;
 mod summary;
+mod summary_ids;
 
 pub mod addition;
 pub mod movement;

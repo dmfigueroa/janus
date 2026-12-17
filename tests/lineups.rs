@@ -6,6 +6,7 @@ use janus_v2::{
     addition::{CustomItemAddition, CustomItemKind, add_custom_item},
     create_custom_lineup, delete_lineup,
     dialog::{NewWatchlist, WatchlistChanges},
+    lineups::WatchNow,
     read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
     set_lineup_watchlists, update_lineup,
 };
@@ -209,6 +210,58 @@ async fn maps_all_seven_media_types_to_their_automatic_lineup() {
         assert!(
             eligible_ids.contains(&watchlist_id),
             "expected media type {media_type} (watchlist {watchlist_id}) in {expected_key:?}, got {eligible_ids:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(&lists, "DELETE FROM watchlists", vec![]).await;
+    execute(
+        &lists,
+        "INSERT INTO watchlists(id, name, item_order_mode, created_at) VALUES \
+         (1, 'Dated before undated', 'release', '2024-01-01 00:00:00'), \
+         (2, 'Undated after watched', 'release', '2024-01-02 00:00:00'), \
+         (3, 'Ranked first', 'custom', '2024-01-03 00:00:00')",
+        vec![],
+    )
+    .await;
+    execute(
+        &lists,
+        "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, media_type, title, is_watched, release_date, custom_rank) VALUES \
+         (10, 1, 'a', 'movie', 'Undated film', 0, NULL, NULL), \
+         (11, 1, 'b', 'episode', 'Dated episode', 0, '2020-01-01', NULL), \
+         (20, 2, 'c', 'game', 'Watched game', 1, '2019-01-01', NULL), \
+         (21, 2, 'd', 'book', 'Blank-dated book', 0, '', NULL), \
+         (30, 3, 'e', 'movie', 'Second film', 0, '2018-01-01', 2), \
+         (31, 3, 'f', 'comic', 'First comic', 0, '2025-01-01', 1)",
+        vec![],
+    )
+    .await;
+
+    let managed = read_lineups(&lists).await.unwrap();
+    for (key, expected) in [
+        (SystemLineupKey::Movie, vec![]),
+        (SystemLineupKey::Television, vec![1]),
+        (SystemLineupKey::Game, vec![]),
+        (SystemLineupKey::Book, vec![2]),
+        (SystemLineupKey::Comic, vec![3]),
+    ] {
+        let reference = LineupReference::System(key);
+        let managed = managed
+            .iter()
+            .find(|lineup| lineup.reference() == reference)
+            .unwrap();
+        assert_eq!(
+            (
+                eligible_ids(&lists, reference).await,
+                ids(managed.eligible_watchlists()),
+            ),
+            (expected.clone(), expected),
+            "{key:?}"
         );
     }
 }
@@ -811,11 +864,49 @@ fn ids(summaries: &[WatchlistSummary]) -> Vec<i64> {
 }
 
 async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64> {
-    ids(read_lineup(lists, reference)
+    let lineup = read_lineup(lists, reference).await.unwrap().unwrap();
+    let eligible = ids(lineup.eligible_watchlists());
+    let visible = lineup.identity().enabled && !eligible.is_empty();
+    let first = |limit: usize| eligible.iter().take(limit).copied().collect::<Vec<_>>();
+    let staged = match WatchNow::load(lists, Some(&watch_now_key(reference)))
         .await
         .unwrap()
-        .unwrap()
-        .eligible_watchlists())
+    {
+        WatchNow::Stage(staged) if staged.reference == reference => {
+            Some((ids(&staged.next_up), staged.has_more))
+        }
+        _ => None,
+    };
+    assert_eq!(
+        staged,
+        visible.then(|| (first(6), eligible.len() > 6)),
+        "selected Watch Now disagrees with the lineup read for {reference}"
+    );
+    match WatchNow::load(lists, None).await.unwrap() {
+        WatchNow::Stage(staged) if staged.reference == reference => assert_eq!(
+            (ids(&staged.next_up), staged.has_more),
+            (first(6), eligible.len() > 6),
+            "sole Watch Now lineup disagrees with the lineup read for {reference}"
+        ),
+        WatchNow::Stage(_) => assert!(!visible, "{reference} is hidden behind another lineup"),
+        WatchNow::Picker(previews) => assert_eq!(
+            previews
+                .iter()
+                .find(|preview| preview.reference == reference)
+                .map(|preview| (ids(&preview.next_up), preview.eligible_count)),
+            visible.then(|| (first(3), eligible.len())),
+            "Watch Now picker disagrees with the lineup read for {reference}"
+        ),
+        WatchNow::Empty => assert!(!visible, "{reference} visible on an empty Watch Now"),
+    }
+    eligible
+}
+
+fn watch_now_key(reference: LineupReference) -> String {
+    match reference {
+        LineupReference::System(key) => format!("system-{}", key.as_str()),
+        LineupReference::Custom(id) => format!("custom-{id}"),
+    }
 }
 
 async fn next_item_id(lists: &Watchlists, watchlist_id: i64) -> Option<i64> {
@@ -841,7 +932,7 @@ async fn rotate(lists: &Watchlists, watchlist_id: i64, action: CardAction) -> Ca
         .await
         .unwrap()
     {
-        RotateOutcome::Applied(receipt) => receipt,
+        RotateOutcome::Applied(rotated) => rotated.receipt,
         outcome => panic!("rotation was not applied: {outcome:?}"),
     }
 }

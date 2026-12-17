@@ -1,6 +1,8 @@
 use super::super::Watchlists;
 use super::super::browse;
-use super::super::lifecycle::{CardAction, CardReceipt, RotateCard, RotateOutcome, UndoOutcome};
+use super::super::lifecycle::{
+    CardAction, CardReceipt, RotateCard, RotateOutcome, RotatedCard, UndoOutcome,
+};
 use super::super::web::ListFilters;
 use super::response::{reject, respond};
 use super::{LifecycleBody, ReceiptBody, Rejection, Saved, StoredUndo};
@@ -35,18 +37,6 @@ pub(crate) async fn rotate(
             format,
         );
     };
-    let label = lists
-        .item(id, item_id)
-        .await
-        .ok()
-        .flatten()
-        .map(|item| browse::next_item_label(&item));
-    let name = lists
-        .record(id)
-        .await
-        .ok()
-        .flatten()
-        .map(|record| record.name);
     let saved = match lists
         .rotate_card(RotateCard {
             watchlist_id: id,
@@ -55,16 +45,16 @@ pub(crate) async fn rotate(
         })
         .await
     {
-        Ok(RotateOutcome::Applied(receipt)) => {
+        Ok(RotateOutcome::Applied(RotatedCard {
+            receipt,
+            item,
+            watchlist_name,
+        })) => {
             let notice = match action {
-                CardAction::Watched => format!(
-                    "Marked {} watched",
-                    label.unwrap_or_else(|| "the next item".to_owned())
-                ),
-                CardAction::Skip => format!(
-                    "{} moved to back of rotation",
-                    name.unwrap_or_else(|| "Watchlist".to_owned())
-                ),
+                CardAction::Watched => {
+                    format!("Marked {} watched", browse::next_item_label(&item))
+                }
+                CardAction::Skip => format!("{watchlist_name} moved to back of rotation"),
             };
             Saved {
                 code: "rotated",
