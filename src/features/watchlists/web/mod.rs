@@ -38,6 +38,7 @@ pub struct Filters {
     unwatched: bool,
     focus: Option<i64>,
     expand: Option<i64>,
+    after: Option<i64>,
     view: Option<TimelineMode>,
 }
 

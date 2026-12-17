@@ -50,3 +50,48 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
     }
   });
 }
+
+for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
+  test(`${browserName}: scrolling appends release years and search includes unloaded rows`, async () => {
+    const server = await startServer({ timelineItems: 450, itemsPerYear: 225 });
+    let browser;
+    try {
+      browser = await launchPinnedBrowser(browserName);
+      const page = await browser.newPage({
+        serviceWorkers: "block",
+        viewport: { width: 390, height: 844 },
+      });
+      const url = `${server.baseURL}/watchlists/100?unwatched=false`;
+      await page.goto(url);
+      const rows = page.locator(".timeline article");
+      const more = page.locator("#timeline-more");
+      const end = page.locator(".timeline-endcap");
+      assert.equal(await more.count(), 1);
+      assert.equal(await end.count(), 0);
+      assert.equal(await rows.count(), 200);
+      await page.fill("#query", "Layout item 1.450");
+      await page.waitForURL(/query=Layout/);
+      await page.locator('[data-item-id="10449"]').waitFor();
+      assert.equal(await rows.count(), 1);
+      assert.equal(await more.count(), 0);
+
+      await page.goto(url);
+      const first = await rows.first().elementHandle();
+      await more.scrollIntoViewIfNeeded();
+      await rows.nth(399).waitFor({ state: "attached" });
+      assert.equal(await first.evaluate((element) => element.isConnected), true);
+      assert.equal(await more.count(), 1);
+      await more.scrollIntoViewIfNeeded();
+      await end.waitFor({ state: "attached" });
+      assert.equal(await more.count(), 0);
+      const ids = await rows.evaluateAll((elements) => elements.map((row) => row.dataset.itemId));
+      assert.equal(ids.length, 450);
+      assert.equal(new Set(ids).size, 450);
+      assert.equal(await page.locator(".timeline-year").count(), 2);
+    } finally {
+      if (browser) await browser.close();
+      await stopServer(server.child);
+      fs.rmSync(server.temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+}

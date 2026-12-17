@@ -50,26 +50,6 @@ impl TimelineSections {
                 .find(|row| predicate(row)),
         }
     }
-
-    pub(super) fn default_focused_row(&self) -> Option<&Row> {
-        match self {
-            Self::Custom(runs) => first_unwatched_or_first(runs.iter().flat_map(Run::visible_rows)),
-            Self::Release(groups) => first_unwatched_or_first(
-                groups
-                    .iter()
-                    .flat_map(|group| group.runs.iter())
-                    .flat_map(Run::visible_rows),
-            ),
-        }
-    }
-}
-
-fn first_unwatched_or_first<'a>(
-    mut rows: impl Iterator<Item = &'a Row> + Clone,
-) -> Option<&'a Row> {
-    rows.clone()
-        .find(|row| !row.watched)
-        .or_else(|| rows.next())
 }
 
 #[derive(Debug)]
@@ -140,13 +120,6 @@ impl Run {
         match &self.kind {
             RunKind::Visible(rows) => rows,
             RunKind::Watched(watched) => watched.rows.as_deref().unwrap_or(&[]),
-        }
-    }
-
-    pub(super) fn visible_rows(&self) -> &[Row] {
-        match &self.kind {
-            RunKind::Visible(rows) => rows,
-            RunKind::Watched(_) => &[],
         }
     }
 }

@@ -1095,7 +1095,6 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
     .await;
     let app = janus_v2::database_router(lists.0.clone());
 
-    // Isolated collapse.
     let (_headers, collapse) = post_htmx(
         &app,
         "/watchlists/92/items/9201/watched?unwatched=true",
@@ -1109,14 +1108,12 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
         ),
         "{collapse}"
     );
-    // Up-next shifted from 9201 to 9202.
     assert!(
         collapse
             .contains("id=\"timeline-item-9202\" class=\"is-up-next\" hx-swap-oob=\"outerHTML\""),
         "{collapse}"
     );
 
-    // Merge into previous across different release years in custom order.
     let (_headers, merge_prev) = post_htmx(
         &app,
         "/watchlists/92/items/9202/watched?unwatched=true",
@@ -1134,7 +1131,6 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
         .expect("merged run 9201,9202");
     assert!(del_pos < run_pos, "{merge_prev}");
 
-    // Collapse 9205, then merge 9204 into next (9205).
     let _ = post_htmx(
         &app,
         "/watchlists/92/items/9205/watched?unwatched=true",
@@ -1157,7 +1153,6 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
         .expect("merged run 9204,9205");
     assert!(del_next < run_next, "{merge_next}");
 
-    // Bridge 9201..9202 and 9204..9205 via 9203.
     let (_headers, bridge) = post_htmx(
         &app,
         "/watchlists/92/items/9203/watched?unwatched=true",
@@ -1179,7 +1174,6 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
         "{bridge}"
     );
 
-    // Release order does NOT merge across release years.
     seed_list(
         &lists,
         93,
@@ -1226,7 +1220,6 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
     .await;
     let app = janus_v2::database_router(lists.0.clone());
 
-    // Middle split: [9401, 9402, 9403] -> [run 9401, item 9402, run 9403].
     let (_headers, middle) = post_htmx(
         &app,
         "/watchlists/94/items/9402/watched?unwatched=true",
@@ -1253,7 +1246,6 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
         "{middle}"
     );
 
-    // Sole split: [9403] -> item 9403.
     let (_headers, sole) = post_htmx(
         &app,
         "/watchlists/94/items/9403/watched?unwatched=true",
@@ -1267,7 +1259,6 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
     );
     assert!(!sole.contains("afterend:"), "{sole}");
 
-    // Reset to [9401, 9402, 9403] watched and test end split (unwatch 9403).
     execute(
         &lists,
         "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 94",
@@ -1301,7 +1292,6 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
         "{end_split}"
     );
 
-    // Start split on [9401, 9402]: unwatch 9401 -> item 9401 + afterend run 9402.
     let (_headers, start_split) = post_htmx(
         &app,
         "/watchlists/94/items/9401/watched?unwatched=true",
@@ -1321,7 +1311,6 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
         start_split.contains("id=\"watched-run-9402\" data-watched-run-ids=\"9402\""),
         "{start_split}"
     );
-    // 9403 lost is-up-next.
     assert!(
         start_split.contains("id=\"timeline-item-9403\" hx-swap-oob=\"outerHTML\""),
         "{start_split}"
@@ -1344,7 +1333,6 @@ async fn htmx_watch_handles_reel_focus_picks_eager_run_and_unchanged_full_reload
     .await;
     let app = janus_v2::database_router(lists.0.clone());
 
-    // Reel mode, unwatched=false: watching the last unwatched item shifts default focus to 9501 via OOB pick button.
     let (_headers, reel_last) = post_htmx(
         &app,
         "/watchlists/95/items/9502/watched?unwatched=false",
@@ -1366,7 +1354,6 @@ async fn htmx_watch_handles_reel_focus_picks_eager_run_and_unchanged_full_reload
     );
     assert!(focus_pick.contains("aria-pressed=\"true\""), "{focus_pick}");
 
-    // Repeat unchanged write in unwatched=true triggers FullReload with HX-Retarget & HX-Reswap.
     let (reload_headers, reload_html) = post_htmx(
         &app,
         "/watchlists/95/items/9502/watched?unwatched=true",
@@ -1389,7 +1376,6 @@ async fn htmx_watch_handles_reel_focus_picks_eager_run_and_unchanged_full_reload
         "{reload_html}"
     );
 
-    // Eager merge when focus is inside the previous run puts delete BEFORE outerHTML <details open>.
     seed_list(
         &lists,
         96,
