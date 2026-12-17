@@ -22,22 +22,6 @@ impl WatchlistLifecycle {
     pub(crate) const EMPTY: &'static str = "empty";
     pub(crate) const COMPLETED: &'static str = "completed";
     pub(crate) const PAUSED: &'static str = "paused";
-    pub(crate) const ROTATION: &'static str = "rotation";
-
-    /// SQLite `CASE` expression. Branch order matches [`Self::classify`].
-    pub(crate) fn classify_sql() -> String {
-        format!(
-            "CASE \
-             WHEN COALESCE(counts.total_items, 0) = 0 THEN '{empty}' \
-             WHEN COALESCE(counts.watched_items, 0) = counts.total_items THEN '{completed}' \
-             WHEN w.paused_at IS NOT NULL THEN '{paused}' \
-             ELSE '{rotation}' END",
-            empty = Self::EMPTY,
-            completed = Self::COMPLETED,
-            paused = Self::PAUSED,
-            rotation = Self::ROTATION,
-        )
-    }
 
     pub(crate) fn classify(total_items: i64, watched_items: i64, paused: bool) -> Self {
         if total_items == 0 {
