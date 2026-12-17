@@ -278,10 +278,11 @@ fn sessions() -> Arc<LocalSessionManager> {
 
 pub use features::lineups;
 pub use features::lineups::{
-    CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData, LineupReference,
-    LineupRejection, LineupRejectionCode, SaveCustomLineup, SystemLineup, SystemLineupKey,
-    create_custom_lineup, delete_lineup, read_lineup, read_lineup_management, read_lineups,
-    reorder_lineups, save_custom_lineup, set_lineup_watchlists, update_lineup,
+    CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData, LineupOverview,
+    LineupReference, LineupRejection, LineupRejectionCode, SaveCustomLineup, SystemLineup,
+    SystemLineupKey, create_custom_lineup, delete_lineup, read_lineup, read_lineup_management,
+    read_lineup_overviews, read_lineups, reorder_lineups, save_custom_lineup,
+    set_lineup_watchlists, update_lineup,
 };
 pub use features::search;
 pub use features::watchlists::addition;

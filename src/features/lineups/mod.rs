@@ -7,8 +7,8 @@ pub(crate) mod web;
 mod write;
 
 pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupPreview, LineupReference, StagedLineup,
-    SystemLineup, SystemLineupKey, WatchNow,
+    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupPreview, LineupReference,
+    StagedLineup, SystemLineup, SystemLineupKey, WatchNow,
 };
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
@@ -52,6 +52,20 @@ pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManageme
 
 pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     Ok(read_lineup_management(lists).await?.lineups)
+}
+
+pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
+    storage::ensure_system_lineups_seeded(&lists.0).await?;
+    let transaction = lists.0.begin().await?;
+    let ranks = WatchlistRank::load_sorted(&transaction).await?;
+    let cutoff = CooldownCutoff::read(&transaction).await?;
+    let configured = storage::configured_lineups(&transaction).await?;
+    let memberships = storage::memberships(&transaction).await?;
+    transaction.commit().await?;
+    Ok(configured
+        .into_iter()
+        .map(|entry| RankedLineup::build(entry, &ranks, &memberships, &cutoff).into_overview())
+        .collect())
 }
 
 pub async fn read_lineup(

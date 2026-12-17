@@ -1,4 +1,4 @@
-use super::{CustomLineup, Lineup};
+use super::{CustomLineup, LineupOverview};
 use crate::features::watchlists::{WatchlistSummary, format::format_count};
 use std::collections::HashSet;
 
@@ -23,7 +23,7 @@ pub struct ManageLineupsView {
 }
 
 impl ManageLineupsView {
-    pub fn from_lineups(lineups: &[Lineup]) -> Self {
+    pub fn from_lineups(lineups: &[LineupOverview]) -> Self {
         let count = lineups.len();
         let rows = lineups
             .iter()
@@ -43,30 +43,36 @@ impl ManageLineupsView {
     }
 }
 
-fn row_from_lineup(lineup: &Lineup, index: usize, count: usize) -> ManageLineupRowView {
+fn row_from_lineup(lineup: &LineupOverview, index: usize, count: usize) -> ManageLineupRowView {
     let identity = lineup.identity();
     let reference = lineup.reference();
     let (key, is_custom, custom_id, custom_href, description) = match lineup {
-        Lineup::System(system) => (
-            format!("system-{}", system.system_key.as_str()),
+        LineupOverview::System { system_key, .. } => (
+            format!("system-{}", system_key.as_str()),
             false,
             0,
             None,
             "Automatic".to_owned(),
         ),
-        Lineup::Custom(custom) => {
-            let configured = custom.configured_watchlists.len();
-            let list_word = if configured == 1 { "list" } else { "lists" };
-            let eligible = custom.eligible_watchlists.len();
+        LineupOverview::Custom {
+            identity,
+            configured_count,
+            eligible_count,
+        } => {
+            let list_word = if *configured_count == 1 {
+                "list"
+            } else {
+                "lists"
+            };
             (
-                format!("custom-{}", custom.identity.id),
+                format!("custom-{}", identity.id),
                 true,
-                custom.identity.id,
-                Some(format!("/rotations/custom/{}", custom.identity.id)),
+                identity.id,
+                Some(format!("/rotations/custom/{}", identity.id)),
                 format!(
                     "Custom · {} {list_word} · {} available now",
-                    format_count(configured),
-                    format_count(eligible)
+                    format_count(*configured_count),
+                    format_count(*eligible_count)
                 ),
             )
         }
