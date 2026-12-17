@@ -5,8 +5,8 @@ use super::super::format::format_count;
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::{
-    BrowseError, BrowseFilters, BrowseSection, BrowseView, PAGE_SIZE, browse_card, decode, encode,
-    mark_priority_covers,
+    BrowseCard, BrowseError, BrowseFilters, BrowseSection, BrowseView, PAGE_SIZE, browse_card,
+    decode, encode, mark_priority_covers,
 };
 
 struct BrowseRow<'a> {
@@ -57,16 +57,23 @@ struct PlannedSection {
 
 impl PlannedBrowse {
     pub(super) fn finish(self, summaries: &[WatchlistSummary]) -> BrowseView {
+        let cards = self.cards_for(summaries);
+        self.into_view(cards)
+    }
+
+    fn cards_for(&self, summaries: &[WatchlistSummary]) -> Vec<super::BrowseCard> {
         let by_id = summaries
             .iter()
             .map(|summary| (summary.watchlist.id, summary))
             .collect::<HashMap<_, _>>();
-        let mut cards = self
-            .card_ids
+        self.card_ids
             .iter()
             .filter_map(|id| by_id.get(id).copied())
             .map(|summary| browse_card(summary, &self.query, &self.cursor))
-            .collect::<Vec<_>>();
+            .collect()
+    }
+
+    fn into_view(self, mut cards: Vec<super::BrowseCard>) -> BrowseView {
         let mut sections = self
             .sections
             .into_iter()
@@ -195,6 +202,21 @@ pub(super) fn home_page(
     cursor: String,
     next_cursor: Option<String>,
 ) -> PlannedBrowse {
+    PlannedBrowse {
+        card_ids,
+        query: String::new(),
+        cursor,
+        heading: "Watchlists",
+        summary: String::new(),
+        totals: totals_text(census.watchlists, census.items),
+        sections: home_sections(&census),
+        next_cursor,
+        empty_message: (census.watchlists == 0).then_some("No watchlists yet."),
+        is_search: false,
+    }
+}
+
+fn home_sections(census: &HomeCensus) -> Vec<PlannedSection> {
     let mut sections = vec![PlannedSection {
         title: Some("Watchlists"),
         key: "",
@@ -203,9 +225,9 @@ pub(super) fn home_page(
         card_count: census.rotation,
     }];
     for (title, key, count) in [
-        ("Completed", "completed", census.completed),
-        ("Empty", "empty", census.empty),
-        ("Paused", "paused", census.paused),
+        ("Completed", WatchlistLifecycle::COMPLETED, census.completed),
+        ("Empty", WatchlistLifecycle::EMPTY, census.empty),
+        ("Paused", WatchlistLifecycle::PAUSED, census.paused),
     ] {
         if count > 0 {
             sections.push(PlannedSection {
@@ -217,18 +239,7 @@ pub(super) fn home_page(
             });
         }
     }
-    PlannedBrowse {
-        card_ids,
-        query: String::new(),
-        cursor,
-        heading: "Watchlists",
-        summary: String::new(),
-        totals: totals_text(census.watchlists, census.items),
-        sections,
-        next_cursor,
-        empty_message: (census.watchlists == 0).then_some("No watchlists yet."),
-        is_search: false,
-    }
+    sections
 }
 
 fn home_plan(

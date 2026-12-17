@@ -1,9 +1,15 @@
+use std::collections::HashMap;
+
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, TransactionTrait};
 
-use super::super::storage;
-use super::super::{WatchlistLifecycle, Watchlists, hydrate, summaries_by_ids};
+use super::super::storage::{self, ItemCounts};
+use super::super::{
+    WatchlistLifecycle, WatchlistRecord, WatchlistSummary, Watchlists, summaries_by_ids,
+};
 use super::plan::{self, HomeCensus};
-use super::{BrowseCard, BrowseError, BrowseFilters, BrowseView, PAGE_SIZE, decode, encode};
+use super::{
+    BrowseCard, BrowseError, BrowseFilters, BrowseView, PAGE_SIZE, browse_card, decode, encode,
+};
 
 #[derive(Debug)]
 pub(crate) enum BrowseLoadError {
@@ -45,24 +51,21 @@ impl BrowseView {
             return Ok(None);
         };
         let transaction = lists.0.begin().await?;
-        let headers = storage::all_watchlists(&transaction).await?;
-        let header_ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
-        let counts = storage::counts_for(&transaction, &header_ids).await?;
-        let matched = headers
+        let (headers, counts) = headers_with_counts(&transaction).await?;
+        let mut matched = headers
             .into_iter()
-            .filter(|header| {
-                let item_counts = counts.get(&header.id).copied().unwrap_or_default();
-                WatchlistLifecycle::classify(
-                    item_counts.total_items,
-                    item_counts.watched_items,
-                    header.is_paused(),
-                ) == lifecycle
-            })
+            .filter(|header| row_lifecycle(header, &counts) == lifecycle)
             .collect::<Vec<_>>();
+        matched.sort_by(WatchlistRecord::compare_recency);
         let matched_ids = matched.iter().map(|header| header.id).collect::<Vec<_>>();
-        let summaries = hydrate(&transaction, matched, &matched_ids).await?;
+        let summaries = hydrate_page(&transaction, &matched_ids).await?;
         transaction.commit().await?;
-        Ok(Self::section_cards(&summaries, section_key))
+        Ok(Some(
+            summaries
+                .iter()
+                .map(|summary| browse_card(summary, "", ""))
+                .collect(),
+        ))
     }
 }
 
@@ -70,24 +73,19 @@ async fn load_home(
     lists: &Watchlists,
     filters: &BrowseFilters,
 ) -> Result<BrowseView, BrowseLoadError> {
-    let offset = match filters.cursor.as_deref() {
-        Some(cursor) => decode(cursor, None)?,
-        None => 0,
-    };
+    let offset = cursor_offset(filters.cursor.as_deref(), None)?;
     let transaction = lists.0.begin().await?;
     let (census, card_ids) = home_page_rows(&transaction, offset).await?;
-    let summaries = if card_ids.is_empty() {
-        Vec::new()
-    } else {
-        summaries_by_ids(&transaction, &card_ids).await?
-    };
+    let summaries = hydrate_page(&transaction, &card_ids).await?;
     transaction.commit().await?;
-    let next = offset.saturating_add(PAGE_SIZE);
-    let next_cursor = (next < census.rotation)
-        .then(|| encode(next, &None))
-        .transpose()?;
-    let cursor = filters.cursor.clone().unwrap_or_default();
-    Ok(plan::home_page(census, card_ids, cursor, next_cursor).finish(&summaries))
+    let next_cursor = next_home_cursor(offset, census.rotation)?;
+    Ok(plan::home_page(
+        census,
+        card_ids,
+        filters.cursor.clone().unwrap_or_default(),
+        next_cursor,
+    )
+    .finish(&summaries))
 }
 
 async fn load_search(
@@ -95,23 +93,63 @@ async fn load_search(
     filters: &BrowseFilters,
 ) -> Result<BrowseView, BrowseLoadError> {
     let transaction = lists.0.begin().await?;
-    let headers = storage::all_watchlists(&transaction).await?;
-    let header_ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
-    let counts = storage::counts_for(&transaction, &header_ids).await?;
+    let (headers, counts) = headers_with_counts(&transaction).await?;
     let planned = plan::from_records(&headers, &counts, filters)?;
-    let summaries = if planned.card_ids.is_empty() {
-        Vec::new()
-    } else {
-        summaries_by_ids(&transaction, &planned.card_ids).await?
-    };
+    let summaries = hydrate_page(&transaction, &planned.card_ids).await?;
     transaction.commit().await?;
     Ok(planned.finish(&summaries))
+}
+
+fn cursor_offset(cursor: Option<&str>, search: Option<&str>) -> Result<usize, BrowseError> {
+    match cursor {
+        Some(cursor) => decode(cursor, search),
+        None => Ok(0),
+    }
+}
+
+fn next_home_cursor(offset: usize, rotation: usize) -> Result<Option<String>, BrowseError> {
+    let next = offset.saturating_add(PAGE_SIZE);
+    (next < rotation).then(|| encode(next, &None)).transpose()
+}
+
+fn row_lifecycle(
+    header: &WatchlistRecord,
+    counts: &HashMap<i64, ItemCounts>,
+) -> WatchlistLifecycle {
+    let item_counts = counts.get(&header.id).copied().unwrap_or_default();
+    WatchlistLifecycle::classify(
+        item_counts.total_items,
+        item_counts.watched_items,
+        header.is_paused(),
+    )
+}
+
+async fn headers_with_counts(
+    database: &impl ConnectionTrait,
+) -> Result<(Vec<WatchlistRecord>, HashMap<i64, ItemCounts>), DbErr> {
+    let headers = storage::all_watchlists(database).await?;
+    let header_ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
+    let counts = storage::counts_for(database, &header_ids).await?;
+    Ok((headers, counts))
+}
+
+async fn hydrate_page(
+    database: &impl ConnectionTrait,
+    card_ids: &[i64],
+) -> Result<Vec<WatchlistSummary>, DbErr> {
+    if card_ids.is_empty() {
+        Ok(Vec::new())
+    } else {
+        summaries_by_ids(database, card_ids).await
+    }
 }
 
 // `MATERIALIZED` classifies every list once. Without it SQLite inlines
 // `classified` and scans watchlists twice. The outer sort is required: a
 // join does not keep the subquery's row order.
-const HOME_PAGE_SQL: &str = "
+fn home_page_sql() -> String {
+    format!(
+        "
 WITH counts AS MATERIALIZED (
     SELECT watchlist_id AS id,
            COUNT(*) AS total_items,
@@ -125,22 +163,17 @@ classified AS MATERIALIZED (
         w.created_at,
         w.last_watched_at,
         COALESCE(counts.total_items, 0) AS total_items,
-        CASE
-            WHEN COALESCE(counts.total_items, 0) = 0 THEN 'empty'
-            WHEN COALESCE(counts.watched_items, 0) = counts.total_items THEN 'completed'
-            WHEN w.paused_at IS NOT NULL THEN 'paused'
-            ELSE 'rotation'
-        END AS lifecycle
+        {classify} AS lifecycle
     FROM watchlists AS w
     LEFT JOIN counts ON counts.id = w.id
 ),
 census AS (
     SELECT COUNT(*) AS watchlists,
            COALESCE(SUM(total_items), 0) AS items,
-           COALESCE(SUM(lifecycle = 'rotation'), 0) AS rotation,
-           COALESCE(SUM(lifecycle = 'completed'), 0) AS completed,
-           COALESCE(SUM(lifecycle = 'empty'), 0) AS empty,
-           COALESCE(SUM(lifecycle = 'paused'), 0) AS paused
+           COALESCE(SUM(lifecycle = '{rotation}'), 0) AS rotation,
+           COALESCE(SUM(lifecycle = '{completed}'), 0) AS completed,
+           COALESCE(SUM(lifecycle = '{empty}'), 0) AS empty,
+           COALESCE(SUM(lifecycle = '{paused}'), 0) AS paused
     FROM classified
 )
 SELECT census.watchlists,
@@ -154,12 +187,27 @@ FROM census
 LEFT JOIN (
     SELECT id, last_watched_at, created_at
     FROM classified
-    WHERE lifecycle = 'rotation'
+    WHERE lifecycle = '{rotation}'
     ORDER BY last_watched_at, created_at, id
     LIMIT ? OFFSET ?
 ) AS page ON 1
 ORDER BY page.last_watched_at, page.created_at, page.id
-";
+",
+        classify = WatchlistLifecycle::classify_sql(),
+        rotation = WatchlistLifecycle::ROTATION,
+        completed = WatchlistLifecycle::COMPLETED,
+        empty = WatchlistLifecycle::EMPTY,
+        paused = WatchlistLifecycle::PAUSED,
+    )
+}
+
+const CENSUS_WATCHLISTS: usize = 0;
+const CENSUS_ITEMS: usize = 1;
+const CENSUS_ROTATION: usize = 2;
+const CENSUS_COMPLETED: usize = 3;
+const CENSUS_EMPTY: usize = 4;
+const CENSUS_PAUSED: usize = 5;
+const PAGE_ID: usize = 6;
 
 async fn home_page_rows(
     database: &impl ConnectionTrait,
@@ -171,7 +219,7 @@ async fn home_page_rows(
     let rows = database
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            HOME_PAGE_SQL,
+            home_page_sql(),
             [limit.into(), offset.into()],
         ))
         .await?;
@@ -180,18 +228,18 @@ async fn home_page_rows(
         .ok_or_else(|| DbErr::Custom("Watchlist home page returned no row".into()))?;
     let mut card_ids = Vec::new();
     for row in &rows {
-        if let Some(id) = row.try_get_by_index::<Option<i64>>(6)? {
+        if let Some(id) = row.try_get_by_index::<Option<i64>>(PAGE_ID)? {
             card_ids.push(id);
         }
     }
     Ok((
         HomeCensus {
-            watchlists: count_at(header, 0)?,
-            items: header.try_get_by_index(1)?,
-            rotation: count_at(header, 2)?,
-            completed: count_at(header, 3)?,
-            empty: count_at(header, 4)?,
-            paused: count_at(header, 5)?,
+            watchlists: count_at(header, CENSUS_WATCHLISTS)?,
+            items: header.try_get_by_index(CENSUS_ITEMS)?,
+            rotation: count_at(header, CENSUS_ROTATION)?,
+            completed: count_at(header, CENSUS_COMPLETED)?,
+            empty: count_at(header, CENSUS_EMPTY)?,
+            paused: count_at(header, CENSUS_PAUSED)?,
         },
         card_ids,
     ))
