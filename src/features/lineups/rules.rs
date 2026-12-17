@@ -132,9 +132,7 @@ pub(super) fn find_target(
     if matches!(reference, LineupReference::Custom(id) if id <= 0) {
         return None;
     }
-    existing
-        .iter()
-        .find(|entry| entry.matches_reference(reference))
+    existing.iter().find(|entry| entry.reference() == reference)
 }
 
 pub(super) fn find_custom_target(existing: &[storage::StoredLineup], id: i64) -> Option<i64> {

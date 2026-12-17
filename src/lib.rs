@@ -280,9 +280,9 @@ pub use features::lineups;
 pub use features::lineups::{
     CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData, LineupOverview,
     LineupReference, LineupRejection, LineupRejectionCode, SaveCustomLineup, SystemLineup,
-    SystemLineupKey, WatchNowLineup, create_custom_lineup, delete_lineup, read_lineup,
-    read_lineup_management, read_lineup_overviews, read_lineups, read_watch_now, reorder_lineups,
-    save_custom_lineup, set_lineup_watchlists, update_lineup,
+    SystemLineupKey, create_custom_lineup, delete_lineup, read_lineup, read_lineup_management,
+    read_lineup_overviews, read_lineups, reorder_lineups, save_custom_lineup,
+    set_lineup_watchlists, update_lineup,
 };
 pub use features::search;
 pub use features::watchlists::addition;
@@ -299,10 +299,10 @@ pub use features::watchlists::{
     CardAction, CardReceipt, DeleteOutcome, EpisodeLabel, FieldPatch, ItemAuthors,
     ItemFieldUpdates, ItemMetadataError, ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType,
     ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate, RemovalLabels, RemovalResult,
-    RotateCard, RotateOutcome, RuntimeMinutes, SeasonNumber, SetWatched, SetWatchedOutcome,
-    SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView, UndoOutcome,
-    VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle,
-    WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists, build_stats,
+    RotateCard, RotateOutcome, RotatedCard, RuntimeMinutes, SeasonNumber, SetWatched,
+    SetWatchedOutcome, SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView,
+    UndoOutcome, VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges,
+    WatchlistLifecycle, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists, build_stats,
     discovery::{
         DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
         GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,

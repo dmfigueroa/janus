@@ -13,7 +13,7 @@ pub(crate) use manage::{
 };
 
 use super::view::{CustomLineupView, WatchNowView};
-use super::{CustomLineup, Lineup, LineupReference, WatchNowLineup, read_lineup, read_watch_now};
+use super::{CustomLineup, Lineup, LineupReference, WatchNow, read_lineup};
 use crate::features::PrimaryNav;
 use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
@@ -69,9 +69,6 @@ pub(crate) async fn watch_now_page(
     Query(query): Query<WatchNowQuery>,
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
-    let lineups = read_watch_now(&lists).await.map_err(|error| {
-        WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
-    })?;
     let selected = query.lineup.or_else(|| {
         let is_refresh = headers
             .get("hx-trigger")
@@ -79,7 +76,12 @@ pub(crate) async fn watch_now_page(
             == Some("watch-now-refresh");
         is_refresh.then(|| current_url_lineup(&headers)).flatten()
     });
-    let view = WatchNowView::from_lineups_for(&lineups, selected.as_deref());
+    let watch_now = WatchNow::load(&lists, selected.as_deref())
+        .await
+        .map_err(|error| {
+            WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
+        })?;
+    let view = WatchNowView::new(&watch_now);
     let html = if is_htmx_request(&headers) {
         render_html(
             &WatchNowFragment { view: &view },
@@ -137,16 +139,14 @@ pub(crate) async fn custom_lineup_page(
     Ok(with_api_vary(html.into_response()))
 }
 
-pub(crate) fn render_watch_now_fragment(
-    lineups: &[WatchNowLineup],
-    headers: &HeaderMap,
-) -> Result<String, askama::Error> {
-    let selected = current_url_lineup(headers);
-    let view = WatchNowView::from_lineups_for(lineups, selected.as_deref());
-    WatchNowFragment { view: &view }.render()
+pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, askama::Error> {
+    WatchNowFragment {
+        view: &WatchNowView::new(watch_now),
+    }
+    .render()
 }
 
-fn current_url_lineup(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn current_url_lineup(headers: &HeaderMap) -> Option<String> {
     let raw_url = headers.get("hx-current-url")?.to_str().ok()?;
     let query = raw_url.split_once('?')?.1.split('#').next()?;
     form_urlencoded::parse(query.as_bytes())

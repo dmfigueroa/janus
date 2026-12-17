@@ -51,11 +51,14 @@ async fn render_surface(
     let surface = body.surface.as_str();
     let (markup, target) = match surface {
         "watch-now" => {
-            let watch_now = lineups::read_watch_now(lists).await.map_err(|error| {
-                eprintln!("Watch Now lifecycle refresh failed: {error}");
-                Rejection::Internal
-            })?;
-            let html = lineups::web::render_watch_now_fragment(&watch_now, headers)
+            let selected = lineups::web::current_url_lineup(headers);
+            let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
+                .await
+                .map_err(|error| {
+                    eprintln!("Watch Now lifecycle refresh failed: {error}");
+                    Rejection::Internal
+                })?;
+            let html = lineups::web::render_watch_now_fragment(&watch_now)
                 .map_err(|_| Rejection::Internal)?;
             (html, "#watch-now")
         }

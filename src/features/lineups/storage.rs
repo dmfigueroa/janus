@@ -35,10 +35,6 @@ impl StoredLineup {
             Self::Custom { identity } => LineupReference::Custom(identity.id),
         }
     }
-
-    pub(super) fn matches_reference(&self, reference: LineupReference) -> bool {
-        self.reference() == reference
-    }
 }
 
 pub(super) fn immediate() -> TransactionOptions {

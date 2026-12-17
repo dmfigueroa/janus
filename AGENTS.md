@@ -55,6 +55,9 @@ Agents should commit and push work frequently without explicit user request, and
 
 - Write out full words. Avoid abbreviations like `tx` (use `transaction`), `itemToInsertValues` (use `extractItemFields` or `itemAsInsertValues`), `err` (use `error`), `cb` (use `callback`), etc.
 - Parameter and variable names should be readable without domain context (`item` is fine in a watchlist context; `tx` is not).
+- Prefer verbs that match the return type (`load` → owned value, `try_…` → `Option`, `has_…` → `bool`, `select_…` → query builder). Prefer not encoding alternate outcomes in one name (`stage_sole_or_picker`).
+- When a function's whole job is producing one type, put that load on the type (`WatchNow::load`). Do not force every read onto an enum; inputs stay free functions or inherent methods on their natural owners (`CooldownCutoff::read`, `summaries_by_ids`).
+- Feature `model` modules hold domain types for user-facing or feature concepts (`WatchNow`, `RotationQueue`, `Admission`), not only SeaORM entities. Keep a type’s behavior next to the type (`WatchNow::load` with `WatchNow`); do not leave hollow structs in `model` with impls elsewhere. Persistence shapes stay in `storage` / `entities`.
 
 ## GitHub & Task Clarity
 

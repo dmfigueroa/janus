@@ -189,7 +189,7 @@ pub(crate) async fn move_lineup(
     with_seeded_lineups(lists, async move |transaction, existing| {
         let index = existing
             .iter()
-            .position(|entry| entry.matches_reference(reference))
+            .position(|entry| entry.reference() == reference)
             .ok_or_else(LineupRejection::not_found)?;
         let neighbor = match direction {
             LineupMoveDirection::Up => index.checked_sub(1),

@@ -1,10 +1,11 @@
 use sea_orm::{
-    ConnectionTrait, DbErr,
-    sea_query::{Func, Query},
+    ColumnTrait, Condition, ConnectionTrait, DbErr,
+    sea_query::{Expr, ExprTrait, Func, Query},
 };
 
 use super::WatchlistRecord;
 use super::storage::ROTATION_STAMP_FORMAT;
+use crate::database::entities::watchlists;
 
 pub(crate) struct CooldownCutoff(String);
 
@@ -24,6 +25,19 @@ impl CooldownCutoff {
             .ok_or_else(|| DbErr::Custom("Missing cool-down cutoff".to_owned()))?;
         row.try_get_by_index(0).map(Self)
     }
+
+    pub(crate) fn admits(&self) -> Condition {
+        Condition::any()
+            .add(watchlists::Column::LastWatchedAt.is_null())
+            .add(
+                Expr::col((
+                    watchlists::Entity,
+                    watchlists::Column::RotationEntryPosition,
+                ))
+                .equals((watchlists::Entity, watchlists::Column::LastWatchedAt)),
+            )
+            .add(watchlists::Column::LastWatchedAt.lte(self.0.as_str()))
+    }
 }
 
 impl WatchlistRecord {
@@ -32,9 +46,5 @@ impl WatchlistRecord {
             self.rotation_entry_position.as_deref() != Some(position)
                 && position > cutoff.0.as_str()
         })
-    }
-
-    pub(crate) fn is_rotation_candidate(&self, cutoff: &CooldownCutoff) -> bool {
-        !self.is_paused() && !self.is_cooling_down(cutoff)
     }
 }

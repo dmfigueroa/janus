@@ -343,6 +343,34 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
 }
 
 #[tokio::test]
+async fn watch_now_watched_rotation_names_the_offered_item() {
+    let fixture = Fixture::v1();
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = Watchlists(database.clone());
+    seed_seven_watchlists(&lists).await;
+
+    let rotated = janus_v2::database_router(database)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/4/rotate")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("hx-request", "true")
+                .header(
+                    "hx-current-url",
+                    "http://localhost:3001/?lineup=system-television",
+                )
+                .body(Body::from("surface=watch-now&itemId=400&action=watched"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::OK);
+    let html = text(rotated).await;
+    assert!(html.contains("Marked S1:E2 • Feature 4 watched"), "{html}");
+}
+
+#[tokio::test]
 async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system_ids() {
     let fixture = Fixture::v1();
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
@@ -1017,6 +1045,13 @@ async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
     let app = janus_v2::database_router(database);
     let solo_chip = "data-watch-now-pick=\"custom-22\"";
     assert!(watch_now_page(&app, "/").await.contains(solo_chip));
+    let staged = watch_now_page(&app, "/?lineup=custom-22").await;
+    assert!(
+        staged.contains("data-watch-now-stage=\"custom-22\""),
+        "{staged}"
+    );
+    assert!(staged.contains("data-watch-now-back"), "{staged}");
+    assert!(!staged.contains(">View all<"), "{staged}");
 
     assert_eq!(
         lists.skip_watchlist(1).await.unwrap(),
@@ -1025,6 +1060,9 @@ async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
 
     let html = watch_now_page(&app, "/").await;
     assert!(!html.contains(solo_chip), "{html}");
+    let html = watch_now_page(&app, "/?lineup=custom-22").await;
+    assert!(!html.contains("data-watch-now-stage"), "{html}");
+    assert!(html.contains("data-watch-now-pick"), "{html}");
     let detail = app
         .oneshot(
             Request::builder()
@@ -1096,6 +1134,14 @@ async fn new_watchlist_appears_immediately_on_watch_now_cools_on_skip_and_return
     assert!(initial.contains("Fresh Picks"), "{initial}");
     assert!(initial.contains("Arrival"), "{initial}");
     assert!(!initial.contains("lineup-empty-state"), "{initial}");
+    for path in ["/", "/?lineup=system-movie"] {
+        let html = watch_now_page(&app, path).await;
+        assert!(
+            html.contains("data-watch-now-stage=\"system-movie\""),
+            "{path}: {html}"
+        );
+        assert!(!html.contains("data-watch-now-back"), "{path}: {html}");
+    }
 
     let rotated = app
         .clone()
