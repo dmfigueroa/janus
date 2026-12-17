@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { launchPinnedBrowser } = require("../tools/playwright-browser.cjs");
 const { startServer, stopServer } = require("./layout-server.cjs");
-const { openSqliteConnection } = require("./sqlite-fixture.cjs");
 
 for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(",")) {
   test(`${browserName}: keyboard Tab reaches below-the-fold content-visibility year groups`, async () => {
@@ -104,15 +103,19 @@ for (const browserName of (process.env.PLAYWRIGHT_BROWSERS ?? "chromium").split(
     const server = await startServer({ timelineItems: 80 });
     let browser;
     try {
-      const database = openSqliteConnection(`${server.temporaryDirectory}/v1.sqlite`);
-      database.prepare("UPDATE watchlists SET item_order_mode = 'custom' WHERE id = 100").run();
-      database.close();
       browser = await launchPinnedBrowser(browserName);
       const page = await browser.newPage({
         serviceWorkers: "block",
         viewport: { width: 390, height: 844 },
       });
       await page.goto(`${server.baseURL}/watchlists/100?unwatched=false`);
+      assert.equal(await page.evaluate(() => typeof window.Sortable), "undefined");
+      await page.locator("[data-watchlist-actions-trigger]").click();
+      await page.locator('[data-watchlist-dialog-open="edit"]').click();
+      await page.locator('[name="itemOrderMode"][value="custom"]').check();
+      await page.locator('#watchlist-form [type="submit"]').click();
+      await page.locator("watchlist-reorder:defined").waitFor({ state: "attached" });
+      await page.waitForFunction(() => typeof window.Sortable === "function");
       const rows = page.locator("watchlist-reorder article");
       assert.equal(await rows.count(), 25);
       assert.equal(await page.locator("#watchlist-progress").getAttribute("data-watched"), "1");
