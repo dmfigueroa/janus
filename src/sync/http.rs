@@ -1,7 +1,7 @@
 use super::hub::{Invalidation, InvalidationHub, LiveFrame, Scope};
 use super::scopes::scopes_for_mutation;
 use axum::{
-    extract::State,
+    extract::{RawQuery, State},
     http::{HeaderMap, HeaderName, HeaderValue},
     response::{
         IntoResponse, Response,
@@ -12,9 +12,13 @@ use futures::StreamExt;
 use serde::Serialize;
 use std::{convert::Infallible, time::Duration};
 
-pub(crate) async fn events(State(hub): State<InvalidationHub>, headers: HeaderMap) -> Response {
+pub(crate) async fn events(
+    State(hub): State<InvalidationHub>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+) -> Response {
     let stream = hub
-        .subscribe(last_event_id(&headers))
+        .subscribe(cursor(&headers, query_last(query.as_deref())))
         .map(|frame| Ok::<_, Infallible>(frame_event(frame)));
     let mut response = Sse::new(stream)
         .keep_alive(
@@ -60,11 +64,21 @@ pub(crate) async fn publish_mutations(
     response
 }
 
-fn last_event_id(headers: &HeaderMap) -> Option<u64> {
+// A new EventSource cannot set Last-Event-ID. `last` is that cursor in the URL.
+// The header wins when the browser reconnects the same stream.
+fn query_last(query: Option<&str>) -> Option<&str> {
+    query?.split('&').find_map(|pair| {
+        let (name, value) = pair.split_once('=')?;
+        (name == "last" && !value.is_empty()).then_some(value)
+    })
+}
+
+fn cursor(headers: &HeaderMap, last: Option<&str>) -> Option<u64> {
     headers
         .get("last-event-id")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse().ok())
+        .or_else(|| last.and_then(|value| value.parse().ok()))
 }
 
 fn frame_event(frame: LiveFrame) -> Event {
@@ -136,8 +150,8 @@ mod tests {
         Router::new().route("/sync", get(events)).with_state(hub)
     }
 
-    async fn open(app: Router, last_event_id: Option<&str>) -> axum::response::Response {
-        let mut request = Request::builder().uri("/sync");
+    async fn open(app: Router, uri: &str, last_event_id: Option<&str>) -> axum::response::Response {
+        let mut request = Request::builder().uri(uri);
         if let Some(last_event_id) = last_event_id {
             request = request.header("last-event-id", last_event_id);
         }
@@ -173,7 +187,7 @@ mod tests {
     #[tokio::test]
     async fn client_receives_a_later_invalidation_when_last_event_id_is_not_a_number() {
         let hub = InvalidationHub::new();
-        let response = open(router(hub.clone()), Some("later")).await;
+        let response = open(router(hub.clone()), "/sync", Some("later")).await;
         hub.publish(&[Scope::WatchNow]);
         let body = next_event(&mut response.into_body()).await;
 
@@ -190,7 +204,7 @@ mod tests {
         let hub = InvalidationHub::new();
         hub.publish(&[Scope::Watchlists]);
         hub.publish(&[Scope::LineupCustom(9)]);
-        let response = open(router(hub), Some("1")).await;
+        let response = open(router(hub), "/sync", Some("1")).await;
         let body = next_event(&mut response.into_body()).await;
 
         assert!(body.contains("event: invalidate\n"), "{body}");
@@ -209,7 +223,7 @@ mod tests {
         for _ in 0..published {
             hub.publish(&[Scope::Watchlists]);
         }
-        let response = open(router(hub), Some("1")).await;
+        let response = open(router(hub), "/sync", Some("1")).await;
         let body = next_event(&mut response.into_body()).await;
         let latest = published as u64;
 
@@ -217,6 +231,38 @@ mod tests {
         assert!(body.contains(&format!("id: {latest}\n")), "{body}");
         assert!(body.contains("data: {\"full\":true}\n"), "{body}");
         assert!(!body.contains("event: invalidate"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn query_last_replays_when_the_header_is_absent_and_the_header_wins() {
+        let hub = InvalidationHub::new();
+        hub.publish(&[Scope::Watchlists]);
+        hub.publish(&[Scope::Lineups]);
+        hub.publish(&[Scope::WatchNow]);
+
+        let query_only = open(router(hub.clone()), "/sync?last=1", None).await;
+        let query_body = next_event(&mut query_only.into_body()).await;
+        assert!(query_body.contains("id: 2\n"), "{query_body}");
+        assert!(query_body.contains("lineups"), "{query_body}");
+        assert!(!query_body.contains("watch-now"), "{query_body}");
+
+        let header_wins = open(router(hub), "/sync?last=0", Some("2")).await;
+        let header_body = next_event(&mut header_wins.into_body()).await;
+        assert!(header_body.contains("id: 3\n"), "{header_body}");
+        assert!(header_body.contains("watch-now"), "{header_body}");
+        assert!(!header_body.contains("lineups"), "{header_body}");
+    }
+
+    #[tokio::test]
+    async fn a_non_numeric_last_query_tails_new_events() {
+        let hub = InvalidationHub::new();
+        let response = open(router(hub.clone()), "/sync?last=later", None).await;
+        hub.publish(&[Scope::WatchNow]);
+        let body = next_event(&mut response.into_body()).await;
+
+        assert!(body.contains("event: invalidate\n"), "{body}");
+        assert!(body.contains("id: 1\n"), "{body}");
+        assert!(!body.contains("event: refresh"), "{body}");
     }
 
     #[tokio::test]
