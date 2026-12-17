@@ -6,6 +6,7 @@ use janus_v2::{
     addition::{CustomItemAddition, CustomItemKind, add_custom_item},
     create_custom_lineup, delete_lineup,
     dialog::{NewWatchlist, WatchlistChanges},
+    lineups::read_watch_now_lineups,
     read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
     set_lineup_watchlists, update_lineup,
 };
@@ -209,6 +210,64 @@ async fn maps_all_seven_media_types_to_their_automatic_lineup() {
         assert!(
             eligible_ids.contains(&watchlist_id),
             "expected media type {media_type} (watchlist {watchlist_id}) in {expected_key:?}, got {eligible_ids:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
+    execute(&lists, "DELETE FROM watchlists", vec![]).await;
+    execute(
+        &lists,
+        "INSERT INTO watchlists(id, name, item_order_mode, created_at) VALUES \
+         (1, 'Dated before undated', 'release', '2024-01-01 00:00:00'), \
+         (2, 'Undated after watched', 'release', '2024-01-02 00:00:00'), \
+         (3, 'Ranked first', 'custom', '2024-01-03 00:00:00')",
+        vec![],
+    )
+    .await;
+    execute(
+        &lists,
+        "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, media_type, title, is_watched, release_date, custom_rank) VALUES \
+         (10, 1, 'a', 'movie', 'Undated film', 0, NULL, NULL), \
+         (11, 1, 'b', 'episode', 'Dated episode', 0, '2020-01-01', NULL), \
+         (20, 2, 'c', 'game', 'Watched game', 1, '2019-01-01', NULL), \
+         (21, 2, 'd', 'book', 'Blank-dated book', 0, '', NULL), \
+         (30, 3, 'e', 'movie', 'Second film', 0, '2018-01-01', 2), \
+         (31, 3, 'f', 'comic', 'First comic', 0, '2025-01-01', 1)",
+        vec![],
+    )
+    .await;
+
+    let managed = read_lineups(&lists).await.unwrap();
+    let previews = read_watch_now_lineups(&lists).await.unwrap();
+    for (key, expected) in [
+        (SystemLineupKey::Movie, vec![]),
+        (SystemLineupKey::Television, vec![1]),
+        (SystemLineupKey::Game, vec![]),
+        (SystemLineupKey::Book, vec![2]),
+        (SystemLineupKey::Comic, vec![3]),
+    ] {
+        let reference = LineupReference::System(key);
+        let managed = managed
+            .iter()
+            .find(|lineup| lineup.reference() == reference)
+            .unwrap();
+        let preview = previews
+            .iter()
+            .find(|lineup| lineup.reference == reference)
+            .unwrap();
+        assert_eq!(
+            (
+                eligible_ids(&lists, reference).await,
+                ids(managed.eligible_watchlists()),
+                ids(&preview.next_up),
+            ),
+            (expected.clone(), expected.clone(), expected),
+            "{key:?}"
         );
     }
 }

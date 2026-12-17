@@ -1,4 +1,4 @@
-use super::{LineupReference, matches_reference, storage};
+use super::{LineupReference, storage};
 use crate::features::watchlists::format::MAX_LINEUP_NAME_CHARS;
 use sea_orm::{ConnectionTrait, DbErr};
 use serde::Serialize;
@@ -132,9 +132,7 @@ pub(super) fn find_target(
     if matches!(reference, LineupReference::Custom(id) if id <= 0) {
         return None;
     }
-    existing
-        .iter()
-        .find(|entry| matches_reference(entry, reference))
+    existing.iter().find(|entry| entry.reference() == reference)
 }
 
 pub(super) fn find_custom_target(existing: &[storage::StoredLineup], id: i64) -> Option<i64> {

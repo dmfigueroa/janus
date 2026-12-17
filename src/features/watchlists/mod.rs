@@ -16,8 +16,9 @@ pub use item_order::ItemOrderMode;
 pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
 };
+pub(crate) use rank::{WatchlistRank, ranks_in};
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in};
+pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
@@ -34,6 +35,7 @@ mod delete;
 mod field_patch;
 mod item_order;
 pub mod merge;
+mod rank;
 mod remove;
 mod snapshot;
 pub(crate) mod storage;

@@ -91,6 +91,22 @@ impl Lineup {
     }
 }
 
+/// A lineup's eligible watchlist count with summaries for only its first
+/// eligible watchlists, in rotation order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineupPreview {
+    pub identity: lineups::Model,
+    pub reference: LineupReference,
+    pub eligible_count: usize,
+    pub next_up: Vec<WatchlistSummary>,
+}
+
+impl LineupPreview {
+    pub fn is_visible_on_watch_now(&self) -> bool {
+        self.identity.enabled && self.eligible_count > 0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupManagementData {
     pub lineups: Vec<Lineup>,

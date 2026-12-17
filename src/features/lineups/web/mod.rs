@@ -13,7 +13,9 @@ pub(crate) use manage::{
 };
 
 use super::view::{CustomLineupView, WatchNowView};
-use super::{CustomLineup, Lineup, LineupReference, read_lineup, read_lineups};
+use super::{
+    CustomLineup, Lineup, LineupPreview, LineupReference, read_lineup, read_watch_now_lineups,
+};
 use crate::features::PrimaryNav;
 use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
@@ -69,7 +71,7 @@ pub(crate) async fn watch_now_page(
     Query(query): Query<WatchNowQuery>,
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
-    let lineups = read_lineups(&lists).await.map_err(|error| {
+    let lineups = read_watch_now_lineups(&lists).await.map_err(|error| {
         WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")
     })?;
     let selected = query.lineup.or_else(|| {
@@ -138,7 +140,7 @@ pub(crate) async fn custom_lineup_page(
 }
 
 pub(crate) fn render_watch_now_fragment(
-    lineups: &[Lineup],
+    lineups: &[LineupPreview],
     headers: &HeaderMap,
 ) -> Result<String, askama::Error> {
     let selected = current_url_lineup(headers);

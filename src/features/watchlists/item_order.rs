@@ -1,10 +1,10 @@
 //! Stored watchlist item order: the persisted order mode and the query expressions
 //! that reproduce its ordering. Read snapshots, writes, and reorder share this module.
 
-use crate::database::entities::watchlist_items;
+use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
-    EntityTrait, Order, QueryOrder, Select,
-    sea_query::{Expr, ExprTrait, SimpleExpr, WindowStatement},
+    Condition, EntityTrait, Order, QueryOrder, Select,
+    sea_query::{Expr, ExprTrait, Func, Query, SimpleExpr, SubQueryStatement, WindowStatement},
 };
 
 pub use crate::database::entities::item_order_mode::ItemOrderMode;
@@ -47,6 +47,54 @@ impl ItemOrderMode {
             window.order_by_expr(expr, Order::Asc);
         }
     }
+
+    /// Media type of the next unwatched item of the enclosing `watchlists` row.
+    pub(crate) fn next_unwatched_media_type(self) -> SimpleExpr {
+        match self {
+            // Release order puts undated items last, so the first dated item wins.
+            // Each half then walks `by_watchlist_release_date` and stops at its
+            // first unwatched row instead of sorting every item in the list.
+            Self::Release => {
+                let release_date = || Expr::col(watchlist_items::Column::ReleaseDate);
+                let date_order = || vec![release_date(), Expr::col(watchlist_items::Column::Id)];
+                Func::coalesce([
+                    first_unwatched_media_type(
+                        Condition::all().add(release_date().gt("")),
+                        date_order(),
+                    ),
+                    first_unwatched_media_type(
+                        Condition::any()
+                            .add(release_date().is_null())
+                            .add(release_date().eq("")),
+                        date_order(),
+                    ),
+                ])
+                .into()
+            }
+            Self::Custom => first_unwatched_media_type(Condition::all(), self.order_exprs()),
+        }
+    }
+}
+
+fn first_unwatched_media_type(part: Condition, order: Vec<SimpleExpr>) -> SimpleExpr {
+    let mut select = Query::select();
+    select
+        .column(watchlist_items::Column::MediaType)
+        .from(watchlist_items::Entity)
+        .and_where(
+            Expr::col((
+                watchlist_items::Entity,
+                watchlist_items::Column::WatchlistId,
+            ))
+            .equals((watchlists::Entity, watchlists::Column::Id)),
+        )
+        .and_where(Expr::col(watchlist_items::Column::IsWatched).eq(false))
+        .cond_where(part)
+        .limit(1);
+    for expr in order {
+        select.order_by_expr(expr, Order::Asc);
+    }
+    SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(select)))
 }
 
 #[cfg(test)]

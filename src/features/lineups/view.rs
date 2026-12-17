@@ -1,11 +1,11 @@
-use super::{CustomLineup, Lineup};
+use super::{CustomLineup, LineupPreview, LineupReference};
 use crate::features::watchlists::browse::{
     BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
 };
 use crate::features::watchlists::format::format_count;
 
 const FEATURED_LIMIT: usize = 3;
-const UPCOMING_LIMIT: usize = 6;
+pub(super) const UPCOMING_LIMIT: usize = 6;
 
 #[derive(Debug)]
 pub struct UpcomingChip {
@@ -38,7 +38,7 @@ pub struct WatchNowView {
 }
 
 impl WatchNowView {
-    pub fn from_lineups_for(lineups: &[Lineup], selected_key: Option<&str>) -> Self {
+    pub fn from_lineups_for(lineups: &[LineupPreview], selected_key: Option<&str>) -> Self {
         let mut visible = lineups
             .iter()
             .filter(|lineup| lineup.is_visible_on_watch_now())
@@ -98,21 +98,21 @@ impl CustomLineupView {
     }
 }
 
-fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
-    let (key, custom_href, menu_scope) = match lineup {
-        Lineup::System(system) => (
-            format!("system-{}", system.system_key.as_str()),
+fn watch_now_lineup(lineup: &LineupPreview) -> WatchNowLineupView {
+    let (key, custom_href, menu_scope) = match lineup.reference {
+        LineupReference::System(system_key) => (
+            format!("system-{}", system_key.as_str()),
             None,
-            format!("watch-now-system-{}", system.system_key.as_str()),
+            format!("watch-now-system-{}", system_key.as_str()),
         ),
-        Lineup::Custom(custom) => (
-            format!("custom-{}", custom.identity.id),
-            Some(format!("/rotations/custom/{}", custom.identity.id)),
-            format!("watch-now-custom-{}", custom.identity.id),
+        LineupReference::Custom(id) => (
+            format!("custom-{id}"),
+            Some(format!("/rotations/custom/{id}")),
+            format!("watch-now-custom-{id}"),
         ),
     };
-    let eligible = lineup.eligible_watchlists();
-    let eligible_count = eligible.len();
+    let eligible = &lineup.next_up;
+    let eligible_count = lineup.eligible_count;
     let featured = eligible
         .iter()
         .take(FEATURED_LIMIT)
@@ -134,7 +134,7 @@ fn watch_now_lineup(lineup: &Lineup) -> WatchNowLineupView {
     let show_view_all = is_custom && eligible_count > UPCOMING_LIMIT;
     WatchNowLineupView {
         key,
-        name: lineup.identity().name.clone(),
+        name: lineup.identity.name.clone(),
         custom_href,
         is_custom,
         eligible_count,
