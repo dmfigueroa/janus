@@ -80,13 +80,24 @@ fn home_summaries() -> Vec<WatchlistSummary> {
 }
 
 fn card_for(id: i64, summaries: &[WatchlistSummary]) -> janus_v2::browse::BrowseCard {
-    BrowseView::build(summaries, &BrowseFilters::default())
+    let rendered = BrowseView::build(summaries, &BrowseFilters::default())
         .unwrap()
         .sections
         .into_iter()
         .flat_map(|section| section.cards)
-        .find(|card| card.id == id)
-        .unwrap()
+        .find(|card| card.id == id);
+    if let Some(card) = rendered {
+        return card;
+    }
+    for key in ["completed", "empty", "paused"] {
+        let Some(cards) = BrowseView::section_cards(summaries, key) else {
+            continue;
+        };
+        if let Some(card) = cards.into_iter().find(|card| card.id == id) {
+            return card;
+        }
+    }
+    panic!("missing card {id}");
 }
 
 #[test]
@@ -101,16 +112,29 @@ fn home_keeps_empty_and_completed_out_of_paused() {
     let placed = view
         .sections
         .iter()
-        .flat_map(|section| section.cards.iter().map(|card| (section.title, card.id)))
+        .map(|section| (section.title, section.card_count, section.cards.len()))
         .collect::<Vec<_>>();
     assert_eq!(
         placed,
         vec![
-            (Some("Watchlists"), 4),
-            (Some("Completed"), 2),
-            (Some("Empty"), 1),
-            (Some("Paused"), 3),
+            (Some("Watchlists"), 1, 1),
+            (Some("Completed"), 1, 0),
+            (Some("Empty"), 1, 0),
+            (Some("Paused"), 1, 0),
         ]
+    );
+    assert_eq!(view.sections[0].cards[0].id, 4);
+    assert_eq!(
+        BrowseView::section_cards(&summaries, "completed").unwrap()[0].id,
+        2
+    );
+    assert_eq!(
+        BrowseView::section_cards(&summaries, "empty").unwrap()[0].id,
+        1
+    );
+    assert_eq!(
+        BrowseView::section_cards(&summaries, "paused").unwrap()[0].id,
+        3
     );
 }
 
@@ -120,15 +144,15 @@ fn home_groups_watchlists_into_lifecycle_sections() {
     let titles = view
         .sections
         .iter()
-        .map(|section| (section.title, section.cards.len()))
+        .map(|section| (section.title, section.count_label(), section.cards.len()))
         .collect::<Vec<_>>();
     assert_eq!(
         titles,
         vec![
-            (Some("Watchlists"), 1),
-            (Some("Completed"), 1),
-            (Some("Empty"), 1),
-            (Some("Paused"), 1),
+            (Some("Watchlists"), "1".to_owned(), 1),
+            (Some("Completed"), "1".to_owned(), 0),
+            (Some("Empty"), "1".to_owned(), 0),
+            (Some("Paused"), "1".to_owned(), 0),
         ]
     );
 }
@@ -212,6 +236,48 @@ fn search_cursor_continues_with_the_remaining_page() {
     .unwrap();
     assert_eq!(second.sections[0].cards.len(), 1);
     assert!(second.next_cursor.is_none());
+}
+
+#[test]
+fn home_pages_rotation_and_counts_other_lifecycles_without_cards() {
+    let mut summaries = (1..=51)
+        .map(|id| summary(id, &format!("Active {id}"), "2020-01-01", None, false, 2, 1))
+        .collect::<Vec<_>>();
+    summaries.push(summary(100, "Done", "2020-01-02", None, false, 2, 2));
+    summaries.push(summary(101, "Shelf", "2020-01-03", None, false, 0, 0));
+    summaries.push(summary(102, "Later", "2020-01-04", None, true, 2, 0));
+    let first = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    assert_eq!(first.sections[0].cards.len(), 50);
+    assert_eq!(first.sections[0].count_label(), "51");
+    assert_eq!(first.sections[0].cards[0].id, 1);
+    assert_eq!(first.sections[0].cards[49].id, 50);
+    assert!(
+        first.sections[1..]
+            .iter()
+            .all(|section| section.cards.is_empty() && section.count_label() == "1")
+    );
+    assert_eq!(first.totals, "54 watchlists, 106 items");
+    let cursor = first.next_cursor.expect("rotation continues");
+    let second = BrowseView::build(
+        &summaries,
+        &BrowseFilters {
+            cursor: Some(cursor),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(second.sections[0].cards.len(), 1);
+    assert_eq!(second.sections[0].cards[0].id, 51);
+    assert!(second.next_cursor.is_none());
+    assert_eq!(second.sections[0].count_label(), "51");
+    assert_eq!(
+        second
+            .sections
+            .iter()
+            .filter(|section| section.collapsible)
+            .count(),
+        3
+    );
 }
 
 #[test]
@@ -314,7 +380,10 @@ fn primary_section_marks_only_first_two_cards_as_priority_covers() {
         .map(|card| card.priority_cover)
         .collect::<Vec<_>>();
     assert_eq!(flags, vec![true, true, false]);
-    assert!(!view.sections[1].cards[0].priority_cover);
+    assert!(view.sections[1].cards.is_empty());
+    assert_eq!(view.sections[1].card_count, 1);
+    let completed = BrowseView::section_cards(&summaries, "completed").unwrap();
+    assert!(!completed[0].priority_cover);
 }
 
 #[test]

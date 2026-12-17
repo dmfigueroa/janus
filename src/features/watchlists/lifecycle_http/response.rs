@@ -1,5 +1,5 @@
 use super::super::Watchlists;
-use super::super::browse::{BrowseError, BrowseFilters, BrowseView};
+use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
 use super::super::web::{self, ListFilters};
 use super::{LifecycleBody, Rejection, Saved};
 use crate::features::lineups::{self, Lineup, LineupReference};
@@ -79,17 +79,17 @@ async fn render_surface(
             (html, "#lineup-detail")
         }
         _ => {
-            let summaries = lists.all_summaries().await.map_err(|error| {
-                eprintln!("Lifecycle refresh failed: {error}");
-                Rejection::Internal
-            })?;
-            let view = BrowseView::build(&summaries, &refresh_filters(filters, body)).map_err(
-                |error| match error {
-                    BrowseError::InvalidCursor => {
+            let view = BrowseView::load(lists, &refresh_filters(filters, body))
+                .await
+                .map_err(|error| match error {
+                    BrowseLoadError::InvalidCursor => {
                         Rejection::BadRequest("Invalid watchlist cursor.")
                     }
-                },
-            )?;
+                    BrowseLoadError::Database(error) => {
+                        eprintln!("Lifecycle refresh failed: {error}");
+                        Rejection::Internal
+                    }
+                })?;
             let html = web::render_browse(&view).map_err(|_| Rejection::Internal)?;
             (html, "#watchlist-browse")
         }

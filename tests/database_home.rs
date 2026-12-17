@@ -602,3 +602,112 @@ async fn home_still_lists_a_cooling_watchlist_in_rotation() {
         .expect("cooling watchlist stays in the Watchlists section");
     assert!(card.can_skip);
 }
+
+#[tokio::test]
+async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    database
+        .execute_unprepared(
+            "WITH RECURSIVE seq(n) AS (
+                SELECT 0
+                UNION ALL
+                SELECT n + 1 FROM seq WHERE n < 49
+            )
+            INSERT INTO watchlists (name, item_order_mode, last_watched_at)
+            SELECT printf('Paged %02d', n), 'release', '1000-01-01 00:00:00.000' FROM seq",
+        )
+        .await
+        .unwrap();
+    database
+        .execute_unprepared(
+            "INSERT INTO watchlists (name, item_order_mode, last_watched_at)
+             VALUES ('Paged tail', 'release', '9999-01-01 00:00:00.000')",
+        )
+        .await
+        .unwrap();
+    database
+        .execute_unprepared(
+            "INSERT INTO watchlist_items (watchlist_id, tmdb_id, source, media_type, title, is_watched)
+             SELECT id, printf('paged-%d', id), 'tmdb', 'movie', name, 0
+             FROM watchlists
+             WHERE name GLOB 'Paged [0-9][0-9]' OR name = 'Paged tail'",
+        )
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(database);
+
+    let html = body(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        html.matches("class=\"watchlist-card\" role=\"group\"")
+            .count(),
+        50,
+        "{html}"
+    );
+    assert!(html.contains("Next page"), "{html}");
+    assert!(html.contains("Empty (1)"), "{html}");
+    assert!(html.contains("Paged 00"), "{html}");
+    assert!(!html.contains("Paged tail"), "{html}");
+    assert!(!html.contains("Paged 49"), "{html}");
+    assert!(
+        !html.contains("href=\"/watchlists/42\""),
+        "empty list stays out of the first paint"
+    );
+
+    let json_response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists")
+                .header("accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(json_response.status(), StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_str(&body(json_response).await).unwrap();
+    assert_eq!(json["sections"][0]["card_count"], 52);
+    assert_eq!(json["sections"][0]["cards"].as_array().unwrap().len(), 50);
+    let empty = json["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["title"] == "Empty")
+        .unwrap();
+    assert_eq!(empty["card_count"], 1);
+    assert!(empty["cards"].as_array().unwrap().is_empty());
+    let cursor = json["next_cursor"].as_str().unwrap();
+    let second_response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/watchlists?cursor={cursor}"))
+                .header("accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second_response.status(), StatusCode::OK);
+    let second: serde_json::Value = serde_json::from_str(&body(second_response).await).unwrap();
+    let names = second["sections"][0]["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|card| card["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec!["Paged 49", "Paged tail"]);
+    assert!(second["next_cursor"].is_null());
+    assert_eq!(second["sections"][0]["card_count"], 52);
+}

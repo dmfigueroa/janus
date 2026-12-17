@@ -114,18 +114,20 @@ pub async fn list(
     format: ResponseFormat,
     Query(filters): Query<ListFilters>,
 ) -> Result<Response, Failure> {
-    use super::browse::{BrowseError, BrowseFilters, BrowseView};
+    use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
     let filters = BrowseFilters {
         query: filters.query,
         cursor: filters.cursor,
     };
-    let summaries = lists.all_summaries().await.map_err(failure)?;
-    let view = BrowseView::build(&summaries, &filters).map_err(|error| match error {
-        BrowseError::InvalidCursor => (
-            StatusCode::BAD_REQUEST,
-            "Unable to load this page. Return to /watchlists and try again.",
-        ),
-    })?;
+    let view = BrowseView::load(&lists, &filters)
+        .await
+        .map_err(|error| match error {
+            BrowseLoadError::InvalidCursor => (
+                StatusCode::BAD_REQUEST,
+                "Unable to load this page. Return to /watchlists and try again.",
+            ),
+            BrowseLoadError::Database(error) => failure(error),
+        })?;
     let representation = format.representation();
     let form = WatchlistForm::create();
     format

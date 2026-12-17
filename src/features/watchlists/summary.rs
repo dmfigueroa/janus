@@ -18,6 +18,33 @@ pub enum WatchlistLifecycle {
     Paused,
 }
 
+impl WatchlistLifecycle {
+    pub(crate) const EMPTY: &'static str = "empty";
+    pub(crate) const COMPLETED: &'static str = "completed";
+    pub(crate) const PAUSED: &'static str = "paused";
+
+    pub(crate) fn classify(total_items: i64, watched_items: i64, paused: bool) -> Self {
+        if total_items == 0 {
+            Self::Empty
+        } else if watched_items == total_items {
+            Self::Completed
+        } else if paused {
+            Self::Paused
+        } else {
+            Self::Rotation
+        }
+    }
+
+    pub(crate) fn from_section_key(key: &str) -> Option<Self> {
+        match key {
+            Self::COMPLETED => Some(Self::Completed),
+            Self::EMPTY => Some(Self::Empty),
+            Self::PAUSED => Some(Self::Paused),
+            _ => None,
+        }
+    }
+}
+
 /// Derived counts, progress, next unwatched item and cover metadata.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistStats {
@@ -57,15 +84,11 @@ impl WatchlistSummary {
     /// Empty wins over paused. Completed wins over paused. Otherwise paused or
     /// rotation.
     pub fn lifecycle(&self) -> WatchlistLifecycle {
-        if self.is_empty() {
-            WatchlistLifecycle::Empty
-        } else if self.is_completed() {
-            WatchlistLifecycle::Completed
-        } else if self.is_paused() {
-            WatchlistLifecycle::Paused
-        } else {
-            WatchlistLifecycle::Rotation
-        }
+        WatchlistLifecycle::classify(
+            self.stats.total_items,
+            self.stats.watched_items,
+            self.is_paused(),
+        )
     }
 
     pub fn eligible(&self) -> bool {

@@ -20,8 +20,9 @@ pub async fn section_cards(
     State(lists): State<Watchlists>,
     Path(section): Path<String>,
 ) -> Result<Html<String>, Failure> {
-    let summaries = lists.all_summaries().await.map_err(failure)?;
-    let cards = BrowseView::section_cards(&summaries, &section)
+    let cards = BrowseView::load_section(&lists, &section)
+        .await
+        .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist section not found"))?;
     SectionCardsTemplate { cards }
         .render()
