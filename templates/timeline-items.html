@@ -2,14 +2,16 @@
 {% let focused_id = view.focused_id() %}
 {% let run_oob = "" %}
 <p id="reorder-status" role="status" aria-live="polite">{{message}}</p>
-{% if view.is_reel() %}{% if let Some(parent) = view.shared_episode_parent() %}
-<h2 class="reel-parent" dir="auto">{{parent}}</h2>
-{% endif %}{% endif %}
+{% if view.is_reel() %}
+  {% if let Some(parent) = view.shared_episode_parent() %}
+    <h2 class="reel-parent" dir="auto">{{parent}}</h2>
+  {% endif %}
+{% endif %}
 {% if view.is_empty() %}
-<p role="status">No items match these filters.</p>
+  <p role="status">No items match these filters.</p>
 {% else if view.is_custom() %}
-{% for run in view.custom_runs() %}
-{% include "timeline-run.html" %}
-{% endfor %}
+  {% for run in view.custom_runs() %}
+    {% include "timeline-run.html" %}
+  {% endfor %}
 {% endif %}
 {% include "timeline-chunk.html" %}
