@@ -15,6 +15,7 @@ mod features;
 pub mod http;
 mod redirects;
 mod seed;
+mod sync;
 pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
 
 use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
