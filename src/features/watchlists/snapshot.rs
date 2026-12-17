@@ -309,14 +309,6 @@ pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
     hydrate(database, headers, &ids).await
 }
 
-pub(crate) async fn summaries_by_ids<C: ConnectionTrait>(
-    database: &C,
-    ids: &[i64],
-) -> Result<Vec<WatchlistSummary>, DbErr> {
-    let headers = storage::watchlists_by_ids(database, ids).await?;
-    hydrate(database, headers, ids).await
-}
-
 /// One cover selection per order mode; identifiers absent from `headers` are
 /// skipped.
 pub(crate) async fn hydrate<C: ConnectionTrait>(

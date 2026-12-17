@@ -139,15 +139,6 @@ pub(super) async fn all_watchlists<C: ConnectionTrait>(
     watchlists::Entity::find().all(database).await
 }
 
-pub(super) async fn watchlists_by_ids<C: ConnectionTrait>(
-    database: &C,
-    ids: &[i64],
-) -> Result<Vec<WatchlistRecord>, DbErr> {
-    let requested = watchlists::Column::Id.is_in(ids.iter().copied());
-    let query = watchlists::Entity::find().filter(requested);
-    query.all(database).await
-}
-
 pub(super) async fn item_in_watchlist<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
