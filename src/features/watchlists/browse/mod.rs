@@ -1,17 +1,19 @@
 mod card;
+mod load;
+mod plan;
 
 pub(crate) use card::{
     lineup_card, mark_priority_covers, next_item_label, next_item_with_parent_label,
 };
+pub(crate) use load::BrowseLoadError;
 
-use super::discovery::folded;
 use super::format::format_count;
 use super::{WatchlistLifecycle, WatchlistSummary, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use card::{CardContext, card};
 use serde::{Deserialize, Serialize};
 
-const PAGE_SIZE: usize = 50;
+pub(super) const PAGE_SIZE: usize = 50;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
@@ -39,6 +41,7 @@ pub struct BrowseSection {
     pub key: &'static str,
     pub collapsible: bool,
     pub create_tile: bool,
+    pub card_count: usize,
     pub cards: Vec<BrowseCard>,
 }
 
@@ -88,7 +91,10 @@ pub struct BrowseView {
 }
 
 impl BrowseView {
-    /// Applies v1 ordering, search, grouping and continuation to typed summaries.
+    /// Pages the home rotation, or a flat search, at 50 lists.
+    ///
+    /// A home cursor counts rotation lists only. Collapsible sections carry counts
+    /// and no cards. A search cursor counts the flat match list.
     ///
     /// # Errors
     ///
@@ -98,86 +104,14 @@ impl BrowseView {
         summaries: &[WatchlistSummary],
         filters: &BrowseFilters,
     ) -> Result<Self, BrowseError> {
-        let query = filters.query.trim().to_owned();
-        let search = (!query.is_empty()).then(|| folded(&query));
-        let mut ordered = summaries.iter().collect::<Vec<_>>();
-        ordered.sort_by(|left, right| compare_recency(left, right));
-        if let Some(search) = &search {
-            ordered.retain(|summary| folded(&summary.watchlist.name).contains(search));
-        }
-        let total_matches = ordered.len();
-        let offset = match &filters.cursor {
-            Some(cursor) => decode(cursor, search.as_deref())?,
-            None => 0,
-        };
-        let page_size = if search.is_some() {
-            PAGE_SIZE
-        } else {
-            total_matches
-        };
-        let cards = ordered
-            .into_iter()
-            .skip(offset)
-            .take(page_size)
-            .map(|summary| {
-                (
-                    summary.lifecycle(),
-                    card(
-                        summary,
-                        CardContext {
-                            surface: "browse",
-                            target: "#watchlist-browse",
-                            menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
-                            lineup_id: "",
-                            query: &query,
-                            cursor: filters.cursor.as_deref().unwrap_or(""),
-                            up_next: false,
-                        },
-                    ),
-                )
-            })
-            .collect::<Vec<_>>();
-        let next_cursor = (offset.saturating_add(page_size) < total_matches)
-            .then(|| encode(offset.saturating_add(page_size), &search))
-            .transpose()?;
-        let mut sections = if search.is_some() {
-            single_section(cards.into_iter().map(|(_, card)| card).collect())
-        } else {
-            lifecycle_sections(cards)
-        };
-        if let Some(primary) = sections.iter_mut().find(|section| !section.collapsible) {
-            mark_priority_covers(&mut primary.cards);
-        }
-        Ok(Self {
-            summary: summary_line(&query, total_matches, summaries.len()),
-            totals: totals_line(summaries),
-            query,
-            heading: if search.is_some() {
-                "Search results"
-            } else {
-                "Watchlists"
-            },
-            sections,
-            next_cursor,
-            empty_message: (total_matches == 0).then_some(if search.is_some() {
-                "No watchlists match your search."
-            } else {
-                "No watchlists yet."
-            }),
-            is_search: search.is_some(),
-        })
+        plan::from_summaries(summaries, filters)
     }
 
     pub fn section_cards(
         summaries: &[WatchlistSummary],
         section_key: &str,
     ) -> Option<Vec<BrowseCard>> {
-        let lifecycle = match section_key {
-            "completed" => WatchlistLifecycle::Completed,
-            "empty" => WatchlistLifecycle::Empty,
-            "paused" => WatchlistLifecycle::Paused,
-            _ => return None,
-        };
+        let lifecycle = WatchlistLifecycle::from_section_key(section_key)?;
         let mut ordered = summaries
             .iter()
             .filter(|summary| summary.lifecycle() == lifecycle)
@@ -186,103 +120,31 @@ impl BrowseView {
         Some(
             ordered
                 .into_iter()
-                .map(|summary| {
-                    card(
-                        summary,
-                        CardContext {
-                            surface: "browse",
-                            target: "#watchlist-browse",
-                            menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
-                            lineup_id: "",
-                            query: "",
-                            cursor: "",
-                            up_next: false,
-                        },
-                    )
-                })
+                .map(|summary| browse_card(summary, "", ""))
                 .collect(),
         )
     }
 }
 
+pub(super) fn browse_card(summary: &WatchlistSummary, query: &str, cursor: &str) -> BrowseCard {
+    card(
+        summary,
+        CardContext {
+            surface: "browse",
+            target: "#watchlist-browse",
+            menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
+            lineup_id: "",
+            query,
+            cursor,
+            up_next: false,
+        },
+    )
+}
+
 impl BrowseSection {
     pub fn count_label(&self) -> String {
-        format_count(self.cards.len())
+        format_count(self.card_count)
     }
-}
-
-fn summary_line(query: &str, matches: usize, total: usize) -> String {
-    if query.is_empty() {
-        return String::new();
-    }
-    format!(
-        "{} of {} watchlist{}",
-        format_count(matches),
-        format_count(total),
-        if total == 1 { "" } else { "s" }
-    )
-}
-
-fn totals_line(summaries: &[WatchlistSummary]) -> String {
-    let watchlists = summaries.len();
-    let items = summaries
-        .iter()
-        .map(|summary| summary.stats.total_items)
-        .sum::<i64>();
-    format!(
-        "{} watchlist{}, {} item{}",
-        format_count(watchlists),
-        if watchlists == 1 { "" } else { "s" },
-        format_count(items),
-        if items == 1 { "" } else { "s" }
-    )
-}
-
-fn single_section(cards: Vec<BrowseCard>) -> Vec<BrowseSection> {
-    (!cards.is_empty())
-        .then_some(BrowseSection {
-            title: None,
-            key: "",
-            collapsible: false,
-            create_tile: true,
-            cards,
-        })
-        .into_iter()
-        .collect()
-}
-
-fn lifecycle_sections(cards: Vec<(WatchlistLifecycle, BrowseCard)>) -> Vec<BrowseSection> {
-    let (rotation, completed, empty, paused) = cards.into_iter().fold(
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
-        |(mut rotation, mut completed, mut empty, mut paused), (lifecycle, card)| {
-            match lifecycle {
-                WatchlistLifecycle::Empty => empty.push(card),
-                WatchlistLifecycle::Completed => completed.push(card),
-                WatchlistLifecycle::Paused => paused.push(card),
-                WatchlistLifecycle::Rotation => rotation.push(card),
-            }
-            (rotation, completed, empty, paused)
-        },
-    );
-    let groups = [
-        ("Watchlists", "", false, true, rotation),
-        ("Completed", "completed", true, false, completed),
-        ("Empty", "empty", true, false, empty),
-        ("Paused", "paused", true, false, paused),
-    ];
-    groups
-        .into_iter()
-        .filter(|(_, _, _, create_tile, cards)| *create_tile || !cards.is_empty())
-        .map(
-            |(title, key, collapsible, create_tile, cards)| BrowseSection {
-                title: Some(title),
-                key,
-                collapsible,
-                create_tile,
-                cards,
-            },
-        )
-        .collect()
 }
 
 #[derive(Deserialize, Serialize)]
