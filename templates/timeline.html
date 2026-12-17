@@ -1,7 +1,9 @@
+{% let has_reel_parent = view.is_reel() && view.shared_episode_parent().is_some() %}
 {% if view.custom %}
 <watchlist-reorder
   class="timeline"
-  data-view="{{view.mode_str()}}"
+  data-view="{{view.mode_str()}}"{% if has_reel_parent %}
+  data-shared-parent{% endif %}
   hx-post="/watchlists/{{view.id}}/reorder?query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}"
   hx-include="#timeline-focus"
   hx-trigger="reorder"
@@ -14,7 +16,7 @@
   {% include "timeline-items.html" %}
 </watchlist-reorder>
 {% else %}
-<div class="timeline" data-view="{{view.mode_str()}}" hx-sync="this:queue">{% include "timeline-items.html" %}</div>
+<div class="timeline" data-view="{{view.mode_str()}}"{% if has_reel_parent %} data-shared-parent{% endif %} hx-sync="this:queue">{% include "timeline-items.html" %}</div>
 {% endif %}
 {% if progress_oob %}
 <div

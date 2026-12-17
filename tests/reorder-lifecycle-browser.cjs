@@ -9,6 +9,12 @@ const root = path.resolve(__dirname, "..");
 function readDragSignals() {
   const timeline = document.querySelector("watchlist-reorder");
   timeline.setDragging(true);
+  const trigger = timeline.querySelector("[data-item-actions-trigger]");
+  const handle = timeline.querySelector(".reorder-handle");
+  const actionClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+  trigger.dispatchEvent(actionClick);
+  const handleClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+  handle.dispatchEvent(handleClick);
   const unrelated = new CustomEvent("htmx:beforeSwap", {
     cancelable: true,
     detail: { target: document.querySelector("#unrelated") },
@@ -25,11 +31,10 @@ function readDragSignals() {
     detail: { target: document.querySelector("#page") },
   });
   document.dispatchEvent(detached);
-  const trigger = timeline.querySelector("[data-item-actions-trigger]");
-  const handle = timeline.querySelector(".reorder-handle");
   return {
-    actionTriggerDisabled: Boolean(trigger?.disabled),
-    handleDisabled: Boolean(handle?.disabled),
+    draggingAttr: timeline.hasAttribute("data-dragging"),
+    actionTriggerBlocked: actionClick.defaultPrevented,
+    handleBlocked: handleClick.defaultPrevented,
     ariaBusy: timeline.hasAttribute("aria-busy"),
     status: timeline.querySelector("#reorder-status").textContent,
     unrelatedBlocked: unrelated.defaultPrevented,
@@ -72,13 +77,23 @@ for (const browserName of browserNames) {
       const upgrade = await page.evaluate(async () => {
         await customElements.whenDefined("watchlist-reorder");
         const timeline = document.querySelector("watchlist-reorder");
+        const beforePress = Boolean(Sortable.get(timeline));
+        timeline
+          .querySelector(".reorder-handle")
+          .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         return {
           defined: timeline instanceof customElements.get("watchlist-reorder"),
           shadowRoot: timeline.shadowRoot,
-          sortable: Boolean(Sortable.get(timeline)),
+          sortableBeforePress: beforePress,
+          sortableAfterPress: Boolean(Sortable.get(timeline)),
         };
       });
-      assert.deepEqual(upgrade, { defined: true, shadowRoot: null, sortable: true });
+      assert.deepEqual(upgrade, {
+        defined: true,
+        shadowRoot: null,
+        sortableBeforePress: false,
+        sortableAfterPress: true,
+      });
 
       const replacement = await page.evaluate(() => {
         const timeline = document.querySelector("watchlist-reorder");
@@ -96,17 +111,27 @@ for (const browserName of browserNames) {
         timeline.dispatchEvent(
           new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: timeline } }),
         );
+        const beforePress = Boolean(Sortable.get(timeline));
+        timeline
+          .querySelector(".reorder-handle")
+          .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         return {
+          beforePress,
           rootSortable: Boolean(Sortable.get(timeline)),
           detailsSortable: Boolean(Sortable.get(timeline.querySelector("details"))),
         };
       });
-      assert.deepEqual(replacement, { rootSortable: true, detailsSortable: true });
+      assert.deepEqual(replacement, {
+        beforePress: false,
+        rootSortable: true,
+        detailsSortable: true,
+      });
 
       const scoped = await page.evaluate(readDragSignals);
       assert.deepEqual(scoped, {
-        actionTriggerDisabled: true,
-        handleDisabled: false,
+        draggingAttr: true,
+        actionTriggerBlocked: true,
+        handleBlocked: false,
         ariaBusy: false,
         status: "",
         unrelatedBlocked: false,

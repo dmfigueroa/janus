@@ -1,4 +1,5 @@
-  <article data-item-id="{{row.id}}"{% if row.watched %} class="is-watched"{% endif %}>
+  {% let classes = row.article_classes(view.is_reel(), &next_row) %}
+  <article data-item-id="{{row.id}}"{% if !classes.is_empty() %} class="{{classes}}"{% endif %}>
     {% if view.custom %}<button
       type="button"
       class="reorder-handle"

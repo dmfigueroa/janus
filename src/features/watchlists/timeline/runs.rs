@@ -1,14 +1,79 @@
+use super::super::WatchlistItem;
 use super::super::format::{display_year, format_count};
-use super::super::{
-    ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot,
-};
-use super::{Row, TimelineMode, TimelineView};
-use askama::Template;
+use super::Row;
+
+pub(super) const ABOVE_THE_FOLD_ROWS: usize = 15;
+
+#[derive(Debug)]
+pub(super) struct YearGroup {
+    pub(super) year: String,
+    pub(super) runs: Vec<Run>,
+    pub(super) deferred: bool,
+    pub(super) estimated_rows: usize,
+}
+
+#[derive(Debug)]
+pub(super) enum TimelineSections {
+    Custom(Vec<Run>),
+    Release(Vec<YearGroup>),
+}
+
+impl TimelineSections {
+    pub(super) fn is_empty(&self) -> bool {
+        match self {
+            Self::Custom(runs) => runs.is_empty(),
+            Self::Release(groups) => groups.is_empty(),
+        }
+    }
+
+    pub(super) fn custom_runs(&self) -> &[Run] {
+        match self {
+            Self::Custom(runs) => runs,
+            Self::Release(_) => &[],
+        }
+    }
+
+    pub(super) fn year_groups(&self) -> &[YearGroup] {
+        match self {
+            Self::Custom(_) => &[],
+            Self::Release(groups) => groups,
+        }
+    }
+
+    pub(super) fn find_row(&self, predicate: impl Fn(&Row) -> bool) -> Option<&Row> {
+        match self {
+            Self::Custom(runs) => runs.iter().flat_map(Run::rows).find(|row| predicate(row)),
+            Self::Release(groups) => groups
+                .iter()
+                .flat_map(|group| group.runs.iter())
+                .flat_map(Run::rows)
+                .find(|row| predicate(row)),
+        }
+    }
+
+    pub(super) fn default_focused_row(&self) -> Option<&Row> {
+        match self {
+            Self::Custom(runs) => first_unwatched_or_first(runs.iter().flat_map(Run::visible_rows)),
+            Self::Release(groups) => first_unwatched_or_first(
+                groups
+                    .iter()
+                    .flat_map(|group| group.runs.iter())
+                    .flat_map(Run::visible_rows),
+            ),
+        }
+    }
+}
+
+fn first_unwatched_or_first<'a>(
+    mut rows: impl Iterator<Item = &'a Row> + Clone,
+) -> Option<&'a Row> {
+    rows.clone()
+        .find(|row| !row.watched)
+        .or_else(|| rows.next())
+}
 
 #[derive(Debug)]
 pub(super) struct Run {
-    pub(super) year: String,
-    pub(super) heading: bool,
     pub(super) kind: RunKind,
 }
 
@@ -86,14 +151,17 @@ impl Run {
     }
 }
 
-struct ItemGroup<'a> {
-    year: String,
-    watched: bool,
-    items: Vec<&'a WatchlistItem>,
+pub(super) struct ItemGroup<'a> {
+    pub(super) year: String,
+    pub(super) watched: bool,
+    pub(super) items: Vec<&'a WatchlistItem>,
 }
 
 /// Splits adjacent items on watched state, and on release year in release mode.
-fn group_items<'a>(items: &[&'a WatchlistItem], release_mode: bool) -> Vec<ItemGroup<'a>> {
+pub(super) fn group_items<'a>(
+    items: &[&'a WatchlistItem],
+    release_mode: bool,
+) -> Vec<ItemGroup<'a>> {
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
     while let Some(first) = iter.next() {
@@ -118,150 +186,113 @@ fn item_year(item: &WatchlistItem) -> String {
     display_year(item.release_date.as_deref().unwrap_or(""))
 }
 
-pub(super) fn build_runs(
+fn build_run(
+    group: ItemGroup<'_>,
+    custom: bool,
+    unwatched: bool,
+    expanded_item_ids: &[i64],
+    group_deferred: bool,
+    rendered_rows: &mut usize,
+) -> (Run, usize) {
+    if unwatched && group.watched {
+        let item_ids: Vec<i64> = group.items.iter().map(|item| item.id).collect();
+        let first_id = item_ids.first().copied().unwrap_or(0);
+        let eager = item_ids.iter().any(|id| expanded_item_ids.contains(id));
+        let rows = eager.then(|| {
+            group
+                .items
+                .iter()
+                .map(|item| {
+                    let deferred = !group_deferred && *rendered_rows >= ABOVE_THE_FOLD_ROWS;
+                    *rendered_rows += 1;
+                    Row::from_item(item, custom, deferred)
+                })
+                .collect::<Vec<_>>()
+        });
+        let estimated = rows.as_ref().map_or(1, |items| items.len() + 1);
+        if rows.is_none() {
+            *rendered_rows += 1;
+        }
+        return (
+            Run {
+                kind: RunKind::Watched(WatchedRun {
+                    first_id,
+                    item_ids,
+                    rows,
+                }),
+            },
+            estimated,
+        );
+    }
+    let rows: Vec<Row> = group
+        .items
+        .iter()
+        .map(|item| {
+            let deferred = !group_deferred && *rendered_rows >= ABOVE_THE_FOLD_ROWS;
+            *rendered_rows += 1;
+            Row::from_item(item, custom, deferred)
+        })
+        .collect();
+    let estimated = rows.len();
+    (
+        Run {
+            kind: RunKind::Visible(rows),
+        },
+        estimated,
+    )
+}
+
+pub(super) fn build_sections(
     items: &[&WatchlistItem],
     custom: bool,
     unwatched: bool,
     expanded_item_ids: &[i64],
-) -> Vec<Run> {
-    let release_mode = !custom;
-    let mut runs = Vec::new();
-    for group in group_items(items, release_mode) {
-        let heading = release_mode
-            && runs
-                .last()
-                .is_none_or(|previous: &Run| previous.year != group.year);
-        let kind = if unwatched && group.watched {
-            let item_ids: Vec<i64> = group.items.iter().map(|item| item.id).collect();
-            let first_id = item_ids.first().copied().unwrap_or(0);
-            let eager = item_ids.iter().any(|id| expanded_item_ids.contains(id));
-            let rows = eager.then(|| {
-                group
-                    .items
-                    .iter()
-                    .map(|item| Row::from_item(item, custom))
-                    .collect()
-            });
-            RunKind::Watched(WatchedRun {
-                first_id,
-                item_ids,
-                rows,
-            })
-        } else {
-            RunKind::Visible(
-                group
-                    .items
-                    .iter()
-                    .map(|item| Row::from_item(item, custom))
-                    .collect(),
-            )
-        };
-        runs.push(Run {
-            year: group.year,
-            heading,
-            kind,
-        });
-    }
-    runs
-}
-
-struct WatchedRunView<'a> {
-    id: i64,
-    custom: bool,
-    query: &'a str,
-    unwatched: bool,
-    mode: TimelineMode,
-    rows: Vec<Row>,
-}
-
-impl WatchedRunView<'_> {
-    fn next_row(&self) -> Option<&Row> {
-        None
-    }
-
-    fn focused_id(&self) -> Option<i64> {
-        None
-    }
-
-    fn is_reel(&self) -> bool {
-        self.mode.is_reel()
-    }
-}
-
-#[derive(Template)]
-#[template(path = "timeline-watched-run.html")]
-struct WatchedRunTemplate<'a> {
-    view: WatchedRunView<'a>,
-}
-
-impl TimelineView {
-    /// Renders only the `<article>` rows for the collapsed watched run containing `start_item_id`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`askama::Error`] when the template cannot be rendered.
-    pub fn render_watched_run(
-        detail: &WatchlistDetail,
-        query: &str,
-        start_item_id: i64,
-        mode: TimelineMode,
-    ) -> Result<Option<String>, askama::Error> {
-        Self::render_watched_run_parts(
-            &detail.watchlist.watchlist,
-            &detail.items,
-            query,
-            start_item_id,
-            mode,
-        )
-    }
-
-    pub(crate) fn render_watched_run_snapshot(
-        snapshot: &WatchlistSnapshot,
-        query: &str,
-        start_item_id: i64,
-        mode: TimelineMode,
-    ) -> Result<Option<String>, askama::Error> {
-        Self::render_watched_run_parts(
-            &snapshot.watchlist.watchlist,
-            &snapshot.items,
-            query,
-            start_item_id,
-            mode,
-        )
-    }
-
-    fn render_watched_run_parts(
-        list: &WatchlistRecord,
-        items: &[WatchlistItem],
-        query: &str,
-        start_item_id: i64,
-        mode: TimelineMode,
-    ) -> Result<Option<String>, askama::Error> {
-        let custom = list.item_order_mode == ItemOrderMode::Custom;
-        let normalized_query = query.trim().to_ascii_lowercase();
-        let filtered: Vec<&WatchlistItem> = items
-            .iter()
-            .filter(|item| item.matches_text(&normalized_query))
-            .collect();
-        let Some(group) = group_items(&filtered, !custom)
+) -> TimelineSections {
+    let mut rendered_rows = 0;
+    if custom {
+        let runs = group_items(items, false)
             .into_iter()
-            .find(|group| group.watched && group.items.iter().any(|item| item.id == start_item_id))
-        else {
-            return Ok(None);
-        };
-        let rows = group
-            .items
-            .iter()
-            .map(|item| Row::from_item(item, custom))
+            .map(|group| {
+                build_run(
+                    group,
+                    true,
+                    unwatched,
+                    expanded_item_ids,
+                    false,
+                    &mut rendered_rows,
+                )
+                .0
+            })
             .collect();
-        let view = WatchedRunView {
-            id: list.id,
-            custom,
-            query,
-            unwatched: true,
-            mode,
-            rows,
-        };
-        WatchedRunTemplate { view }.render().map(Some)
+        return TimelineSections::Custom(runs);
     }
+    let mut groups: Vec<YearGroup> = Vec::new();
+    for group in group_items(items, true) {
+        let starts_new_year = groups
+            .last()
+            .is_none_or(|previous| previous.year != group.year);
+        if starts_new_year {
+            let deferred = rendered_rows >= ABOVE_THE_FOLD_ROWS;
+            rendered_rows += 1;
+            groups.push(YearGroup {
+                year: group.year.clone(),
+                runs: Vec::new(),
+                deferred,
+                estimated_rows: 1,
+            });
+        }
+        if let Some(current) = groups.last_mut() {
+            let (run, estimated) = build_run(
+                group,
+                false,
+                unwatched,
+                expanded_item_ids,
+                current.deferred,
+                &mut rendered_rows,
+            );
+            current.estimated_rows += estimated;
+            current.runs.push(run);
+        }
+    }
+    TimelineSections::Release(groups)
 }
