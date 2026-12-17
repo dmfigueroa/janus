@@ -155,11 +155,7 @@ pub(super) async fn items<C: ConnectionTrait>(
     id: i64,
     mode: ItemOrderMode,
 ) -> Result<Vec<WatchlistItem>, DbErr> {
-    mode.apply_order(
-        watchlist_items::Entity::find().filter(watchlist_items::Column::WatchlistId.eq(id)),
-    )
-    .all(database)
-    .await
+    apply_text_filter(id, mode, "").all(database).await
 }
 
 pub(super) async fn items_by_ids<C: ConnectionTrait>(
@@ -184,51 +180,62 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
     normalized_query: &str,
     unwatched_only: bool,
 ) -> Result<Option<WatchlistItem>, DbErr> {
-    if let Some(item) =
-        first_matching_item(database, watchlist_id, mode, normalized_query, Some(false)).await?
-    {
-        return Ok(Some(item));
+    let matching = || apply_text_filter(watchlist_id, mode, normalized_query);
+    let unwatched = matching()
+        .filter(watchlist_items::Column::IsWatched.eq(false))
+        .one(database)
+        .await?;
+    if unwatched.is_some() || unwatched_only {
+        return Ok(unwatched);
     }
-    if unwatched_only {
-        return Ok(None);
-    }
-    first_matching_item(database, watchlist_id, mode, normalized_query, None).await
+    matching().one(database).await
 }
 
-async fn first_matching_item<C: ConnectionTrait>(
+#[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
+pub(super) struct ItemStub {
+    pub id: i64,
+    pub is_watched: bool,
+    pub release_date: Option<String>,
+}
+
+pub(super) async fn item_stubs<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
     mode: ItemOrderMode,
     normalized_query: &str,
-    is_watched: Option<bool>,
-) -> Result<Option<WatchlistItem>, DbErr> {
-    let mut query = watchlist_items::Entity::find()
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id));
-    if let Some(watched) = is_watched {
-        query = query.filter(watchlist_items::Column::IsWatched.eq(watched));
-    }
-    if !normalized_query.is_empty() {
-        let text_match = text_contains(watchlist_items::Column::Title, normalized_query)
-            .or(text_contains(
-                watchlist_items::Column::ParentTitle,
-                normalized_query,
-            ))
-            .or(text_contains(
-                watchlist_items::Column::Episode,
-                normalized_query,
-            ));
-        query = query.filter(text_match);
-    }
-    mode.apply_order(query).limit(1).one(database).await
+) -> Result<Vec<ItemStub>, DbErr> {
+    use watchlist_items::Column;
+    apply_text_filter(watchlist_id, mode, normalized_query)
+        .select_only()
+        .columns([Column::Id, Column::IsWatched, Column::ReleaseDate])
+        .into_model::<ItemStub>()
+        .all(database)
+        .await
 }
 
-fn text_contains(column: watchlist_items::Column, normalized_query: &str) -> SimpleExpr {
-    Expr::expr(
-        Func::cust("instr")
-            .arg(Func::lower(Expr::col(column)))
-            .arg(normalized_query),
-    )
-    .gt(0)
+fn apply_text_filter(
+    watchlist_id: i64,
+    mode: ItemOrderMode,
+    normalized_query: &str,
+) -> sea_orm::Select<watchlist_items::Entity> {
+    use watchlist_items::Column;
+    let mut query = watchlist_items::Entity::find().filter(Column::WatchlistId.eq(watchlist_id));
+    if !normalized_query.is_empty() {
+        let has = |column: Column| {
+            Expr::expr(
+                Func::cust("instr")
+                    .arg(Func::lower(Expr::col(column)))
+                    .arg(normalized_query),
+            )
+            .gt(0)
+        };
+        query = query.filter(
+            has(Column::Title)
+                .or(has(Column::ParentTitle))
+                .or(has(Column::Episode)),
+        );
+    }
+    mode.apply_order(query)
 }
 
 pub(super) async fn counts_for<C: ConnectionTrait>(
@@ -251,12 +258,12 @@ pub(super) async fn counts_for<C: ConnectionTrait>(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|(watchlist_id, total, watched)| {
+        .map(|(id, total_items, watched_items)| {
             (
-                watchlist_id,
+                id,
                 ItemCounts {
-                    total_items: total,
-                    watched_items: watched,
+                    total_items,
+                    watched_items,
                 },
             )
         })

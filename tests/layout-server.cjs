@@ -12,7 +12,7 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function createFixture(databasePath, timelineItems) {
+async function createFixture(databasePath, timelineItems, itemsPerYear) {
   execFileSync(process.execPath, [path.join(__dirname, "create_v1_fixture.cjs"), databasePath], {
     cwd: root,
     stdio: "inherit",
@@ -28,7 +28,7 @@ async function createFixture(databasePath, timelineItems) {
     );
     function insertItems(watchlistId, index) {
       for (let item = 0; item < (index === 0 ? timelineItems : 3); item += 1) {
-        const year = 2020 + Math.floor(item / 25);
+        const year = 2020 + Math.floor(item / itemsPerYear);
         insertItem.run(
           item < 3 ? watchlistId * 10 + item : 10000 + item,
           watchlistId,
@@ -116,12 +116,12 @@ function cargoBuild() {
   });
 }
 
-async function startServer({ timelineItems = 3 } = {}) {
+async function startServer({ timelineItems = 3, itemsPerYear = 25 } = {}) {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "janus-layout-"));
   let child;
   try {
     const databasePath = path.join(temporaryDirectory, "v1.sqlite");
-    await createFixture(databasePath, timelineItems);
+    await createFixture(databasePath, timelineItems, itemsPerYear);
     cargoBuild();
     const port = await availablePort();
     const baseURL = `http://127.0.0.1:${port}`;

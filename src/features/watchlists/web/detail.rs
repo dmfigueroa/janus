@@ -17,7 +17,22 @@ pub async fn detail(
     Query(filters): Query<Filters>,
 ) -> Result<Response, Failure> {
     let expand = filters.expand;
+    let after = filters.after;
     let timeline_filters = filters.timeline(&headers);
+    if let Some(after) = after {
+        let snapshot = lists
+            .snapshot(id)
+            .await
+            .map_err(failure)?
+            .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
+        let html = TimelineView::render_chunk(&snapshot, &timeline_filters, after)
+            .map_err(failure)?
+            .ok_or((
+                StatusCode::CONFLICT,
+                "The timeline changed. Refresh the watchlist.",
+            ))?;
+        return Ok(view::cookie_vary_html(html));
+    }
     let outcome = lists
         .detail_if_modified(
             id,

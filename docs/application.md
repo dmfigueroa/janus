@@ -126,7 +126,12 @@ HTMX and reorder DOM behavior.
 Custom-order detail pages render their timeline as a Light DOM `<watchlist-reorder>` element.
 HTMX owns row rendering and recovery responses; the element owns drag/keyboard interaction,
 Sortable lifecycle and swap protection scoped to its subtree. Release-order pages use ordinary
-timeline markup and do not register reorder behavior.
+timeline markup. HTMX appends more rows as the end of the loaded list comes into view.
+Search still covers the full list. Custom order keeps all rows available for drag and keyboard moves.
+
+A watched toggle replaces the affected row or adjacent watched runs and updates progress,
+queue focus and the up-next row out of band. An unchanged write can refresh the timeline
+when the server cannot reconstruct the previous grouping.
 
 Watchlist read state is split by responsibility. `item_order.rs` owns stored order-mode
 decoding and the ordering SQL shared by reads and reorder; private `storage.rs` returns typed SeaORM entity models
@@ -181,7 +186,7 @@ The files are `tests/htmx-browser.cjs`, `tests/reorder-browser.cjs`,
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks
-that send an explicit flag, swap progress out of band, and reload the timeline after a failure. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
+that send an explicit flag, swap progress out of band, and preserve the previous state on failure. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
 on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
 request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
 check.

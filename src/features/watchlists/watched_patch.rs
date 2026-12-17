@@ -1,0 +1,134 @@
+mod plan;
+
+use sea_orm::{DbErr, TransactionTrait};
+use std::collections::HashMap;
+
+use super::storage;
+use super::{ItemOrderMode, TimelineFilters, WatchlistItem, Watchlists, summary};
+
+pub(crate) enum WatchedPatchSnapshot {
+    FullReload,
+    Surgical(Box<SurgicalWatchedSnapshot>),
+}
+
+pub(crate) struct SurgicalWatchedSnapshot {
+    pub watchlist_id: i64,
+    pub custom_order: bool,
+    pub total_items: i64,
+    pub watched_items: i64,
+    pub progress: u64,
+    pub edit: TimelineEdit,
+    pub other_up_next: Option<WatchlistItem>,
+    pub new_up_next_id: Option<i64>,
+    pub focus_param: Option<i64>,
+    pub focused_item: Option<WatchlistItem>,
+    pub default_focused_item: Option<WatchlistItem>,
+    pub focus_pick_items: Vec<WatchlistItem>,
+}
+
+pub(crate) struct WatchedRunItems {
+    pub first_id: i64,
+    pub item_ids: Vec<i64>,
+    pub eager_items: Option<Vec<WatchlistItem>>,
+}
+
+pub(crate) enum TimelineEdit {
+    None,
+    ReplaceRow(WatchlistItem),
+    CollapseItemIntoRun {
+        item_id: i64,
+        run: WatchedRunItems,
+    },
+    MergeIntoPreviousRun {
+        prev_first_id: i64,
+        item_id: i64,
+        run: WatchedRunItems,
+    },
+    MergeIntoNextRun {
+        item_id: i64,
+        next_first_id: i64,
+        run: WatchedRunItems,
+    },
+    BridgeRuns {
+        prev_first_id: i64,
+        item_id: i64,
+        next_first_id: i64,
+        run: WatchedRunItems,
+    },
+    SplitRun {
+        old_first_id: i64,
+        left: Option<WatchedRunItems>,
+        item: WatchlistItem,
+        right: Option<WatchedRunItems>,
+    },
+}
+
+impl Watchlists {
+    pub(crate) async fn watched_patch_snapshot(
+        &self,
+        watchlist_id: i64,
+        item_id: i64,
+        filters: &TimelineFilters,
+        old_focus: Option<i64>,
+        changed: bool,
+    ) -> Result<Option<WatchedPatchSnapshot>, DbErr> {
+        if !changed && filters.unwatched {
+            return Ok(Some(WatchedPatchSnapshot::FullReload));
+        }
+        let normalized_query = filters.query.trim().to_ascii_lowercase();
+        let transaction = self.0.begin().await?;
+        let Some(mode) = storage::item_order_mode(&transaction, watchlist_id).await? else {
+            return Ok(None);
+        };
+        let custom_order = mode == ItemOrderMode::Custom;
+        let stubs =
+            storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
+        let counts = if normalized_query.is_empty() {
+            storage::ItemCounts {
+                total_items: stubs.len() as i64,
+                watched_items: stubs.iter().filter(|stub| stub.is_watched).count() as i64,
+            }
+        } else {
+            storage::counts_for(&transaction, &[watchlist_id])
+                .await?
+                .remove(&watchlist_id)
+                .unwrap_or_default()
+        };
+        let planned =
+            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed);
+        let needed_ids = planned.needed_ids();
+        let fetched = storage::items_by_ids(&transaction, watchlist_id, &needed_ids).await?;
+        transaction.commit().await?;
+
+        let items: HashMap<i64, WatchlistItem> =
+            fetched.into_iter().map(|item| (item.id, item)).collect();
+        let Some(edit) = plan::build_edit(&planned, &items) else {
+            return Ok(Some(WatchedPatchSnapshot::FullReload));
+        };
+        let progress = summary::progress(counts.total_items, counts.watched_items);
+        Ok(Some(WatchedPatchSnapshot::Surgical(Box::new(
+            SurgicalWatchedSnapshot {
+                watchlist_id,
+                custom_order,
+                total_items: counts.total_items,
+                watched_items: counts.watched_items,
+                progress,
+                edit,
+                other_up_next: planned
+                    .other_up_next_id
+                    .and_then(|id| items.get(&id).cloned()),
+                new_up_next_id: planned.new_up_next_id,
+                focus_param: planned.focus_param,
+                focused_item: planned.focus_param.and_then(|id| items.get(&id).cloned()),
+                default_focused_item: planned
+                    .default_focused_id
+                    .and_then(|id| items.get(&id).cloned()),
+                focus_pick_items: planned
+                    .focus_pick_ids
+                    .into_iter()
+                    .filter_map(|id| items.get(&id).cloned())
+                    .collect(),
+            },
+        ))))
+    }
+}

@@ -4,11 +4,13 @@
 //! the page and fragment markup shared by web responses. It has no Axum or
 //! database dependency, so behavior is exercised directly from snapshots.
 
+mod chunk;
 mod details;
 mod focus;
 mod mode;
 mod row;
 mod runs;
+mod watched_patch;
 mod watched_run;
 
 pub use mode::{TimelineFilters, TimelineMode};
@@ -37,6 +39,9 @@ pub struct TimelineView {
     unwatched: bool,
     mode: TimelineMode,
     sections: TimelineSections,
+    default_focus: Option<Row>,
+    next_after: Option<i64>,
+    continues_year: bool,
     shared_episode_parent: Option<String>,
     focus: Option<i64>,
     paused: bool,
@@ -63,7 +68,7 @@ impl TimelineView {
 
     /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
-        Self::from_parts(&detail.watchlist, &detail.items, filters, &[])
+        Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
 
     pub(crate) fn with_expanded(
@@ -76,6 +81,7 @@ impl TimelineView {
             &snapshot.items,
             filters,
             expanded_item_ids,
+            None,
         )
     }
 
@@ -84,6 +90,7 @@ impl TimelineView {
         items: &[WatchlistItem],
         filters: &TimelineFilters,
         expanded_item_ids: &[i64],
+        after: Option<i64>,
     ) -> Self {
         let list = &summary.watchlist;
         let stats = &summary.stats;
@@ -106,6 +113,12 @@ impl TimelineView {
             eager_ids.push(focused_id);
         }
         let shared_episode_parent = shared_episode_parent(&filtered);
+        let default_focus = filtered
+            .iter()
+            .find(|item| !item.is_watched)
+            .or_else(|| filtered.first().filter(|_| !filters.unwatched))
+            .map(|item| Row::from_item(item, custom, false));
+        let chunk = chunk::window(&filtered, custom, filters.unwatched, &eager_ids, after);
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -118,7 +131,10 @@ impl TimelineView {
             query: filters.query.clone(),
             unwatched: filters.unwatched,
             mode: filters.mode,
-            sections: runs::build_sections(&filtered, custom, filters.unwatched, &eager_ids),
+            default_focus,
+            next_after: chunk.next_after,
+            continues_year: chunk.continues_year,
+            sections: runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
             shared_episode_parent,
             focus,
             paused: list.paused_at.is_some(),
@@ -161,11 +177,12 @@ impl TimelineView {
     }
 
     fn default_focused_row(&self) -> Option<&Row> {
-        self.sections.default_focused_row()
+        self.default_focus.as_ref()
     }
 
     fn focused_id(&self) -> Option<i64> {
-        self.focused_row().map(|row| row.id)
+        self.focus
+            .or_else(|| self.default_focused_row().map(|row| row.id))
     }
 
     fn focus_query(&self) -> String {

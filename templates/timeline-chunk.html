@@ -1,0 +1,53 @@
+{% let next_row = view.default_focused_row() %}
+{% let focused_id = view.focused_id() %}
+{% let run_oob = "" %}
+{% for group in view.year_groups() %}
+  {% if loop.first && view.continues_year %}
+    <div hx-swap-oob="beforeend:.timeline-year-group:has(+ #timeline-more)">
+  {% else %}
+    <div class="timeline-year-group{% if group.deferred %} is-deferred{% endif %}"
+      {%- if group.deferred %} style="--group-rows: {{group.estimated_rows}}"{% endif -%}
+    >
+      <div class="timeline-year">
+        <h2>{{group.year}}</h2>
+      </div>
+  {% endif %}
+    {% for run in group.runs %}
+      {% include "timeline-run.html" %}
+    {% endfor %}
+  </div>
+{% endfor %}
+{% if let Some(after) = view.next_after %}
+  <button
+    type="button"
+    id="timeline-more"
+    hx-get="/watchlists/{{view.id}}?after={{after}}&amp;query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}&amp;view={{view.mode_str()}}"
+    hx-trigger="intersect, click"
+    hx-include="#timeline-focus"
+    hx-sync=".timeline:queue all"
+    hx-disabled-elt="this"
+    hx-swap="outerHTML"
+  >
+    Load more items
+  </button>
+{% else if !view.is_empty() %}
+  <div class="timeline-endcap">
+    <span class="timeline-endcap-pill">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="12"
+        height="12"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+        <line x1="4" x2="4" y1="22" y2="15"></line>
+      </svg>
+      <span>End of Watchlist</span>
+    </span>
+  </div>
+{% endif %}
