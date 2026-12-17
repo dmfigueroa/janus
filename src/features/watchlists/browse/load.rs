@@ -108,11 +108,9 @@ async fn load_search(
     Ok(planned.finish(&summaries))
 }
 
-// `MATERIALIZED` classifies every list once. Grouping matches
-// `WatchlistLifecycle::classify`. Both `ORDER BY` clauses match
-// `WatchlistRecord::compare_recency` (missing `last_watched_at` first).
-// `ON 1` keeps the census row when the rotation page is empty.
-// The outer sort is required: a join does not keep the subquery's row order.
+// `MATERIALIZED` classifies every list once. Without it SQLite inlines
+// `classified` and scans watchlists twice. The outer sort is required: a
+// join does not keep the subquery's row order.
 const HOME_PAGE_SQL: &str = "
 WITH counts AS MATERIALIZED (
     SELECT watchlist_id AS id,

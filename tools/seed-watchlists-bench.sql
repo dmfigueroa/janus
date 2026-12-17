@@ -1,6 +1,3 @@
--- Large watchlists browse fixture for GET /watchlists latency.
--- 2000 watchlists. n % 10: 8 completed, 9 paused, 0 empty, else rotation (1400).
--- Empty lists have no items; every other list has 5 (9000 items).
 BEGIN;
 DELETE FROM watchlist_items;
 DELETE FROM watchlists;

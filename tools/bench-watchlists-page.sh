@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# claim: GET /watchlists HTML p50 wall latency on a large fixture
 base_url=${1:?base url}
 db_path=${2:?sqlite path}
 out_file=${3:?output path}
