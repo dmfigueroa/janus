@@ -8,9 +8,10 @@ pub(crate) mod web;
 mod write;
 
 pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupReference, SystemLineup, SystemLineupKey,
+    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupReference, SystemLineup,
+    SystemLineupKey, WatchNowLineup,
 };
-pub use overview::{LineupOverview, WatchNowLineup, read_lineup_overviews, read_watch_now};
+pub use overview::{read_lineup_overviews, read_watch_now};
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
     LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,

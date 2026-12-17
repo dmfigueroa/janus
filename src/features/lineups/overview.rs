@@ -1,7 +1,6 @@
 use super::storage::{self, StoredLineup};
 use super::view::UPCOMING_LIMIT;
-use super::{LineupReference, SystemLineupKey};
-use crate::database::entities::lineups;
+use super::{LineupOverview, LineupReference, SystemLineupKey, WatchNowLineup};
 use crate::features::watchlists::storage::all_watchlists;
 use crate::features::watchlists::{
     CooldownCutoff, MediaType, WatchlistRecord, WatchlistSummary, Watchlists, hydrate,
@@ -9,105 +8,17 @@ use crate::features::watchlists::{
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct WatchNowLineup {
-    pub reference: LineupReference,
-    pub name: String,
-    pub eligible_count: usize,
-    pub first_eligible: Vec<WatchlistSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LineupOverview {
-    System {
-        identity: lineups::Model,
-        system_key: SystemLineupKey,
-    },
-    Custom {
-        identity: lineups::Model,
-        configured_count: usize,
-        eligible_count: usize,
-    },
-}
-
-impl LineupOverview {
-    pub fn identity(&self) -> &lineups::Model {
-        match self {
-            Self::System { identity, .. } | Self::Custom { identity, .. } => identity,
-        }
-    }
-
-    pub fn reference(&self) -> LineupReference {
-        match self {
-            Self::System { system_key, .. } => LineupReference::System(*system_key),
-            Self::Custom { identity, .. } => LineupReference::Custom(identity.id),
-        }
-    }
-}
-
 pub async fn read_watch_now(lists: &Watchlists) -> Result<Vec<WatchNowLineup>, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
     let configured = storage::configured_lineups(&transaction).await?;
     let memberships = storage::memberships(&transaction).await?;
     let ready = ready_watchlists(&transaction, |_| true).await?;
-    let visible = configured
-        .into_iter()
-        .filter(|entry| entry.identity().enabled)
-        .filter_map(|entry| {
-            let eligible = ready
-                .ready_by_recency
-                .iter()
-                .filter(|watchlist| match &entry {
-                    StoredLineup::System { system_key, .. } => {
-                        SystemLineupKey::for_media_type(watchlist.next_media_type) == *system_key
-                    }
-                    StoredLineup::Custom { identity } => memberships
-                        .get(&identity.id)
-                        .is_some_and(|members| members.contains(&watchlist.id)),
-                })
-                .map(|watchlist| watchlist.id)
-                .collect::<Vec<_>>();
-            (!eligible.is_empty()).then_some((entry, eligible))
-        })
-        .collect::<Vec<_>>();
-    let mut seen = HashSet::new();
-    let first_eligible_ids = visible
-        .iter()
-        .flat_map(|(_, eligible)| eligible.iter().take(UPCOMING_LIMIT).copied())
-        .filter(|id| seen.insert(*id))
-        .collect::<Vec<_>>();
-    let summaries = hydrate(&transaction, ready.headers, &first_eligible_ids).await?;
+    let visible = visible_with_eligible(configured, &ready, &memberships);
+    let first_ids = first_eligible_ids(&visible);
+    let summaries = hydrate(&transaction, ready.headers, &first_ids).await?;
     transaction.commit().await?;
-    let summaries_by_id = summaries
-        .into_iter()
-        .map(|summary| (summary.watchlist.id, summary))
-        .collect::<HashMap<_, _>>();
-    Ok(visible
-        .into_iter()
-        .map(|(entry, eligible)| {
-            let first_eligible = eligible
-                .iter()
-                .take(UPCOMING_LIMIT)
-                .filter_map(|id| summaries_by_id.get(id).cloned())
-                .collect();
-            let (reference, identity) = match entry {
-                StoredLineup::System {
-                    identity,
-                    system_key,
-                } => (LineupReference::System(system_key), identity),
-                StoredLineup::Custom { identity } => {
-                    (LineupReference::Custom(identity.id), identity)
-                }
-            };
-            WatchNowLineup {
-                reference,
-                name: identity.name,
-                eligible_count: eligible.len(),
-                first_eligible,
-            }
-        })
-        .collect())
+    Ok(assemble_watch_now(visible, summaries))
 }
 
 pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
@@ -115,43 +26,11 @@ pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverv
     let transaction = lists.0.begin().await?;
     let configured = storage::configured_lineups(&transaction).await?;
     let memberships = storage::memberships(&transaction).await?;
-    let member_ids = memberships
-        .values()
-        .flatten()
-        .copied()
-        .collect::<HashSet<_>>();
-    let ready_ids = if member_ids.is_empty() {
-        HashSet::new()
-    } else {
-        ready_watchlists(&transaction, |id| member_ids.contains(&id))
-            .await?
-            .ready_by_recency
-            .into_iter()
-            .map(|watchlist| watchlist.id)
-            .collect()
-    };
+    let ready_ids = ready_ids_for_members(&transaction, &memberships).await?;
     transaction.commit().await?;
     Ok(configured
         .into_iter()
-        .map(|entry| match entry {
-            StoredLineup::System {
-                identity,
-                system_key,
-            } => LineupOverview::System {
-                identity,
-                system_key,
-            },
-            StoredLineup::Custom { identity } => {
-                let members = memberships.get(&identity.id);
-                LineupOverview::Custom {
-                    configured_count: members.map_or(0, HashSet::len),
-                    eligible_count: members.map_or(0, |members| {
-                        members.iter().filter(|id| ready_ids.contains(id)).count()
-                    }),
-                    identity,
-                }
-            }
-        })
+        .map(|entry| overview_from_entry(entry, &memberships, &ready_ids))
         .collect())
 }
 
@@ -172,13 +51,7 @@ async fn ready_watchlists<C: ConnectionTrait>(
     let cutoff = CooldownCutoff::read(database).await?;
     let mut headers = all_watchlists(database).await?;
     headers.sort_by(WatchlistRecord::compare_recency);
-    let candidate_ids = headers
-        .iter()
-        .filter(|header| {
-            wanted(header.id) && !header.is_paused() && !header.is_cooling_down(&cutoff)
-        })
-        .map(|header| header.id)
-        .collect::<Vec<_>>();
+    let candidate_ids = candidate_ids(&headers, &cutoff, wanted);
     let mut media_types = storage::next_unwatched_media_types(database, &candidate_ids).await?;
     let ready_by_recency = candidate_ids
         .into_iter()
@@ -193,4 +66,155 @@ async fn ready_watchlists<C: ConnectionTrait>(
         headers,
         ready_by_recency,
     })
+}
+
+fn candidate_ids(
+    headers: &[WatchlistRecord],
+    cutoff: &CooldownCutoff,
+    wanted: impl Fn(i64) -> bool,
+) -> Vec<i64> {
+    headers
+        .iter()
+        .filter(|header| {
+            wanted(header.id) && !header.is_paused() && !header.is_cooling_down(cutoff)
+        })
+        .map(|header| header.id)
+        .collect()
+}
+
+fn visible_with_eligible(
+    configured: Vec<StoredLineup>,
+    ready: &ReadyWatchlists,
+    memberships: &HashMap<i64, HashSet<i64>>,
+) -> Vec<(StoredLineup, Vec<i64>)> {
+    configured
+        .into_iter()
+        .filter(|entry| entry.identity().enabled)
+        .filter_map(|entry| {
+            let eligible = eligible_ids_for(&entry, ready, memberships);
+            (!eligible.is_empty()).then_some((entry, eligible))
+        })
+        .collect()
+}
+
+fn eligible_ids_for(
+    entry: &StoredLineup,
+    ready: &ReadyWatchlists,
+    memberships: &HashMap<i64, HashSet<i64>>,
+) -> Vec<i64> {
+    ready
+        .ready_by_recency
+        .iter()
+        .filter(|watchlist| belongs_to_lineup(entry, watchlist, memberships))
+        .map(|watchlist| watchlist.id)
+        .collect()
+}
+
+fn belongs_to_lineup(
+    entry: &StoredLineup,
+    watchlist: &ReadyWatchlist,
+    memberships: &HashMap<i64, HashSet<i64>>,
+) -> bool {
+    match entry {
+        StoredLineup::System { system_key, .. } => {
+            SystemLineupKey::for_media_type(watchlist.next_media_type) == *system_key
+        }
+        StoredLineup::Custom { identity } => memberships
+            .get(&identity.id)
+            .is_some_and(|members| members.contains(&watchlist.id)),
+    }
+}
+
+fn first_eligible_ids(visible: &[(StoredLineup, Vec<i64>)]) -> Vec<i64> {
+    let mut seen = HashSet::new();
+    visible
+        .iter()
+        .flat_map(|(_, eligible)| eligible.iter().take(UPCOMING_LIMIT).copied())
+        .filter(|id| seen.insert(*id))
+        .collect()
+}
+
+fn assemble_watch_now(
+    visible: Vec<(StoredLineup, Vec<i64>)>,
+    summaries: Vec<WatchlistSummary>,
+) -> Vec<WatchNowLineup> {
+    let summaries_by_id = summaries
+        .into_iter()
+        .map(|summary| (summary.watchlist.id, summary))
+        .collect::<HashMap<_, _>>();
+    visible
+        .into_iter()
+        .map(|(entry, eligible)| watch_now_lineup(entry, &eligible, &summaries_by_id))
+        .collect()
+}
+
+fn watch_now_lineup(
+    entry: StoredLineup,
+    eligible: &[i64],
+    summaries_by_id: &HashMap<i64, WatchlistSummary>,
+) -> WatchNowLineup {
+    let first_eligible = eligible
+        .iter()
+        .take(UPCOMING_LIMIT)
+        .filter_map(|id| summaries_by_id.get(id).cloned())
+        .collect();
+    let (reference, name) = match entry {
+        StoredLineup::System {
+            identity,
+            system_key,
+        } => (LineupReference::System(system_key), identity.name),
+        StoredLineup::Custom { identity } => (LineupReference::Custom(identity.id), identity.name),
+    };
+    WatchNowLineup {
+        reference,
+        name,
+        eligible_count: eligible.len(),
+        first_eligible,
+    }
+}
+
+async fn ready_ids_for_members<C: ConnectionTrait>(
+    database: &C,
+    memberships: &HashMap<i64, HashSet<i64>>,
+) -> Result<HashSet<i64>, DbErr> {
+    let member_ids = memberships
+        .values()
+        .flatten()
+        .copied()
+        .collect::<HashSet<_>>();
+    if member_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ready = ready_watchlists(database, |id| member_ids.contains(&id)).await?;
+    Ok(ready
+        .ready_by_recency
+        .into_iter()
+        .map(|watchlist| watchlist.id)
+        .collect())
+}
+
+fn overview_from_entry(
+    entry: StoredLineup,
+    memberships: &HashMap<i64, HashSet<i64>>,
+    ready_ids: &HashSet<i64>,
+) -> LineupOverview {
+    match entry {
+        StoredLineup::System {
+            identity,
+            system_key,
+        } => LineupOverview::System {
+            identity,
+            system_key,
+        },
+        StoredLineup::Custom { identity } => {
+            let members = memberships.get(&identity.id);
+            LineupOverview::Custom {
+                configured_count: members.map_or(0, HashSet::len),
+                eligible_count: members.map_or(0, |members| {
+                    members.iter().filter(|id| ready_ids.contains(id)).count()
+                }),
+                identity,
+            }
+        }
+    }
 }
