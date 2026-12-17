@@ -16,18 +16,20 @@ reset_item() {
      UPDATE watchlists SET last_watched_at=NULL WHERE id=${watchlist_id};"
 }
 
+# ms= is wall time including curl process startup; curl_total= is curl's own
+# request time in seconds, without that startup.
 measure() {
   local label=$1
   shift
   reset_item
-  local start end code
+  local start end code total
   start=$(date +%s%N)
-  code=$(curl -sS -o /tmp/janus-rotate-bench.body -w '%{http_code}' "$@")
+  read -r code total < <(curl -sS -o /tmp/janus-rotate-bench.body -w '%{http_code} %{time_total}\n' "$@")
   end=$(date +%s%N)
   local ms=$(((end - start) / 1000000))
   local bytes
   bytes=$(wc -c </tmp/janus-rotate-bench.body)
-  printf '%s ms=%s code=%s bytes=%s\n' "$label" "$ms" "$code" "$bytes"
+  printf '%s ms=%s code=%s bytes=%s curl_total=%s\n' "$label" "$ms" "$code" "$bytes" "$total"
 }
 
 {
@@ -71,4 +73,11 @@ if ((count > 0)); then
     p50=${times[mid]}
   fi
   echo "# htmx_p50_ms=${p50} range=${times[0]}..${times[count - 1]} n=${count}" | tee -a "$out_file"
+  mapfile -t totals < <(awk '/^htmx ms=/{sub(/.*curl_total=/,""); printf "%.1f\n", $1 * 1000}' "$out_file" | sort -n)
+  if ((count % 2 == 0)); then
+    total_p50=$(awk -v low="${totals[mid - 1]}" -v high="${totals[mid]}" 'BEGIN{printf "%.1f", (low + high) / 2}')
+  else
+    total_p50=${totals[mid]}
+  fi
+  echo "# htmx_curl_total_p50_ms=${total_p50} range=${totals[0]}..${totals[count - 1]} n=${count}" | tee -a "$out_file"
 fi
