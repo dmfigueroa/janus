@@ -16,38 +16,13 @@ impl RankedLineup {
         memberships: &HashMap<i64, HashSet<i64>>,
         cutoff: &CooldownCutoff,
     ) -> Self {
-        let rotating = ranks.iter().filter(|rank| {
-            rank.next_media_type.is_some()
-                && !rank.watchlist.is_paused()
-                && !rank.watchlist.is_cooling_down(cutoff)
-        });
+        let rotating = rotating_ranks(ranks, cutoff);
         let (configured, eligible) = match &entry {
             StoredLineup::System { system_key, .. } => {
-                let eligible = rotating
-                    .filter(|rank| {
-                        rank.next_media_type.is_some_and(|media_type| {
-                            SystemLineupKey::for_media_type(media_type) == *system_key
-                        })
-                    })
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                (Vec::new(), eligible)
+                (Vec::new(), eligible_for_system(*system_key, &rotating))
             }
             StoredLineup::Custom { identity } => {
-                let members = memberships.get(&identity.id);
-                let is_member = |rank: &&WatchlistRank| {
-                    members.is_some_and(|members| members.contains(&rank.watchlist.id))
-                };
-                let configured = ranks
-                    .iter()
-                    .filter(is_member)
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                let eligible = rotating
-                    .filter(is_member)
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                (configured, eligible)
+                ids_for_custom(identity.id, ranks, &rotating, memberships)
             }
         };
         Self {
@@ -58,7 +33,7 @@ impl RankedLineup {
     }
 
     pub fn into_lineup(self, summaries: &HashMap<i64, &WatchlistSummary>) -> Lineup {
-        let eligible_watchlists = pick(&self.eligible, summaries);
+        let eligible_watchlists = summaries_for(&self.eligible, summaries);
         match self.entry {
             StoredLineup::System {
                 identity,
@@ -70,14 +45,68 @@ impl RankedLineup {
             }),
             StoredLineup::Custom { identity } => Lineup::Custom(CustomLineup {
                 identity,
-                configured_watchlists: pick(&self.configured, summaries),
+                configured_watchlists: summaries_for(&self.configured, summaries),
                 eligible_watchlists,
             }),
         }
     }
 }
 
-fn pick(ids: &[i64], summaries: &HashMap<i64, &WatchlistSummary>) -> Vec<WatchlistSummary> {
+fn is_rotating(rank: &WatchlistRank, cutoff: &CooldownCutoff) -> bool {
+    rank.next_media_type.is_some()
+        && !rank.watchlist.is_paused()
+        && !rank.watchlist.is_cooling_down(cutoff)
+}
+
+fn rotating_ranks<'a>(
+    ranks: &'a [WatchlistRank],
+    cutoff: &CooldownCutoff,
+) -> Vec<&'a WatchlistRank> {
+    ranks
+        .iter()
+        .filter(|rank| is_rotating(rank, cutoff))
+        .collect()
+}
+
+fn eligible_for_system(system_key: SystemLineupKey, rotating: &[&WatchlistRank]) -> Vec<i64> {
+    rotating
+        .iter()
+        .filter(|rank| {
+            rank.next_media_type
+                .is_some_and(|media_type| SystemLineupKey::for_media_type(media_type) == system_key)
+        })
+        .map(|rank| rank.watchlist.id)
+        .collect()
+}
+
+fn ids_for_custom(
+    lineup_id: i64,
+    ranks: &[WatchlistRank],
+    rotating: &[&WatchlistRank],
+    memberships: &HashMap<i64, HashSet<i64>>,
+) -> (Vec<i64>, Vec<i64>) {
+    let members = memberships.get(&lineup_id);
+    (
+        member_ids(ranks.iter(), members),
+        member_ids(rotating.iter().copied(), members),
+    )
+}
+
+fn member_ids<'a>(
+    ranks: impl IntoIterator<Item = &'a WatchlistRank>,
+    members: Option<&HashSet<i64>>,
+) -> Vec<i64> {
+    ranks
+        .into_iter()
+        .filter(|rank| members.is_some_and(|members| members.contains(&rank.watchlist.id)))
+        .map(|rank| rank.watchlist.id)
+        .collect()
+}
+
+fn summaries_for(
+    ids: &[i64],
+    summaries: &HashMap<i64, &WatchlistSummary>,
+) -> Vec<WatchlistSummary> {
     ids.iter()
         .filter_map(|id| summaries.get(id).map(|summary| (*summary).clone()))
         .collect()
