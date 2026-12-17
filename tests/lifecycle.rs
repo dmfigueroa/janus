@@ -1,8 +1,8 @@
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
-    CardAction, LifecycleOutcome, RotateCard, RotateOutcome, SetWatched, SetWatchedOutcome,
-    SkipOutcome, UndoOutcome, Watchlists,
+    CardAction, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SetWatched,
+    SetWatchedOutcome, SkipOutcome, UndoOutcome, Watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
@@ -337,13 +337,23 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
     let fixture = Fixture::v1();
     let lists = lists(&fixture).await;
     let original = position(&lists, 41).await;
+    let name = lists.record(41).await.unwrap().unwrap().name;
     let outcome = lists
         .rotate_card(rotate(101, CardAction::Watched))
         .await
         .unwrap();
-    let RotateOutcome::Applied(receipt) = outcome else {
+    let RotateOutcome::Applied(RotatedCard {
+        receipt,
+        item,
+        watchlist_name,
+    }) = outcome
+    else {
         panic!("expected applied rotation, got {outcome:?}");
     };
+    assert_eq!(
+        (item.id, item.is_watched, watchlist_name),
+        (101, false, name)
+    );
     assert_eq!(receipt.previous_position, original);
     assert_ne!(
         receipt.applied_position,
@@ -384,7 +394,7 @@ async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
         .rotate_card(rotate(101, CardAction::Skip))
         .await
         .unwrap();
-    let RotateOutcome::Applied(receipt) = outcome else {
+    let RotateOutcome::Applied(RotatedCard { receipt, .. }) = outcome else {
         panic!("expected applied skip, got {outcome:?}");
     };
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
@@ -397,7 +407,10 @@ async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
         .rotate_card(rotate(101, CardAction::Skip))
         .await
         .unwrap();
-    let RotateOutcome::Applied(second) = second else {
+    let RotateOutcome::Applied(RotatedCard {
+        receipt: second, ..
+    }) = second
+    else {
         panic!("expected second skip, got {second:?}");
     };
     let watched = lists

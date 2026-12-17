@@ -1,5 +1,6 @@
 pub mod manage_view;
 mod model;
+mod queue;
 mod rules;
 mod storage;
 pub mod view;
@@ -7,8 +8,8 @@ pub(crate) mod web;
 mod write;
 
 pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupPreview, LineupReference, SystemLineup,
-    SystemLineupKey,
+    CustomLineup, Lineup, LineupManagementData, LineupPreview, LineupReference, StagedLineup,
+    SystemLineup, SystemLineupKey, WatchNow,
 };
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
@@ -18,7 +19,7 @@ pub use write::{
 
 use crate::features::watchlists::{
     CooldownCutoff, WatchlistRank, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
-    hydrate, ranks_in,
+    hydrate, ranks_in, summaries_by_ids,
 };
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
@@ -53,30 +54,118 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     Ok(read_lineup_management(lists).await?.lineups)
 }
 
-/// Every lineup with summaries for only the eligible watchlists Watch Now can show.
-pub async fn read_watch_now_lineups(lists: &Watchlists) -> Result<Vec<LineupPreview>, DbErr> {
+/// What Watch Now renders: the enabled lineup `selected_key` names on stage
+/// while it has eligible watchlists, otherwise the only visible lineup on
+/// stage or a picker over every visible lineup.
+pub async fn read_watch_now(
+    lists: &Watchlists,
+    selected_key: Option<&str>,
+) -> Result<WatchNow, DbErr> {
     storage::ensure_system_lineups_seeded(&lists.0).await?;
     let transaction = lists.0.begin().await?;
-    let ranks = rotation_ranks(&transaction).await?;
     let cutoff = CooldownCutoff::read(&transaction).await?;
-    let configured = storage::configured_lineups(&transaction).await?;
-    let memberships = storage::memberships(&transaction).await?;
-    let ranked = configured
+    let enabled = storage::configured_lineups(&transaction)
+        .await?
         .into_iter()
-        .map(|entry| rank_lineup(entry, &ranks, &memberships, &cutoff))
+        .filter(|entry| entry.identity().enabled)
         .collect::<Vec<_>>();
-    let shown = ranked
-        .iter()
-        .flat_map(|lineup| lineup.eligible.iter().take(view::UPCOMING_LIMIT))
-        .copied()
-        .collect();
-    let summaries = hydrate_ranked(&transaction, &ranks, &shown).await?;
+    let selected = selected_key.and_then(|key| {
+        enabled
+            .iter()
+            .find(|entry| view::watch_now_key(entry.reference()) == key.trim())
+    });
+    let staged = match selected {
+        Some(selected) => stage(&transaction, &cutoff, &enabled, selected).await?,
+        None => None,
+    };
+    let watch_now = match staged {
+        Some(staged) => WatchNow::Stage(staged),
+        None => picker(&transaction, &cutoff, enabled).await?,
+    };
     transaction.commit().await?;
-    let summaries_by_id = by_id(&summaries);
-    Ok(ranked
+    Ok(watch_now)
+}
+
+/// `selected` on stage, or `None` while it has no eligible watchlist.
+async fn stage<C: ConnectionTrait>(
+    database: &C,
+    cutoff: &CooldownCutoff,
+    enabled: &[storage::StoredLineup],
+    selected: &storage::StoredLineup,
+) -> Result<Option<StagedLineup>, DbErr> {
+    let admission = std::iter::once(selected).collect();
+    let mut ids =
+        queue::first_eligible(database, cutoff, &admission, view::UPCOMING_LIMIT + 1).await?;
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    let has_more = ids.len() > view::UPCOMING_LIMIT;
+    ids.truncate(view::UPCOMING_LIMIT);
+    let others = enabled
+        .iter()
+        .filter(|entry| entry.identity().id != selected.identity().id)
+        .collect();
+    let other_lineups_visible = queue::any_eligible(database, cutoff, &others).await?;
+    Ok(Some(StagedLineup {
+        identity: selected.identity().clone(),
+        reference: selected.reference(),
+        next_up: summaries_by_ids(database, &ids).await?,
+        has_more,
+        other_lineups_visible,
+    }))
+}
+
+/// The only visible lineup on stage, or a picker over every visible lineup.
+async fn picker<C: ConnectionTrait>(
+    database: &C,
+    cutoff: &CooldownCutoff,
+    enabled: Vec<storage::StoredLineup>,
+) -> Result<WatchNow, DbErr> {
+    let mut queues = queue::rotation_queues(database, cutoff, view::UPCOMING_LIMIT).await?;
+    let mut visible = enabled
         .into_iter()
-        .map(|lineup| lineup.into_preview(&summaries_by_id))
-        .collect())
+        .filter_map(|entry| {
+            let queue = queues.remove(&entry.identity().id)?;
+            Some((entry, queue))
+        })
+        .collect::<Vec<_>>();
+    if let [(entry, queue)] = visible.as_slice() {
+        return Ok(WatchNow::Stage(StagedLineup {
+            identity: entry.identity().clone(),
+            reference: entry.reference(),
+            next_up: summaries_by_ids(database, &queue.watchlist_ids).await?,
+            has_more: queue.eligible_count > view::UPCOMING_LIMIT,
+            other_lineups_visible: false,
+        }));
+    }
+    for (_, queue) in &mut visible {
+        queue.watchlist_ids.truncate(view::FEATURED_LIMIT);
+    }
+    let mut shown = visible
+        .iter()
+        .flat_map(|(_, queue)| &queue.watchlist_ids)
+        .copied()
+        .collect::<Vec<_>>();
+    shown.sort_unstable();
+    shown.dedup();
+    let summaries = summaries_by_ids(database, &shown).await?;
+    let summaries_by_id = by_id(&summaries);
+    Ok(WatchNow::Picker(
+        visible
+            .into_iter()
+            .map(|(entry, queue)| {
+                let reference = entry.reference();
+                let (storage::StoredLineup::System { identity, .. }
+                | storage::StoredLineup::Custom { identity }) = entry;
+                LineupPreview {
+                    identity,
+                    reference,
+                    eligible_count: queue.eligible_count,
+                    next_up: pick(&queue.watchlist_ids, &summaries_by_id),
+                }
+            })
+            .collect(),
+    ))
 }
 
 pub async fn read_lineup(
@@ -212,20 +301,6 @@ impl RankedLineup {
                 configured_watchlists: pick(&self.configured, summaries),
                 eligible_watchlists,
             }),
-        }
-    }
-
-    fn into_preview(self, summaries: &HashMap<i64, &WatchlistSummary>) -> LineupPreview {
-        let reference = self.entry.reference();
-        let shown = self.eligible.len().min(view::UPCOMING_LIMIT);
-        let next_up = pick(&self.eligible[..shown], summaries);
-        let (storage::StoredLineup::System { identity, .. }
-        | storage::StoredLineup::Custom { identity }) = self.entry;
-        LineupPreview {
-            identity,
-            reference,
-            eligible_count: self.eligible.len(),
-            next_up,
         }
     }
 }

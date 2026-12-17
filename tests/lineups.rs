@@ -6,7 +6,7 @@ use janus_v2::{
     addition::{CustomItemAddition, CustomItemKind, add_custom_item},
     create_custom_lineup, delete_lineup,
     dialog::{NewWatchlist, WatchlistChanges},
-    lineups::read_watch_now_lineups,
+    lineups::{WatchNow, read_watch_now},
     read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
     set_lineup_watchlists, update_lineup,
 };
@@ -243,7 +243,6 @@ async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
     .await;
 
     let managed = read_lineups(&lists).await.unwrap();
-    let previews = read_watch_now_lineups(&lists).await.unwrap();
     for (key, expected) in [
         (SystemLineupKey::Movie, vec![]),
         (SystemLineupKey::Television, vec![1]),
@@ -256,17 +255,12 @@ async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
             .iter()
             .find(|lineup| lineup.reference() == reference)
             .unwrap();
-        let preview = previews
-            .iter()
-            .find(|lineup| lineup.reference == reference)
-            .unwrap();
         assert_eq!(
             (
                 eligible_ids(&lists, reference).await,
                 ids(managed.eligible_watchlists()),
-                ids(&preview.next_up),
             ),
-            (expected.clone(), expected.clone(), expected),
+            (expected.clone(), expected),
             "{key:?}"
         );
     }
@@ -869,12 +863,51 @@ fn ids(summaries: &[WatchlistSummary]) -> Vec<i64> {
         .collect()
 }
 
+/// The lineup's eligible watchlist ids, after asserting that Watch Now, with
+/// the lineup selected and without a selection, shows the same queue.
 async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64> {
-    ids(read_lineup(lists, reference)
+    let lineup = read_lineup(lists, reference).await.unwrap().unwrap();
+    let eligible = ids(lineup.eligible_watchlists());
+    let visible = lineup.identity().enabled && !eligible.is_empty();
+    let first = |limit: usize| eligible.iter().take(limit).copied().collect::<Vec<_>>();
+    let staged = match read_watch_now(lists, Some(&watch_now_key(reference)))
         .await
         .unwrap()
-        .unwrap()
-        .eligible_watchlists())
+    {
+        WatchNow::Stage(staged) if staged.reference == reference => {
+            Some((ids(&staged.next_up), staged.has_more))
+        }
+        _ => None,
+    };
+    assert_eq!(
+        staged,
+        visible.then(|| (first(6), eligible.len() > 6)),
+        "selected Watch Now disagrees with the lineup read for {reference}"
+    );
+    match read_watch_now(lists, None).await.unwrap() {
+        WatchNow::Stage(staged) if staged.reference == reference => assert_eq!(
+            (ids(&staged.next_up), staged.has_more),
+            (first(6), eligible.len() > 6),
+            "sole Watch Now lineup disagrees with the lineup read for {reference}"
+        ),
+        WatchNow::Stage(_) => assert!(!visible, "{reference} is hidden behind another lineup"),
+        WatchNow::Picker(previews) => assert_eq!(
+            previews
+                .iter()
+                .find(|preview| preview.reference == reference)
+                .map(|preview| (ids(&preview.next_up), preview.eligible_count)),
+            visible.then(|| (first(3), eligible.len())),
+            "Watch Now picker disagrees with the lineup read for {reference}"
+        ),
+    }
+    eligible
+}
+
+fn watch_now_key(reference: LineupReference) -> String {
+    match reference {
+        LineupReference::System(key) => format!("system-{}", key.as_str()),
+        LineupReference::Custom(id) => format!("custom-{id}"),
+    }
 }
 
 async fn next_item_id(lists: &Watchlists, watchlist_id: i64) -> Option<i64> {
@@ -900,7 +933,7 @@ async fn rotate(lists: &Watchlists, watchlist_id: i64, action: CardAction) -> Ca
         .await
         .unwrap()
     {
-        RotateOutcome::Applied(receipt) => receipt,
+        RotateOutcome::Applied(rotated) => rotated.receipt,
         outcome => panic!("rotation was not applied: {outcome:?}"),
     }
 }

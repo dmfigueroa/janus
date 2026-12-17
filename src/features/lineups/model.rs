@@ -91,20 +91,34 @@ impl Lineup {
     }
 }
 
-/// A lineup's eligible watchlist count with summaries for only its first
-/// eligible watchlists, in rotation order.
+/// What Watch Now shows: one lineup on stage, or a picker over every visible
+/// lineup.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WatchNow {
+    Stage(StagedLineup),
+    /// Empty when no lineup is visible.
+    Picker(Vec<LineupPreview>),
+}
+
+/// The staged lineup with its first eligible watchlists in rotation order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StagedLineup {
+    pub identity: lineups::Model,
+    pub reference: LineupReference,
+    pub next_up: Vec<WatchlistSummary>,
+    /// More eligible watchlists follow `next_up`.
+    pub has_more: bool,
+    pub other_lineups_visible: bool,
+}
+
+/// A visible lineup's eligible watchlist count with summaries for only its
+/// first eligible watchlists, in rotation order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupPreview {
     pub identity: lineups::Model,
     pub reference: LineupReference,
     pub eligible_count: usize,
     pub next_up: Vec<WatchlistSummary>,
-}
-
-impl LineupPreview {
-    pub fn is_visible_on_watch_now(&self) -> bool {
-        self.identity.enabled && self.eligible_count > 0
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

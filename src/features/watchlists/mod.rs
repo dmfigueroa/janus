@@ -14,11 +14,16 @@ pub use item_metadata::{
 };
 pub use item_order::ItemOrderMode;
 pub use lifecycle::{
-    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome,
+    UndoOutcome,
 };
-pub(crate) use rank::{WatchlistRank, ranks_in};
+pub(crate) use rank::{
+    NEXT_MEDIA_TYPE, WatchlistRank, next_unwatched_media_type, ranks_in, rotating_watchlists,
+};
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
+pub(crate) use snapshot::{
+    ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate, summaries_by_ids,
+};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,

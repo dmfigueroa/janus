@@ -1,5 +1,5 @@
 use super::storage::{bump_revision, immediate, next_rotation_position, update_watchlists};
-use super::{ItemOrderMode, Watchlists};
+use super::{ItemOrderMode, WatchlistItem, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
     ColumnTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
@@ -41,9 +41,18 @@ pub struct CardReceipt {
     pub applied_position: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An applied rotation with the item it acted on, as offered, and the
+/// watchlist's name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RotatedCard {
+    pub receipt: CardReceipt,
+    pub item: Box<WatchlistItem>,
+    pub watchlist_name: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum RotateOutcome {
-    Applied(CardReceipt),
+    Applied(RotatedCard),
     Inactive,
     Stale,
 }
@@ -161,21 +170,18 @@ impl Watchlists {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Inactive);
         }
-        let next_id = mode
+        let next = mode
             .apply_order(
                 watchlist_items::Entity::find()
-                    .select_only()
-                    .column(watchlist_items::Column::Id)
                     .filter(watchlist_items::Column::WatchlistId.eq(command.watchlist_id))
                     .filter(watchlist_items::Column::IsWatched.eq(false)),
             )
-            .into_tuple::<i64>()
             .one(&transaction)
             .await?;
-        if next_id != Some(command.item_id) {
+        let Some(item) = next.filter(|item| item.id == command.item_id) else {
             transaction.rollback().await?;
             return Ok(RotateOutcome::Stale);
-        }
+        };
         if command.action == CardAction::Watched {
             watchlist_items::Entity::update_many()
                 .col_expr(watchlist_items::Column::IsWatched, Expr::val(true))
@@ -204,7 +210,11 @@ impl Watchlists {
         };
         bump_revision(&transaction, command.watchlist_id).await?;
         transaction.commit().await?;
-        Ok(RotateOutcome::Applied(receipt))
+        Ok(RotateOutcome::Applied(RotatedCard {
+            receipt,
+            item: Box::new(item),
+            watchlist_name: updated.name,
+        }))
     }
 
     /// Restores the item and rotation position from a card receipt when nothing newer landed.
