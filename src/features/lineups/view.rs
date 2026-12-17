@@ -49,6 +49,10 @@ pub struct WatchNowView {
 impl WatchNowView {
     pub fn new(watch_now: &WatchNow) -> Self {
         match watch_now {
+            WatchNow::Empty => Self {
+                lineups: Vec::new(),
+                stage: None,
+            },
             WatchNow::Stage(staged) => Self {
                 lineups: Vec::new(),
                 stage: Some(watch_now_stage(staged)),

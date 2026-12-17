@@ -54,9 +54,6 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     Ok(read_lineup_management(lists).await?.lineups)
 }
 
-/// What Watch Now renders: the enabled lineup `selected_key` names on stage
-/// while it has eligible watchlists, otherwise the only visible lineup on
-/// stage or a picker over every visible lineup.
 pub async fn read_watch_now(
     lists: &Watchlists,
     selected_key: Option<&str>,
@@ -127,6 +124,9 @@ async fn stage_sole_or_picker<C: ConnectionTrait>(
             Some((entry, queue))
         })
         .collect::<Vec<_>>();
+    if visible.is_empty() {
+        return Ok(WatchNow::Empty);
+    }
     if let [(entry, queue)] = visible.as_slice() {
         return Ok(WatchNow::Stage(StagedLineup {
             identity: entry.identity().clone(),

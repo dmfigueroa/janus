@@ -897,6 +897,7 @@ async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64
             visible.then(|| (first(3), eligible.len())),
             "Watch Now picker disagrees with the lineup read for {reference}"
         ),
+        WatchNow::Empty => assert!(!visible, "{reference} visible on an empty Watch Now"),
     }
     eligible
 }

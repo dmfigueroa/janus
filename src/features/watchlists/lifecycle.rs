@@ -41,8 +41,6 @@ pub struct CardReceipt {
     pub applied_position: String,
 }
 
-/// An applied rotation with the item it acted on, as offered, and the
-/// watchlist's name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RotatedCard {
     pub receipt: CardReceipt,

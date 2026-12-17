@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: tools/bench-watch-now-rotate.sh <base-url> <db-path> <out-file> [item-id] [watchlist-id]
 set -euo pipefail
 
 base_url=${1:?base url}

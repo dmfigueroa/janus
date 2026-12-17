@@ -93,12 +93,11 @@ impl Lineup {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatchNow {
+    Empty,
     Stage(StagedLineup),
-    /// Empty when no lineup is visible.
     Picker(Vec<LineupPreview>),
 }
 
-/// The staged lineup with its first eligible watchlists in rotation order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StagedLineup {
     pub identity: lineups::Model,
@@ -108,8 +107,6 @@ pub struct StagedLineup {
     pub other_lineups_visible: bool,
 }
 
-/// A visible lineup's eligible watchlist count with summaries for only its
-/// first eligible watchlists, in rotation order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupPreview {
     pub identity: lineups::Model,
