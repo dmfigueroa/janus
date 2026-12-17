@@ -80,13 +80,12 @@ pub async fn read_watch_now(
     };
     let watch_now = match staged {
         Some(staged) => WatchNow::Stage(staged),
-        None => picker(&transaction, &cutoff, enabled).await?,
+        None => stage_sole_or_picker(&transaction, &cutoff, enabled).await?,
     };
     transaction.commit().await?;
     Ok(watch_now)
 }
 
-/// `selected` on stage, or `None` while it has no eligible watchlist.
 async fn stage<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
@@ -115,8 +114,7 @@ async fn stage<C: ConnectionTrait>(
     }))
 }
 
-/// The only visible lineup on stage, or a picker over every visible lineup.
-async fn picker<C: ConnectionTrait>(
+async fn stage_sole_or_picker<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
     enabled: Vec<storage::StoredLineup>,
@@ -230,7 +228,6 @@ fn by_id(summaries: &[WatchlistSummary]) -> HashMap<i64, &WatchlistSummary> {
         .collect()
 }
 
-/// Watchlist identifiers a lineup holds, in rotation order.
 struct RankedLineup {
     entry: storage::StoredLineup,
     configured: Vec<i64>,

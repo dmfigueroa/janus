@@ -26,8 +26,6 @@ impl CooldownCutoff {
         row.try_get_by_index(0).map(Self)
     }
 
-    /// Matches `watchlists` rows that are not cooling down; must stay the
-    /// negation of [`WatchlistRecord::is_cooling_down`].
     pub(crate) fn admits(&self) -> Condition {
         Condition::any()
             .add(watchlists::Column::LastWatchedAt.is_null())

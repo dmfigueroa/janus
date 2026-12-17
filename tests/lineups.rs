@@ -863,8 +863,6 @@ fn ids(summaries: &[WatchlistSummary]) -> Vec<i64> {
         .collect()
 }
 
-/// The lineup's eligible watchlist ids, after asserting that Watch Now, with
-/// the lineup selected and without a selection, shows the same queue.
 async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64> {
     let lineup = read_lineup(lists, reference).await.unwrap().unwrap();
     let eligible = ids(lineup.eligible_watchlists());

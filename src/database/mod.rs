@@ -1,7 +1,9 @@
 pub mod entities;
 mod migrate;
 
-use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement,
+};
 use std::{path::Path, time::Duration};
 
 /// Open `path`, applying v2 migrations when needed.
@@ -30,11 +32,33 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
                 .busy_timeout(Duration::from_secs(5))
         });
     let database = Database::connect(options).await?;
-    if let Err(error) = migrate::run(&database).await {
+    let setup = async {
+        enable_write_ahead_log(&database).await?;
+        migrate::run(&database).await
+    };
+    if let Err(error) = setup.await {
         database.close().await?;
         return Err(error);
     }
     Ok(database)
+}
+
+async fn enable_write_ahead_log(database: &DatabaseConnection) -> Result<(), DbErr> {
+    let mode = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA journal_mode = WAL",
+        ))
+        .await?
+        .ok_or_else(|| DbErr::Custom("PRAGMA journal_mode returned no row".into()))?
+        .try_get_by_index::<String>(0)?;
+    if mode == "wal" {
+        Ok(())
+    } else {
+        Err(DbErr::Custom(format!(
+            "SQLite journal_mode is {mode}, expected wal"
+        )))
+    }
 }
 
 fn prepare_database_file(path: &Path) -> Result<(), DbErr> {

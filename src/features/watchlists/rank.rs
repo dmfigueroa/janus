@@ -1,6 +1,3 @@
-//! Rotation ranking reads: every watchlist header with the media type of its
-//! next unwatched item, without counting or loading items.
-
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QuerySelect, QueryTrait,
     sea_query::{Alias, Expr, Query, SelectStatement, SimpleExpr},
@@ -49,8 +46,6 @@ pub(crate) async fn ranks_in<C: ConnectionTrait>(
         .collect()
 }
 
-/// Unpaused watchlists outside their cool-down: `id`, `last_watched_at`,
-/// `created_at` and [`NEXT_MEDIA_TYPE`], which is NULL once every item is watched.
 pub(crate) fn rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
     Query::select()
         .columns([
@@ -65,8 +60,6 @@ pub(crate) fn rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
         .to_owned()
 }
 
-/// Media type of the next unwatched item of the enclosing `watchlists` row,
-/// which must expose `id` and `item_order_mode`.
 pub(crate) fn next_unwatched_media_type() -> SimpleExpr {
     Expr::case(
         watchlists::Column::ItemOrderMode.eq(ItemOrderMode::Release),

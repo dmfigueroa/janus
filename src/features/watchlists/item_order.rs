@@ -48,12 +48,8 @@ impl ItemOrderMode {
         }
     }
 
-    /// Media type of the next unwatched item of the enclosing `watchlists` row.
     pub(crate) fn next_unwatched_media_type(self) -> SimpleExpr {
         match self {
-            // Release order puts undated items last, so the first dated item wins.
-            // Each half then walks `by_watchlist_release_date` and stops at its
-            // first unwatched row instead of sorting every item in the list.
             Self::Release => {
                 let release_date = || Expr::col(watchlist_items::Column::ReleaseDate);
                 let date_order = || vec![release_date(), Expr::col(watchlist_items::Column::Id)];

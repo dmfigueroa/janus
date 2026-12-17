@@ -303,7 +303,6 @@ pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
     hydrate(database, headers, &ids).await
 }
 
-/// Summaries for `ids` in that order; identifiers without a watchlist are skipped.
 pub(crate) async fn summaries_by_ids<C: ConnectionTrait>(
     database: &C,
     ids: &[i64],

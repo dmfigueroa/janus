@@ -91,8 +91,6 @@ impl Lineup {
     }
 }
 
-/// What Watch Now shows: one lineup on stage, or a picker over every visible
-/// lineup.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatchNow {
     Stage(StagedLineup),
@@ -106,7 +104,6 @@ pub struct StagedLineup {
     pub identity: lineups::Model,
     pub reference: LineupReference,
     pub next_up: Vec<WatchlistSummary>,
-    /// More eligible watchlists follow `next_up`.
     pub has_more: bool,
     pub other_lineups_visible: bool,
 }

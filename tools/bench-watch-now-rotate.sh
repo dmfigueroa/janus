@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Measure POST /watchlists/{id}/rotate (action=watched) HTMX latency.
 # Usage: tools/bench-watch-now-rotate.sh <base-url> <db-path> <out-file> [item-id] [watchlist-id]
 set -euo pipefail
 
@@ -16,8 +15,6 @@ reset_item() {
      UPDATE watchlists SET last_watched_at=NULL WHERE id=${watchlist_id};"
 }
 
-# ms= is wall time including curl process startup; curl_total= is curl's own
-# request time in seconds, without that startup.
 measure() {
   local label=$1
   shift
@@ -26,10 +23,10 @@ measure() {
   start=$(date +%s%N)
   read -r code total < <(curl -sS -o /tmp/janus-rotate-bench.body -w '%{http_code} %{time_total}\n' "$@")
   end=$(date +%s%N)
-  local ms=$(((end - start) / 1000000))
+  local wall_ms=$(((end - start) / 1000000))
   local bytes
   bytes=$(wc -c </tmp/janus-rotate-bench.body)
-  printf '%s ms=%s code=%s bytes=%s curl_total=%s\n' "$label" "$ms" "$code" "$bytes" "$total"
+  printf '%s wall_ms=%s code=%s bytes=%s curl_total_s=%s\n' "$label" "$wall_ms" "$code" "$bytes" "$total"
 }
 
 {
@@ -63,7 +60,7 @@ measure() {
   done
 } | tee "$out_file"
 
-mapfile -t times < <(awk '/^htmx ms=/{sub(/.*ms=/,""); sub(/ .*/,""); print}' "$out_file" | sort -n)
+mapfile -t times < <(awk '/^htmx wall_ms=/{sub(/.*wall_ms=/,""); sub(/ .*/,""); print}' "$out_file" | sort -n)
 count=${#times[@]}
 if ((count > 0)); then
   mid=$((count / 2))
@@ -72,8 +69,8 @@ if ((count > 0)); then
   else
     p50=${times[mid]}
   fi
-  echo "# htmx_p50_ms=${p50} range=${times[0]}..${times[count - 1]} n=${count}" | tee -a "$out_file"
-  mapfile -t totals < <(awk '/^htmx ms=/{sub(/.*curl_total=/,""); printf "%.1f\n", $1 * 1000}' "$out_file" | sort -n)
+  echo "# htmx_wall_p50_ms=${p50} range=${times[0]}..${times[count - 1]} n=${count}" | tee -a "$out_file"
+  mapfile -t totals < <(awk '/^htmx wall_ms=/{sub(/.*curl_total_s=/,""); printf "%.1f\n", $1 * 1000}' "$out_file" | sort -n)
   if ((count % 2 == 0)); then
     total_p50=$(awk -v low="${totals[mid - 1]}" -v high="${totals[mid]}" 'BEGIN{printf "%.1f", (low + high) / 2}')
   else

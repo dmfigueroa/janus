@@ -13,16 +13,12 @@ use sea_orm::{
 };
 use std::collections::HashMap;
 
-/// A lineup's eligible watchlist count and its first eligible watchlists in
-/// rotation order.
 #[derive(Default)]
 pub(super) struct RotationQueue {
     pub(super) eligible_count: usize,
     pub(super) watchlist_ids: Vec<i64>,
 }
 
-/// Queues by lineup id, each holding at most `limit` watchlist ids. Lineups
-/// without eligible watchlists are absent. Eligibility must match `rank_lineup`.
 pub(super) async fn rotation_queues<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
@@ -114,7 +110,6 @@ pub(super) async fn rotation_queues<C: ConnectionTrait>(
     Ok(queues)
 }
 
-/// The lineups whose eligible watchlists [`first_eligible`] collects.
 #[derive(Default)]
 pub(super) struct Admission {
     media_types: Vec<MediaType>,
@@ -141,9 +136,6 @@ impl<'a> FromIterator<&'a StoredLineup> for Admission {
 }
 
 impl Admission {
-    /// Matches an enclosing `watchlists` row, which must expose `id` and
-    /// `item_order_mode`, that some admitted lineup holds as eligible once it
-    /// is unpaused and outside its cool-down.
     fn holds(&self) -> Expr {
         let members = Query::select()
             .column(lineup_watchlists::Column::WatchlistId)
@@ -168,8 +160,6 @@ impl Admission {
     }
 }
 
-/// Up to `limit` ids of watchlists eligible in any `admission` lineup, in
-/// rotation order. Eligibility must match `rank_lineup`.
 pub(super) async fn first_eligible<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
@@ -212,8 +202,6 @@ pub(super) async fn first_eligible<C: ConnectionTrait>(
         .collect()
 }
 
-/// Whether any `admission` lineup has an eligible watchlist. Eligibility must
-/// match `rank_lineup`.
 pub(super) async fn any_eligible<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
