@@ -59,6 +59,7 @@ async fn shared_layout_includes_meta_description_and_icon_sprite() {
 async fn page_scripts_follow_the_markup_they_control() {
     let lists = page_html("/watchlists").await;
     let detail = page_html("/watchlists/41").await;
+    let release = page_html("/watchlists/42").await;
     let rotations = page_html("/rotations").await;
     let reorder = janus_v2::asset_url("watchlist-reorder.js").unwrap();
     let sortable = janus_v2::asset_url("vendor/Sortable.min.js").unwrap();
@@ -74,11 +75,12 @@ async fn page_scripts_follow_the_markup_they_control() {
         "{sortable} loaded on the lists page"
     );
     assert!(!detail.contains(merge), "{merge} loaded on detail page");
-    assert!(detail.contains(reorder), "{reorder} missing from {detail}");
-    assert!(
-        detail.contains(sortable),
-        "{sortable} missing from {detail}"
-    );
+    assert!(!release.contains(reorder));
+    assert!(!release.contains(sortable));
+    let (main, _) = detail.split_once("</main>").unwrap();
+    let (_, scripts) = main.split_once("<watchlist-reorder").unwrap();
+    let (_, after_sortable) = scripts.split_once(sortable).unwrap();
+    assert!(after_sortable.contains(reorder));
     assert!(
         rotations.contains(sortable),
         "{sortable} missing from {rotations}"

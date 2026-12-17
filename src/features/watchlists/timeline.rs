@@ -13,6 +13,8 @@ mod runs;
 mod watched_patch;
 mod watched_run;
 
+pub(super) const INITIAL_ROWS: usize = 25;
+
 pub use mode::{TimelineFilters, TimelineMode};
 
 use super::dialog::WatchlistForm;
@@ -118,7 +120,7 @@ impl TimelineView {
             .find(|item| !item.is_watched)
             .or_else(|| filtered.first().filter(|_| !filters.unwatched))
             .map(|item| Row::from_item(item, custom, false));
-        let chunk = chunk::window(&filtered, custom, filters.unwatched, &eager_ids, after);
+        let chunk = chunk::window(&filtered, filters.unwatched, &eager_ids, after);
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -156,10 +158,6 @@ impl TimelineView {
 
     fn mode_str(&self) -> &'static str {
         self.mode.as_str()
-    }
-
-    fn is_custom(&self) -> bool {
-        self.custom
     }
 
     fn is_reel(&self) -> bool {

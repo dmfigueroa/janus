@@ -207,6 +207,10 @@
   <div class="watchlist-queue">
     {% include "watchlist-queue-fragment.html" %}
   </div>
+  {% if view.custom %}
+    <script type="module" src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
+    <script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
+  {% endif %}
 </main>
 <span
   id="watchlist-refresh"
@@ -222,6 +226,4 @@
 {% include "item-remove-dialog.html" %} {% include "item-move-dialog.html" %}
 {% include "watchlist-delete-dialog.html" %} {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHLIST_VIEW_JS_URL }}"></script>
-<script defer src="{{ crate::assets::VENDOR_SORTABLE_MIN_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_REORDER_JS_URL }}"></script>
 {% endblock %}

@@ -33,10 +33,16 @@ pub async fn detail(
             ))?;
         return Ok(view::cookie_vary_html(html));
     }
+    let initial_rows = (!timeline_filters.mode.is_reel()
+        && timeline_filters.query.trim().is_empty()
+        && timeline_filters.focus.is_none()
+        && expand.is_none())
+    .then_some(super::super::timeline::INITIAL_ROWS as u64);
     let outcome = lists
         .detail_if_modified(
             id,
             headers.get(header::IF_NONE_MATCH),
+            initial_rows,
             |watchlist, counts, revision| {
                 detail_etag(watchlist, counts, revision, &timeline_filters, expand)
             },

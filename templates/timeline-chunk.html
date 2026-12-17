@@ -1,6 +1,9 @@
 {% let next_row = view.default_focused_row() %}
 {% let focused_id = view.focused_id() %}
 {% let run_oob = "" %}
+{% for run in view.custom_runs() %}
+  {% include "timeline-run.html" %}
+{% endfor %}
 {% for group in view.year_groups() %}
   {% if loop.first && view.continues_year %}
     <div hx-swap-oob="beforeend:.timeline-year-group:has(+ #timeline-more)">
@@ -18,18 +21,17 @@
   </div>
 {% endfor %}
 {% if let Some(after) = view.next_after %}
-  <button
-    type="button"
+  <div
     id="timeline-more"
     hx-get="/watchlists/{{view.id}}?after={{after}}&amp;query={{view.query|urlencode}}&amp;unwatched={{view.unwatched}}&amp;view={{view.mode_str()}}"
     hx-trigger="intersect, click"
     hx-include="#timeline-focus"
     hx-sync=".timeline:queue all"
-    hx-disabled-elt="this"
+    hx-disabled-elt="#timeline-more button"
     hx-swap="outerHTML"
   >
-    Load more items
-  </button>
+    <button type="button">Load more items</button>
+  </div>
 {% else if !view.is_empty() %}
   <div class="timeline-endcap">
     <span class="timeline-endcap-pill">
