@@ -33,4 +33,8 @@ impl WatchlistRecord {
                 && position > cutoff.0.as_str()
         })
     }
+
+    pub(crate) fn is_rotation_candidate(&self, cutoff: &CooldownCutoff) -> bool {
+        !self.is_paused() && !self.is_cooling_down(cutoff)
+    }
 }

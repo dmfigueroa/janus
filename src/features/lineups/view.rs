@@ -1,3 +1,4 @@
+use super::model::watch_now::PREVIEW_LIMIT;
 use super::{CustomLineup, LineupReference, WatchNowLineup};
 use crate::features::watchlists::browse::{
     BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
@@ -5,7 +6,6 @@ use crate::features::watchlists::browse::{
 use crate::features::watchlists::format::format_count;
 
 const FEATURED_LIMIT: usize = 3;
-pub(super) const UPCOMING_LIMIT: usize = 6;
 
 #[derive(Debug)]
 pub struct UpcomingChip {
@@ -118,7 +118,7 @@ fn watch_now_lineup(lineup: &WatchNowLineup) -> WatchNowLineupView {
         .first_eligible
         .iter()
         .skip(FEATURED_LIMIT)
-        .take(UPCOMING_LIMIT - FEATURED_LIMIT)
+        .take(PREVIEW_LIMIT - FEATURED_LIMIT)
         .filter_map(|summary| {
             let next_item = summary.stats.next_unwatched.as_ref()?;
             Some(UpcomingChip {
@@ -128,7 +128,7 @@ fn watch_now_lineup(lineup: &WatchNowLineup) -> WatchNowLineupView {
         })
         .collect();
     let is_custom = custom_href.is_some();
-    let show_view_all = is_custom && eligible_count > UPCOMING_LIMIT;
+    let show_view_all = is_custom && eligible_count > PREVIEW_LIMIT;
     WatchNowLineupView {
         key,
         name: lineup.name.clone(),

@@ -17,7 +17,8 @@ pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, SkipOutcome, UndoOutcome,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
+pub(crate) use rotation_ready::{ReadyWatchlists, ready_ids_among, ready_watchlists};
+pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
@@ -35,6 +36,7 @@ mod field_patch;
 mod item_order;
 pub mod merge;
 mod remove;
+mod rotation_ready;
 mod snapshot;
 pub(crate) mod storage;
 mod summary;
