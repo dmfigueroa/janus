@@ -91,11 +91,6 @@ pub struct BrowseView {
 }
 
 impl BrowseView {
-    /// Pages the home rotation, or a flat search, at 50 lists.
-    ///
-    /// A home cursor counts rotation lists only. Collapsible sections carry counts
-    /// and no cards. A search cursor counts the flat match list.
-    ///
     /// # Errors
     ///
     /// Returns [`BrowseError::InvalidCursor`] when a cursor was made for another

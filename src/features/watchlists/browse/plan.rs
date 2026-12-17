@@ -47,13 +47,22 @@ pub(super) struct PlannedBrowse {
     is_search: bool,
 }
 
-struct PlannedSection {
-    title: Option<&'static str>,
-    key: &'static str,
-    collapsible: bool,
-    create_tile: bool,
-    card_count: usize,
+enum PlannedSection {
+    Loaded {
+        title: Option<&'static str>,
+        create_tile: bool,
+        card_count: usize,
+    },
+    Deferred {
+        title: &'static str,
+        key: &'static str,
+        card_count: usize,
+    },
 }
+
+struct RotationCursorOffset(usize);
+
+struct SearchCursorOffset(usize);
 
 impl PlannedBrowse {
     pub(super) fn finish(self, summaries: &[WatchlistSummary]) -> BrowseView {
@@ -77,16 +86,30 @@ impl PlannedBrowse {
         let mut sections = self
             .sections
             .into_iter()
-            .map(|section| BrowseSection {
-                title: section.title,
-                key: section.key,
-                collapsible: section.collapsible,
-                create_tile: section.create_tile,
-                card_count: section.card_count,
-                cards: if section.collapsible {
-                    Vec::new()
-                } else {
-                    std::mem::take(&mut cards)
+            .map(|section| match section {
+                PlannedSection::Loaded {
+                    title,
+                    create_tile,
+                    card_count,
+                } => BrowseSection {
+                    title,
+                    key: "",
+                    collapsible: false,
+                    create_tile,
+                    card_count,
+                    cards: std::mem::take(&mut cards),
+                },
+                PlannedSection::Deferred {
+                    title,
+                    key,
+                    card_count,
+                } => BrowseSection {
+                    title: Some(title),
+                    key,
+                    collapsible: true,
+                    create_tile: false,
+                    card_count,
+                    cards: Vec::new(),
                 },
             })
             .collect::<Vec<_>>();
@@ -168,14 +191,12 @@ fn search_plan(
         .collect::<Vec<_>>();
     ordered.sort_by(|left, right| left.record.compare_recency(right.record));
     let total_matches = ordered.len();
-    let (card_ids, next_offset) = page(&ordered, offset);
+    let (card_ids, next_offset) = page_search(&ordered, SearchCursorOffset(offset));
     let search = Some(search);
     let next_cursor = next_offset.map(|next| encode(next, &search)).transpose()?;
     let sections = (!card_ids.is_empty())
-        .then_some(PlannedSection {
+        .then_some(PlannedSection::Loaded {
             title: None,
-            key: "",
-            collapsible: false,
             create_tile: true,
             card_count: total_matches,
         })
@@ -217,10 +238,8 @@ pub(super) fn home_page(
 }
 
 fn home_sections(census: &HomeCensus) -> Vec<PlannedSection> {
-    let mut sections = vec![PlannedSection {
+    let mut sections = vec![PlannedSection::Loaded {
         title: Some("Watchlists"),
-        key: "",
-        collapsible: false,
         create_tile: true,
         card_count: census.rotation,
     }];
@@ -230,11 +249,9 @@ fn home_sections(census: &HomeCensus) -> Vec<PlannedSection> {
         ("Paused", WatchlistLifecycle::PAUSED, census.paused),
     ] {
         if count > 0 {
-            sections.push(PlannedSection {
-                title: Some(title),
+            sections.push(PlannedSection::Deferred {
+                title,
                 key,
-                collapsible: true,
-                create_tile: false,
                 card_count: count,
             });
         }
@@ -262,7 +279,7 @@ fn home_plan(
         }
     }
     rotation.sort_by(|left, right| left.record.compare_recency(right.record));
-    let (card_ids, next_offset) = page(&rotation, offset);
+    let (card_ids, next_offset) = page_rotation(&rotation, RotationCursorOffset(offset));
     let next_cursor = next_offset.map(|next| encode(next, &None)).transpose()?;
     Ok(home_page(
         HomeCensus {
@@ -279,7 +296,21 @@ fn home_plan(
     ))
 }
 
-fn page(ordered: &[&BrowseRow<'_>], offset: usize) -> (Vec<i64>, Option<usize>) {
+fn page_rotation(
+    rotation: &[&BrowseRow<'_>],
+    offset: RotationCursorOffset,
+) -> (Vec<i64>, Option<usize>) {
+    page_ids(rotation, offset.0)
+}
+
+fn page_search(
+    matches: &[&BrowseRow<'_>],
+    offset: SearchCursorOffset,
+) -> (Vec<i64>, Option<usize>) {
+    page_ids(matches, offset.0)
+}
+
+fn page_ids(ordered: &[&BrowseRow<'_>], offset: usize) -> (Vec<i64>, Option<usize>) {
     let next = offset.saturating_add(PAGE_SIZE);
     let card_ids = ordered
         .iter()
