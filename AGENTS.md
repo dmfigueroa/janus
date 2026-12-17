@@ -57,6 +57,7 @@ Agents should commit and push work frequently without explicit user request, and
 - Parameter and variable names should be readable without domain context (`item` is fine in a watchlist context; `tx` is not).
 - Prefer verbs that match the return type (`load` → owned value, `try_…` → `Option`, `has_…` → `bool`, `select_…` → query builder). Prefer not encoding alternate outcomes in one name (`stage_sole_or_picker`).
 - When a function's whole job is producing one type, put that load on the type (`WatchNow::load`). Do not force every read onto an enum; inputs stay free functions or inherent methods on their natural owners (`CooldownCutoff::read`, `summaries_by_ids`).
+- Feature `model` modules hold domain types for user-facing or feature concepts (`WatchNow`, `RotationQueue`, `Admission`), not only SeaORM entities. Persistence shapes stay in `storage` / `entities`; SQL load impls can live in a sibling module.
 
 ## GitHub & Task Clarity
 

@@ -1,4 +1,4 @@
-use super::SystemLineupKey;
+use super::model::{Admission, RotationQueue, SystemLineupKey};
 use super::storage::StoredLineup;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
 use crate::features::watchlists::{
@@ -13,12 +13,6 @@ use sea_orm::{
     },
 };
 use std::collections::HashMap;
-
-#[derive(Default)]
-pub(super) struct RotationQueue {
-    pub(super) eligible_count: usize,
-    pub(super) watchlist_ids: Vec<i64>,
-}
 
 impl RotationQueue {
     pub(super) async fn load_all<C: ConnectionTrait>(
@@ -152,12 +146,6 @@ fn collect_queues(rows: Vec<QueryResult>) -> Result<HashMap<i64, RotationQueue>,
         queue.watchlist_ids.push(row.try_get("", "watchlist_id")?);
     }
     Ok(queues)
-}
-
-#[derive(Default)]
-pub(super) struct Admission {
-    media_types: Vec<MediaType>,
-    custom_lineup_ids: Vec<i64>,
 }
 
 impl<'a> FromIterator<&'a StoredLineup> for Admission {

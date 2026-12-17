@@ -1,7 +1,7 @@
-use super::model::{LineupPreview, StagedLineup, WatchNow};
+use super::model::{Admission, LineupPreview, RotationQueue, StagedLineup, WatchNow};
+use super::storage;
 use super::storage::StoredLineup;
 use super::view::{self, watch_now_key};
-use super::{queue, storage};
 use crate::features::watchlists::{CooldownCutoff, Watchlists, summaries_by_ids};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::HashMap;
@@ -41,8 +41,7 @@ impl WatchNow {
         cutoff: &CooldownCutoff,
         enabled: Vec<StoredLineup>,
     ) -> Result<Self, DbErr> {
-        let mut queues =
-            queue::RotationQueue::load_all(database, cutoff, view::UPCOMING_LIMIT).await?;
+        let mut queues = RotationQueue::load_all(database, cutoff, view::UPCOMING_LIMIT).await?;
         let mut visible = enabled
             .into_iter()
             .filter_map(|entry| {
@@ -111,7 +110,7 @@ impl StagedLineup {
         enabled: &[StoredLineup],
         selected: &StoredLineup,
     ) -> Result<Option<Self>, DbErr> {
-        let admission: queue::Admission = std::iter::once(selected).collect();
+        let admission: Admission = std::iter::once(selected).collect();
         let mut ids = admission
             .load_next_ids(database, cutoff, view::UPCOMING_LIMIT + 1)
             .await?;
@@ -120,7 +119,7 @@ impl StagedLineup {
         }
         let has_more = ids.len() > view::UPCOMING_LIMIT;
         ids.truncate(view::UPCOMING_LIMIT);
-        let others: queue::Admission = enabled
+        let others: Admission = enabled
             .iter()
             .filter(|entry| entry.identity().id != selected.identity().id)
             .collect();

@@ -1,5 +1,5 @@
 use crate::database::entities::lineups;
-use crate::features::watchlists::WatchlistSummary;
+use crate::features::watchlists::{MediaType, WatchlistSummary};
 use std::{fmt, str::FromStr};
 
 pub use crate::database::entities::system_lineup_key::SystemLineupKey;
@@ -119,4 +119,16 @@ pub struct LineupPreview {
 pub struct LineupManagementData {
     pub lineups: Vec<Lineup>,
     pub watchlists: Vec<WatchlistSummary>,
+}
+
+#[derive(Default, Debug)]
+pub(super) struct RotationQueue {
+    pub(super) eligible_count: usize,
+    pub(super) watchlist_ids: Vec<i64>,
+}
+
+#[derive(Default, Debug)]
+pub(super) struct Admission {
+    pub(super) media_types: Vec<MediaType>,
+    pub(super) custom_lineup_ids: Vec<i64>,
 }
