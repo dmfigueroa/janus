@@ -102,7 +102,6 @@ impl InvalidationHub {
             state.recent.pop_front();
         }
         state.published = id.get();
-        drop(state);
         let _ = self.inner.live.send(event);
         Some(id)
     }

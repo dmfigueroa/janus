@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, "..");
 const htmxSource = fs.readFileSync(path.join(root, "static/vendor/htmx.min.js"), "utf8");
 const markup = `<!doctype html><html><head><meta name="htmx-config" content='{"disableInheritance":true}' /></head><body>
   <div id="watch-now">stale</div>
+  <dialog id="edit"></dialog>
   <span id="watch-now-refresh" hidden hx-get="/watch-now" hx-trigger="live-invalidate from:body" hx-target="#watch-now" hx-swap="outerHTML"></span>
 </body></html>`;
 
@@ -139,6 +140,7 @@ test("a refresh frame, persisted pageshow, visible document, and resume re-get a
 
     session.window.dispatchEvent(pageShow(session.window, true));
     await waitForHits(session.hits, 2);
+    assert.equal(session.sources.length, 2);
     assert.equal(session.sources.at(-1).url, "/sync?last=4");
 
     session.setVisibility("hidden");
@@ -149,14 +151,34 @@ test("a refresh frame, persisted pageshow, visible document, and resume re-get a
     session.setVisibility("visible");
     session.window.document.dispatchEvent(new session.window.Event("visibilitychange"));
     await waitForHits(session.hits, 3);
+    assert.equal(session.sources.length, 2);
 
     session.window.document.dispatchEvent(new session.window.Event("resume"));
     await waitForHits(session.hits, 4);
+    assert.equal(session.sources.length, 3);
 
     session.window.dispatchEvent(pageShow(session.window, false));
     await new Promise((resolve) => setTimeout(resolve, 40));
     assert.equal(session.hits.length, 4);
     assert.equal(session.sources.at(-1).readyState, 1);
+  } finally {
+    session.close();
+  }
+});
+
+test("an open dialog delays the refresh until every dialog is closed", async () => {
+  const session = await start();
+  try {
+    const dialog = session.window.document.querySelector("dialog");
+    dialog.setAttribute("open", "");
+    session.sources[0].emit("invalidate", '{"id":4,"scopes":[]}', "4");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(session.hits.length, 0);
+    dialog.removeAttribute("open");
+    dialog.dispatchEvent(new session.window.Event("close"));
+    await waitForHits(session.hits, 1);
+    await waitForFresh(session.window);
+    assert.equal(session.window.document.getElementById("watch-now").textContent, "fresh");
   } finally {
     session.close();
   }

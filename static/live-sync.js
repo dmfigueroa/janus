@@ -5,9 +5,26 @@ let source = null;
 let streamController = null;
 let lastEventId = "";
 let revalidateQueued = false;
+let refreshWhileEditing = false;
+
+function pageIsEditing() {
+  return document.querySelector("dialog[open]") !== null;
+}
 
 function dispatchInvalidation(detail) {
+  if (pageIsEditing()) {
+    refreshWhileEditing = true;
+    return;
+  }
   document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail }));
+}
+
+function onDialogClose() {
+  if (pageIsEditing() || !refreshWhileEditing) return;
+  refreshWhileEditing = false;
+  document.body.dispatchEvent(
+    new CustomEvent("live-invalidate", { bubbles: true, detail: { full: true } }),
+  );
 }
 
 // EventSource sends Last-Event-ID only when the browser reconnects this same stream.
@@ -84,6 +101,7 @@ function onResume() {
   reopen();
 }
 
+document.addEventListener("close", onDialogClose, { signal, capture: true });
 document.addEventListener("visibilitychange", onVisible, { signal });
 window.addEventListener("pageshow", onPageShow, { signal });
 document.addEventListener("resume", onResume, { signal });
