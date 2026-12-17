@@ -258,7 +258,7 @@ impl Admission {
         ] {
             select.order_by((watchlists::Entity, column), Order::Asc);
         }
-        select.to_owned().with(Query::with().cte(cte).to_owned())
+        select.clone().with(Query::with().cte(cte).to_owned())
     }
 
     fn holds(&self) -> Expr {

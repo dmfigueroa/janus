@@ -20,6 +20,7 @@ use crate::features::watchlists::{
     CooldownCutoff, WatchlistRank, WatchlistSummary, Watchlists, all_summaries_in, compare_recency,
     hydrate,
 };
+use model::ranked::RankedLineup;
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
@@ -106,85 +107,5 @@ fn by_id(summaries: &[WatchlistSummary]) -> HashMap<i64, &WatchlistSummary> {
     summaries
         .iter()
         .map(|summary| (summary.watchlist.id, summary))
-        .collect()
-}
-
-struct RankedLineup {
-    entry: storage::StoredLineup,
-    configured: Vec<i64>,
-    eligible: Vec<i64>,
-}
-
-impl RankedLineup {
-    fn build(
-        entry: storage::StoredLineup,
-        ranks: &[WatchlistRank],
-        memberships: &HashMap<i64, HashSet<i64>>,
-        cutoff: &CooldownCutoff,
-    ) -> Self {
-        let rotating = ranks.iter().filter(|rank| {
-            rank.next_media_type.is_some()
-                && !rank.watchlist.is_paused()
-                && !rank.watchlist.is_cooling_down(cutoff)
-        });
-        let (configured, eligible) = match &entry {
-            storage::StoredLineup::System { system_key, .. } => {
-                let eligible = rotating
-                    .filter(|rank| {
-                        rank.next_media_type.is_some_and(|media_type| {
-                            SystemLineupKey::for_media_type(media_type) == *system_key
-                        })
-                    })
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                (Vec::new(), eligible)
-            }
-            storage::StoredLineup::Custom { identity } => {
-                let members = memberships.get(&identity.id);
-                let is_member = |rank: &&WatchlistRank| {
-                    members.is_some_and(|members| members.contains(&rank.watchlist.id))
-                };
-                let configured = ranks
-                    .iter()
-                    .filter(is_member)
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                let eligible = rotating
-                    .filter(is_member)
-                    .map(|rank| rank.watchlist.id)
-                    .collect();
-                (configured, eligible)
-            }
-        };
-        Self {
-            entry,
-            configured,
-            eligible,
-        }
-    }
-
-    fn into_lineup(self, summaries: &HashMap<i64, &WatchlistSummary>) -> Lineup {
-        let eligible_watchlists = pick(&self.eligible, summaries);
-        match self.entry {
-            storage::StoredLineup::System {
-                identity,
-                system_key,
-            } => Lineup::System(SystemLineup {
-                identity,
-                system_key,
-                eligible_watchlists,
-            }),
-            storage::StoredLineup::Custom { identity } => Lineup::Custom(CustomLineup {
-                identity,
-                configured_watchlists: pick(&self.configured, summaries),
-                eligible_watchlists,
-            }),
-        }
-    }
-}
-
-fn pick(ids: &[i64], summaries: &HashMap<i64, &WatchlistSummary>) -> Vec<WatchlistSummary> {
-    ids.iter()
-        .filter_map(|id| summaries.get(id).map(|summary| (*summary).clone()))
         .collect()
 }

@@ -1,3 +1,4 @@
+pub(super) mod ranked;
 pub(super) mod rotation;
 pub(super) mod watch_now;
 
