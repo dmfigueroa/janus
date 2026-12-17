@@ -66,20 +66,13 @@ pub(crate) fn immediate() -> TransactionOptions {
 
 pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
 
-// v1 binds new watchlists to the back of the global rotation with the same
-// millisecond-monotonic timestamp expression used for watched/skipped lists.
-pub(super) fn next_rotation_position() -> SimpleExpr {
-    let max_watched = Query::select()
-        .expr(Func::max(
-            Func::cust("julianday").arg(Expr::col(watchlists::Column::LastWatchedAt)),
-        ))
+fn monotonic_stamp(column_expr: SimpleExpr) -> SimpleExpr {
+    let latest = Query::select()
+        .expr(Func::max(Func::cust("julianday").arg(column_expr)))
         .from(watchlists::Entity)
         .to_owned();
     let next_slot = SimpleExpr::from(Func::coalesce([
-        SimpleExpr::SubQuery(
-            None,
-            Box::new(SubQueryStatement::SelectStatement(max_watched)),
-        ),
+        SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(latest))),
         Expr::val(0),
     ]))
     .add(Expr::val(1.0_f64).div(Expr::val(86_400_000.0_f64)));
@@ -90,6 +83,12 @@ pub(super) fn next_rotation_position() -> SimpleExpr {
         .arg(ROTATION_STAMP_FORMAT)
         .arg(max_day)
         .into()
+}
+
+// v1 binds new watchlists to the back of the global rotation with the same
+// millisecond-monotonic timestamp expression used for watched/skipped lists.
+pub(super) fn next_rotation_position() -> SimpleExpr {
+    monotonic_stamp(Expr::col(watchlists::Column::LastWatchedAt))
 }
 
 pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(
@@ -112,11 +111,15 @@ pub(super) async fn stamp_last_added(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
+    let next_stamp = monotonic_stamp(
+        Func::coalesce([
+            Expr::col(watchlists::Column::LastItemAddedAt),
+            Expr::col(watchlists::Column::CreatedAt),
+        ])
+        .into(),
+    );
     update_watchlists()
-        .col_expr(
-            watchlists::Column::LastItemAddedAt,
-            Expr::current_timestamp(),
-        )
+        .col_expr(watchlists::Column::LastItemAddedAt, next_stamp)
         .filter(watchlists::Column::Id.eq(watchlist_id))
         .exec(transaction)
         .await?;

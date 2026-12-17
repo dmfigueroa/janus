@@ -28,10 +28,18 @@ function searchPage() {
           <input id="custom-item-year" name="year" type="text" value="" />
           <p id="custom-item-year-error" class="form-error" role="alert"></p>
           <textarea id="custom-item-overview" name="overview"></textarea>
+          <div id="custom-watchlist-options" role="radiogroup">
+            <label><input type="radio" name="watchlistId" value="42" data-order="release" data-anticipated required checked />Release Queue</label>
+            <label><input type="radio" name="watchlistId" value="41" data-order="custom" required />Custom Queue</label>
+          </div>
+          <fieldset id="custom-item-insertion">
+            <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
+            <label><input type="radio" name="insertionPosition" value="end" checked /> End</label>
+          </fieldset>
           <p id="custom-item-form-error" class="form-error" role="alert"></p>
-          <span id="custom-item-pending" class="htmx-indicator" role="status">Creating…</span>
+          <span id="custom-item-pending" class="htmx-indicator" role="status">Adding…</span>
           <button type="button" commandfor="custom-item-dialog" command="request-close">Cancel</button>
-          <button type="submit">Create item</button>
+          <button type="submit">Add item</button>
         </form>
       </dialog>
     </div>
@@ -47,12 +55,12 @@ function detailFragment() {
       <form id="search-add-form" class="search-add-form" hx-post="/search/add">
         <input id="search-watchlist-input" type="search" name="q" form="search-watchlist-filter" value="" />
         <div id="search-watchlist-options" role="radiogroup">
-          <label><input type="radio" name="watchlistId" value="42" data-order="release" required />Release Queue</label>
+          <label><input type="radio" name="watchlistId" value="42" data-order="release" data-anticipated required checked />Release Queue</label>
           <label><input type="radio" name="watchlistId" value="41" data-order="custom" required />Custom Queue</label>
         </div>
         <fieldset id="search-insertion">
           <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
-          <label><input type="radio" name="insertionPosition" value="end" /> End</label>
+          <label><input type="radio" name="insertionPosition" value="end" checked /> End</label>
         </fieldset>
         <button type="submit" class="search-add-submit">Add</button>
       </form>
@@ -113,28 +121,34 @@ test("validation swap keeps dialog open and focuses invalid year", () => {
   dom.window.close();
 });
 
-test("creating a custom item hands off via dialog-close and dialog-open and restores opener focus", () => {
+test("creating a custom item closes directly without a second dialog and restores opener focus", () => {
   const { dom, window, click, emit } = openPage();
   const opener = window.document.getElementById("open-custom");
   opener.focus();
   click(opener);
 
+  const customForm = window.document.getElementById("custom-item-form");
+  window.document.getElementById("custom-item-title").value = "Local Screening";
+  assert.equal(customForm.checkValidity(), true);
+
+  emit("dialog-close", { value: "#custom-item-dialog" });
+  assert.equal(window.document.getElementById("custom-item-dialog").open, false);
+  assert.equal(window.document.getElementById("search-dialog").open, false);
+  assert.equal(window.document.activeElement.id, "open-custom");
+  dom.window.close();
+});
+
+test("search detail opens with anticipated watchlist already valid for immediate submit", () => {
+  const { dom, window, emit } = openPage();
   const searchDialog = window.document.getElementById("search-dialog");
   searchDialog.innerHTML = detailFragment();
-  emit("dialog-close", { value: "#custom-item-dialog" });
   emit("dialog-open", { value: "#search-dialog" });
 
-  assert.equal(window.document.getElementById("custom-item-dialog").open, false);
   assert.equal(searchDialog.open, true);
-  assert.equal(window.document.activeElement.className, "dialog-close");
-  assert.equal(window.document.getElementById("search-add-form").checkValidity(), false);
-
-  window.document.querySelector('input[name="watchlistId"][value="41"]').checked = true;
   assert.equal(window.document.getElementById("search-add-form").checkValidity(), true);
 
   emit("dialog-close", { value: "#search-dialog" });
   assert.equal(searchDialog.open, false);
-  assert.equal(window.document.activeElement.id, "open-custom");
   dom.window.close();
 });
 
@@ -154,10 +168,11 @@ test("in-flight htmx-request blocks cancel on custom item dialog", () => {
   dom.window.close();
 });
 
-test("search detail template uses server-searchable radio list and CSS :has() without search-dialog.js", () => {
+test("search detail template uses collapsible disclosure, server-searchable radio list, and CSS :has() without search-dialog.js", () => {
   const detail = fs.readFileSync(path.join(root, "templates/search-detail.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "static/search.css"), "utf8");
-  assert.ok(detail.includes('hx-get="/search/watchlists"'));
+  assert.ok(detail.includes('class="search-watchlist-picker"'));
+  assert.ok(detail.includes('hx-get="/search/watchlists'));
   assert.ok(detail.includes('form="search-watchlist-filter"'));
   assert.ok(css.includes('input[name="watchlistId"][data-order="custom"]:checked'));
   assert.ok(!fs.existsSync(path.join(root, "static/search-dialog.js")));

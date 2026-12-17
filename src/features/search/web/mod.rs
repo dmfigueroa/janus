@@ -1,29 +1,29 @@
+mod custom;
 mod form;
 mod json;
 mod respond;
 mod view;
 mod watchlists;
 
+pub(crate) use custom::{custom_form, submit_custom_item};
 pub(crate) use watchlists::watchlists;
 
-use form::{
-    AddForm, normalize_creatable_media_type, parse_addition, parse_custom_web_addition, validation,
-};
+use form::{AddForm, deserialize_optional_i64, parse_addition, parse_custom_web_addition};
 use json::search_json;
-use respond::{add_response, render, render_status, vary};
+use respond::{add_response, render, render_open_dialog, resolve_scoped_context, vary};
 use view::{
-    CustomFormView, CustomItemFormTemplate, SearchDetail, SearchPage, SearchResults, SearchScreen,
-    detail_json, detail_view, search_view,
+    CustomFormView, SearchDetail, SearchPage, SearchResults, SearchScreen, detail_json,
+    detail_view, search_view,
 };
 
-use crate::features::watchlists::addition::{add_custom_item, add_provider_media, new_custom_id};
-use crate::features::watchlists::{ItemTitle, ReleaseDate};
+use crate::features::search::destination::{find_choice, last_added_choices};
+use crate::features::watchlists::addition::{add_custom_item, add_provider_media};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use crate::{AppState, features::search};
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use search::SearchableMediaType;
@@ -37,44 +37,35 @@ pub(crate) struct SearchQuery {
     media_type: String,
     #[serde(default)]
     page: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_optional_i64")]
+    watchlist: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DetailQuery {
     #[serde(default)]
-    provider: String,
+    pub(super) provider: String,
     #[serde(default)]
-    provider_id: String,
+    pub(super) provider_id: String,
     #[serde(default)]
-    media_type: String,
+    pub(super) media_type: String,
     #[serde(default)]
-    title: String,
+    pub(super) title: String,
     #[serde(default)]
-    year: String,
+    pub(super) year: String,
     #[serde(default)]
-    release_date: String,
+    pub(super) release_date: String,
     #[serde(default)]
-    overview: String,
+    pub(super) overview: String,
     #[serde(default)]
-    poster: String,
+    pub(super) poster: String,
     #[serde(default)]
-    backdrop: String,
+    pub(super) backdrop: String,
     #[serde(default)]
-    rating: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CustomItemFormInput {
-    #[serde(default)]
-    title: String,
-    #[serde(default)]
-    media_type: String,
-    #[serde(default)]
-    year: String,
-    #[serde(default)]
-    overview: String,
+    pub(super) rating: String,
+    #[serde(default, deserialize_with = "deserialize_optional_i64")]
+    pub(super) watchlist: Option<i64>,
 }
 
 pub(crate) async fn search(
@@ -87,34 +78,44 @@ pub(crate) async fn search(
         SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let page = query.page.unwrap_or(1);
     let outcome = search::search_media(&state.providers, &query.query, media_type, page).await;
-    let view = search_view(query.query.trim(), media_type, &outcome);
-    let custom_form = CustomFormView::default();
-    match format.representation() {
-        Representation::Json => vary(format, Json(search_json(&outcome)).into_response()),
-        Representation::Page => render(
+    let representation = format.representation();
+    if representation == Representation::Json {
+        return vary(format, Json(search_json(&outcome)).into_response());
+    }
+    let watchlists = state
+        .lists
+        .records()
+        .await
+        .map(|records| last_added_choices(&records))
+        .unwrap_or_default();
+    let active_watchlist = find_choice(&watchlists, query.watchlist).cloned();
+    let view = search_view(query.query.trim(), media_type, &outcome, active_watchlist);
+    let custom_form =
+        CustomFormView::for_context(query.query.trim(), media_type, watchlists, query.watchlist);
+    if representation == Representation::Page {
+        return render(
             format,
             SearchPage {
                 view: &view,
                 custom_form: &custom_form,
                 nav: crate::features::PrimaryNav::search(),
             },
-        ),
-        Representation::Html
-            if headers
-                .get("hx-target")
-                .and_then(|value| value.to_str().ok())
-                == Some("search-screen") =>
-        {
-            render(
-                format,
-                SearchScreen {
-                    view: &view,
-                    custom_form: &custom_form,
-                },
-            )
-        }
-        Representation::Html => render(format, SearchResults { view: &view }),
+        );
     }
+    if headers
+        .get("hx-target")
+        .and_then(|value| value.to_str().ok())
+        == Some("search-screen")
+    {
+        return render(
+            format,
+            SearchScreen {
+                view: &view,
+                custom_form: &custom_form,
+            },
+        );
+    }
+    render(format, SearchResults { view: &view })
 }
 
 pub(crate) async fn detail(
@@ -145,163 +146,36 @@ pub(crate) async fn detail(
     let view = detail_view(&query, &summaries);
     match format.representation() {
         Representation::Json => vary(format, Json(detail_json(&view)).into_response()),
-        Representation::Page | Representation::Html => render(format, SearchDetail { view: &view }),
-    }
-}
-
-fn custom_form_error(
-    format: ResponseFormat,
-    input: CustomItemFormInput,
-    media_type: &str,
-    field_error: (&str, &str, &str),
-    json_message: &str,
-) -> Response {
-    if format.representation() == Representation::Json {
-        return add_response(format, &validation(json_message));
-    }
-    let form = CustomFormView {
-        title: input.title,
-        media_type: media_type.to_owned(),
-        year: input.year,
-        overview: input.overview,
-        title_error: field_error.0.to_owned(),
-        year_error: field_error.1.to_owned(),
-        form_error: field_error.2.to_owned(),
-    };
-    render(format, CustomItemFormTemplate { custom_form: &form })
-}
-
-pub(crate) async fn prepare_custom_item(
-    State(state): State<AppState>,
-    format: ResponseFormat,
-    FormOrJson(input): FormOrJson<CustomItemFormInput>,
-) -> Response {
-    let Some(media_type) = normalize_creatable_media_type(&input.media_type) else {
-        return custom_form_error(
-            format,
-            input,
-            "movie",
-            ("", "", "Invalid media type."),
-            "Invalid custom item.",
-        );
-    };
-    let title = match ItemTitle::parse(&input.title) {
-        Ok(title) => title,
-        Err(error) => {
-            return custom_form_error(
-                format,
-                input,
-                media_type,
-                (error.message(), "", ""),
-                error.message(),
-            );
+        Representation::Page => render(format, SearchDetail { view: &view }),
+        Representation::Html => {
+            render_open_dialog(format, SearchDetail { view: &view }, "#search-dialog")
         }
-    };
-    let trimmed_year = input.year.trim();
-    let release_date = if trimmed_year.is_empty() {
-        None
-    } else {
-        match ReleaseDate::parse(trimmed_year) {
-            Ok(date) => Some(date),
-            Err(error) => {
-                return custom_form_error(
-                    format,
-                    input,
-                    media_type,
-                    ("", error.message(), ""),
-                    error.message(),
-                );
-            }
-        }
-    };
-    let summaries = match state.lists.all_summaries().await {
-        Ok(summaries) => summaries,
-        Err(error) => {
-            eprintln!("Custom item watchlist load failed: {error}");
-            if format.representation() == Representation::Json {
-                return vary(
-                    format,
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Unable to load watchlists. Please try again.",
-                    )
-                        .into_response(),
-                );
-            }
-            let form = CustomFormView {
-                title: input.title,
-                media_type: media_type.to_owned(),
-                year: input.year,
-                overview: input.overview,
-                form_error: "Unable to create custom item. Please try again.".to_owned(),
-                ..CustomFormView::default()
-            };
-            return render_status(
-                format,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                CustomItemFormTemplate { custom_form: &form },
-            );
-        }
-    };
-    let release_date_text = release_date
-        .as_ref()
-        .map(|date| date.as_str().to_owned())
-        .unwrap_or_default();
-    let display_year = release_date
-        .as_ref()
-        .map(|date| date.as_str()[..4].to_owned())
-        .unwrap_or_default();
-    let detail_query = DetailQuery {
-        provider: "custom".to_owned(),
-        provider_id: new_custom_id(),
-        media_type: media_type.to_owned(),
-        title: title.into_inner(),
-        year: display_year,
-        release_date: release_date_text,
-        overview: input.overview.trim().to_owned(),
-        poster: String::new(),
-        backdrop: String::new(),
-        rating: String::new(),
-    };
-    let view = detail_view(&detail_query, &summaries);
-    if format.representation() == Representation::Json {
-        return vary(format, Json(detail_json(&view)).into_response());
     }
-    let mut response = render(format, SearchDetail { view: &view });
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-retarget"),
-        HeaderValue::from_static("#search-dialog"),
-    );
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-reswap"),
-        HeaderValue::from_static("innerHTML"),
-    );
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-trigger"),
-        HeaderValue::from_static(
-            "{\"custom-item-created\":{},\"dialog-close\":\"#custom-item-dialog\",\"dialog-open\":\"#search-dialog\"}",
-        ),
-    );
-    response
 }
 
 pub(crate) async fn add(
     State(state): State<AppState>,
     format: ResponseFormat,
+    headers: HeaderMap,
     FormOrJson(form): FormOrJson<AddForm>,
 ) -> Response {
-    if form.provider == "custom" {
-        let addition = match parse_custom_web_addition(form) {
-            Ok(addition) => addition,
-            Err(result) => return add_response(format, &result),
-        };
-        let result = add_custom_item(&state.lists, &addition).await;
-        return add_response(format, &result);
-    }
-    let addition = match parse_addition(form) {
-        Ok(addition) => addition,
-        Err(result) => return add_response(format, &result),
+    let quick_add = form.quick_add;
+    let watchlist_id = form.watchlist_id;
+    let result = if form.provider == "custom" {
+        match parse_custom_web_addition(form) {
+            Ok(addition) => add_custom_item(&state.lists, &addition).await,
+            Err(result) => result,
+        }
+    } else {
+        match parse_addition(form) {
+            Ok(addition) => add_provider_media(&state.lists, &state.providers, &addition).await,
+            Err(result) => result,
+        }
     };
-    let result = add_provider_media(&state.lists, &state.providers, &addition).await;
-    add_response(format, &result)
+    let scoped = if result.success() && format.representation() != Representation::Json {
+        resolve_scoped_context(&state, &headers, watchlist_id).await
+    } else {
+        None
+    };
+    add_response(format, &result, quick_add, watchlist_id, scoped.as_ref())
 }

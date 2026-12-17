@@ -1,5 +1,5 @@
 use super::super::DetailQuery;
-use crate::features::search::destination::{ListChoice, last_added_choices};
+use crate::features::search::destination::{ListChoice, anticipated_choice, last_added_choices};
 use crate::features::watchlists::WatchlistSummary;
 use serde_json::{Value, json};
 
@@ -22,7 +22,10 @@ pub(in crate::features::search::web) struct DetailView {
     pub(super) has_notice: bool,
     pub(super) watchlists: Vec<ListChoice>,
     pub(super) selected_id: Option<i64>,
+    pub(super) anticipated_id: Option<i64>,
+    pub(super) selected_name: String,
     pub(super) has_lists: bool,
+    pub(super) has_multiple_lists: bool,
 }
 
 pub(in crate::features::search::web) fn detail_view(
@@ -35,6 +38,13 @@ pub(in crate::features::search::web) fn detail_view(
         .ok()
         .filter(|rating| *rating > 0.0);
     let watchlists = last_added_choices(summaries.iter().map(|summary| &summary.watchlist));
+    let anticipated = anticipated_choice(&watchlists, query.watchlist);
+    let selected_id = anticipated.map(|list| list.id);
+    let selected_name = anticipated
+        .map(|list| list.name.clone())
+        .unwrap_or_default();
+    let has_lists = !watchlists.is_empty();
+    let has_multiple_lists = watchlists.len() > 1;
     let (notice_media, notice_items) = addition_notice(&query.media_type);
     DetailView {
         provider: query.provider.clone(),
@@ -63,8 +73,11 @@ pub(in crate::features::search::web) fn detail_view(
         has_notice: notice_media.is_some(),
         notice_media: notice_media.unwrap_or("").to_owned(),
         notice_items: notice_items.unwrap_or("").to_owned(),
-        has_lists: !watchlists.is_empty(),
-        selected_id: None,
+        has_lists,
+        has_multiple_lists,
+        selected_id,
+        anticipated_id: selected_id,
+        selected_name,
         watchlists,
     }
 }
