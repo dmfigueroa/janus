@@ -8,7 +8,14 @@
   {% endif %}
 {% endif %}
 {% if view.is_empty() %}
-  <p role="status">No items match these filters.</p>
+  {% if view.total == 0 %}
+    <div class="timeline-empty">
+      <p role="status">This watchlist has no items yet.</p>
+      <a class="timeline-empty-action" href="/search?watchlist={{view.id}}">Add items</a>
+    </div>
+  {% else %}
+    <p role="status">No items match these filters.</p>
+  {% endif %}
 {% else if view.is_custom() %}
   {% for run in view.custom_runs() %}
     {% include "timeline-run.html" %}

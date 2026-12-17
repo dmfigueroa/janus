@@ -1,3 +1,4 @@
+use crate::features::search::destination::ListChoice;
 use crate::features::search::{
     DEPRECATED_MEDIA_MESSAGE, MediaSearchOutcome, SearchableMediaType, UnifiedMedia,
 };
@@ -36,12 +37,20 @@ pub(in crate::features::search::web) struct SearchView {
     pub(super) status_role: String,
     pub(super) hits: Vec<HitView>,
     pub(super) tabs: Vec<TabView>,
+    pub(super) active_watchlist: Option<ListChoice>,
+}
+
+impl SearchView {
+    pub(super) fn active_watchlist_id(&self) -> Option<i64> {
+        self.active_watchlist.as_ref().map(|list| list.id)
+    }
 }
 
 pub(in crate::features::search::web) fn search_view(
     query: &str,
     media_type: SearchableMediaType,
     outcome: &MediaSearchOutcome,
+    active_watchlist: Option<ListChoice>,
 ) -> SearchView {
     let (hits, total_pages, status_message, empty_hint) = match outcome {
         MediaSearchOutcome::Results {
@@ -88,6 +97,7 @@ pub(in crate::features::search::web) fn search_view(
         },
         hits,
         tabs: tab_views(media_type),
+        active_watchlist,
     }
 }
 

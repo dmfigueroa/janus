@@ -37,11 +37,24 @@ async function openTouchSearch(browser, browserName) {
 }
 
 async function openDetailSheet(page, overview) {
-  await page.click("[data-custom-item-open]");
-  await page.waitForSelector("#custom-item-dialog[open]");
-  await page.fill("#custom-item-title", "Touch Sheet Test");
-  await page.fill("#custom-item-overview", overview);
-  await page.click("#custom-item-form button[type='submit']");
+  const params = new URLSearchParams({
+    provider: "tmdb",
+    providerId: "550",
+    mediaType: "movie",
+    title: "Touch Sheet Test",
+    year: "1999",
+    overview,
+  });
+  const response = await page.request.get(`${server.baseURL}/search/detail?${params.toString()}`, {
+    headers: { "hx-request": "true" },
+  });
+  assert.equal(response.status(), 200);
+  const markup = await response.text();
+  await page.evaluate((html) => {
+    const dialog = document.getElementById("search-dialog");
+    dialog.innerHTML = html;
+    dialog.showModal();
+  }, markup);
   await page.waitForSelector("#search-dialog[open]");
 }
 

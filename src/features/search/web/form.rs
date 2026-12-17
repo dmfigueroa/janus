@@ -4,30 +4,46 @@ use crate::features::watchlists::addition::{
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::integrations::{comicvine, google_books, rawg};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+
+pub(super) fn deserialize_optional_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    match value.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse::<i64>()
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AddForm {
-    watchlist_id: i64,
+    pub(super) watchlist_id: i64,
     pub(super) provider: String,
     #[serde(default)]
-    provider_id: String,
-    media_type: String,
+    pub(super) provider_id: String,
+    pub(super) media_type: String,
     #[serde(default)]
-    title: String,
+    pub(super) title: String,
     #[serde(default)]
-    year: String,
+    pub(super) year: String,
     #[serde(default)]
-    release_date: String,
+    pub(super) release_date: String,
     #[serde(default)]
-    parent_title: String,
+    pub(super) parent_title: String,
     #[serde(default)]
-    episode: String,
+    pub(super) episode: String,
     #[serde(default)]
-    insertion_position: String,
+    pub(super) insertion_position: String,
     #[serde(default)]
-    reference_item_id: Option<i64>,
+    pub(super) reference_item_id: Option<i64>,
+    #[serde(default)]
+    pub(super) quick_add: bool,
 }
 
 pub(super) fn normalize_creatable_media_type(value: &str) -> Option<&'static str> {

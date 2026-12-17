@@ -46,15 +46,8 @@
       <span>{{ view.year_label }}</span>
     </span>
     <span class="search-meta-item">
-      <svg
-        class="search-meta-icon search-meta-star"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-      >
-        <path
-          d="M12 2.5l2.83 6.18 6.77.74-5.05 4.6 1.4 6.63L12 17.77 6.05 20.65l1.4-6.63-5.05-4.6 6.77-.74L12 2.5z"
-        ></path>
+      <svg class="search-meta-icon search-meta-star" aria-hidden="true">
+        <use href="#janus-icon-star"></use>
       </svg>
       <span>{{ view.rating_label }}</span>
     </span>
@@ -65,15 +58,17 @@
   {% endif %} {% if view.overview != "" %}
   <p>{{ view.overview }}</p>
   {% endif %} {% if view.has_lists %}
+  {% if view.has_multiple_lists %}
   <form
     id="search-watchlist-filter"
     hidden
-    hx-get="/search/watchlists"
+    hx-get="/search/watchlists{% if let Some(id) = view.anticipated_id %}?anticipatedId={{ id }}{% endif %}"
     hx-target="#search-watchlist-options"
     hx-swap="outerHTML"
     hx-include="#search-add-form input[name='watchlistId']:checked"
     hx-sync="#search-watchlist-options:abort"
   ></form>
+  {% endif %}
   <form
     id="search-add-form"
     class="search-add-form dialog-form"
@@ -89,41 +84,82 @@
     <input type="hidden" name="mediaType" value="{{ view.media_type }}" />
     <input type="hidden" name="title" value="{{ view.title }}" />
     <input type="hidden" name="releaseDate" value="{{ view.release_date }}" />
-    <p class="search-add-label">Add to Watchlist</p>
-    <div class="search-add-row">
-      <div class="search-watchlist">
-        <label class="search-add-label" id="search-watchlist-field-label" for="search-watchlist-input"
-          >Watchlist</label
-        >
-        <input
-          id="search-watchlist-input"
-          type="search"
-          name="q"
-          form="search-watchlist-filter"
-          autocomplete="off"
-          spellcheck="false"
-          enterkeyhint="search"
-          placeholder="Search watchlists..."
-          value=""
-          hx-get="/search/watchlists"
-          hx-trigger="input changed delay:150ms, search"
-          hx-target="#search-watchlist-options"
-          hx-swap="outerHTML"
-          hx-include="#search-add-form input[name='watchlistId']:checked"
-          hx-sync="#search-watchlist-options:abort"
-        />
-        {% let watchlists = &view.watchlists %}{% let selected_id = &view.selected_id %}{% include "search-watchlist-options.html" %}
-      </div>
+    {% if view.has_multiple_lists %}
+    <div class="search-add-primary">
+      <details class="search-watchlist-picker">
+        <summary class="search-watchlist-summary">
+          <span class="search-target-label">
+            <span class="search-target-default">
+              Adding to <strong dir="auto" data-search-target-name>{{ view.selected_name }}</strong>
+            </span>
+            <span class="search-target-changed">Different watchlist selected</span>
+            <span class="search-target-none">Choose a watchlist</span>
+          </span>
+          <span class="search-target-toggle">
+            <span class="is-closed">Change</span>
+            <span class="is-open">Done</span>
+            <svg class="search-target-chevron" aria-hidden="true" width="14" height="14">
+              <use href="#janus-icon-chevron-down"></use>
+            </svg>
+          </span>
+        </summary>
+        <div class="search-watchlist">
+          <label class="visually-hidden" id="search-watchlist-field-label" for="search-watchlist-input"
+            >Watchlist</label
+          >
+          <input
+            id="search-watchlist-input"
+            type="search"
+            name="q"
+            form="search-watchlist-filter"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="search"
+            placeholder="Search watchlists..."
+            value=""
+            hx-get="/search/watchlists{% if let Some(id) = view.anticipated_id %}?anticipatedId={{ id }}{% endif %}"
+            hx-trigger="input changed delay:150ms, search"
+            hx-target="#search-watchlist-options"
+            hx-swap="outerHTML"
+            hx-include="#search-add-form input[name='watchlistId']:checked"
+            hx-sync="#search-watchlist-options:abort"
+          />
+          {% let watchlists = &view.watchlists %}{% let selected_id = &view.selected_id %}{% let anticipated_id = &view.anticipated_id %}{% let options_id = "search-watchlist-options" %}{% let label_id = "search-watchlist-field-label" %}{% include "search-watchlist-options.html" %}
+        </div>
+      </details>
       <button type="submit" class="button-primary search-add-submit">
         <span class="search-submit-label">Add</span>
         <span id="search-add-indicator" class="htmx-indicator">Adding...</span>
       </button>
     </div>
+    {% else %}
+    <div class="search-add-single">
+      <p class="search-target-single">
+        Adding to <strong dir="auto">{{ view.selected_name }}</strong>
+      </p>
+      {% for list in view.watchlists %}
+      <input
+        type="radio"
+        name="watchlistId"
+        value="{{ list.id }}"
+        data-order="{% if list.custom %}custom{% else %}release{% endif %}"
+        data-anticipated
+        checked
+        class="visually-hidden"
+        aria-label="{{ list.name }}"
+      />
+      {% endfor %}
+      <button type="submit" class="button-primary search-add-submit">
+        <span class="search-submit-label">Add</span>
+        <span id="search-add-indicator" class="htmx-indicator">Adding...</span>
+      </button>
+    </div>
+    {% endif %}
     <fieldset id="search-insertion">
       <legend>Insert in custom order</legend>
       <p>Choose where this item should land in the watchlist's manual sequence.</p>
       <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
-      <label><input type="radio" name="insertionPosition" value="end" /> End</label>
+      <label><input type="radio" name="insertionPosition" value="end" checked /> End</label>
     </fieldset>
     {% if view.has_notice %}
     <p class="search-addition-notice">

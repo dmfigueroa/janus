@@ -8,6 +8,12 @@
       <h1 dir="auto" tabindex="-1">{{view.name}}</h1>
       {% if view.paused %}<span class="badge" role="status">Paused</span>{% endif %}
       <div class="watchlist-actions" data-watchlist-actions>
+        <a class="watchlist-add-link" href="/search?watchlist={{view.id}}">
+          <svg aria-hidden="true" width="16" height="16">
+            <use href="#janus-icon-plus"></use>
+          </svg>
+          <span>Add</span>
+        </a>
         <button
           type="button"
           class="watchlist-actions-trigger"
