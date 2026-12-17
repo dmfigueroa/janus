@@ -41,7 +41,8 @@ impl WatchNow {
         cutoff: &CooldownCutoff,
         enabled: Vec<StoredLineup>,
     ) -> Result<Self, DbErr> {
-        let mut queues = queue::load_queues(database, cutoff, view::UPCOMING_LIMIT).await?;
+        let mut queues =
+            queue::RotationQueue::load_all(database, cutoff, view::UPCOMING_LIMIT).await?;
         let mut visible = enabled
             .into_iter()
             .filter_map(|entry| {
@@ -110,19 +111,20 @@ impl StagedLineup {
         enabled: &[StoredLineup],
         selected: &StoredLineup,
     ) -> Result<Option<Self>, DbErr> {
-        let admission = std::iter::once(selected).collect();
-        let mut ids =
-            queue::load_next_ids(database, cutoff, &admission, view::UPCOMING_LIMIT + 1).await?;
+        let admission: queue::Admission = std::iter::once(selected).collect();
+        let mut ids = admission
+            .load_next_ids(database, cutoff, view::UPCOMING_LIMIT + 1)
+            .await?;
         if ids.is_empty() {
             return Ok(None);
         }
         let has_more = ids.len() > view::UPCOMING_LIMIT;
         ids.truncate(view::UPCOMING_LIMIT);
-        let others = enabled
+        let others: queue::Admission = enabled
             .iter()
             .filter(|entry| entry.identity().id != selected.identity().id)
             .collect();
-        let other_lineups_visible = queue::has_eligible(database, cutoff, &others).await?;
+        let other_lineups_visible = others.has_eligible(database, cutoff).await?;
         Ok(Some(Self {
             identity: selected.identity().clone(),
             reference: selected.reference(),

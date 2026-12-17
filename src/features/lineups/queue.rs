@@ -20,12 +20,14 @@ pub(super) struct RotationQueue {
     pub(super) watchlist_ids: Vec<i64>,
 }
 
-pub(super) async fn load_queues<C: ConnectionTrait>(
-    database: &C,
-    cutoff: &CooldownCutoff,
-    limit: usize,
-) -> Result<HashMap<i64, RotationQueue>, DbErr> {
-    collect_queues(database.query_all(&select_queues(cutoff, limit)).await?)
+impl RotationQueue {
+    pub(super) async fn load_all<C: ConnectionTrait>(
+        database: &C,
+        cutoff: &CooldownCutoff,
+        limit: usize,
+    ) -> Result<HashMap<i64, Self>, DbErr> {
+        collect_queues(database.query_all(&select_queues(cutoff, limit)).await?)
+    }
 }
 
 fn select_queues(cutoff: &CooldownCutoff, limit: usize) -> WithQuery {
@@ -178,6 +180,87 @@ impl<'a> FromIterator<&'a StoredLineup> for Admission {
 }
 
 impl Admission {
+    pub(super) async fn load_next_ids<C: ConnectionTrait>(
+        &self,
+        database: &C,
+        cutoff: &CooldownCutoff,
+        limit: usize,
+    ) -> Result<Vec<i64>, DbErr> {
+        database
+            .query_all(&self.select_next_ids(cutoff, limit))
+            .await?
+            .iter()
+            .map(|row| row.try_get_by_index(0))
+            .collect()
+    }
+
+    pub(super) async fn has_eligible<C: ConnectionTrait>(
+        &self,
+        database: &C,
+        cutoff: &CooldownCutoff,
+    ) -> Result<bool, DbErr> {
+        let select = Query::select()
+            .expr(Expr::val(1))
+            .from(watchlists::Entity)
+            .and_where(watchlists::Column::PausedAt.is_null())
+            .cond_where(cutoff.admits())
+            .and_where(self.holds())
+            .limit(1)
+            .to_owned();
+        Ok(database.query_one(&select).await?.is_some())
+    }
+
+    fn select_next_ids(&self, cutoff: &CooldownCutoff, limit: usize) -> WithQuery {
+        let candidates = Alias::new("candidates");
+        let mut body = Query::select();
+        body.columns([
+            watchlists::Column::Id,
+            watchlists::Column::ItemOrderMode,
+            watchlists::Column::LastWatchedAt,
+            watchlists::Column::CreatedAt,
+        ])
+        .from(watchlists::Entity)
+        .and_where(watchlists::Column::PausedAt.is_null())
+        .cond_where(cutoff.admits());
+        for column in [
+            watchlists::Column::LastWatchedAt,
+            watchlists::Column::CreatedAt,
+            watchlists::Column::Id,
+        ] {
+            body.order_by(column, Order::Asc);
+        }
+        let cte = CommonTableExpression::new()
+            .table_name(candidates.clone())
+            .query(body)
+            .materialized(true)
+            .to_owned();
+        let mut select = Query::select();
+        select
+            .column((watchlists::Entity, watchlists::Column::Id))
+            .from_subquery(
+                Query::select()
+                    .columns([
+                        watchlists::Column::Id,
+                        watchlists::Column::ItemOrderMode,
+                        watchlists::Column::LastWatchedAt,
+                        watchlists::Column::CreatedAt,
+                    ])
+                    .from(candidates)
+                    .to_owned(),
+                watchlists::Entity,
+            )
+            .and_where(self.holds())
+            .limit(limit as u64);
+        for column in [
+            watchlists::Column::LastWatchedAt,
+            watchlists::Column::CreatedAt,
+            watchlists::Column::Id,
+        ] {
+            select.order_by((watchlists::Entity, column), Order::Asc);
+        }
+        select.to_owned().with(Query::with().cte(cte).to_owned())
+    }
+
     fn holds(&self) -> Expr {
         let members = Query::select()
             .column(lineup_watchlists::Column::WatchlistId)
@@ -200,62 +283,4 @@ impl Admission {
         )
         .into()
     }
-}
-
-pub(super) async fn load_next_ids<C: ConnectionTrait>(
-    database: &C,
-    cutoff: &CooldownCutoff,
-    admission: &Admission,
-    limit: usize,
-) -> Result<Vec<i64>, DbErr> {
-    // The LIMIT keeps SQLite from flattening `candidates`, so the outer query
-    // reads next items in rotation order and stops after `limit` matches.
-    let mut candidates = Query::select();
-    candidates
-        .columns([
-            watchlists::Column::Id,
-            watchlists::Column::ItemOrderMode,
-            watchlists::Column::LastWatchedAt,
-            watchlists::Column::CreatedAt,
-        ])
-        .from(watchlists::Entity)
-        .and_where(watchlists::Column::PausedAt.is_null())
-        .cond_where(cutoff.admits())
-        .limit(i64::MAX as u64);
-    let mut select = Query::select();
-    select
-        .column((watchlists::Entity, watchlists::Column::Id))
-        .and_where(admission.holds())
-        .limit(limit as u64);
-    for column in [
-        watchlists::Column::LastWatchedAt,
-        watchlists::Column::CreatedAt,
-        watchlists::Column::Id,
-    ] {
-        candidates.order_by(column, Order::Asc);
-        select.order_by((watchlists::Entity, column), Order::Asc);
-    }
-    select.from_subquery(candidates, watchlists::Entity);
-    database
-        .query_all(&select)
-        .await?
-        .iter()
-        .map(|row| row.try_get_by_index(0))
-        .collect()
-}
-
-pub(super) async fn has_eligible<C: ConnectionTrait>(
-    database: &C,
-    cutoff: &CooldownCutoff,
-    admission: &Admission,
-) -> Result<bool, DbErr> {
-    let select = Query::select()
-        .expr(Expr::val(1))
-        .from(watchlists::Entity)
-        .and_where(watchlists::Column::PausedAt.is_null())
-        .cond_where(cutoff.admits())
-        .and_where(admission.holds())
-        .limit(1)
-        .to_owned();
-    Ok(database.query_one(&select).await?.is_some())
 }
