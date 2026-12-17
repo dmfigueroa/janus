@@ -266,6 +266,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_cursor_ahead_of_this_process_receives_a_full_refresh() {
+        let hub = InvalidationHub::new();
+        hub.publish(&[Scope::Watchlists]);
+        let response = open(router(hub), "/sync", Some("40")).await;
+        let body = next_event(&mut response.into_body()).await;
+
+        assert!(body.contains("event: refresh\n"), "{body}");
+        assert!(body.contains("id: 1\n"), "{body}");
+        assert!(body.contains("data: {\"full\":true}\n"), "{body}");
+        assert!(!body.contains("event: invalidate"), "{body}");
+    }
+
+    #[tokio::test]
     async fn a_rejected_post_does_not_publish() {
         let hub = InvalidationHub::new();
         let app = Router::new()

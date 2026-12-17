@@ -166,7 +166,16 @@ fn replay(
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
     };
-    if last >= latest {
+    // Ids restart with the process, so a cursor above the tip is a gap.
+    if last > latest {
+        return (
+            vec![LiveFrame::Refresh {
+                id: EventId(latest),
+            }],
+            latest,
+        );
+    }
+    if last == latest {
         return (Vec::new(), latest);
     }
     let missed = last.saturating_add(1);
@@ -286,6 +295,28 @@ mod tests {
             stream.next().await,
             Some(LiveFrame::Invalidate(super::Invalidation {
                 id: EventId(published as u64 + 1),
+                scopes: vec![watch_now()],
+            }))
+        );
+    }
+
+    #[tokio::test]
+    async fn subscribe_refreshes_when_the_cursor_is_ahead_of_this_process() {
+        let hub = InvalidationHub::new();
+        hub.publish(&[Scope::Watchlists]);
+        hub.publish(&[Scope::Lineups]);
+        let mut stream = std::pin::pin!(hub.subscribe(Some(40)));
+
+        assert_eq!(
+            stream.next().await,
+            Some(LiveFrame::Refresh { id: EventId(2) })
+        );
+
+        hub.publish(&[watch_now()]);
+        assert_eq!(
+            stream.next().await,
+            Some(LiveFrame::Invalidate(super::Invalidation {
+                id: EventId(3),
                 scopes: vec![watch_now()],
             }))
         );
