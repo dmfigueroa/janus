@@ -9,14 +9,12 @@ use crate::features::watchlists::{
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
-/// A lineup Watch Now shows: enabled and with at least one eligible watchlist.
-/// `leading` holds summaries for only the first eligible watchlists the page renders.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchNowLineup {
     pub reference: LineupReference,
     pub name: String,
     pub eligible_count: usize,
-    pub leading: Vec<WatchlistSummary>,
+    pub first_eligible: Vec<WatchlistSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,12 +72,12 @@ pub async fn read_watch_now(lists: &Watchlists) -> Result<Vec<WatchNowLineup>, D
         })
         .collect::<Vec<_>>();
     let mut seen = HashSet::new();
-    let leading_ids = visible
+    let first_eligible_ids = visible
         .iter()
         .flat_map(|(_, eligible)| eligible.iter().take(UPCOMING_LIMIT).copied())
         .filter(|id| seen.insert(*id))
         .collect::<Vec<_>>();
-    let summaries = hydrate(&transaction, ready.headers, &leading_ids).await?;
+    let summaries = hydrate(&transaction, ready.headers, &first_eligible_ids).await?;
     transaction.commit().await?;
     let summaries_by_id = summaries
         .into_iter()
@@ -88,7 +86,7 @@ pub async fn read_watch_now(lists: &Watchlists) -> Result<Vec<WatchNowLineup>, D
     Ok(visible
         .into_iter()
         .map(|(entry, eligible)| {
-            let leading = eligible
+            let first_eligible = eligible
                 .iter()
                 .take(UPCOMING_LIMIT)
                 .filter_map(|id| summaries_by_id.get(id).cloned())
@@ -106,7 +104,7 @@ pub async fn read_watch_now(lists: &Watchlists) -> Result<Vec<WatchNowLineup>, D
                 reference,
                 name: identity.name,
                 eligible_count: eligible.len(),
-                leading,
+                first_eligible,
             }
         })
         .collect())

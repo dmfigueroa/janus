@@ -109,13 +109,13 @@ fn watch_now_lineup(lineup: &WatchNowLineup) -> WatchNowLineupView {
     };
     let eligible_count = lineup.eligible_count;
     let featured = lineup
-        .leading
+        .first_eligible
         .iter()
         .take(FEATURED_LIMIT)
         .map(|summary| lineup_card(summary, "watch-now", "#watch-now", &menu_scope, None))
         .collect();
     let upcoming = lineup
-        .leading
+        .first_eligible
         .iter()
         .skip(FEATURED_LIMIT)
         .take(UPCOMING_LIMIT - FEATURED_LIMIT)

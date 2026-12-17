@@ -1117,7 +1117,7 @@ async fn assert_lean_reads_match_full_read(lists: &Watchlists) {
             reference: lineup.reference(),
             name: lineup.identity().name.clone(),
             eligible_count: lineup.eligible_watchlists().len(),
-            leading: lineup
+            first_eligible: lineup
                 .eligible_watchlists()
                 .iter()
                 .take(6)
@@ -1232,7 +1232,7 @@ async fn watch_now_and_manage_reads_match_the_full_lineup_read() {
             .map(|lineup| (
                 lineup.reference,
                 lineup.eligible_count,
-                ids(&lineup.leading)
+                ids(&lineup.first_eligible)
             ))
             .collect::<Vec<_>>(),
         vec![
