@@ -100,6 +100,7 @@ and presentation contracts.
   `add_custom_items_to_watchlists`.
 - `/health/live`: HTTP liveness.
 - `/health/ready`: compatibility-validated application readiness.
+- `/sync`: one Server-Sent Events stream of invalidation signals for the single v2 process. `event: invalidate` carries `{id, scopes}`. `event: refresh` carries `{"full":true}` when `Last-Event-ID` or `?last=` is older than the in-memory ring of 256 events. The stream does not carry HTML. `static/live-sync.js` dispatches `live-invalidate` on `body`, and `#watchlist-refresh`, `#watch-now-refresh`, `#lineups-refresh`, and `#lineup-detail-refresh` re-GET their fragments. The same dispatch runs for a persisted `pageshow`, a visible `visibilitychange`, and the page lifecycle `resume` event. A fresh `EventSource` sends `?last=` because it cannot set `Last-Event-ID`; the header wins when the browser reconnects the same stream.
 
 MCP uses the official rmcp SDK with JSON responses, legacy session headers and a fifteen-minute
 idle timeout. The adapter preserves v1's session-not-found text and successful DELETE status.
@@ -188,7 +189,7 @@ The files are `tests/htmx-browser.cjs`, `tests/reorder-browser.cjs`,
 keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
 reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
 cancel, focus restoration, validation, and pending or error states, and watched-state clicks
-that send an explicit flag, swap progress out of band, and preserve the previous state on failure. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
+that send an explicit flag, swap progress out of band, and preserve the previous state on failure. `tests/live-sync-browser.cjs` checks that an invalidate frame, a refresh frame, a persisted `pageshow`, a visible document, and a `resume` event each re-GET the refresh fragment, and that hiding the document or a non-persisted `pageshow` does not. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
 on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
 request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
 check.
