@@ -177,11 +177,15 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
     normalized_query: &str,
     unwatched_only: bool,
 ) -> Result<Option<WatchlistItem>, DbErr> {
-    match first_matching_item(database, watchlist_id, mode, normalized_query, Some(false)).await? {
-        Some(item) => Ok(Some(item)),
-        None if unwatched_only => Ok(None),
-        None => first_matching_item(database, watchlist_id, mode, normalized_query, None).await,
+    let matching = || apply_text_filter(watchlist_id, mode, normalized_query);
+    let unwatched = matching()
+        .filter(watchlist_items::Column::IsWatched.eq(false))
+        .one(database)
+        .await?;
+    if unwatched.is_some() || unwatched_only {
+        return Ok(unwatched);
     }
+    matching().one(database).await
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
@@ -204,20 +208,6 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
         .into_model::<ItemStub>()
         .all(database)
         .await
-}
-
-async fn first_matching_item<C: ConnectionTrait>(
-    database: &C,
-    watchlist_id: i64,
-    mode: ItemOrderMode,
-    normalized_query: &str,
-    is_watched: Option<bool>,
-) -> Result<Option<WatchlistItem>, DbErr> {
-    let mut query = apply_text_filter(watchlist_id, mode, normalized_query);
-    if let Some(watched) = is_watched {
-        query = query.filter(watchlist_items::Column::IsWatched.eq(watched));
-    }
-    query.limit(1).one(database).await
 }
 
 fn apply_text_filter(
