@@ -13,7 +13,7 @@ pub(crate) use manage::{
 };
 
 use super::view::{CustomLineupView, WatchNowView};
-use super::{CustomLineup, Lineup, LineupReference, WatchNow, read_lineup, read_watch_now};
+use super::{CustomLineup, Lineup, LineupReference, WatchNow, read_lineup};
 use crate::features::PrimaryNav;
 use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
@@ -76,7 +76,7 @@ pub(crate) async fn watch_now_page(
             == Some("watch-now-refresh");
         is_refresh.then(|| current_url_lineup(&headers)).flatten()
     });
-    let watch_now = read_watch_now(&lists, selected.as_deref())
+    let watch_now = WatchNow::load(&lists, selected.as_deref())
         .await
         .map_err(|error| {
             WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now.")

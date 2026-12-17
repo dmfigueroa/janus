@@ -2,7 +2,8 @@ use super::SystemLineupKey;
 use super::storage::StoredLineup;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
 use crate::features::watchlists::{
-    CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, next_unwatched_media_type, rotating_watchlists,
+    CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, next_unwatched_media_type,
+    select_rotating_watchlists,
 };
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr,
@@ -19,7 +20,7 @@ pub(super) struct RotationQueue {
     pub(super) watchlist_ids: Vec<i64>,
 }
 
-pub(super) async fn rotation_queues<C: ConnectionTrait>(
+pub(super) async fn load_queues<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
     limit: usize,
@@ -86,7 +87,7 @@ pub(super) async fn rotation_queues<C: ConnectionTrait>(
         .to_owned();
     let rotating_cte = CommonTableExpression::new()
         .table_name(rotating)
-        .query(rotating_watchlists(cutoff))
+        .query(select_rotating_watchlists(cutoff))
         .materialized(true)
         .to_owned();
     let select = Query::select()
@@ -160,7 +161,7 @@ impl Admission {
     }
 }
 
-pub(super) async fn first_eligible<C: ConnectionTrait>(
+pub(super) async fn load_next_ids<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
     admission: &Admission,
@@ -202,7 +203,7 @@ pub(super) async fn first_eligible<C: ConnectionTrait>(
         .collect()
 }
 
-pub(super) async fn any_eligible<C: ConnectionTrait>(
+pub(super) async fn has_eligible<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
     admission: &Admission,

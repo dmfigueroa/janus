@@ -18,7 +18,7 @@ pub use lifecycle::{
     UndoOutcome,
 };
 pub(crate) use rank::{
-    NEXT_MEDIA_TYPE, WatchlistRank, next_unwatched_media_type, ranks_in, rotating_watchlists,
+    NEXT_MEDIA_TYPE, WatchlistRank, next_unwatched_media_type, select_rotating_watchlists,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};

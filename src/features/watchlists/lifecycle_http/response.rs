@@ -52,7 +52,7 @@ async fn render_surface(
     let (markup, target) = match surface {
         "watch-now" => {
             let selected = lineups::web::current_url_lineup(headers);
-            let watch_now = lineups::read_watch_now(lists, selected.as_deref())
+            let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
                 .await
                 .map_err(|error| {
                     eprintln!("Watch Now lifecycle refresh failed: {error}");

@@ -27,26 +27,32 @@ impl From<&WatchlistSummary> for WatchlistRank {
     }
 }
 
-pub(crate) async fn ranks_in<C: ConnectionTrait>(
-    database: &C,
-) -> Result<Vec<WatchlistRank>, DbErr> {
-    let select = watchlists::Entity::find()
-        .expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE)
-        .into_query();
-    database
-        .query_all(&select)
-        .await?
-        .iter()
-        .map(|row| {
-            Ok(WatchlistRank {
-                watchlist: WatchlistRecord::from_query_result(row, "")?,
-                next_media_type: row.try_get("", NEXT_MEDIA_TYPE)?,
+impl WatchlistRank {
+    pub(crate) async fn load_all<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
+        let select = watchlists::Entity::find()
+            .expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE)
+            .into_query();
+        database
+            .query_all(&select)
+            .await?
+            .iter()
+            .map(|row| {
+                Ok(Self {
+                    watchlist: WatchlistRecord::from_query_result(row, "")?,
+                    next_media_type: row.try_get("", NEXT_MEDIA_TYPE)?,
+                })
             })
-        })
-        .collect()
+            .collect()
+    }
+
+    pub(crate) async fn load_sorted<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
+        let mut ranks = Self::load_all(database).await?;
+        ranks.sort_by(|left, right| left.watchlist.compare_recency(&right.watchlist));
+        Ok(ranks)
+    }
 }
 
-pub(crate) fn rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
+pub(crate) fn select_rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
     Query::select()
         .columns([
             watchlists::Column::Id,

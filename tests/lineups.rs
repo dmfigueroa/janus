@@ -6,7 +6,7 @@ use janus_v2::{
     addition::{CustomItemAddition, CustomItemKind, add_custom_item},
     create_custom_lineup, delete_lineup,
     dialog::{NewWatchlist, WatchlistChanges},
-    lineups::{WatchNow, read_watch_now},
+    lineups::WatchNow,
     read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
     set_lineup_watchlists, update_lineup,
 };
@@ -868,7 +868,7 @@ async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64
     let eligible = ids(lineup.eligible_watchlists());
     let visible = lineup.identity().enabled && !eligible.is_empty();
     let first = |limit: usize| eligible.iter().take(limit).copied().collect::<Vec<_>>();
-    let staged = match read_watch_now(lists, Some(&watch_now_key(reference)))
+    let staged = match WatchNow::load(lists, Some(&watch_now_key(reference)))
         .await
         .unwrap()
     {
@@ -882,7 +882,7 @@ async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64
         visible.then(|| (first(6), eligible.len() > 6)),
         "selected Watch Now disagrees with the lineup read for {reference}"
     );
-    match read_watch_now(lists, None).await.unwrap() {
+    match WatchNow::load(lists, None).await.unwrap() {
         WatchNow::Stage(staged) if staged.reference == reference => assert_eq!(
             (ids(&staged.next_up), staged.has_more),
             (first(6), eligible.len() > 6),
