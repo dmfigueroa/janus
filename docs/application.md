@@ -126,8 +126,9 @@ HTMX and reorder DOM behavior.
 Custom-order detail pages render their timeline as a Light DOM `<watchlist-reorder>` element.
 HTMX owns row rendering and recovery responses; the element owns drag/keyboard interaction,
 Sortable lifecycle and swap protection scoped to its subtree. Release-order pages use ordinary
-timeline markup. HTMX appends more rows as the end of the loaded list comes into view.
-Search still covers the full list. Custom order keeps all rows available for drag and keyboard moves.
+timeline markup. Both orders initially render 25 visible items and keep watched groups together.
+HTMX appends rows before the reader reaches the end. Search covers the full list, and
+custom reorder uses the moved item and its neighbor, including rows appended during scrolling.
 
 A watched toggle replaces the affected row or adjacent watched runs and updates progress,
 queue focus and the up-next row out of band. An unchanged write can refresh the timeline
@@ -138,7 +139,8 @@ decoding and the ordering SQL shared by reads and reorder; private `storage.rs` 
 and runs focused item queries; `summary.rs` owns progress, next-unwatched and cover
 selection; `snapshot.rs` composes typed records, detail snapshots and summary reads and owns
 their transactions. Summary reads use counts plus selected rows instead of loading every
-item, while detail derives the same summary rules from its already loaded snapshot. Order
+item. The unfiltered Index uses full counts and reads enough ordered items for the first
+rows and the next unwatched item. Order
 tokens keep the v1 SHA-256 input. Unit tests cover progress, cover selection and stored
 ordering; fixture-backed tests cover empty, partial and completed progress, nullable
 metadata, order-token bytes, reorder semantics and reads after v1 writes.

@@ -101,7 +101,7 @@ impl Watchlists {
             return Ok(None);
         };
         let mode = watchlist.item_order_mode;
-        let items = storage::items(&transaction, id, mode).await?;
+        let items = storage::items(&transaction, id, mode, None).await?;
         transaction.commit().await?;
         let stats = summary::stats_from_items(&items);
         Ok(Some(WatchlistSnapshot {
@@ -148,6 +148,7 @@ impl Watchlists {
         &self,
         id: i64,
         if_none_match: Option<&HeaderValue>,
+        initial_rows: Option<u64>,
         etag_for: impl FnOnce(&WatchlistRecord, storage::ItemCounts, i64) -> String,
     ) -> Result<Option<ConditionalSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -164,10 +165,15 @@ impl Watchlists {
             transaction.commit().await?;
             return Ok(Some(ConditionalSnapshot::NotModified { etag }));
         }
-        let mode = watchlist.item_order_mode;
-        let items = storage::items(&transaction, id, mode).await?;
+        let read_limit = initial_rows.map(|rows| rows + counts.watched_items as u64 + 1);
+        let items = storage::items(&transaction, id, watchlist.item_order_mode, read_limit).await?;
         transaction.commit().await?;
-        let stats = summary::stats_from_items(&items);
+        let next = items.iter().find(|item| item.is_unwatched()).cloned();
+        let stats = summary::build_stats(
+            counts.total_items,
+            counts.watched_items,
+            SummarySelection::new(next, items.first()),
+        );
         Ok(Some(ConditionalSnapshot::Snapshot {
             snapshot: Box::new(WatchlistSnapshot {
                 watchlist: WatchlistSummary { watchlist, stats },
