@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "the SSE route is the next change and is the first non-test caller"
-)]
-
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard},
@@ -11,7 +6,7 @@ use std::{
 use futures::Stream;
 use tokio::sync::broadcast;
 
-const RING_CAPACITY: usize = 256;
+pub(crate) const RING_CAPACITY: usize = 256;
 const LIVE_CAPACITY: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,6 +18,7 @@ impl EventId {
     }
 }
 
+#[allow(dead_code, reason = "write paths construct scopes in the next change")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     Watchlists,
@@ -64,6 +60,10 @@ struct HubInner {
 }
 
 struct HubState {
+    #[allow(
+        dead_code,
+        reason = "publish reads the next id once write paths call it"
+    )]
     next: u64,
     published: u64,
     recent: VecDeque<Invalidation>,
@@ -91,6 +91,7 @@ impl InvalidationHub {
         }
     }
 
+    #[allow(dead_code, reason = "write paths publish after the SSE route")]
     pub(crate) fn publish(&self, scopes: &[Scope]) -> Option<EventId> {
         if scopes.is_empty() {
             return None;

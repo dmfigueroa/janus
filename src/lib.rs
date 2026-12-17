@@ -13,6 +13,7 @@ pub use database::{
 pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 mod features;
 pub mod http;
+mod mcp_session;
 mod redirects;
 mod seed;
 mod sync;
@@ -22,9 +23,7 @@ use axum::{Router, extract::FromRef, http::StatusCode, routing::get};
 use integrations::Providers;
 use integrations::tmdb::TmdbCatalog;
 use redirects::with_legacy_v2_redirects;
-use rmcp::transport::streamable_http_server::{
-    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
-};
+use rmcp::transport::streamable_http_server::StreamableHttpService;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -34,7 +33,11 @@ impl rmcp::ServerHandler for SetupMcp {}
 pub fn router() -> Router {
     with_legacy_v2_redirects(base_router(false).nest_service(
         "/mcp",
-        StreamableHttpService::new(|| Ok(SetupMcp), sessions(), mcp_http_config()),
+        StreamableHttpService::new(
+            || Ok(SetupMcp),
+            mcp_session::sessions(),
+            mcp_session::http_config(),
+        ),
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
     .layer(http::compression_layer())
@@ -71,11 +74,18 @@ fn base_router(database_ready: bool) -> Router {
 pub(crate) struct AppState {
     pub(crate) lists: features::watchlists::Watchlists,
     pub(crate) providers: Providers,
+    pub(crate) sync: sync::InvalidationHub,
 }
 
 impl FromRef<AppState> for features::watchlists::Watchlists {
     fn from_ref(state: &AppState) -> Self {
         state.lists.clone()
+    }
+}
+
+impl FromRef<AppState> for sync::InvalidationHub {
+    fn from_ref(state: &AppState) -> Self {
+        state.sync.clone()
     }
 }
 
@@ -100,6 +110,7 @@ pub fn database_router_with_providers(
     let state = AppState {
         lists: features::watchlists::Watchlists(database),
         providers,
+        sync: sync::InvalidationHub::new(),
     };
     with_legacy_v2_redirects(
         Router::new()
@@ -240,6 +251,7 @@ pub fn database_router_with_providers(
                 "/search/add",
                 axum::routing::post(features::search::web::add),
             )
+            .route("/sync", get(sync::events))
             .with_state(state.clone())
             .merge(base_router(true))
             .nest_service(
@@ -251,8 +263,8 @@ pub fn database_router_with_providers(
                             state.providers.clone(),
                         ))
                     },
-                    sessions(),
-                    mcp_http_config(),
+                    mcp_session::sessions(),
+                    mcp_session::http_config(),
                 ),
             ),
     )
@@ -261,20 +273,6 @@ pub fn database_router_with_providers(
     ))
     .layer(axum::middleware::from_fn(http::revalidate_html))
     .layer(http::compression_layer())
-}
-
-fn mcp_http_config() -> StreamableHttpServerConfig {
-    // External reverse proxy and Cloudflare Access own host routing and auth;
-    // rmcp's default loopback-only Host allowlist rejects public hostnames with 403.
-    StreamableHttpServerConfig::default()
-        .with_json_response(true)
-        .disable_allowed_hosts()
-}
-
-fn sessions() -> Arc<LocalSessionManager> {
-    let mut manager = LocalSessionManager::default();
-    manager.session_config.keep_alive = Some(std::time::Duration::from_secs(15 * 60));
-    Arc::new(manager)
 }
 
 pub use features::lineups;
