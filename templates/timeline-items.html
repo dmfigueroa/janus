@@ -4,41 +4,7 @@
 {% if view.is_reel() %}{% if let Some(parent) = view.shared_episode_parent() %}
 <h2 class="reel-parent" dir="auto">{{parent}}</h2>
 {% endif %}{% endif %}
-{% for run in view.runs %}{% if run.heading %}
-<div class="timeline-year"><h2>{{run.year}}</h2></div>
-{% endif %}{% if run.is_watched() %}
-<details class="watched-run" data-watched-run-ids="{{run.item_ids_csv()}}"{% if run.is_open() %} open{% else %} hx-get="/watchlists/{{view.id}}/watched-run?start={{run.first_id()}}&amp;query={{view.query|urlencode}}" hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]" hx-target="#watched-run-loading-{{run.first_id()}}" hx-swap="outerHTML" hx-sync="this:replace"{% endif %}>
-  <summary>
-    <svg
-      class="watched-run-chevron"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="m9 18 6-6-6-6"></path>
-    </svg>
-    <span class="watched-run-label is-collapsed"
-      >{% if run.item_count() == 1 %}1 watched item hidden{% else %}{{run.count_label()}} watched items hidden{% endif %}</span
-    >
-    <span class="watched-run-label is-expanded"
-      >{% if run.item_count() == 1 %}1 watched item — collapse{% else %}{{run.count_label()}} watched items — collapse{% endif %}</span
-    >
-  </summary>
-  {% if run.is_lazy() %}
-  <p id="watched-run-loading-{{run.first_id()}}" class="watched-run-loading" role="status">Loading…</p>
-  {% else %}{% for row in run.rows() %}
-  {% include "timeline-item-row.html" %}
-  {% endfor %}{% endif %}
-</details>
-{% else %}{% for row in run.rows() %}
-{% include "timeline-item-row.html" %}
-{% endfor %}{% endif %}{% else %}
+{% if view.is_empty() %}
 {% if view.total == 0 %}
 <div class="timeline-empty">
   <p role="status">This watchlist has no items yet.</p>
@@ -47,7 +13,20 @@
 {% else %}
 <p role="status">No items match these filters.</p>
 {% endif %}
-{% endfor %}{% if !view.runs.is_empty() %}
+{% else if view.is_custom() %}
+{% for run in view.custom_runs() %}
+{% include "timeline-run.html" %}
+{% endfor %}
+{% else %}
+{% for group in view.year_groups() %}
+<div class="timeline-year-group{% if group.deferred %} is-deferred{% endif %}"{% if group.deferred %} style="--group-rows: {{group.estimated_rows}}"{% endif %}>
+  <div class="timeline-year"><h2>{{group.year}}</h2></div>
+  {% for run in group.runs %}
+  {% include "timeline-run.html" %}
+  {% endfor %}
+</div>
+{% endfor %}
+{% endif %}{% if !view.is_empty() %}
 <div class="timeline-endcap">
   <span class="timeline-endcap-pill">
     <svg

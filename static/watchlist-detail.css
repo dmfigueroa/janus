@@ -459,9 +459,14 @@ button.watchlist-actions-trigger {
     transition: opacity var(--motion-duration) var(--ease-out);
   }
 
-  article:nth-of-type(n + 15) {
+  .timeline-year-group.is-deferred {
     content-visibility: auto;
-    contain-intrinsic-size: auto none auto var(--size-9);
+    contain-intrinsic-block-size: auto calc(var(--size-9) * var(--group-rows, 6));
+  }
+
+  article.is-deferred {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--size-9);
   }
 
   article.is-watched {
@@ -862,6 +867,18 @@ watchlist-reorder {
 watchlist-reorder:state(busy),
 watchlist-reorder[aria-busy="true"] {
   opacity: 0.75;
+}
+
+watchlist-reorder:state(busy) button,
+watchlist-reorder[aria-busy="true"] button {
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+watchlist-reorder[data-dragging] button.item-actions-trigger {
+  pointer-events: none;
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
 }
 
 @media (pointer: coarse) {

@@ -7,19 +7,20 @@
 mod details;
 mod focus;
 mod mode;
+mod row;
 mod runs;
+mod watched_run;
 
 pub use mode::{TimelineFilters, TimelineMode};
 
 use super::dialog::WatchlistForm;
-use super::format::{format_authors, format_count, format_release_date, format_runtime};
+use super::format::format_count;
 use super::{
     ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary,
 };
 use askama::Template;
-use runs::Run;
-
-const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
+use row::{Row, poster};
+use runs::{Run, TimelineSections, YearGroup};
 
 /// A detail snapshot rendered as release-year or custom-order timeline runs.
 #[derive(Debug)]
@@ -35,7 +36,7 @@ pub struct TimelineView {
     query: String,
     unwatched: bool,
     mode: TimelineMode,
-    runs: Vec<Run>,
+    sections: TimelineSections,
     shared_episode_parent: Option<String>,
     focus: Option<i64>,
     paused: bool,
@@ -117,7 +118,7 @@ impl TimelineView {
             query: filters.query.clone(),
             unwatched: filters.unwatched,
             mode: filters.mode,
-            runs: runs::build_runs(&filtered, custom, filters.unwatched, &eager_ids),
+            sections: runs::build_sections(&filtered, custom, filters.unwatched, &eager_ids),
             shared_episode_parent,
             focus,
             paused: list.paused_at.is_some(),
@@ -125,12 +126,24 @@ impl TimelineView {
         }
     }
 
-    fn rows(&self) -> impl Iterator<Item = &Row> {
-        self.runs.iter().flat_map(Run::rows)
+    fn is_empty(&self) -> bool {
+        self.sections.is_empty()
+    }
+
+    fn custom_runs(&self) -> &[Run] {
+        self.sections.custom_runs()
+    }
+
+    fn year_groups(&self) -> &[YearGroup] {
+        self.sections.year_groups()
     }
 
     fn mode_str(&self) -> &'static str {
         self.mode.as_str()
+    }
+
+    fn is_custom(&self) -> bool {
+        self.custom
     }
 
     fn is_reel(&self) -> bool {
@@ -143,16 +156,12 @@ impl TimelineView {
 
     fn focused_row(&self) -> Option<&Row> {
         self.focus
-            .and_then(|id| self.rows().find(|row| row.id == id))
+            .and_then(|id| self.sections.find_row(|row| row.id == id))
             .or_else(|| self.default_focused_row())
     }
 
     fn default_focused_row(&self) -> Option<&Row> {
-        let mut visible = self.runs.iter().flat_map(Run::visible_rows);
-        visible
-            .clone()
-            .find(|row| !row.watched)
-            .or_else(|| visible.next())
+        self.sections.default_focused_row()
     }
 
     fn focused_id(&self) -> Option<i64> {
@@ -218,59 +227,6 @@ impl TimelineView {
     }
 }
 
-#[derive(Clone, Debug)]
-struct Row {
-    id: i64,
-    title: String,
-    parent: String,
-    authors: String,
-    authors_full: String,
-    sequence: String,
-    date: String,
-    runtime: String,
-    watched: bool,
-    poster: String,
-    media: String,
-    media_label: &'static str,
-}
-
-impl Row {
-    fn numeric_sequence(&self) -> bool {
-        self.sequence.bytes().all(|byte| byte.is_ascii_digit())
-    }
-
-    fn is_focused(&self, id: &Option<i64>) -> bool {
-        Some(self.id) == *id
-    }
-
-    fn from_item(item: &WatchlistItem, custom_order: bool) -> Self {
-        let raw_date = item.release_date.clone().unwrap_or_default();
-        let (authors, authors_full) =
-            if matches!(item.media_type, MediaType::Book | MediaType::Manga) {
-                item.authors
-                    .as_deref()
-                    .map(format_authors)
-                    .unwrap_or_default()
-            } else {
-                (String::new(), String::new())
-            };
-        Self {
-            id: item.id,
-            title: item.title.clone(),
-            parent: item.parent_title.clone().unwrap_or_default(),
-            authors,
-            authors_full,
-            sequence: sequence_label(item),
-            date: format_release_date(&raw_date, custom_order),
-            runtime: format_runtime(item.runtime),
-            watched: item.is_watched,
-            poster: poster(item.poster_path.as_deref().unwrap_or("")),
-            media_label: media_label(item.media_type),
-            media: item.media_type.as_str().to_owned(),
-        }
-    }
-}
-
 fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
     let parent = items.get(1)?.parent_title.as_deref().unwrap_or("");
     (!parent.is_empty()
@@ -278,37 +234,6 @@ fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
             item.media_type == MediaType::Episode && item.parent_title.as_deref() == Some(parent)
         }))
     .then(|| parent.to_owned())
-}
-
-fn sequence_label(item: &WatchlistItem) -> String {
-    let episode = item.episode.as_deref().unwrap_or("");
-    if episode.is_empty() || item.media_type == MediaType::Movie {
-        return String::new();
-    }
-    if item.media_type == MediaType::Comic {
-        return format!("Issue #{episode}");
-    }
-    if item.source == "custom" {
-        return episode.into();
-    }
-    match item.season {
-        Some(season) => format!("S{season} E{episode}"),
-        None => String::new(),
-    }
-}
-
-fn media_label(media_type: MediaType) -> &'static str {
-    match media_type {
-        MediaType::Movie => "Movie",
-        MediaType::Game => "Game",
-        MediaType::Book => "Book",
-        MediaType::Comic => "Comic",
-        MediaType::Episode | MediaType::Anime | MediaType::Manga => "",
-    }
-}
-
-fn poster(path: &str) -> String {
-    super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }
 
 #[derive(Template)]

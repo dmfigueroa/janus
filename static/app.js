@@ -67,6 +67,7 @@ function markImageBroken(image) {
   }
   if (image.matches(".cover-image, .poster, .item-move-preview img")) {
     image.hidden = true;
+    image.closest("article.has-poster")?.classList.remove("has-poster");
     image
       .closest(".poster-frame, .card-cover, .item-move-preview")
       ?.classList.add("is-broken-image");
@@ -75,14 +76,6 @@ function markImageBroken(image) {
 
 function handleBrokenImage(event) {
   if (event.target instanceof HTMLImageElement) markImageBroken(event.target);
-}
-
-function sweepBrokenImages() {
-  document.querySelectorAll("img").forEach((image) => {
-    if (image.getAttribute("src") && image.complete && image.naturalWidth === 0) {
-      markImageBroken(image);
-    }
-  });
 }
 
 function triggeredDialog(event) {
@@ -208,7 +201,6 @@ function restoreExpandedRuns(event) {
 
 const { signal } = createPageController();
 
-sweepBrokenImages();
 document.addEventListener("error", handleBrokenImage, { capture: true, signal });
 document.addEventListener("click", handleDocumentClick, { signal });
 document.addEventListener("cancel", blockCancelWhileRequesting, { capture: true, signal });

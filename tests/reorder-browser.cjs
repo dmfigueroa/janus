@@ -93,7 +93,8 @@ test("drops submit the visible anchor and preserve filters, scroll and focus on 
 });
 
 test("failed reconciliation requests a refresh instead of implying a saved order", async () => {
-  const { dom, window } = openReorderPage(page([1, 2]), () => ({ ok: false }));
+  const { dom, window, calls } = openReorderPage(page([1, 2]), () => ({ ok: false }));
+  const timelineElement = window.document.querySelector("watchlist-reorder");
   const button = window.document.querySelector("button");
   const failed = whenStatus(window, /Refresh before reordering again/);
   button.dispatchEvent(
@@ -104,11 +105,19 @@ test("failed reconciliation requests a refresh instead of implying a saved order
     window.document.getElementById("reorder-status").textContent,
     /Refresh before reordering again/,
   );
-  assert.equal(button.disabled, true);
+  assert.equal(timelineElement.getAttribute("aria-busy"), "true");
+  const blockedClick = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  button.dispatchEvent(blockedClick);
+  assert.equal(blockedClick.defaultPrevented, true);
+  const attemptsBefore = calls.length;
+  button.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }),
+  );
+  assert.equal(calls.length, attemptsBefore);
   dom.window.close();
 });
 
-test("active drags block fragment swaps and swaps do not duplicate initialization", () => {
+test("Sortable initializes lazily on first handle press, active drags block swaps and action triggers", () => {
   const markup = page([1, 2]).replace(
     "</article>",
     '<button type="button" data-item-actions-trigger="1" popovertarget="item-actions-menu-1">...</button><div id="item-actions-menu-1" class="item-actions-menu" popover="auto"></div></article>',
@@ -117,19 +126,29 @@ test("active drags block fragment swaps and swaps do not duplicate initializatio
     throw new Error("No request expected");
   });
   const timelineElement = window.document.querySelector("watchlist-reorder");
+  assert.equal(window.Sortable.get(timelineElement), undefined);
+  const handle = timelineElement.querySelector(".reorder-handle");
+  handle.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
   const sortable = window.Sortable.get(timelineElement);
+  assert.ok(sortable, "Sortable initializes on first handle pointerdown");
   const actionTrigger = timelineElement.querySelector('[data-item-actions-trigger="1"]');
   const actionMenu = timelineElement.querySelector(".item-actions-menu");
   let popoverHidden = false;
   actionMenu.hidePopover = () => {
     popoverHidden = true;
   };
+  const openToggle = new window.Event("toggle");
+  openToggle.newState = "open";
+  actionMenu.dispatchEvent(openToggle);
   timelineElement.setDragging(true);
-  assert.equal(actionTrigger.disabled, true);
+  assert.equal(timelineElement.hasAttribute("data-dragging"), true);
   assert.equal(popoverHidden, true);
-  for (const handle of timelineElement.querySelectorAll(".reorder-handle")) {
-    assert.equal(handle.disabled, false);
-  }
+  const blockedAction = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  actionTrigger.dispatchEvent(blockedAction);
+  assert.equal(blockedAction.defaultPrevented, true);
+  const handleClick = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  handle.dispatchEvent(handleClick);
+  assert.equal(handleClick.defaultPrevented, false);
   assert.equal(timelineElement.hasAttribute("aria-busy"), false);
   assert.notEqual(window.document.getElementById("reorder-status").textContent, "Saving order…");
   const duringDrag = new window.CustomEvent("htmx:beforeSwap", {
@@ -139,21 +158,24 @@ test("active drags block fragment swaps and swaps do not duplicate initializatio
   window.document.dispatchEvent(duringDrag);
   assert.equal(duringDrag.defaultPrevented, true);
   timelineElement.setDragging(false);
-  assert.equal(actionTrigger.disabled, false);
+  assert.equal(timelineElement.hasAttribute("data-dragging"), false);
+  const allowedAction = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  actionTrigger.dispatchEvent(allowedAction);
+  assert.equal(allowedAction.defaultPrevented, false);
   const afterDrag = new window.CustomEvent("htmx:beforeSwap", {
     detail: { target: timelineElement },
     cancelable: true,
   });
   window.document.dispatchEvent(afterDrag);
   assert.equal(afterDrag.defaultPrevented, false);
-  window.document.dispatchEvent(new window.Event("htmx:load"));
-  assert.equal(window.Sortable.get(timelineElement), sortable);
+  handle.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  assert.ok(window.Sortable.get(timelineElement));
   dom.window.close();
 });
 
 test("collapsed watched groups reject incoming drops while expanded groups accept them", () => {
   const dom = new JSDOM(
-    '<watchlist-reorder class="timeline"><p id="reorder-status"></p><article data-item-id="1"></article><details><summary>Watched</summary><article data-item-id="2"></article></details><article data-item-id="3"></article></watchlist-reorder>',
+    '<watchlist-reorder class="timeline"><p id="reorder-status"></p><article data-item-id="1"><button class="reorder-handle">Move 1</button></article><details><summary>Watched</summary><article data-item-id="2"></article></details><article data-item-id="3"></article></watchlist-reorder>',
     { url: "https://janus.example/watchlists/41", runScripts: "outside-only" },
   );
   const { window } = dom;
@@ -162,6 +184,9 @@ test("collapsed watched groups reject incoming drops while expanded groups accep
   installReorderModules(window);
   const timelineElement = window.document.querySelector("watchlist-reorder");
   const group = window.document.querySelector("details");
+  timelineElement
+    .querySelector(".reorder-handle")
+    .dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
   const source = window.Sortable.get(timelineElement);
   const destination = window.Sortable.get(group);
   const moved = timelineElement.querySelector('[data-item-id="3"]');
