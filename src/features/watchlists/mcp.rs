@@ -2,6 +2,7 @@
 
 use super::Watchlists;
 use crate::integrations::Providers;
+use crate::sync::InvalidationHub;
 use axum::http::{StatusCode, header};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
@@ -12,6 +13,9 @@ use rmcp::{
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::sync::Arc;
+
+#[cfg(test)]
+mod publish;
 
 mod batch;
 pub mod batched;
@@ -27,15 +31,23 @@ pub mod remove;
 pub struct WatchlistMcp {
     pub(super) lists: Watchlists,
     providers: Providers,
+    sync: InvalidationHub,
     router: ToolRouter<Self>,
 }
 
 impl WatchlistMcp {
-    pub fn new(lists: Watchlists, providers: Providers) -> Self {
+    pub(crate) fn new(lists: Watchlists, providers: Providers, sync: InvalidationHub) -> Self {
         Self {
             lists,
             providers,
+            sync,
             router: remove::router() + merge::router() + movement::router(),
+        }
+    }
+
+    fn publish_tool(&self, name: &str) {
+        if let Some(scopes) = crate::sync::scopes_for_tool(name) {
+            self.sync.publish(&scopes);
         }
     }
 }
@@ -157,7 +169,8 @@ impl ServerHandler for WatchlistMcp {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if self.router.has_route(&request.name) {
+        let name = request.name.clone();
+        let response = if self.router.has_route(&request.name) {
             let mut response = self
                 .router
                 .call(ToolCallContext::new(self, request, context))
@@ -165,12 +178,25 @@ impl ServerHandler for WatchlistMcp {
             if let CallToolResponse::Complete(result) = &mut response {
                 result.result_type = None;
             }
-            return Ok(response);
-        }
-        let Some(route) = route(&request.name) else {
-            return Err(ErrorData::method_not_found::<CallToolRequestMethod>());
+            response
+        } else {
+            let Some(route) = route(&name) else {
+                return Err(ErrorData::method_not_found::<CallToolRequestMethod>());
+            };
+            self.call_routed(route, request.arguments.unwrap_or_default())
+                .await?
         };
-        let arguments = request.arguments.unwrap_or_default();
+        self.publish_tool(&name);
+        Ok(response)
+    }
+}
+
+impl WatchlistMcp {
+    async fn call_routed(
+        &self,
+        route: Route,
+        arguments: Map<String, Value>,
+    ) -> Result<CallToolResponse, ErrorData> {
         let called = match route {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
             Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,

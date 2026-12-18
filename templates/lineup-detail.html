@@ -7,7 +7,7 @@
     id="lineup-detail-refresh"
     hidden
     hx-get="/rotations/custom/{{ view.id }}"
-    hx-trigger="lineup-saved from:body, watchlist-deleted from:body"
+    hx-trigger="lineup-saved from:body, watchlist-deleted from:body, live-invalidate from:body"
     hx-target="#lineup-detail-shell"
     hx-swap="outerHTML"
     hx-sync="#list-requests:queue all"

@@ -36,7 +36,7 @@
     id="watch-now-refresh"
     hidden
     hx-get="/"
-    hx-trigger="watchlist-deleted from:body"
+    hx-trigger="watchlist-deleted from:body, live-invalidate from:body"
     hx-target="#watch-now"
     hx-select="#watch-now"
     hx-swap="outerHTML"
