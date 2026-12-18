@@ -43,7 +43,7 @@
   {% endif %} {% endfor %} {% if let Some(message) = view.empty_message %}
   <div class="empty-state">
     <p role="status">{{message}}</p>
-    {% if view.is_search %}
+    {% if view.is_search() %}
     <a class="clear-search" href="/watchlists">Clear search</a>
     {% endif %}
   </div>

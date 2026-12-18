@@ -1,4 +1,4 @@
-use super::{DeleteOutcome, Watchlists};
+use super::{DeleteOutcome, WatchlistSurface, Watchlists};
 use crate::http::{
     FormOrJson, Representation, ResponseFormat, is_htmx_request, see_other, with_api_vary,
 };
@@ -28,7 +28,7 @@ struct DeleteWatchlistForm {
     action: String,
     name: String,
     confirm_pattern: String,
-    surface: &'static str,
+    surface: WatchlistSurface,
     lineup_id: String,
 }
 
@@ -128,7 +128,7 @@ impl Client {
 
     fn deleted(&self, watchlist_id: i64, fields: &DeleteFields) -> Response {
         if self.htmx {
-            return htmx_deleted(fields.surface.as_str());
+            return htmx_deleted(WatchlistSurface::from_delete(&fields.surface));
         }
         if self.format.representation() == Representation::Html {
             return with_api_vary(see_other("/watchlists"));
@@ -181,7 +181,7 @@ pub(crate) async fn delete_watchlist_form(
         action: format!("/watchlists/{watchlist_id}/delete"),
         name: record.name,
         confirm_pattern: pattern,
-        surface: surface_value(&fields.surface),
+        surface: WatchlistSurface::from_delete(&fields.surface),
         lineup_id: fields.lineup_id,
     })
 }
@@ -210,17 +210,8 @@ pub(crate) async fn delete_watchlist_submit(
     }
 }
 
-fn surface_value(raw: &str) -> &'static str {
-    match raw {
-        "detail" => "detail",
-        "watch-now" => "watch-now",
-        "lineup" => "lineup",
-        _ => "home",
-    }
-}
-
-fn htmx_deleted(surface: &str) -> Response {
-    if surface == "detail" {
+fn htmx_deleted(surface: WatchlistSurface) -> Response {
+    if surface == WatchlistSurface::Detail {
         let mut response = StatusCode::OK.into_response();
         response.headers_mut().insert(
             HeaderName::from_static("hx-redirect"),
@@ -228,7 +219,7 @@ fn htmx_deleted(surface: &str) -> Response {
         );
         return with_api_vary(response);
     }
-    let trigger = if surface_value(surface) == "home" {
+    let trigger = if surface == WatchlistSurface::Home {
         format!(
             r##"{{"watchlist-deleted":{{"message":"{DELETED_NOTICE}"}},"watchlist-saved":{{"message":"{DELETED_NOTICE}"}},"dialog-close":"#watchlist-delete-dialog"}}"##
         )

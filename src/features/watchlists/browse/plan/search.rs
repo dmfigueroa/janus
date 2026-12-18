@@ -1,6 +1,6 @@
 use super::super::super::discovery::folded;
 use super::super::super::format::format_count;
-use super::super::{BrowseError, encode};
+use super::super::{BrowseError, BrowseMode, encode};
 use super::{BrowseRow, PlannedBrowse, PlannedSection, page_ids, totals_text};
 
 struct SearchCursorOffset(usize);
@@ -41,7 +41,7 @@ pub(super) fn plan(
         sections,
         next_cursor,
         empty_message: (total_matches == 0).then_some("No watchlists match your search."),
-        is_search: true,
+        mode: BrowseMode::Search,
     })
 }
 

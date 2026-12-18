@@ -32,9 +32,11 @@ function createSortable(list, onDrop) {
   });
 }
 
+const LINEUP_REORDER_PHASE = { idle: "idle", grabbed: "grabbed", saving: "saving" };
+
 class LineupReorder extends HTMLElement {
   #events = null;
-  #busy = false;
+  #phase = LINEUP_REORDER_PHASE.idle;
   #sortable = null;
   #grabbed = null;
   #grabOrigin = [];
@@ -75,7 +77,7 @@ class LineupReorder extends HTMLElement {
   }
 
   handleKeydown(event) {
-    if (this.#busy || !(event.target instanceof Element)) return;
+    if (this.#phase === LINEUP_REORDER_PHASE.saving || !(event.target instanceof Element)) return;
     const handle = event.target.closest("[data-lineup-drag-handle]");
     const item = handle?.closest("li[data-lineup-ref]");
     if (handle && item) this.dispatchHandleKey(event, item, handle);
@@ -107,19 +109,22 @@ class LineupReorder extends HTMLElement {
     handle.focus();
     this.#grabbed = null;
     this.#grabOrigin = [];
+    this.#phase = LINEUP_REORDER_PHASE.idle;
     this.announce("Reorder cancelled.");
   }
 
   toggleGrab(item, handle) {
-    if (this.#grabbed === item) {
+    if (this.#phase === LINEUP_REORDER_PHASE.grabbed && this.#grabbed === item) {
       const items = this.items();
       const changed = items.some((entry, idx) => entry !== this.#grabOrigin[idx]);
       handle.removeAttribute("aria-pressed");
       this.#grabbed = null;
       this.#grabOrigin = [];
+      this.#phase = LINEUP_REORDER_PHASE.idle;
       if (changed) this.saveOrder(item);
       return;
     }
+    this.#phase = LINEUP_REORDER_PHASE.grabbed;
     this.#grabbed = item;
     this.#grabOrigin = this.items();
     handle.setAttribute("aria-pressed", "true");
@@ -139,8 +144,8 @@ class LineupReorder extends HTMLElement {
   }
 
   async saveOrder(item) {
-    if (this.#busy) return;
-    this.#busy = true;
+    if (this.#phase === LINEUP_REORDER_PHASE.saving) return;
+    this.#phase = LINEUP_REORDER_PHASE.saving;
     this.#sortable?.option("disabled", true);
     this.#pendingFocusKey = item.dataset.lineupKey;
     const references = this.items()
@@ -153,7 +158,7 @@ class LineupReorder extends HTMLElement {
         this.#events?.signal,
       );
     } finally {
-      this.#busy = false;
+      this.#phase = LINEUP_REORDER_PHASE.idle;
       this.#sortable?.option("disabled", false);
       this.restoreFocus();
     }

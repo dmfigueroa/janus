@@ -14,10 +14,24 @@ const NAME_REQUIRED: &str = "Name is required";
 const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
 const DESCRIPTION_TOO_LONG: &str = "Description must be 2,000 characters or fewer";
 
-/// Display values for the create/edit dialog form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatchlistDialogMode {
+    Create,
+    Edit,
+}
+
+impl WatchlistDialogMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Edit => "edit",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistForm {
-    pub mode: &'static str,
+    pub mode: WatchlistDialogMode,
     pub watchlist_id: Option<i64>,
     pub action: String,
     pub title: &'static str,
@@ -32,7 +46,7 @@ pub struct WatchlistForm {
 impl WatchlistForm {
     pub fn create() -> Self {
         Self {
-            mode: "create",
+            mode: WatchlistDialogMode::Create,
             watchlist_id: None,
             action: "/watchlists".into(),
             title: "Create watchlist",
@@ -54,7 +68,7 @@ impl WatchlistForm {
 
     pub fn error_message(&self) -> Option<&'static str> {
         self.failure
-            .map(|failure| failure.message(self.mode == "create"))
+            .map(|failure| failure.message(self.mode == WatchlistDialogMode::Create))
     }
 
     pub fn release_selected(&self) -> bool {
@@ -69,7 +83,7 @@ impl WatchlistForm {
         Self {
             watchlist_id: Some(id),
             action: format!("/watchlists/{id}"),
-            mode: "edit",
+            mode: WatchlistDialogMode::Edit,
             title: "Edit watchlist",
             help: "Update your watchlist details.",
             submit_label: "Save changes",
@@ -82,7 +96,7 @@ impl WatchlistForm {
 
     pub fn edit(record: &WatchlistRecord) -> Self {
         Self {
-            mode: "edit",
+            mode: WatchlistDialogMode::Edit,
             watchlist_id: Some(record.id),
             action: format!("/watchlists/{}", record.id),
             title: "Edit watchlist",

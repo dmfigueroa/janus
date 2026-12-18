@@ -52,8 +52,17 @@ function closeDialog(dialog) {
   else dialog.close();
 }
 
+const SWIPE_PHASE = { idle: "idle", tracking: "tracking", dragging: "dragging" };
+
 function createDragState(dialog) {
-  return { dialog, pointerId: null, startX: 0, startY: 0, startTime: 0, dragging: false };
+  return {
+    dialog,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    phase: SWIPE_PHASE.idle,
+  };
 }
 
 function resetDrag(state) {
@@ -61,7 +70,7 @@ function resetDrag(state) {
     state.dialog.releasePointerCapture(state.pointerId);
   }
   state.pointerId = null;
-  state.dragging = false;
+  state.phase = SWIPE_PHASE.idle;
   state.dialog.classList.remove("is-dragging");
 }
 
@@ -71,7 +80,7 @@ function beginDragIfPulledDown(state, deltaX, deltaY) {
     resetDrag(state);
     return false;
   }
-  state.dragging = true;
+  state.phase = SWIPE_PHASE.dragging;
   state.dialog.classList.add("is-dragging");
   state.dialog.setPointerCapture?.(state.pointerId);
   return true;
@@ -80,14 +89,17 @@ function beginDragIfPulledDown(state, deltaX, deltaY) {
 function handlePointerMove(state, event) {
   if (event.pointerId !== state.pointerId) return;
   const deltaY = event.clientY - state.startY;
-  if (!state.dragging && !beginDragIfPulledDown(state, event.clientX - state.startX, deltaY)) {
+  if (
+    state.phase !== SWIPE_PHASE.dragging &&
+    !beginDragIfPulledDown(state, event.clientX - state.startX, deltaY)
+  ) {
     return;
   }
   state.dialog.style.transform = `translate3d(0, ${dampedOffset(deltaY)}px, 0)`;
 }
 
 function finishSwipe(state, deltaY, cancelled) {
-  const wasDragging = state.dragging;
+  const wasDragging = state.phase === SWIPE_PHASE.dragging;
   const elapsed = Date.now() - state.startTime;
   resetDrag(state);
   if (!wasDragging) return;
@@ -126,7 +138,7 @@ function bindSheetSwipe(dialog) {
       state.startX = event.clientX;
       state.startY = event.clientY;
       state.startTime = Date.now();
-      state.dragging = false;
+      state.phase = SWIPE_PHASE.tracking;
     },
     { signal },
   );

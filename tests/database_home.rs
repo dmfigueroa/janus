@@ -376,6 +376,7 @@ async fn watchlist_home_json_search_returns_matching_cards() {
     assert_eq!(json_response.headers()["content-type"], "application/json");
     let json: serde_json::Value = serde_json::from_str(&body(json_response).await).unwrap();
     assert_eq!(json["query"], "café");
+    assert_eq!(json["is_search"], true);
     assert_eq!(json["sections"][0]["cards"][0]["id"], 41);
 }
 
@@ -678,6 +679,7 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
         .unwrap();
     assert_eq!(json_response.status(), StatusCode::OK);
     let json: serde_json::Value = serde_json::from_str(&body(json_response).await).unwrap();
+    assert_eq!(json["is_search"], false);
     assert_eq!(json["sections"][0]["card_count"], 52);
     assert_eq!(json["sections"][0]["cards"].as_array().unwrap().len(), 50);
     let empty = json["sections"]

@@ -84,7 +84,7 @@
   </p>
   <fieldset class="merge-destination">
     <label>
-      <input type="radio" name="targetMode" value="new" {% if form.mode_new %}checked{% endif %} />
+      <input type="radio" name="targetMode" value="new" {% if form.mode_new() %}checked{% endif %} />
       Create a new watchlist
     </label>
     <div class="merge-new">
@@ -96,7 +96,7 @@
         value="{{form.new_name}}"
         maxlength="120"
         placeholder="New Watchlist Name"
-        {% if form.mode_new %}autofocus{% endif %}
+        {% if form.mode_new() %}autofocus{% endif %}
       />
     </div>
     <label>
@@ -104,7 +104,7 @@
         type="radio"
         name="targetMode"
         value="existing"
-        {% if form.mode_existing %}checked{% endif %}
+        {% if form.mode_existing() %}checked{% endif %}
       />
       Merge into existing watchlist
     </label>

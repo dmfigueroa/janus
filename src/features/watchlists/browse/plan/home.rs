@@ -1,5 +1,5 @@
 use super::super::super::WatchlistLifecycle;
-use super::super::{BrowseError, encode};
+use super::super::{BrowseError, BrowseMode, encode};
 use super::{BrowseRow, PlannedBrowse, PlannedSection, page_ids, totals_text};
 
 struct HomeCensus {
@@ -66,7 +66,7 @@ fn home_page(
         sections: home_sections(&census),
         next_cursor,
         empty_message: (census.watchlists == 0).then_some("No watchlists yet."),
-        is_search: false,
+        mode: BrowseMode::Home,
     }
 }
 

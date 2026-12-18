@@ -69,7 +69,7 @@
         hx-disabled-elt="#list-requests button, #list-requests input"
         hx-indicator="closest .watchlist-card"
       >
-        <input type="hidden" name="surface" value="{{card.surface}}" />
+        <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
         <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
         <input type="hidden" name="query" value="{{card.query}}" />
         <input type="hidden" name="cursor" value="{{card.cursor}}" />
@@ -99,7 +99,7 @@
         hx-disabled-elt="#list-requests button, #list-requests input"
         hx-indicator="closest .watchlist-card"
       >
-        <input type="hidden" name="surface" value="{{card.surface}}" />
+        <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
         <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
         <input type="hidden" name="query" value="{{card.query}}" />
         <input type="hidden" name="cursor" value="{{card.cursor}}" />

@@ -1,6 +1,7 @@
 use super::super::Watchlists;
 use super::super::dialog::{
-    self, DialogFailure, DialogRejection, DialogTarget, WatchlistDialogInput, WatchlistForm,
+    self, DialogFailure, DialogRejection, DialogTarget, WatchlistDialogInput, WatchlistDialogMode,
+    WatchlistForm,
 };
 use super::super::write::UpdateOutcome;
 use super::{failure, json_response};
@@ -20,9 +21,9 @@ struct FormFragment<'a> {
     form: &'a WatchlistForm,
 }
 
-fn saved_response(title: &'static str, mode: &'static str) -> Response {
+fn saved_response(title: &'static str, mode: WatchlistDialogMode) -> Response {
     let trigger = serde_json::json!({
-        "watchlist-saved": {"mode": mode, "message": title},
+        "watchlist-saved": {"mode": mode.as_str(), "message": title},
         "dialog-close": "#watchlist-dialog"
     })
     .to_string();
@@ -71,7 +72,10 @@ pub async fn create(
     match lists.create_watchlist(new_watchlist).await {
         Ok(record) => {
             if htmx {
-                saved_response("Watchlist created successfully", "create")
+                saved_response(
+                    "Watchlist created successfully",
+                    WatchlistDialogMode::Create,
+                )
             } else if format.representation() == Representation::Html {
                 see_other("/watchlists")
             } else {
@@ -125,7 +129,10 @@ pub async fn update(
     match lists.update_watchlist(changes).await {
         Ok(UpdateOutcome::Updated) => {
             if htmx {
-                Ok(saved_response("Changes saved successfully", "edit"))
+                Ok(saved_response(
+                    "Changes saved successfully",
+                    WatchlistDialogMode::Edit,
+                ))
             } else if format.representation() == Representation::Html {
                 Ok(see_other_owned(format!("/watchlists/{id}")))
             } else {

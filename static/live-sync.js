@@ -12,8 +12,9 @@ const { signal } = createPageController();
 let source = null;
 let streamController = null;
 let lastEventId = "";
+const REFRESH_DELIVERY = { live: "live", held: "held" };
 let revalidateQueued = false;
-let refreshWhileEditing = false;
+let refreshDelivery = REFRESH_DELIVERY.live;
 let quietUntil = 0;
 
 function pageIsEditing() {
@@ -39,7 +40,7 @@ function inLocalWriteQuiet() {
 function dispatchInvalidation(detail) {
   if (inLocalWriteQuiet()) return;
   if (pageIsEditing()) {
-    refreshWhileEditing = true;
+    refreshDelivery = REFRESH_DELIVERY.held;
     return;
   }
   document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail }));
@@ -60,12 +61,12 @@ function onBeforeSwap({ detail }) {
   if (!isLiveRefreshElement(detail?.elt)) return;
   if (!pageIsEditing()) return;
   detail.shouldSwap = false;
-  refreshWhileEditing = true;
+  refreshDelivery = REFRESH_DELIVERY.held;
 }
 
 function onDialogClose() {
-  if (pageIsEditing() || !refreshWhileEditing) return;
-  refreshWhileEditing = false;
+  if (pageIsEditing() || refreshDelivery !== REFRESH_DELIVERY.held) return;
+  refreshDelivery = REFRESH_DELIVERY.live;
   document.body.dispatchEvent(
     new CustomEvent("live-invalidate", { bubbles: true, detail: { full: true } }),
   );

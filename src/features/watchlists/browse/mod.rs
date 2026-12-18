@@ -8,7 +8,7 @@ pub(crate) use card::{
 pub(crate) use load::BrowseLoadError;
 
 use super::format::format_count;
-use super::{WatchlistLifecycle, WatchlistSummary, compare_recency};
+use super::{WatchlistLifecycle, WatchlistSummary, WatchlistSurface, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use card::{CardContext, card};
 use serde::{Deserialize, Serialize};
@@ -62,7 +62,7 @@ pub struct BrowseCard {
     pub paused_since: Option<String>,
     #[serde(skip_serializing)]
     pub paused_at_iso: Option<String>,
-    pub surface: &'static str,
+    pub surface: WatchlistSurface,
     pub target: &'static str,
     pub menu_id: String,
     pub lineup_id: String,
@@ -78,6 +78,25 @@ pub struct BrowseCard {
     pub featured_subtitle: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowseMode {
+    Home,
+    Search,
+}
+
+impl BrowseMode {
+    pub const fn is_search(self) -> bool {
+        matches!(self, Self::Search)
+    }
+}
+
+fn serialize_browse_mode<S>(mode: &BrowseMode, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.serialize_bool(mode.is_search())
+}
+
 #[derive(Debug, Serialize)]
 pub struct BrowseView {
     pub query: String,
@@ -87,10 +106,15 @@ pub struct BrowseView {
     pub sections: Vec<BrowseSection>,
     pub next_cursor: Option<String>,
     pub empty_message: Option<&'static str>,
-    pub is_search: bool,
+    #[serde(rename = "is_search", serialize_with = "serialize_browse_mode")]
+    pub mode: BrowseMode,
 }
 
 impl BrowseView {
+    pub fn is_search(&self) -> bool {
+        self.mode.is_search()
+    }
+
     /// # Errors
     ///
     /// Returns [`BrowseError::InvalidCursor`] when a cursor was made for another
@@ -125,7 +149,7 @@ pub(super) fn browse_card(summary: &WatchlistSummary, query: &str, cursor: &str)
     card(
         summary,
         CardContext {
-            surface: "browse",
+            surface: WatchlistSurface::Browse,
             target: "#watchlist-browse",
             menu_id: &format!("card-menu-{}-browse", summary.watchlist.id),
             lineup_id: "",

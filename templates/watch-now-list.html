@@ -148,7 +148,7 @@
                 hx-disabled-elt="#list-requests button, #list-requests input"
                 hx-indicator="closest .watchlist-card"
               >
-                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
                 <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
                 <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
                 <input type="hidden" name="action" value="watched" />
@@ -174,7 +174,7 @@
                 hx-disabled-elt="#list-requests button, #list-requests input"
                 hx-indicator="closest .watchlist-card"
               >
-                <input type="hidden" name="surface" value="{{card.surface}}" />
+                <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
                 <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
                 <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
                 <input type="hidden" name="action" value="skip" />
@@ -217,11 +217,11 @@
   <nav aria-label="Choose a lineup">
     <lineup-picker>
       <div class="watch-now-finder">
-        <h2 class="lineup-heading">{{view.lineups.len()}} lineups</h2>
+        <h2 class="lineup-heading">{{view.lineups().len()}} lineups</h2>
         <input type="search" placeholder="Find a lineup" aria-label="Find a lineup" />
       </div>
       <div class="watch-now-index-grid">
-        {% for lineup in view.lineups %}
+        {% for lineup in view.lineups() %}
         <a
           class="watch-now-picker"
           href="/?lineup={{lineup.key}}"

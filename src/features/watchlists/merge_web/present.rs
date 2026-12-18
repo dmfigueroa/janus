@@ -31,15 +31,30 @@ pub(super) struct MergeRow {
     item_count_label: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MergeDestinationMode {
+    New,
+    Existing,
+}
+
 struct MergeForm {
     rows: Vec<MergeRow>,
     count: usize,
     custom: bool,
-    mode_new: bool,
-    mode_existing: bool,
+    destination: MergeDestinationMode,
     new_name: String,
     target_id: i64,
     error: Option<String>,
+}
+
+impl MergeForm {
+    fn mode_new(&self) -> bool {
+        self.destination == MergeDestinationMode::New
+    }
+
+    fn mode_existing(&self) -> bool {
+        self.destination == MergeDestinationMode::Existing
+    }
 }
 
 #[derive(Template)]
@@ -85,7 +100,7 @@ pub(super) struct Listed {
 #[derive(Clone)]
 pub(super) struct Draft {
     pub(super) sources: Vec<i64>,
-    mode_new: bool,
+    destination: MergeDestinationMode,
     new_name: String,
     target_id: i64,
 }
@@ -94,7 +109,7 @@ impl Default for Draft {
     fn default() -> Self {
         Self {
             sources: Vec::new(),
-            mode_new: true,
+            destination: MergeDestinationMode::New,
             new_name: String::new(),
             target_id: 0,
         }
@@ -102,38 +117,50 @@ impl Default for Draft {
 }
 
 impl Draft {
-    pub(super) fn new(sources: Vec<i64>, existing: bool, new_name: String, target_id: i64) -> Self {
+    pub(super) fn new(
+        sources: Vec<i64>,
+        destination: MergeDestinationMode,
+        new_name: String,
+        target_id: i64,
+    ) -> Self {
         Self {
             sources,
-            mode_new: !existing,
+            destination,
             new_name,
             target_id,
         }
     }
 
     pub(super) fn web_error(&self) -> Option<&'static str> {
-        if self.mode_new && self.new_name.trim().is_empty() {
-            return Some(NAME_MESSAGE);
+        match self.destination {
+            MergeDestinationMode::New if self.new_name.trim().is_empty() => Some(NAME_MESSAGE),
+            MergeDestinationMode::New
+                if self.new_name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS =>
+            {
+                Some(NAME_TOO_LONG_MESSAGE)
+            }
+            MergeDestinationMode::Existing if self.target_id <= 0 => Some(TARGET_MESSAGE),
+            MergeDestinationMode::New | MergeDestinationMode::Existing => None,
         }
-        if self.mode_new && self.new_name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS {
-            return Some(NAME_TOO_LONG_MESSAGE);
-        }
-        if !self.mode_new && self.target_id <= 0 {
-            return Some(TARGET_MESSAGE);
-        }
-        None
     }
 
     pub(super) fn input(&self) -> MergeInput {
-        let target = if self.mode_new {
-            MergeInputTarget::New(self.new_name.clone())
-        } else {
-            MergeInputTarget::Existing(self.target_id)
+        let target = match self.destination {
+            MergeDestinationMode::New => MergeInputTarget::New(self.new_name.clone()),
+            MergeDestinationMode::Existing => MergeInputTarget::Existing(self.target_id),
         };
         MergeInput {
             source_watchlist_ids: self.sources.clone(),
             target,
         }
+    }
+}
+
+pub(super) fn destination_from_mode(mode: &str) -> MergeDestinationMode {
+    if mode == "existing" {
+        MergeDestinationMode::Existing
+    } else {
+        MergeDestinationMode::New
     }
 }
 
@@ -234,8 +261,7 @@ fn form_from(listed: &Listed, draft: &Draft, error: Option<String>) -> MergeForm
     MergeForm {
         count: listed.rows.len(),
         custom: listed.rows.iter().any(|row| row.order_mode == "custom"),
-        mode_new: draft.mode_new,
-        mode_existing: !draft.mode_new,
+        destination: draft.destination,
         rows: listed.rows.clone(),
         new_name: draft.new_name.clone(),
         target_id: draft.target_id,

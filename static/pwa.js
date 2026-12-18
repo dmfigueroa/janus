@@ -3,7 +3,8 @@ import { createPageController } from "@janus/page-events";
 const { signal } = createPageController();
 let registration = null;
 let waitingWorker = null;
-let reloadRequested = false;
+const UPDATE_PHASE = { idle: "idle", waiting: "waiting", applying: "applying" };
+let updatePhase = UPDATE_PHASE.idle;
 
 function updatePrompt() {
   return document.getElementById("pwa-update");
@@ -13,18 +14,19 @@ function showUpdatePrompt(worker) {
   const prompt = updatePrompt();
   if (!prompt) return;
   waitingWorker = worker;
+  updatePhase = UPDATE_PHASE.waiting;
   prompt.hidden = false;
 }
 
 function reloadAfterUpdate() {
-  if (!reloadRequested) return;
+  if (updatePhase !== UPDATE_PHASE.applying) return;
   window.location.reload();
 }
 
 function requestUpdate() {
   const worker = waitingWorker ?? registration?.waiting;
   if (!worker) return;
-  reloadRequested = true;
+  updatePhase = UPDATE_PHASE.applying;
   worker.postMessage("SKIP_WAITING");
 }
 

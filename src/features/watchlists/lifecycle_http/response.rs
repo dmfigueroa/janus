@@ -1,6 +1,6 @@
-use super::super::Watchlists;
 use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
 use super::super::web::{self, ListFilters};
+use super::super::{WatchlistSurface, Watchlists};
 use super::{LifecycleBody, Rejection, Saved};
 use crate::features::lineups::{self, Lineup, LineupReference};
 use crate::http::{
@@ -29,13 +29,15 @@ pub(super) async fn respond(
         };
     }
     if format.representation() == Representation::Html {
-        return match body.surface.as_str() {
-            "watch-now" => see_other("/"),
-            "lineup" => match parse_lineup_id(&body.lineup_id) {
+        return match WatchlistSurface::from_lifecycle(&body.surface) {
+            WatchlistSurface::WatchNow => see_other("/"),
+            WatchlistSurface::Lineup => match parse_lineup_id(&body.lineup_id) {
                 Some(lineup_id) => see_other_owned(format!("/rotations/custom/{lineup_id}")),
                 None => see_other("/"),
             },
-            _ => see_other("/watchlists"),
+            WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
+                see_other("/watchlists")
+            }
         };
     }
     json_outcome(StatusCode::OK, id, &saved)
@@ -48,9 +50,9 @@ async fn render_surface(
     headers: &HeaderMap,
     saved: &Saved,
 ) -> Result<String, Rejection> {
-    let surface = body.surface.as_str();
+    let surface = WatchlistSurface::from_lifecycle(&body.surface);
     let (markup, target) = match surface {
-        "watch-now" => {
+        WatchlistSurface::WatchNow => {
             let selected = lineups::web::current_url_lineup(headers);
             let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
                 .await
@@ -62,7 +64,7 @@ async fn render_surface(
                 .map_err(|_| Rejection::Internal)?;
             (html, "#watch-now")
         }
-        "lineup" => {
+        WatchlistSurface::Lineup => {
             let lineup_id = parse_lineup_id(&body.lineup_id)
                 .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
             let lineup = lineups::read_lineup(lists, LineupReference::Custom(lineup_id))
@@ -78,7 +80,7 @@ async fn render_surface(
                 .map_err(|_| Rejection::Internal)?;
             (html, "#lineup-detail")
         }
-        _ => {
+        WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
             let view = BrowseView::load(lists, &refresh_filters(filters, body))
                 .await
                 .map_err(|error| match error {
@@ -101,7 +103,7 @@ async fn render_surface(
     let undo = saved.undo.as_ref().map(|undo| UndoNotice {
         href: &href,
         target,
-        surface,
+        surface: surface.as_str(),
         lineup_id: &body.lineup_id,
         query: &body.query,
         cursor: &body.cursor,
