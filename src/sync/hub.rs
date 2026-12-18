@@ -1,3 +1,4 @@
+use super::model::{EventId, Invalidation, LiveFrame, Scope};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard},
@@ -8,45 +9,6 @@ use tokio::sync::broadcast;
 
 pub(crate) const RING_CAPACITY: usize = 256;
 const LIVE_CAPACITY: usize = 64;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct EventId(u64);
-
-impl EventId {
-    pub(crate) fn get(self) -> u64 {
-        self.0
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Scope {
-    Watchlists,
-    Watchlist(i64),
-    Lineups,
-    LineupCustom(i64),
-    WatchNow,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Invalidation {
-    pub(crate) id: EventId,
-    pub(crate) scopes: Vec<Scope>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum LiveFrame {
-    Invalidate(Invalidation),
-    Refresh { id: EventId },
-}
-
-impl LiveFrame {
-    fn id(&self) -> EventId {
-        match self {
-            Self::Invalidate(event) => event.id,
-            Self::Refresh { id } => *id,
-        }
-    }
-}
 
 #[derive(Clone)]
 pub(crate) struct InvalidationHub {
@@ -91,7 +53,7 @@ impl InvalidationHub {
             return None;
         }
         let mut state = self.lock();
-        let id = EventId(state.next);
+        let id = EventId::new(state.next);
         state.next += 1;
         let event = Invalidation {
             id,
@@ -146,7 +108,7 @@ impl InvalidationHub {
     }
 
     fn latest(&self) -> EventId {
-        EventId(self.lock().published)
+        EventId::new(self.lock().published)
     }
 
     fn lock(&self) -> MutexGuard<'_, HubState> {
@@ -168,7 +130,7 @@ fn replay(
     if last > latest {
         return (
             vec![LiveFrame::Refresh {
-                id: EventId(latest),
+                id: EventId::new(latest),
             }],
             latest,
         );
@@ -181,7 +143,7 @@ fn replay(
     if gap {
         return (
             vec![LiveFrame::Refresh {
-                id: EventId(latest),
+                id: EventId::new(latest),
             }],
             latest,
         );
@@ -203,7 +165,8 @@ fn replay(
 
 #[cfg(test)]
 mod tests {
-    use super::{EventId, InvalidationHub, LiveFrame, RING_CAPACITY, Scope};
+    use super::{InvalidationHub, RING_CAPACITY};
+    use crate::sync::model::{EventId, Invalidation, LiveFrame, Scope};
     use futures::StreamExt;
 
     fn watch_now() -> Scope {
@@ -232,7 +195,7 @@ mod tests {
 
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
+            Some(LiveFrame::Invalidate(Invalidation {
                 id,
                 scopes: vec![watch_now()],
             }))
@@ -249,15 +212,15 @@ mod tests {
 
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
-                id: EventId(2),
+            Some(LiveFrame::Invalidate(Invalidation {
+                id: EventId::new(2),
                 scopes: vec![Scope::Lineups],
             }))
         );
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
-                id: EventId(3),
+            Some(LiveFrame::Invalidate(Invalidation {
+                id: EventId::new(3),
                 scopes: vec![watch_now()],
             }))
         );
@@ -265,8 +228,8 @@ mod tests {
         hub.publish(&[Scope::LineupCustom(9)]);
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
-                id: EventId(4),
+            Some(LiveFrame::Invalidate(Invalidation {
+                id: EventId::new(4),
                 scopes: vec![Scope::LineupCustom(9)],
             }))
         );
@@ -284,15 +247,15 @@ mod tests {
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Refresh {
-                id: EventId(published as u64),
+                id: EventId::new(published as u64),
             })
         );
 
         hub.publish(&[watch_now()]);
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
-                id: EventId(published as u64 + 1),
+            Some(LiveFrame::Invalidate(Invalidation {
+                id: EventId::new(published as u64 + 1),
                 scopes: vec![watch_now()],
             }))
         );
@@ -307,14 +270,16 @@ mod tests {
 
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Refresh { id: EventId(2) })
+            Some(LiveFrame::Refresh {
+                id: EventId::new(2)
+            })
         );
 
         hub.publish(&[watch_now()]);
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(super::Invalidation {
-                id: EventId(3),
+            Some(LiveFrame::Invalidate(Invalidation {
+                id: EventId::new(3),
                 scopes: vec![watch_now()],
             }))
         );

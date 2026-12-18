@@ -24,8 +24,8 @@ function isLiveRefreshElement(element) {
   return element instanceof Element && LIVE_REFRESH_IDS.has(element.id);
 }
 
-function requestVerb(detail) {
-  return detail?.requestConfig?.verb?.toLowerCase?.() ?? "";
+function requestVerb({ requestConfig } = {}) {
+  return requestConfig?.verb?.toLowerCase?.() ?? "";
 }
 
 function armLocalWriteQuiet() {
@@ -45,20 +45,18 @@ function dispatchInvalidation(detail) {
   document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail }));
 }
 
-function onBeforeRequest(event) {
-  if (requestVerb(event.detail) !== "post") return;
+function onBeforeRequest({ detail }) {
+  if (requestVerb(detail) !== "post") return;
   armLocalWriteQuiet();
 }
 
-function onAfterRequest(event) {
-  const detail = event.detail;
+function onAfterRequest({ detail }) {
   if (!detail?.successful) return;
   if (requestVerb(detail) !== "post") return;
   armLocalWriteQuiet();
 }
 
-function onBeforeSwap(event) {
-  const detail = event.detail;
+function onBeforeSwap({ detail }) {
   if (!isLiveRefreshElement(detail?.elt)) return;
   if (!pageIsEditing()) return;
   detail.shouldSwap = false;
@@ -78,8 +76,8 @@ function syncUrl() {
   return `/sync?last=${encodeURIComponent(lastEventId)}`;
 }
 
-function rememberEvent(event) {
-  if (event.lastEventId) lastEventId = event.lastEventId;
+function rememberEvent({ lastEventId: eventId }) {
+  if (eventId) lastEventId = eventId;
 }
 
 function readPayload(data) {
@@ -137,8 +135,8 @@ function reopen() {
   revalidate();
 }
 
-function onPageShow(event) {
-  if (!event.persisted) return;
+function onPageShow({ persisted }) {
+  if (!persisted) return;
   reopen();
 }
 

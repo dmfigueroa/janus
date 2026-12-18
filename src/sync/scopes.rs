@@ -1,4 +1,4 @@
-use super::hub::Scope;
+use super::model::Scope;
 use axum::http::Method;
 
 pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Scope>> {
@@ -96,7 +96,7 @@ fn card_action(action: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{scopes_for_mutation, scopes_for_tool};
-    use crate::sync::hub::Scope;
+    use crate::sync::model::Scope;
     use axum::http::Method;
 
     #[test]
