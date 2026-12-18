@@ -184,21 +184,27 @@ test("an open dialog delays the refresh until every dialog is closed", async () 
   }
 });
 
-test("a successful local POST quiets the self-echo until the quiet window ends", async () => {
+test("a local POST quiets self-echo before the response and does not flush later", async () => {
   const session = await start();
   try {
+    const beforeRequest = new session.window.CustomEvent("htmx:beforeRequest", {
+      bubbles: true,
+      detail: { requestConfig: { verb: "post" } },
+    });
+    session.window.document.body.dispatchEvent(beforeRequest);
+    session.sources[0].emit("invalidate", '{"id":5,"scopes":[]}', "5");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(session.hits.length, 0);
+
     const afterRequest = new session.window.CustomEvent("htmx:afterRequest", {
       bubbles: true,
       detail: { successful: true, requestConfig: { verb: "post" } },
     });
     session.window.document.body.dispatchEvent(afterRequest);
-    session.sources[0].emit("invalidate", '{"id":5,"scopes":[]}', "5");
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    assert.equal(session.hits.length, 0);
-
+    session.sources[0].emit("invalidate", '{"id":6,"scopes":[]}', "6");
     await new Promise((resolve) => setTimeout(resolve, 2100));
-    await waitForHits(session.hits, 1);
-    await waitForFresh(session.window);
+    assert.equal(session.hits.length, 0);
+    assert.equal(session.window.document.getElementById("watch-now").textContent, "stale");
   } finally {
     session.close();
   }

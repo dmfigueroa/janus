@@ -15,8 +15,6 @@ let lastEventId = "";
 let revalidateQueued = false;
 let refreshWhileEditing = false;
 let quietUntil = 0;
-let quietTimer = 0;
-let deferredWhileQuiet = false;
 
 function pageIsEditing() {
   return document.querySelector("dialog[open]") !== null;
@@ -26,11 +24,20 @@ function isLiveRefreshElement(element) {
   return element instanceof Element && LIVE_REFRESH_IDS.has(element.id);
 }
 
+function requestVerb(detail) {
+  return detail?.requestConfig?.verb?.toLowerCase?.() ?? "";
+}
+
+function armLocalWriteQuiet() {
+  quietUntil = performance.now() + LOCAL_WRITE_QUIET_MS;
+}
+
+function inLocalWriteQuiet() {
+  return performance.now() < quietUntil;
+}
+
 function dispatchInvalidation(detail) {
-  if (performance.now() < quietUntil) {
-    deferredWhileQuiet = true;
-    return;
-  }
+  if (inLocalWriteQuiet()) return;
   if (pageIsEditing()) {
     refreshWhileEditing = true;
     return;
@@ -38,25 +45,15 @@ function dispatchInvalidation(detail) {
   document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail }));
 }
 
-function flushDeferredQuiet() {
-  quietTimer = 0;
-  if (!deferredWhileQuiet) return;
-  deferredWhileQuiet = false;
-  dispatchInvalidation({ full: true });
-}
-
-function armLocalWriteQuiet() {
-  quietUntil = performance.now() + LOCAL_WRITE_QUIET_MS;
-  deferredWhileQuiet = false;
-  clearTimeout(quietTimer);
-  quietTimer = setTimeout(flushDeferredQuiet, LOCAL_WRITE_QUIET_MS);
+function onBeforeRequest(event) {
+  if (requestVerb(event.detail) !== "post") return;
+  armLocalWriteQuiet();
 }
 
 function onAfterRequest(event) {
   const detail = event.detail;
   if (!detail?.successful) return;
-  const verb = detail.requestConfig?.verb?.toLowerCase?.() ?? "";
-  if (verb !== "post") return;
+  if (requestVerb(detail) !== "post") return;
   armLocalWriteQuiet();
 }
 
@@ -149,6 +146,7 @@ function onResume() {
   reopen();
 }
 
+document.body.addEventListener("htmx:beforeRequest", onBeforeRequest, { signal });
 document.body.addEventListener("htmx:afterRequest", onAfterRequest, { signal });
 document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 document.addEventListener("close", onDialogClose, { signal, capture: true });
@@ -158,7 +156,6 @@ document.addEventListener("resume", onResume, { signal });
 signal.addEventListener(
   "abort",
   () => {
-    clearTimeout(quietTimer);
     source?.close();
     streamController?.abort();
   },
