@@ -17,7 +17,7 @@
       This permanently deletes this watchlist and all its items. This cannot be undone.
     </p>
   </header>
-  <input type="hidden" name="surface" value="{{ form.surface }}" />
+  <input type="hidden" name="surface" value="{{ form.surface.as_str() }}" />
   <input type="hidden" name="lineupId" value="{{ form.lineup_id }}" />
   <div class="dialog-fields">
     <div class="delete-name-box">

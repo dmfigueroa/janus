@@ -38,7 +38,7 @@ pub(super) struct PlannedBrowse {
     sections: Vec<PlannedSection>,
     next_cursor: Option<String>,
     empty_message: Option<&'static str>,
-    is_search: bool,
+    mode: super::BrowseMode,
 }
 
 enum PlannedSection {
@@ -114,7 +114,7 @@ impl PlannedBrowse {
             sections,
             next_cursor: self.next_cursor,
             empty_message: self.empty_message,
-            is_search: self.is_search,
+            mode: self.mode,
         }
     }
 }

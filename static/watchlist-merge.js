@@ -21,7 +21,10 @@ function moveRow(button) {
   syncMoveButtons(list);
 }
 
+const MERGE_PHASE = { browsing: "browsing", selecting: "selecting" };
+
 class WatchlistMerge extends HTMLElement {
+  #phase = MERGE_PHASE.browsing;
   selectedIds = [];
 
   connectedCallback() {
@@ -65,11 +68,13 @@ class WatchlistMerge extends HTMLElement {
   };
 
   enter() {
+    this.#phase = MERGE_PHASE.selecting;
     this.setAttribute("data-selecting", "");
     this.renderCount();
   }
 
   exit() {
+    this.#phase = MERGE_PHASE.browsing;
     this.selectedIds = [];
     this.removeAttribute("data-selecting");
     for (const box of this.querySelectorAll(".merge-toggle-input")) box.checked = false;
@@ -78,6 +83,7 @@ class WatchlistMerge extends HTMLElement {
   }
 
   toggle(box) {
+    if (this.#phase !== MERGE_PHASE.selecting) return;
     const id = box.value;
     if (box.checked && !this.selectedIds.includes(id)) this.selectedIds.push(id);
     if (!box.checked) this.selectedIds = this.selectedIds.filter((selected) => selected !== id);
@@ -98,7 +104,7 @@ class WatchlistMerge extends HTMLElement {
   }
 
   open() {
-    if (this.selectedIds.length < 2) return;
+    if (this.#phase !== MERGE_PHASE.selecting || this.selectedIds.length < 2) return;
     const loader = document.getElementById("watchlist-merge-loader");
     if (!loader) return;
     loader.replaceChildren();

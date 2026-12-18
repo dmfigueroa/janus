@@ -1,7 +1,7 @@
 use janus_v2::FieldPatch::{Clear, Keep};
 use janus_v2::dialog::{
     DialogFailure, DialogRejection, DialogTarget, NewWatchlist, WatchlistChanges,
-    WatchlistDialogInput, rejected, submit_create, submit_edit,
+    WatchlistDialogInput, WatchlistDialogMode, rejected, submit_create, submit_edit,
 };
 use janus_v2::{FieldPatch, ItemOrderMode, WatchlistRecord};
 
@@ -219,7 +219,7 @@ fn missing_watchlist_rejection_renders_the_edit_dialog() {
     let rejection = DialogRejection::missing(7);
     assert_eq!(rejection.failure.code(), "not_found");
     assert_eq!(rejection.form.watchlist_id, Some(7));
-    assert_eq!(rejection.form.mode, "edit");
+    assert_eq!(rejection.form.mode, WatchlistDialogMode::Edit);
     assert_eq!(rejection.form.action, "/watchlists/7");
     assert_eq!(rejection.form.error_message(), Some("Watchlist not found."));
     assert!(!rejection.form.name_invalid());

@@ -12,7 +12,10 @@ use axum::{
     response::Response,
 };
 use form_urlencoded::parse;
-use present::{Draft, Listed, dialog_json, form_html, internal, merged, refuse, row_from};
+use present::{
+    Draft, Listed, destination_from_mode, dialog_json, form_html, internal, merged, refuse,
+    row_from,
+};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
@@ -80,7 +83,7 @@ pub async fn merge_submit(
         match serde_json::from_slice::<MergeFields>(&bytes) {
             Ok(fields) => Draft::new(
                 fields.source_watchlist_ids,
-                fields.target_mode == "existing",
+                destination_from_mode(&fields.target_mode),
                 fields.new_watchlist_name,
                 fields.target_watchlist_id.unwrap_or(0),
             ),
@@ -225,7 +228,7 @@ fn draft_from_form(bytes: &[u8]) -> Draft {
     };
     Draft::new(
         sources,
-        value("targetMode") == "existing",
+        destination_from_mode(&value("targetMode")),
         value("newWatchlistName"),
         value("targetWatchlistId").parse().unwrap_or(0),
     )

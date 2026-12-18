@@ -10,7 +10,7 @@
   hx-disabled-elt="#list-requests button, #list-requests input"
   hx-indicator="closest .watchlist-card"
 >
-  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
   <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
   <input type="hidden" name="query" value="{{card.query}}" />
   <input type="hidden" name="cursor" value="{{card.cursor}}" />
@@ -35,7 +35,7 @@
   hx-disabled-elt="#list-requests button, #list-requests input"
   hx-indicator="closest .watchlist-card"
 >
-  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
   <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
   <input type="hidden" name="query" value="{{card.query}}" />
   <input type="hidden" name="cursor" value="{{card.cursor}}" />
@@ -60,7 +60,7 @@
   hx-disabled-elt="#list-requests button, #list-requests input"
   hx-indicator="closest .watchlist-card"
 >
-  <input type="hidden" name="surface" value="{{card.surface}}" />
+  <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
   <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
   <input type="hidden" name="query" value="{{card.query}}" />
   <input type="hidden" name="cursor" value="{{card.cursor}}" />
@@ -83,7 +83,7 @@
   data-watchlist-delete-open
   popovertarget="{{card.menu_id}}"
   popovertargetaction="hide"
-  hx-get="/watchlists/{{card.id}}/delete?surface={{card.surface}}&lineupId={{card.lineup_id}}"
+  hx-get="/watchlists/{{card.id}}/delete?surface={{card.surface.as_str()}}&lineupId={{card.lineup_id}}"
   hx-target="#watchlist-delete-form"
   hx-select="#watchlist-delete-form"
   hx-swap="outerHTML"

@@ -13,7 +13,7 @@
   <header class="dialog-header lineup-dialog-header">
     <h2 id="lineup-editor-title">{{ form.title }}</h2>
   </header>
-  <input type="hidden" name="surface" value="{{ form.surface }}" />
+  <input type="hidden" name="surface" value="{{ form.surface.as_str() }}" />
   <fieldset class="dialog-fields lineup-editor-body">
     <legend class="visually-hidden">{{ form.title }}</legend>
     <div class="form-field">

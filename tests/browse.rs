@@ -109,6 +109,8 @@ fn home_keeps_empty_and_completed_out_of_paused() {
         summary(4, "Active", "2020-01-04", None, false, 2, 1),
     ];
     let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    assert!(!view.is_search());
+    assert_eq!(serde_json::to_value(&view).unwrap()["is_search"], false);
     let placed = view
         .sections
         .iter()
@@ -187,6 +189,12 @@ fn search_matches_unicode_names_after_nfc_and_case_folding() {
             },
         )
         .unwrap();
+        assert!(view.is_search(), "{query}");
+        assert_eq!(
+            serde_json::to_value(&view).unwrap()["is_search"],
+            true,
+            "{query}"
+        );
         assert_eq!(view.sections[0].cards.len(), 1, "{query}");
         assert_eq!(view.sections[0].cards[0].id, expected_id, "{query}");
         if let Some(summary_line) = expected_summary {

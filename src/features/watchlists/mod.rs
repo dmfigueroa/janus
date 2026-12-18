@@ -64,6 +64,8 @@ pub mod browse;
 
 pub(crate) mod format;
 mod poster;
+mod surface;
+pub(crate) use surface::WatchlistSurface;
 
 pub mod dialog;
 

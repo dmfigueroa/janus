@@ -132,13 +132,18 @@ pub struct LineupEditorDraft {
     pub surface: LineupEditorSurface,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LineupEditorMode {
+    Create,
+    Edit,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupEditorView {
-    pub is_edit: bool,
     pub title: &'static str,
     pub submit_label: &'static str,
     pub action: String,
-    pub surface: &'static str,
+    pub surface: LineupEditorSurface,
     pub lineup_id: Option<i64>,
     pub name: String,
     pub search: String,
@@ -222,7 +227,11 @@ impl LineupEditorView {
         name_error: Option<String>,
         general_error: Option<String>,
     ) -> Self {
-        let is_edit = lineup_id.is_some();
+        let mode = if lineup_id.is_some() {
+            LineupEditorMode::Edit
+        } else {
+            LineupEditorMode::Create
+        };
         let selected_set: HashSet<i64> = draft.selected_ids.iter().copied().collect();
         let search_lower = draft.search.to_lowercase();
         let choices: Vec<LineupWatchlistChoice> = watchlists
@@ -251,19 +260,16 @@ impl LineupEditorView {
             None => "/rotations".to_owned(),
         };
         Self {
-            is_edit,
-            title: if is_edit {
-                "Edit lineup"
-            } else {
-                "Create lineup"
+            title: match mode {
+                LineupEditorMode::Edit => "Edit lineup",
+                LineupEditorMode::Create => "Create lineup",
             },
-            submit_label: if is_edit {
-                "Save changes"
-            } else {
-                "Create lineup"
+            submit_label: match mode {
+                LineupEditorMode::Edit => "Save changes",
+                LineupEditorMode::Create => "Create lineup",
             },
             action,
-            surface: draft.surface.as_str(),
+            surface: draft.surface,
             lineup_id,
             name: draft.name,
             search: draft.search,

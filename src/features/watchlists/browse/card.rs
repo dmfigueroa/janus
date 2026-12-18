@@ -1,5 +1,5 @@
 use super::super::format::{format_count, format_paused_date};
-use super::super::{MediaType, WatchlistItem, WatchlistSummary};
+use super::super::{MediaType, WatchlistItem, WatchlistSummary, WatchlistSurface};
 use super::BrowseCard;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
@@ -28,7 +28,7 @@ impl BrowseCard {
     pub fn menu_url(&self) -> String {
         let mut params = form_urlencoded::Serializer::new(String::new());
         params
-            .append_pair("surface", self.surface)
+            .append_pair("surface", self.surface.as_str())
             .append_pair("menuId", &self.menu_id);
         if !self.lineup_id.is_empty() {
             params.append_pair("lineupId", &self.lineup_id);
@@ -44,7 +44,7 @@ impl BrowseCard {
 }
 
 pub(super) struct CardContext<'a> {
-    pub(super) surface: &'static str,
+    pub(super) surface: WatchlistSurface,
     pub(super) target: &'static str,
     pub(super) menu_id: &'a str,
     pub(super) lineup_id: &'a str,
@@ -55,8 +55,7 @@ pub(super) struct CardContext<'a> {
 
 pub(crate) fn lineup_card(
     summary: &WatchlistSummary,
-    surface: &'static str,
-    target: &'static str,
+    surface: WatchlistSurface,
     menu_scope: &str,
     lineup_id: Option<i64>,
 ) -> BrowseCard {
@@ -66,7 +65,7 @@ pub(crate) fn lineup_card(
         summary,
         CardContext {
             surface,
-            target,
+            target: surface.card_target().unwrap_or("#watch-now"),
             menu_id: &menu_id,
             lineup_id: &lineup_id,
             query: "",

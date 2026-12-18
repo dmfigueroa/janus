@@ -1,6 +1,6 @@
 use super::super::browse::{BrowseCard, BrowseView};
 use super::super::timeline::{TimelineMode, TimelineView};
-use super::super::{RemovalLabels, Watchlists, move_web};
+use super::super::{RemovalLabels, WatchlistSurface, Watchlists, move_web};
 use super::{Failure, default_unwatched, failure, view};
 use askama::Template;
 use axum::{
@@ -48,7 +48,7 @@ pub struct CardMenuQuery {
 struct CardMenuView {
     id: i64,
     menu_id: String,
-    surface: &'static str,
+    surface: WatchlistSurface,
     target: &'static str,
     lineup_id: String,
     query: String,
@@ -63,13 +63,9 @@ struct CardMenuTemplate {
     card: CardMenuView,
 }
 
-fn surface_target(surface: &str) -> Option<(&'static str, &'static str)> {
-    match surface {
-        "browse" => Some(("browse", "#watchlist-browse")),
-        "watch-now" => Some(("watch-now", "#watch-now")),
-        "lineup" => Some(("lineup", "#lineup-detail")),
-        _ => None,
-    }
+fn surface_target(surface: &str) -> Option<(WatchlistSurface, &'static str)> {
+    let surface = WatchlistSurface::from_card_menu(surface)?;
+    Some((surface, surface.card_target()?))
 }
 
 pub async fn card_menu(
@@ -85,7 +81,7 @@ pub async fn card_menu(
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     let menu_id = if params.menu_id.trim().is_empty() {
-        format!("card-menu-{id}-{surface}")
+        format!("card-menu-{id}-{}", surface.as_str())
     } else {
         params.menu_id
     };

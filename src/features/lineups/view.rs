@@ -1,10 +1,10 @@
 use super::model::watch_now::{FEATURED_LIMIT, UPCOMING_LIMIT, watch_now_key};
 use super::{CustomLineup, LineupPreview, LineupReference, StagedLineup, WatchNow};
-use crate::features::watchlists::WatchlistSummary;
 use crate::features::watchlists::browse::{
     BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
 };
 use crate::features::watchlists::format::format_count;
+use crate::features::watchlists::{WatchlistSummary, WatchlistSurface};
 
 #[derive(Debug)]
 pub struct UpcomingChip {
@@ -39,35 +39,39 @@ impl WatchNowPick {
 }
 
 #[derive(Debug)]
-pub struct WatchNowView {
-    pub lineups: Vec<WatchNowPick>,
-    stage: Option<WatchNowStage>,
+pub enum WatchNowView {
+    Empty,
+    Picker(Vec<WatchNowPick>),
+    Stage(WatchNowStage),
 }
 
 impl WatchNowView {
     pub fn new(watch_now: &WatchNow) -> Self {
         match watch_now {
-            WatchNow::Empty => Self {
-                lineups: Vec::new(),
-                stage: None,
-            },
-            WatchNow::Stage(staged) => Self {
-                lineups: Vec::new(),
-                stage: Some(WatchNowStage::from(staged)),
-            },
-            WatchNow::Picker(previews) => Self {
-                lineups: previews.iter().map(WatchNowPick::from).collect(),
-                stage: None,
-            },
+            WatchNow::Empty => Self::Empty,
+            WatchNow::Stage(staged) => Self::Stage(WatchNowStage::from(staged)),
+            WatchNow::Picker(previews) => {
+                Self::Picker(previews.iter().map(WatchNowPick::from).collect())
+            }
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.stage.is_none() && self.lineups.is_empty()
+        matches!(self, Self::Empty)
     }
 
     pub fn active_lineup_view(&self) -> Option<&WatchNowStage> {
-        self.stage.as_ref()
+        match self {
+            Self::Stage(stage) => Some(stage),
+            Self::Empty | Self::Picker(_) => None,
+        }
+    }
+
+    pub fn lineups(&self) -> &[WatchNowPick] {
+        match self {
+            Self::Picker(lineups) => lineups,
+            Self::Empty | Self::Stage(_) => &[],
+        }
     }
 }
 
@@ -88,8 +92,7 @@ impl CustomLineupView {
             .map(|summary| {
                 lineup_card(
                     summary,
-                    "lineup",
-                    "#lineup-detail",
+                    WatchlistSurface::Lineup,
                     &scope,
                     Some(lineup.identity.id),
                 )
@@ -158,6 +161,6 @@ fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
     next_up
         .iter()
         .take(FEATURED_LIMIT)
-        .map(|summary| lineup_card(summary, "watch-now", "#watch-now", &menu_scope, None))
+        .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &menu_scope, None))
         .collect()
 }
