@@ -1,10 +1,12 @@
 use super::{LineupReference, SystemLineupKey};
 use crate::database::entities::lineup_kind::LineupKind;
-use crate::database::entities::{lineup_watchlists, lineups, watchlists};
+use crate::database::entities::{lineup_watchlists, lineups, watchlist_items, watchlists};
+use crate::features::watchlists::CooldownCutoff;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait, sea_query::Expr,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
+    sea_query::{Alias, Asterisk, CaseStatement, Condition, Expr, ExprTrait, Func, Query},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -44,6 +46,16 @@ pub(super) fn immediate() -> TransactionOptions {
     }
 }
 
+pub(super) fn has_all_system_lineups(configured: &[StoredLineup]) -> bool {
+    let mut count = 0usize;
+    for entry in configured {
+        if let StoredLineup::System { .. } = entry {
+            count += 1;
+        }
+    }
+    count == SystemLineupKey::ALL.len()
+}
+
 pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
     connection: &C,
 ) -> Result<(), DbErr> {
@@ -65,27 +77,21 @@ pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn ensure_system_lineups_seeded(
+pub(super) async fn begin_seeded_read(
     database: &DatabaseConnection,
-) -> Result<(), DbErr> {
-    if system_defaults_present(database).await? {
-        return Ok(());
+) -> Result<(DatabaseTransaction, Vec<StoredLineup>), DbErr> {
+    let transaction = database.begin().await?;
+    let configured = configured_lineups(&transaction).await?;
+    if has_all_system_lineups(&configured) {
+        return Ok((transaction, configured));
     }
-    let transaction = database.begin_with_options(immediate()).await?;
-    seed_system_lineups_in(&transaction).await?;
-    transaction.commit().await
-}
-
-async fn system_defaults_present<C: ConnectionTrait>(database: &C) -> Result<bool, DbErr> {
-    let rows: Vec<Option<SystemLineupKey>> = lineups::Entity::find()
-        .select_only()
-        .column(lineups::Column::SystemKey)
-        .filter(lineups::Column::SystemKey.is_not_null())
-        .into_tuple()
-        .all(database)
-        .await?;
-    let keys: HashSet<_> = rows.into_iter().flatten().collect();
-    Ok(SystemLineupKey::ALL.iter().all(|key| keys.contains(key)))
+    drop(transaction);
+    let write_transaction = database.begin_with_options(immediate()).await?;
+    seed_system_lineups_in(&write_transaction).await?;
+    write_transaction.commit().await?;
+    let transaction = database.begin().await?;
+    let configured = configured_lineups(&transaction).await?;
+    Ok((transaction, configured))
 }
 
 pub(super) async fn configured_lineups<C: ConnectionTrait>(
@@ -101,6 +107,19 @@ pub(super) async fn configured_lineups<C: ConnectionTrait>(
         .collect()
 }
 
+pub(super) async fn custom_lineup_by_id<C: ConnectionTrait>(
+    database: &C,
+    id: i64,
+) -> Result<Option<lineups::Model>, DbErr> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    lineups::Entity::find_by_id(id)
+        .filter(lineups::Column::Kind.eq(LineupKind::Custom))
+        .one(database)
+        .await
+}
+
 pub(super) async fn memberships<C: ConnectionTrait>(
     database: &C,
 ) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
@@ -113,6 +132,76 @@ pub(super) async fn memberships<C: ConnectionTrait>(
             .insert(membership.watchlist_id);
     }
     Ok(grouped)
+}
+
+pub(super) async fn memberships_for_lineup<C: ConnectionTrait>(
+    database: &C,
+    lineup_id: i64,
+) -> Result<Vec<i64>, DbErr> {
+    lineup_watchlists::Entity::find()
+        .select_only()
+        .column(lineup_watchlists::Column::WatchlistId)
+        .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
+        .into_tuple::<i64>()
+        .all(database)
+        .await
+}
+
+pub(super) async fn custom_lineup_overview_counts<C: ConnectionTrait>(
+    database: &C,
+    cutoff: &CooldownCutoff,
+) -> Result<HashMap<i64, (usize, usize)>, DbErr> {
+    let has_unwatched = Query::select()
+        .expr(Expr::val(1))
+        .from(watchlist_items::Entity)
+        .and_where(
+            Expr::col((
+                watchlist_items::Entity,
+                watchlist_items::Column::WatchlistId,
+            ))
+            .equals((watchlists::Entity, watchlists::Column::Id)),
+        )
+        .and_where(
+            Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
+        )
+        .to_owned();
+    let eligible_cond = Condition::all()
+        .add(Expr::col((watchlists::Entity, watchlists::Column::PausedAt)).is_null())
+        .add(cutoff.admits())
+        .add(Expr::exists(has_unwatched));
+    let eligible_case = CaseStatement::new()
+        .case(eligible_cond, 1_i64)
+        .finally(0_i64);
+
+    let select = Query::select()
+        .column((
+            lineup_watchlists::Entity,
+            lineup_watchlists::Column::LineupId,
+        ))
+        .expr_as(Func::count(Expr::col(Asterisk)), Alias::new("configured"))
+        .expr_as(Func::sum(eligible_case), Alias::new("eligible"))
+        .from(lineup_watchlists::Entity)
+        .inner_join(
+            watchlists::Entity,
+            Expr::col((watchlists::Entity, watchlists::Column::Id)).equals((
+                lineup_watchlists::Entity,
+                lineup_watchlists::Column::WatchlistId,
+            )),
+        )
+        .group_by_col((
+            lineup_watchlists::Entity,
+            lineup_watchlists::Column::LineupId,
+        ))
+        .to_owned();
+
+    let mut counts = HashMap::new();
+    for row in database.query_all(&select).await? {
+        let lineup_id: i64 = row.try_get_by_index(0)?;
+        let configured: i64 = row.try_get_by_index(1)?;
+        let eligible: i64 = row.try_get_by_index(2)?;
+        counts.insert(lineup_id, (configured as usize, eligible as usize));
+    }
+    Ok(counts)
 }
 
 pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(
@@ -168,11 +257,14 @@ pub(super) async fn replace_members<C: ConnectionTrait>(
     connection: &C,
     lineup_id: i64,
     watchlist_ids: &[i64],
+    delete_existing: bool,
 ) -> Result<(), DbErr> {
-    lineup_watchlists::Entity::delete_many()
-        .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
-        .exec(connection)
-        .await?;
+    if delete_existing {
+        lineup_watchlists::Entity::delete_many()
+            .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
+            .exec(connection)
+            .await?;
+    }
     if !watchlist_ids.is_empty() {
         let models = watchlist_ids
             .iter()
@@ -195,14 +287,21 @@ pub(super) async fn delete_lineup_row<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn set_lineup_rank<C: ConnectionTrait>(
+pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(
     connection: &C,
-    id: i64,
-    rank: i64,
+    updates: &[(i64, i64)],
 ) -> Result<(), DbErr> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let rank_case = updates
+        .iter()
+        .fold(CaseStatement::new(), |case, &(id, rank)| {
+            case.case(Expr::col(lineups::Column::Id).eq(id), rank)
+        });
     lineups::Entity::update_many()
-        .col_expr(lineups::Column::Rank, Expr::val(rank))
-        .filter(lineups::Column::Id.eq(id))
+        .col_expr(lineups::Column::Rank, rank_case.into())
+        .filter(lineups::Column::Id.is_in(updates.iter().map(|&(id, _)| id)))
         .exec(connection)
         .await?;
     Ok(())

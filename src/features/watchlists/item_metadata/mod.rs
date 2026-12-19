@@ -136,74 +136,86 @@ impl Watchlists {
         &self,
         changes: WatchlistItemChanges,
     ) -> Result<UpdateOutcome, DbErr> {
-        let updates = changes.updates;
-        let mut update = watchlist_items::Entity::update_many()
-            .filter(watchlist_items::Column::Id.eq(changes.item_id))
-            .filter(watchlist_items::Column::WatchlistId.eq(changes.watchlist_id));
-        if let Some(title) = updates.title {
-            update = update.col_expr(
-                watchlist_items::Column::Title,
-                Expr::val(title.into_inner()),
-            );
-        }
-        if let Some(value) = updates
-            .parent_title
-            .into_sql_value(|parent| Some(parent.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::ParentTitle, Expr::val(value));
-        }
-        let authors = updates
-            .authors
-            .try_map(|authors| authors.to_json_string())
-            .map_err(|error| DbErr::Custom(error.to_string()))?;
-        if let Some(value) = authors.into_sql_value(Some) {
-            update = update.col_expr(watchlist_items::Column::Authors, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .season
-            .into_sql_value(|season| Some(season.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::Season, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .episode
-            .into_sql_value(|episode| Some(episode.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::Episode, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .release_date
-            .into_sql_value(|date| Some(date.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::ReleaseDate, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .runtime
-            .into_sql_value(|runtime| Some(runtime.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::Runtime, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .vote_average
-            .into_sql_value(|rating| Some(rating.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::VoteAverage, Expr::val(value));
-        }
-        if let Some(value) = updates
-            .poster_path
-            .into_sql_value(|path| Some(path.into_inner()))
-        {
-            update = update.col_expr(watchlist_items::Column::PosterPath, Expr::val(value));
-        }
+        let watchlist_id = changes.watchlist_id;
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let updated = update.exec(&transaction).await?;
-        if updated.rows_affected > 0 {
-            bump_revision(&transaction, changes.watchlist_id).await?;
+        let outcome = edit_watchlist_item_in(&transaction, changes).await?;
+        if outcome == UpdateOutcome::Updated {
+            bump_revision(&transaction, watchlist_id).await?;
             transaction.commit().await?;
-            Ok(UpdateOutcome::Updated)
         } else {
             transaction.rollback().await?;
-            Ok(UpdateOutcome::NotFound)
         }
+        Ok(outcome)
     }
+}
+
+pub(crate) async fn edit_watchlist_item_in<C: sea_orm::ConnectionTrait>(
+    transaction: &C,
+    changes: WatchlistItemChanges,
+) -> Result<UpdateOutcome, DbErr> {
+    let updates = changes.updates;
+    let mut update = watchlist_items::Entity::update_many()
+        .filter(watchlist_items::Column::Id.eq(changes.item_id))
+        .filter(watchlist_items::Column::WatchlistId.eq(changes.watchlist_id));
+    if let Some(title) = updates.title {
+        update = update.col_expr(
+            watchlist_items::Column::Title,
+            Expr::val(title.into_inner()),
+        );
+    }
+    if let Some(value) = updates
+        .parent_title
+        .into_sql_value(|parent| Some(parent.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::ParentTitle, Expr::val(value));
+    }
+    let authors = updates
+        .authors
+        .try_map(|authors| authors.to_json_string())
+        .map_err(|error| DbErr::Custom(error.to_string()))?;
+    if let Some(value) = authors.into_sql_value(Some) {
+        update = update.col_expr(watchlist_items::Column::Authors, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .season
+        .into_sql_value(|season| Some(season.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::Season, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .episode
+        .into_sql_value(|episode| Some(episode.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::Episode, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .release_date
+        .into_sql_value(|date| Some(date.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::ReleaseDate, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .runtime
+        .into_sql_value(|runtime| Some(runtime.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::Runtime, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .vote_average
+        .into_sql_value(|rating| Some(rating.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::VoteAverage, Expr::val(value));
+    }
+    if let Some(value) = updates
+        .poster_path
+        .into_sql_value(|path| Some(path.into_inner()))
+    {
+        update = update.col_expr(watchlist_items::Column::PosterPath, Expr::val(value));
+    }
+    let updated = update.exec(transaction).await?;
+    Ok(if updated.rows_affected > 0 {
+        UpdateOutcome::Updated
+    } else {
+        UpdateOutcome::NotFound
+    })
 }

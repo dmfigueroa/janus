@@ -77,17 +77,47 @@ pub(crate) async fn search(
     let media_type =
         SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let page = query.page.unwrap_or(1);
-    let outcome = search::search_media(&state.providers, &query.query, media_type, page).await;
     let representation = format.representation();
     if representation == Representation::Json {
+        let outcome = search::search_media(&state.providers, &query.query, media_type, page).await;
         return vary(format, Json(search_json(&outcome)).into_response());
     }
-    let watchlists = state
-        .lists
-        .records()
-        .await
-        .map(|records| last_added_choices(&records))
-        .unwrap_or_default();
+    let is_screen = representation == Representation::Page
+        || headers
+            .get("hx-target")
+            .and_then(|value| value.to_str().ok())
+            == Some("search-screen");
+    if !is_screen {
+        let (outcome, active_record) = tokio::join!(
+            search::search_media(&state.providers, &query.query, media_type, page),
+            async {
+                match query.watchlist {
+                    Some(id) => state.lists.record(id).await.ok().flatten(),
+                    None => None,
+                }
+            }
+        );
+        let active_watchlist =
+            active_record.map(|record| crate::features::search::destination::ListChoice {
+                id: record.id,
+                name: record.name,
+                custom: record.item_order_mode
+                    == crate::features::watchlists::ItemOrderMode::Custom,
+            });
+        let view = search_view(query.query.trim(), media_type, &outcome, active_watchlist);
+        return render(format, SearchResults { view: &view });
+    }
+    let (outcome, watchlists) = tokio::join!(
+        search::search_media(&state.providers, &query.query, media_type, page),
+        async {
+            state
+                .lists
+                .records()
+                .await
+                .map(|records| last_added_choices(&records))
+                .unwrap_or_default()
+        }
+    );
     let active_watchlist = find_choice(&watchlists, query.watchlist).cloned();
     let view = search_view(query.query.trim(), media_type, &outcome, active_watchlist);
     let custom_form =
@@ -102,20 +132,13 @@ pub(crate) async fn search(
             },
         );
     }
-    if headers
-        .get("hx-target")
-        .and_then(|value| value.to_str().ok())
-        == Some("search-screen")
-    {
-        return render(
-            format,
-            SearchScreen {
-                view: &view,
-                custom_form: &custom_form,
-            },
-        );
-    }
-    render(format, SearchResults { view: &view })
+    render(
+        format,
+        SearchScreen {
+            view: &view,
+            custom_form: &custom_form,
+        },
+    )
 }
 
 pub(crate) async fn detail(
@@ -129,8 +152,13 @@ pub(crate) async fn detail(
             (StatusCode::BAD_REQUEST, "Invalid media.").into_response(),
         );
     }
-    let summaries = match state.lists.all_summaries().await {
-        Ok(summaries) => summaries,
+    let representation = format.representation();
+    if representation == Representation::Json {
+        let view = detail_view(&query, &[]);
+        return vary(format, Json(detail_json(&view)).into_response());
+    }
+    let records = match state.lists.records().await {
+        Ok(records) => records,
         Err(error) => {
             eprintln!("Search watchlist load failed: {error}");
             return vary(
@@ -143,13 +171,13 @@ pub(crate) async fn detail(
             );
         }
     };
-    let view = detail_view(&query, &summaries);
-    match format.representation() {
-        Representation::Json => vary(format, Json(detail_json(&view)).into_response()),
+    let view = detail_view(&query, &records);
+    match representation {
         Representation::Page => render(format, SearchDetail { view: &view }),
         Representation::Html => {
             render_open_dialog(format, SearchDetail { view: &view }, "#search-dialog")
         }
+        Representation::Json => vary(format, Json(detail_json(&view)).into_response()),
     }
 }
 

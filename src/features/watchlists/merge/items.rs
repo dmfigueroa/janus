@@ -82,10 +82,9 @@ pub(super) async fn merge_release(
             OnConflict::columns([Column::WatchlistId, Column::TmdbId, Column::MediaType])
                 .value(Column::IsWatched, merged_watched)
                 .to_owned(),
-        )
-        .returning_col(Column::Id);
-    let rows = connection.query_all(&insert).await?;
-    Ok(!rows.is_empty())
+        );
+    let result = connection.execute(&insert).await?;
+    Ok(result.rows_affected() > 0)
 }
 
 pub(super) async fn merge_custom(
@@ -98,9 +97,7 @@ pub(super) async fn merge_custom(
         .filter(watchlist_items::Column::WatchlistId.eq(target_id))
         .exec(connection)
         .await?;
-    for (rank, item) in (1_i64..).zip(&merged) {
-        insert_ranked(connection, target_id, item, rank).await?;
-    }
+    insert_ranked_batch(connection, target_id, &merged).await?;
     update_watchlists()
         .col_expr(
             watchlists::Column::ItemOrderMode,
@@ -146,18 +143,25 @@ async fn load_items(
     .await
 }
 
-async fn insert_ranked(
+const MERGE_INSERT_CHUNK_SIZE: usize = 500;
+
+async fn insert_ranked_batch(
     connection: &impl ConnectionTrait,
     watchlist_id: i64,
-    item: &watchlist_items::Model,
-    rank: i64,
+    items: &[watchlist_items::Model],
 ) -> Result<(), DbErr> {
-    let mut active = item.clone().into_active_model();
-    active.id = NotSet;
-    active.watchlist_id = Set(watchlist_id);
-    active.custom_rank = Set(Some(rank));
-    watchlist_items::Entity::insert(active)
-        .exec_without_returning(connection)
-        .await?;
+    for (chunk_index, chunk) in items.chunks(MERGE_INSERT_CHUNK_SIZE).enumerate() {
+        let base_rank = (chunk_index * MERGE_INSERT_CHUNK_SIZE) as i64 + 1;
+        let models = chunk.iter().enumerate().map(|(offset, item)| {
+            let mut active = item.clone().into_active_model();
+            active.id = NotSet;
+            active.watchlist_id = Set(watchlist_id);
+            active.custom_rank = Set(Some(base_rank + offset as i64));
+            active
+        });
+        watchlist_items::Entity::insert_many(models)
+            .exec_without_returning(connection)
+            .await?;
+    }
     Ok(())
 }

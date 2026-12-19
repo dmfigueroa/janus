@@ -38,6 +38,7 @@ mod media_tv;
 mod merge;
 mod merge_web;
 mod move_web;
+mod performance_regressions;
 mod pwa;
 mod rawg;
 mod remove;

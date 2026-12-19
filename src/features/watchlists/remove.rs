@@ -127,18 +127,12 @@ impl Watchlists {
         item_id: i64,
     ) -> Result<RemovalResult, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let deleted = watchlist_items::Entity::delete_many()
-            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-            .filter(watchlist_items::Column::Id.eq(item_id))
-            .exec(&transaction)
-            .await?;
-        if deleted.rows_affected > 0 {
+        let result = remove_item_in(&transaction, watchlist_id, item_id).await?;
+        if result.removed_count > 0 {
             bump_revision(&transaction, watchlist_id).await?;
         }
         transaction.commit().await?;
-        Ok(RemovalResult {
-            removed_count: deleted.rows_affected,
-        })
+        Ok(result)
     }
 
     /// Deletes by `(watchlist_id, parent_id)` with no `media_type` or `source` filter, matching v1.
@@ -148,18 +142,12 @@ impl Watchlists {
         parent_id: &str,
     ) -> Result<RemovalResult, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let deleted = watchlist_items::Entity::delete_many()
-            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-            .filter(watchlist_items::Column::ParentId.eq(parent_id))
-            .exec(&transaction)
-            .await?;
-        if deleted.rows_affected > 0 {
+        let result = remove_parent_in(&transaction, watchlist_id, parent_id).await?;
+        if result.removed_count > 0 {
             bump_revision(&transaction, watchlist_id).await?;
         }
         transaction.commit().await?;
-        Ok(RemovalResult {
-            removed_count: deleted.rows_affected,
-        })
+        Ok(result)
     }
 
     pub async fn parent_removal_preview(
@@ -180,6 +168,36 @@ impl Watchlists {
             .one(&self.0)
             .await
     }
+}
+
+pub(crate) async fn remove_item_in<C: sea_orm::ConnectionTrait>(
+    transaction: &C,
+    watchlist_id: i64,
+    item_id: i64,
+) -> Result<RemovalResult, DbErr> {
+    let deleted = watchlist_items::Entity::delete_many()
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::Id.eq(item_id))
+        .exec(transaction)
+        .await?;
+    Ok(RemovalResult {
+        removed_count: deleted.rows_affected,
+    })
+}
+
+pub(crate) async fn remove_parent_in<C: sea_orm::ConnectionTrait>(
+    transaction: &C,
+    watchlist_id: i64,
+    parent_id: &str,
+) -> Result<RemovalResult, DbErr> {
+    let deleted = watchlist_items::Entity::delete_many()
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::ParentId.eq(parent_id))
+        .exec(transaction)
+        .await?;
+    Ok(RemovalResult {
+        removed_count: deleted.rows_affected,
+    })
 }
 
 #[cfg(test)]

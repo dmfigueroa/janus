@@ -1,9 +1,10 @@
 use super::LineupReference;
-use super::rotation::{Admission, RotationQueue};
+use super::admission::Admission;
+use super::rotation::RotationQueue;
 use crate::database::entities::lineups;
 use crate::features::lineups::storage::{self, StoredLineup};
 use crate::features::watchlists::{CooldownCutoff, WatchlistSummary, Watchlists, summaries_by_ids};
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbErr};
 use std::collections::HashMap;
 
 pub(crate) const FEATURED_LIMIT: usize = 3;
@@ -42,11 +43,9 @@ pub struct LineupPreview {
 
 impl WatchNow {
     pub async fn load(lists: &Watchlists, selected_key: Option<&str>) -> Result<Self, DbErr> {
-        storage::ensure_system_lineups_seeded(&lists.0).await?;
-        let transaction = lists.0.begin().await?;
-        let cutoff = CooldownCutoff::read(&transaction).await?;
-        let enabled = storage::configured_lineups(&transaction)
-            .await?
+        let (transaction, configured) = storage::begin_seeded_read(&lists.0).await?;
+        let cutoff = CooldownCutoff::current();
+        let enabled = configured
             .into_iter()
             .filter(|entry| entry.identity().enabled)
             .collect::<Vec<_>>();

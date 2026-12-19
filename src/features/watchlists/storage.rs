@@ -1,17 +1,16 @@
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, Order, QueryFilter,
-    QuerySelect, SqliteTransactionMode, TransactionOptions, UpdateMany,
-    sea_query::{
-        Alias, Asterisk, Expr, ExprTrait, Func, OnConflict, Query, SimpleExpr, SubQueryStatement,
-        WindowStatement,
-    },
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
+    SqliteTransactionMode, TransactionOptions, UpdateMany,
+    sea_query::{Expr, ExprTrait, Func, OnConflict, Query, SimpleExpr, SubQueryStatement},
 };
-use std::collections::HashMap;
 
 use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
 
 use super::ItemOrderMode;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
+pub(super) use super::summary_queries::{
+    counts_for, has_unwatched_item, total_counts_all, total_counts_for,
+};
 
 pub(crate) async fn bump_revision<C: ConnectionTrait>(
     database: &C,
@@ -217,7 +216,7 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
         .await
 }
 
-fn apply_text_filter(
+pub(super) fn apply_text_filter(
     watchlist_id: i64,
     mode: ItemOrderMode,
     normalized_query: &str,
@@ -242,38 +241,6 @@ fn apply_text_filter(
     mode.apply_order(query)
 }
 
-pub(super) async fn counts_for<C: ConnectionTrait>(
-    database: &C,
-    watchlist_ids: &[i64],
-) -> Result<HashMap<i64, ItemCounts>, DbErr> {
-    if watchlist_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let watched_case = Expr::case(Expr::col(watchlist_items::Column::IsWatched), 1).finally(0);
-    let rows: Vec<(i64, i64, i64)> = watchlist_items::Entity::find()
-        .select_only()
-        .column(watchlist_items::Column::WatchlistId)
-        .column_as(watchlist_items::Column::Id.count(), "total")
-        .expr_as(Func::sum(watched_case), "watched")
-        .filter(watchlist_items::Column::WatchlistId.is_in(watchlist_ids.iter().copied()))
-        .group_by(watchlist_items::Column::WatchlistId)
-        .into_tuple()
-        .all(database)
-        .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, total_items, watched_items)| {
-            (
-                id,
-                ItemCounts {
-                    total_items,
-                    watched_items,
-                },
-            )
-        })
-        .collect())
-}
-
 pub(super) async fn item_order_mode<C: ConnectionTrait>(
     database: &C,
     id: i64,
@@ -284,42 +251,4 @@ pub(super) async fn item_order_mode<C: ConnectionTrait>(
         .into_tuple::<ItemOrderMode>()
         .one(database)
         .await
-}
-
-pub(super) async fn summary_selections<C: ConnectionTrait>(
-    database: &C,
-    watchlist_ids: &[i64],
-    mode: ItemOrderMode,
-) -> Result<HashMap<i64, WatchlistItem>, DbErr> {
-    if watchlist_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let mut window = WindowStatement::partition_by(watchlist_items::Column::WatchlistId);
-    window.order_by(watchlist_items::Column::IsWatched, Order::Asc);
-    mode.apply_window_order(&mut window);
-
-    let inner = Query::select()
-        .column((watchlist_items::Entity, Asterisk))
-        .expr_window_as(Func::cust("row_number"), window, Alias::new("cover_rank"))
-        .from(watchlist_items::Entity)
-        .and_where(
-            Expr::col(watchlist_items::Column::WatchlistId).is_in(watchlist_ids.iter().copied()),
-        )
-        .to_owned();
-
-    let outer = Query::select()
-        .column(Asterisk)
-        .from_subquery(inner, Alias::new("ranked"))
-        .and_where(Expr::col(Alias::new("cover_rank")).eq(1))
-        .to_owned();
-
-    database
-        .query_all(&outer)
-        .await?
-        .iter()
-        .map(|row| {
-            let stored = watchlist_items::Model::from_query_result(row, "")?;
-            Ok((stored.watchlist_id, stored))
-        })
-        .collect()
 }

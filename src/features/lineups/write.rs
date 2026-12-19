@@ -30,15 +30,22 @@ async fn with_seeded_lineups<T>(
     ) -> Result<T, LineupError>,
 ) -> Result<T, LineupError> {
     let transaction = lists.0.begin_with_options(storage::immediate()).await?;
-    storage::seed_system_lineups_in(&transaction).await?;
-    let existing = storage::configured_lineups(&transaction).await?;
+    let mut existing = storage::configured_lineups(&transaction).await?;
+    let mut seeded = false;
+    if !storage::has_all_system_lineups(&existing) {
+        storage::seed_system_lineups_in(&transaction).await?;
+        existing = storage::configured_lineups(&transaction).await?;
+        seeded = true;
+    }
     match operation(&transaction, existing).await {
         Ok(value) => {
             transaction.commit().await?;
             Ok(value)
         }
         Err(LineupError::Rejected(rejection)) => {
-            transaction.commit().await?;
+            if seeded {
+                transaction.commit().await?;
+            }
             Err(LineupError::Rejected(rejection))
         }
         Err(error) => Err(error),
@@ -90,7 +97,13 @@ pub async fn save_custom_lineup(
                 storage::insert_custom_lineup(transaction, trimmed_name, next_rank).await?
             }
         };
-        storage::replace_members(transaction, lineup_id, &input.watchlist_ids).await?;
+        storage::replace_members(
+            transaction,
+            lineup_id,
+            &input.watchlist_ids,
+            target_id.is_some(),
+        )
+        .await?;
         Ok(lineup_id)
     })
     .await
@@ -141,7 +154,7 @@ pub async fn set_lineup_watchlists(
                 LineupRejection::validation("Watchlist IDs must be distinct and exist.").into(),
             );
         }
-        storage::replace_members(transaction, target.identity().id, watchlist_ids).await?;
+        storage::replace_members(transaction, target.identity().id, watchlist_ids, true).await?;
         Ok(())
     })
     .await
@@ -169,7 +182,7 @@ pub async fn reorder_lineups(
     with_seeded_lineups(lists, async move |transaction, existing| {
         let ordered_ids = resolve_complete_order(&existing, references)
             .ok_or_else(|| LineupRejection::validation("Provide every lineup exactly once."))?;
-        persist_order(transaction, &ordered_ids).await
+        persist_order(transaction, &existing, &ordered_ids).await
     })
     .await
 }
@@ -203,17 +216,26 @@ pub(crate) async fn move_lineup(
             .map(|entry| entry.identity().id)
             .collect::<Vec<_>>();
         ordered_ids.swap(index, neighbor);
-        persist_order(transaction, &ordered_ids).await
+        persist_order(transaction, &existing, &ordered_ids).await
     })
     .await
 }
 
 async fn persist_order(
     transaction: &DatabaseTransaction,
+    existing: &[storage::StoredLineup],
     ordered_ids: &[i64],
 ) -> Result<(), LineupError> {
-    for (&lineup_id, rank) in ordered_ids.iter().zip(0_i64..) {
-        storage::set_lineup_rank(transaction, lineup_id, rank).await?;
-    }
+    let current_ranks = existing
+        .iter()
+        .map(|entry| (entry.identity().id, entry.identity().rank))
+        .collect::<std::collections::HashMap<_, _>>();
+    let updates: Vec<(i64, i64)> = ordered_ids
+        .iter()
+        .copied()
+        .zip(0_i64..)
+        .filter(|&(id, rank)| current_ranks.get(&id).copied() != Some(rank))
+        .collect();
+    storage::set_lineup_ranks(transaction, &updates).await?;
     Ok(())
 }

@@ -1,7 +1,8 @@
 //! Rendered merge confirmation and the JSON envelope for the same inputs.
 
+use super::super::ItemOrderMode;
+use super::super::choices::CountedWatchlist;
 use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
-use super::super::{ItemOrderMode, WatchlistSummary};
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
 use crate::http::{Representation, ResponseFormat, with_api_vary};
 use askama::Template;
@@ -164,13 +165,13 @@ pub(super) fn destination_from_mode(mode: &str) -> MergeDestinationMode {
     }
 }
 
-pub(super) fn row_from(summary: &WatchlistSummary) -> MergeRow {
-    let custom = summary.watchlist.item_order_mode == ItemOrderMode::Custom;
-    let total = summary.stats.total_items;
+pub(super) fn row_from(counted: &CountedWatchlist) -> MergeRow {
+    let custom = counted.watchlist.item_order_mode == ItemOrderMode::Custom;
+    let total = counted.total_items;
     MergeRow {
-        id: summary.watchlist.id,
-        name: summary.watchlist.name.clone(),
-        order_mode: summary.watchlist.item_order_mode.as_str(),
+        id: counted.watchlist.id,
+        name: counted.watchlist.name.clone(),
+        order_mode: counted.watchlist.item_order_mode.as_str(),
         order_label: if custom {
             "Custom order"
         } else {

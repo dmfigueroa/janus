@@ -170,25 +170,6 @@ impl CursorBinding {
     }
 }
 
-/// Returns one page of already ordered values plus the continuation cursor.
-pub(super) fn paginate<T>(
-    values: Vec<T>,
-    page: &Page,
-    binding: &CursorBinding,
-) -> Result<(Vec<T>, Option<String>), DiscoveryError> {
-    let offset = page.offset(binding)?;
-    let has_more = values.len().saturating_sub(offset) > page.size;
-    let page_values = values
-        .into_iter()
-        .skip(offset)
-        .take(page.size)
-        .collect::<Vec<_>>();
-    let next = has_more
-        .then(|| encode(binding, offset.saturating_add(page.size)))
-        .transpose()?;
-    Ok((page_values, next))
-}
-
 fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
     let decoded = URL_SAFE_NO_PAD
         .decode(cursor)
@@ -208,6 +189,13 @@ fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, Discove
         return Err(invalid("Invalid cursor."));
     }
     Ok(offset)
+}
+
+pub(super) fn encode_cursor(
+    binding: &CursorBinding,
+    offset: usize,
+) -> Result<String, DiscoveryError> {
+    encode(binding, offset)
 }
 
 fn encode(binding: &CursorBinding, offset: usize) -> Result<String, DiscoveryError> {

@@ -143,20 +143,16 @@ pub(crate) async fn submit_custom_item(
     FormOrJson(mut input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
     input.provider_id = resolve_provider_id(&input.provider_id);
-    let watchlists = match load_watchlist_choices(&state).await {
-        Ok(watchlists) => watchlists,
-        Err(message) => return response_for_load_error(format, input, message),
-    };
     let parsed = match input.parse() {
         Ok(parsed) => parsed,
-        Err(error) => return parse_error_response(format, input, watchlists, error),
+        Err(error) => return parse_error_response(&state, format, input, error).await,
     };
     let Some(watchlist_id) = input.watchlist_id else {
-        return missing_watchlist_response(&state, format, input, parsed, watchlists).await;
+        return missing_watchlist_response(&state, format, input, parsed).await;
     };
     let addition = match parse_custom_web_addition(input.to_add_form(watchlist_id, &parsed)) {
         Ok(addition) => addition,
-        Err(result) => return add_failure(format, input, parsed.media_type, watchlists, &result),
+        Err(result) => return add_failure(&state, format, input, parsed.media_type, &result).await,
     };
     let result = add_custom_item(&state.lists, &addition).await;
     if format.representation() == Representation::Json {
@@ -169,7 +165,7 @@ pub(crate) async fn submit_custom_item(
             custom_saved_response(result.message(), watchlist_id, scoped.as_ref()),
         );
     }
-    add_failure(format, input, parsed.media_type, watchlists, &result)
+    add_failure(&state, format, input, parsed.media_type, &result).await
 }
 
 fn resolve_provider_id(raw: &str) -> String {
@@ -181,10 +177,10 @@ fn resolve_provider_id(raw: &str) -> String {
     }
 }
 
-fn parse_error_response(
+async fn parse_error_response(
+    state: &AppState,
     format: ResponseFormat,
     input: CustomItemFormInput,
-    watchlists: Vec<ListChoice>,
     error: ParseError,
 ) -> Response {
     let (media_type, errors, json_message) = match error {
@@ -199,6 +195,10 @@ fn parse_error_response(
     if format.representation() == Representation::Json {
         return add_response(format, &validation(json_message), false, 0, None);
     }
+    let watchlists = match load_watchlist_choices(state).await {
+        Ok(watchlists) => watchlists,
+        Err(message) => return response_for_load_error(format, input, message),
+    };
     let form = input.into_error_view(media_type, watchlists, errors);
     render(format, CustomItemFormTemplate { custom_form: &form })
 }
@@ -208,11 +208,14 @@ async fn missing_watchlist_response(
     format: ResponseFormat,
     input: CustomItemFormInput,
     parsed: ParsedCustom,
-    watchlists: Vec<ListChoice>,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return json_draft_response(state, format, input, parsed).await;
+        return json_draft_response(format, input, parsed);
     }
+    let watchlists = match load_watchlist_choices(state).await {
+        Ok(watchlists) => watchlists,
+        Err(message) => return response_for_load_error(format, input, message),
+    };
     let message = if watchlists.is_empty() {
         "Create a watchlist before adding media."
     } else {
@@ -222,23 +225,11 @@ async fn missing_watchlist_response(
     render(format, CustomItemFormTemplate { custom_form: &form })
 }
 
-async fn json_draft_response(
-    state: &AppState,
+fn json_draft_response(
     format: ResponseFormat,
     input: CustomItemFormInput,
     parsed: ParsedCustom,
 ) -> Response {
-    let summaries = match state.lists.all_summaries().await {
-        Ok(summaries) => summaries,
-        Err(error) => {
-            eprintln!("Custom item watchlist load failed: {error}");
-            let body = "Unable to load watchlists. Please try again.";
-            return vary(
-                format,
-                (StatusCode::INTERNAL_SERVER_ERROR, body).into_response(),
-            );
-        }
-    };
     let release_date_text = parsed
         .release_date
         .as_ref()
@@ -259,20 +250,24 @@ async fn json_draft_response(
         overview: input.overview.trim().to_owned(),
         ..DetailQuery::default()
     };
-    let view = detail_view(&detail_query, &summaries);
+    let view = detail_view(&detail_query, &[]);
     vary(format, Json(detail_json(&view)).into_response())
 }
 
-fn add_failure(
+async fn add_failure(
+    state: &AppState,
     format: ResponseFormat,
     input: CustomItemFormInput,
     media_type: &str,
-    watchlists: Vec<ListChoice>,
     result: &WatchlistWriteResult,
 ) -> Response {
     if format.representation() == Representation::Json {
         return add_response(format, result, false, 0, None);
     }
+    let watchlists = match load_watchlist_choices(state).await {
+        Ok(watchlists) => watchlists,
+        Err(message) => return response_for_load_error(format, input, message),
+    };
     let form = input.into_error_view(media_type, watchlists, ("", "", result.message()));
     render(format, CustomItemFormTemplate { custom_form: &form })
 }

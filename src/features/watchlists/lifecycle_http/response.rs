@@ -2,7 +2,7 @@ use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
 use super::super::web::{self, ListFilters};
 use super::super::{WatchlistSurface, Watchlists};
 use super::{LifecycleBody, Rejection, Saved};
-use crate::features::lineups::{self, Lineup, LineupReference};
+use crate::features::lineups;
 use crate::http::{
     Representation, ResponseFormat, UndoNotice, is_htmx_request, render_notification_oob,
     see_other, see_other_owned, with_api_vary,
@@ -67,15 +67,13 @@ async fn render_surface(
         WatchlistSurface::Lineup => {
             let lineup_id = parse_lineup_id(&body.lineup_id)
                 .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
-            let lineup = lineups::read_lineup(lists, LineupReference::Custom(lineup_id))
+            let custom = lineups::read_custom_lineup_eligible(lists, lineup_id)
                 .await
                 .map_err(|error| {
                     eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {error}");
                     Rejection::Internal
-                })?;
-            let Some(Lineup::Custom(custom)) = lineup else {
-                return Err(Rejection::NotFound);
-            };
+                })?
+                .ok_or(Rejection::NotFound)?;
             let html = lineups::web::render_custom_lineup_fragment(&custom)
                 .map_err(|_| Rejection::Internal)?;
             (html, "#lineup-detail")

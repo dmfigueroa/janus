@@ -51,6 +51,10 @@ impl BatchEntry {
         Self::blank(false, code, message)
     }
 
+    pub fn is_success(&self) -> bool {
+        self.success
+    }
+
     pub fn with_watchlist_id(self, watchlist_id: impl Into<Option<i64>>) -> Self {
         self.with_raw_watchlist_id(watchlist_id.into().map(Number::from))
     }

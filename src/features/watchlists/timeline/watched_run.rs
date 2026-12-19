@@ -1,6 +1,4 @@
-use super::super::{
-    ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot,
-};
+use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord};
 use super::runs::{ABOVE_THE_FOLD_ROWS, group_items};
 use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
@@ -55,19 +53,30 @@ impl TimelineView {
         )
     }
 
-    pub(crate) fn render_watched_run_snapshot(
-        snapshot: &WatchlistSnapshot,
+    pub(crate) fn render_watched_run_slice(
+        slice: &super::super::timeline_load::WatchedRunSlice,
         query: &str,
-        start_item_id: i64,
         mode: TimelineMode,
     ) -> Result<Option<String>, askama::Error> {
-        Self::render_watched_run_parts(
-            &snapshot.watchlist.watchlist,
-            &snapshot.items,
+        if slice.items.is_empty() {
+            return Ok(None);
+        }
+        let custom = slice.watchlist.item_order_mode == ItemOrderMode::Custom;
+        let rows = slice
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| Row::from_item(item, custom, index >= ABOVE_THE_FOLD_ROWS))
+            .collect();
+        let view = WatchedRunView {
+            id: slice.watchlist.id,
+            custom,
             query,
-            start_item_id,
+            unwatched: true,
             mode,
-        )
+            rows,
+        };
+        WatchedRunTemplate { view }.render().map(Some)
     }
 
     fn render_watched_run_parts(

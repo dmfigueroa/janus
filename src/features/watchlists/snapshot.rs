@@ -5,15 +5,15 @@
 //! Web and MCP adapters consume these types rather than coordinating queries.
 
 use axum::http::HeaderValue;
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use sea_orm::{DbErr, TransactionTrait};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use super::ItemOrderMode;
 use super::Watchlists;
 use super::storage;
 use super::summary::{self, SummarySelection, WatchlistSummary};
+pub(crate) use super::summary_queries::{all_summaries_in, hydrate, hydrate_with_counts};
 
 pub use crate::database::entities::{
     watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord,
@@ -238,6 +238,17 @@ impl Watchlists {
         }))
     }
 
+    pub(crate) async fn card_menu_state(&self, id: i64) -> Result<Option<(bool, bool)>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let Some(header) = storage::watchlist(&transaction, id).await? else {
+            return Ok(None);
+        };
+        let paused = header.is_paused();
+        let can_skip = !paused && storage::has_unwatched_item(&transaction, id).await?;
+        transaction.commit().await?;
+        Ok(Some((paused, can_skip)))
+    }
+
     /// Reads one watchlist row without loading its items or statistics.
     ///
     /// # Errors
@@ -299,65 +310,6 @@ impl Watchlists {
         transaction.commit().await?;
         Ok((summaries, selected))
     }
-}
-
-pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
-    database: &C,
-) -> Result<Vec<WatchlistSummary>, DbErr> {
-    let headers = storage::all_watchlists(database).await?;
-    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
-    hydrate(database, headers, &ids).await
-}
-
-/// One cover selection per order mode; identifiers absent from `headers` are
-/// skipped.
-pub(crate) async fn hydrate<C: ConnectionTrait>(
-    database: &C,
-    headers: Vec<WatchlistRecord>,
-    ids: &[i64],
-) -> Result<Vec<WatchlistSummary>, DbErr> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut headers_by_id = headers
-        .into_iter()
-        .map(|header| (header.id, header))
-        .collect::<HashMap<_, _>>();
-    let counts = storage::counts_for(database, ids).await?;
-    let mut selections = HashMap::new();
-    for mode in [ItemOrderMode::Release, ItemOrderMode::Custom] {
-        let mode_ids = ids
-            .iter()
-            .filter(|id| {
-                headers_by_id
-                    .get(id)
-                    .is_some_and(|header| header.item_order_mode == mode)
-            })
-            .copied()
-            .collect::<Vec<_>>();
-        selections.extend(storage::summary_selections(database, &mode_ids, mode).await?);
-    }
-    Ok(ids
-        .iter()
-        .filter_map(|id| {
-            let header = headers_by_id.remove(id)?;
-            let counts = counts.get(id).copied().unwrap_or(storage::ItemCounts {
-                total_items: 0,
-                watched_items: 0,
-            });
-            let selection = selections
-                .remove(id)
-                .map(SummarySelection::from_selected_item);
-            Some(WatchlistSummary {
-                watchlist: header,
-                stats: summary::build_stats(
-                    counts.total_items,
-                    counts.watched_items,
-                    selection.unwrap_or_else(|| SummarySelection::new(None, None)),
-                ),
-            })
-        })
-        .collect())
 }
 
 fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {

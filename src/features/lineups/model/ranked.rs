@@ -1,4 +1,4 @@
-use super::{CustomLineup, Lineup, LineupOverview, SystemLineup, SystemLineupKey};
+use super::{CustomLineup, Lineup, SystemLineup, SystemLineupKey};
 use crate::features::lineups::storage::StoredLineup;
 use crate::features::watchlists::{CooldownCutoff, WatchlistRank, WatchlistSummary};
 use std::collections::{HashMap, HashSet};
@@ -48,23 +48,6 @@ impl RankedLineup {
                 configured_watchlists: summaries_for(&self.configured, summaries),
                 eligible_watchlists,
             }),
-        }
-    }
-
-    pub fn into_overview(self) -> LineupOverview {
-        match self.entry {
-            StoredLineup::System {
-                identity,
-                system_key,
-            } => LineupOverview::System {
-                identity,
-                system_key,
-            },
-            StoredLineup::Custom { identity } => LineupOverview::Custom {
-                configured_count: self.configured.len(),
-                eligible_count: self.eligible.len(),
-                identity,
-            },
         }
     }
 }

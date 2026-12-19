@@ -64,24 +64,13 @@ pub(crate) async fn form<const PARENT: bool>(
         );
     }
 
-    let mut summaries = match lists.counted_records().await {
+    let needle = query.q.trim().to_lowercase();
+    let summaries = match lists.counted_records_for_move(watchlist_id, &needle).await {
         Ok(summaries) => summaries,
         Err(error) => return internal_error(format, &error),
     };
-    summaries.sort_by(|left, right| {
-        right
-            .watchlist
-            .created_at
-            .cmp(&left.watchlist.created_at)
-            .then_with(|| right.watchlist.id.cmp(&left.watchlist.id))
-    });
-    let needle = query.q.trim().to_lowercase();
     let destinations: Vec<Destination> = summaries
         .into_iter()
-        .filter(|summary| {
-            summary.watchlist.id != watchlist_id
-                && (needle.is_empty() || summary.watchlist.name.to_lowercase().contains(&needle))
-        })
         .map(|summary| Destination {
             id: summary.watchlist.id,
             name: summary.watchlist.name,

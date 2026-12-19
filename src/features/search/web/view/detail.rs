@@ -1,6 +1,6 @@
 use super::super::DetailQuery;
 use crate::features::search::destination::{ListChoice, anticipated_choice, last_added_choices};
-use crate::features::watchlists::WatchlistSummary;
+use crate::features::watchlists::WatchlistRecord;
 use serde_json::{Value, json};
 
 pub(in crate::features::search::web) struct DetailView {
@@ -30,14 +30,14 @@ pub(in crate::features::search::web) struct DetailView {
 
 pub(in crate::features::search::web) fn detail_view(
     query: &DetailQuery,
-    summaries: &[WatchlistSummary],
+    records: &[WatchlistRecord],
 ) -> DetailView {
     let rating = query
         .rating
         .parse::<f64>()
         .ok()
         .filter(|rating| *rating > 0.0);
-    let watchlists = last_added_choices(summaries.iter().map(|summary| &summary.watchlist));
+    let watchlists = last_added_choices(records);
     let anticipated = anticipated_choice(&watchlists, query.watchlist);
     let selected_id = anticipated.map(|list| list.id);
     let selected_name = anticipated

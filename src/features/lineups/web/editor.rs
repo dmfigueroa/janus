@@ -9,8 +9,8 @@ use crate::features::lineups::manage_view::{
     LineupEditorDraft, LineupEditorSurface, LineupEditorView,
 };
 use crate::features::lineups::{
-    Lineup, LineupError, LineupErrorField, LineupReference, LineupRejection, LineupRejectionCode,
-    SaveCustomLineup, read_lineup_management, save_custom_lineup,
+    LineupError, LineupErrorField, LineupRejection, LineupRejectionCode, SaveCustomLineup,
+    read_custom_lineup_edit_state, save_custom_lineup,
 };
 use crate::features::watchlists::Watchlists;
 use crate::http::{ResponseFormat, see_other_owned};
@@ -46,14 +46,26 @@ pub(crate) struct SurfaceQuery {
 pub(crate) async fn new_lineup_form(
     State(lists): State<Watchlists>,
 ) -> Result<Html<String>, WebFailure> {
-    let data = read_lineup_management(&lists).await.map_err(|error| {
+    let watchlists = load_watchlist_entries(&lists).await.map_err(|error| {
         WebFailure::internal(
             "New lineup form read failed",
             error,
             "Unable to load watchlists.",
         )
     })?;
-    let form = LineupEditorView::create(&data.watchlists);
+    let form = LineupEditorView::from_entries(
+        None,
+        LineupEditorDraft {
+            name: String::new(),
+            selected_ids: Vec::new(),
+            search: String::new(),
+            selected_only: false,
+            surface: LineupEditorSurface::Manage,
+        },
+        watchlists,
+        None,
+        None,
+    );
     render_html(
         &LineupEditorFormFragment { form: &form },
         "New lineup form render failed",
@@ -67,24 +79,35 @@ pub(crate) async fn edit_lineup_form(
     Query(query): Query<SurfaceQuery>,
 ) -> Result<Html<String>, WebFailure> {
     let lineup_id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
-    let data = read_lineup_management(&lists).await.map_err(|error| {
+    let (identity, selected_ids) = read_custom_lineup_edit_state(&lists, lineup_id)
+        .await
+        .map_err(|error| {
+            WebFailure::internal(
+                "Edit lineup form read failed",
+                error,
+                "Unable to load lineup.",
+            )
+        })?
+        .ok_or_else(WebFailure::not_found)?;
+    let watchlists = load_watchlist_entries(&lists).await.map_err(|error| {
         WebFailure::internal(
             "Edit lineup form read failed",
             error,
             "Unable to load lineup.",
         )
     })?;
-    let Some(Lineup::Custom(custom)) = data
-        .lineups
-        .iter()
-        .find(|entry| entry.reference() == LineupReference::Custom(lineup_id))
-    else {
-        return Err(WebFailure::not_found());
-    };
-    let form = LineupEditorView::edit(
-        custom,
-        &data.watchlists,
-        LineupEditorSurface::parse(query.surface.as_deref()),
+    let form = LineupEditorView::from_entries(
+        Some(identity.id),
+        LineupEditorDraft {
+            name: identity.name,
+            selected_ids,
+            search: String::new(),
+            selected_only: false,
+            surface: LineupEditorSurface::parse(query.surface.as_deref()),
+        },
+        watchlists,
+        None,
+        None,
     );
     render_html(
         &LineupEditorFormFragment { form: &form },
@@ -267,15 +290,23 @@ async fn render_failed_editor(
     name_error: Option<String>,
     general_error: Option<String>,
 ) -> Response {
-    let watchlists = read_lineup_management(lists)
-        .await
-        .map(|data| data.watchlists)
-        .unwrap_or_default();
+    let watchlists = load_watchlist_entries(lists).await.unwrap_or_default();
     let form =
-        LineupEditorView::from_draft(lineup_id, draft, &watchlists, name_error, general_error);
+        LineupEditorView::from_entries(lineup_id, draft, watchlists, name_error, general_error);
     render_htmx_fragment(
         &LineupEditorFormFragment { form: &form },
         StatusCode::OK,
         "Lineup editor render failed",
     )
+}
+
+async fn load_watchlist_entries(
+    lists: &Watchlists,
+) -> Result<Vec<(i64, String, i64)>, sea_orm::DbErr> {
+    Ok(lists
+        .counted_records()
+        .await?
+        .into_iter()
+        .map(|entry| (entry.watchlist.id, entry.watchlist.name, entry.total_items))
+        .collect())
 }
