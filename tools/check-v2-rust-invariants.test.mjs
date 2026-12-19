@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkComposeProviderKeys,
+  checkIntegrationTestLayout,
   checkWatchlistUpdates,
   extractProviderEnvKeys,
 } from "./check-v2-rust-invariants.mjs";
@@ -68,5 +69,24 @@ describe("V2 provider key forwarding in deploy/compose.yaml", () => {
   it("passes when every ApiKey::Environment key is forwarded to services.v2.environment", () => {
     const fixedCompose = `services:\n  v2:\n    environment:\n      TMDB_API_KEY: \${TMDB_API_KEY:-}\n      RAWG_API_KEY: \${RAWG_API_KEY:-}\n    volumes:\n      - database:/app/storage\n`;
     expect(checkComposeProviderKeys(["TMDB_API_KEY", "RAWG_API_KEY"], fixedCompose)).toEqual([]);
+  });
+});
+
+describe("V2 single integration test crate layout", () => {
+  it("rejects top-level tests/*.rs files that would compile extra test binaries", () => {
+    const violations = checkIntegrationTestLayout([
+      "integration",
+      "htmx-browser.cjs",
+      "watched.rs",
+      "browse.rs",
+    ]);
+    expect(violations).toHaveLength(2);
+    expect(violations[0]).toContain("tests/browse.rs");
+    expect(violations[1]).toContain("tests/watched.rs");
+    expect(violations[0]).toContain("tests/integration/main.rs");
+  });
+
+  it("allows tests/integration/ alongside JS test suites", () => {
+    expect(checkIntegrationTestLayout(["integration", "htmx-browser.cjs"])).toEqual([]);
   });
 });

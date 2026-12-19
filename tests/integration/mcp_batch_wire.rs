@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{Fixture, mcp_session, result, rpc};
 use janus_v2::{LifecycleOutcome, Watchlists};

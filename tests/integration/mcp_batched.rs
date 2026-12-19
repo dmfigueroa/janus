@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
 use janus_v2::mcp::batched::{
