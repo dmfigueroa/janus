@@ -1,14 +1,16 @@
+pub(super) use super::memberships::{
+    custom_lineup_member_watchlists, custom_lineup_overview_counts, eligible_watchlist_condition,
+    memberships, memberships_for_lineup, replace_members,
+};
 use super::{LineupReference, SystemLineupKey};
 use crate::database::entities::lineup_kind::LineupKind;
-use crate::database::entities::{lineup_watchlists, lineups, watchlist_items, watchlists};
-use crate::features::watchlists::CooldownCutoff;
+use crate::database::entities::{lineups, watchlists};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr,
-    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set, SqliteTransactionMode,
     TransactionOptions, TransactionTrait,
-    sea_query::{Alias, Asterisk, CaseStatement, Condition, Expr, ExprTrait, Func, Query},
+    sea_query::{CaseStatement, Expr, ExprTrait},
 };
-use std::collections::{HashMap, HashSet};
 
 pub(super) enum StoredLineup {
     System {
@@ -120,90 +122,6 @@ pub(super) async fn custom_lineup_by_id<C: ConnectionTrait>(
         .await
 }
 
-pub(super) async fn memberships<C: ConnectionTrait>(
-    database: &C,
-) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
-    let rows = lineup_watchlists::Entity::find().all(database).await?;
-    let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
-    for membership in rows {
-        grouped
-            .entry(membership.lineup_id)
-            .or_default()
-            .insert(membership.watchlist_id);
-    }
-    Ok(grouped)
-}
-
-pub(super) async fn memberships_for_lineup<C: ConnectionTrait>(
-    database: &C,
-    lineup_id: i64,
-) -> Result<Vec<i64>, DbErr> {
-    lineup_watchlists::Entity::find()
-        .select_only()
-        .column(lineup_watchlists::Column::WatchlistId)
-        .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
-        .into_tuple::<i64>()
-        .all(database)
-        .await
-}
-
-pub(super) async fn custom_lineup_overview_counts<C: ConnectionTrait>(
-    database: &C,
-    cutoff: &CooldownCutoff,
-) -> Result<HashMap<i64, (usize, usize)>, DbErr> {
-    let has_unwatched = Query::select()
-        .expr(Expr::val(1))
-        .from(watchlist_items::Entity)
-        .and_where(
-            Expr::col((
-                watchlist_items::Entity,
-                watchlist_items::Column::WatchlistId,
-            ))
-            .equals((watchlists::Entity, watchlists::Column::Id)),
-        )
-        .and_where(
-            Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
-        )
-        .to_owned();
-    let eligible_cond = Condition::all()
-        .add(Expr::col((watchlists::Entity, watchlists::Column::PausedAt)).is_null())
-        .add(cutoff.admits())
-        .add(Expr::exists(has_unwatched));
-    let eligible_case = CaseStatement::new()
-        .case(eligible_cond, 1_i64)
-        .finally(0_i64);
-
-    let select = Query::select()
-        .column((
-            lineup_watchlists::Entity,
-            lineup_watchlists::Column::LineupId,
-        ))
-        .expr_as(Func::count(Expr::col(Asterisk)), Alias::new("configured"))
-        .expr_as(Func::sum(eligible_case), Alias::new("eligible"))
-        .from(lineup_watchlists::Entity)
-        .inner_join(
-            watchlists::Entity,
-            Expr::col((watchlists::Entity, watchlists::Column::Id)).equals((
-                lineup_watchlists::Entity,
-                lineup_watchlists::Column::WatchlistId,
-            )),
-        )
-        .group_by_col((
-            lineup_watchlists::Entity,
-            lineup_watchlists::Column::LineupId,
-        ))
-        .to_owned();
-
-    let mut counts = HashMap::new();
-    for row in database.query_all(&select).await? {
-        let lineup_id: i64 = row.try_get_by_index(0)?;
-        let configured: i64 = row.try_get_by_index(1)?;
-        let eligible: i64 = row.try_get_by_index(2)?;
-        counts.insert(lineup_id, (configured as usize, eligible as usize));
-    }
-    Ok(counts)
-}
-
 pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(
     connection: &C,
     watchlist_ids: &[i64],
@@ -250,32 +168,6 @@ pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
         update = update.col_expr(lineups::Column::Enabled, Expr::val(enabled));
     }
     update.exec(connection).await?;
-    Ok(())
-}
-
-pub(super) async fn replace_members<C: ConnectionTrait>(
-    connection: &C,
-    lineup_id: i64,
-    watchlist_ids: &[i64],
-    delete_existing: bool,
-) -> Result<(), DbErr> {
-    if delete_existing {
-        lineup_watchlists::Entity::delete_many()
-            .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
-            .exec(connection)
-            .await?;
-    }
-    if !watchlist_ids.is_empty() {
-        let models = watchlist_ids
-            .iter()
-            .map(|&watchlist_id| lineup_watchlists::ActiveModel {
-                lineup_id: Set(lineup_id),
-                watchlist_id: Set(watchlist_id),
-            });
-        lineup_watchlists::Entity::insert_many(models)
-            .exec_without_returning(connection)
-            .await?;
-    }
     Ok(())
 }
 

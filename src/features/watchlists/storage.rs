@@ -1,7 +1,9 @@
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
     SqliteTransactionMode, TransactionOptions, UpdateMany,
-    sea_query::{Expr, ExprTrait, Func, OnConflict, Query, SimpleExpr, SubQueryStatement},
+    sea_query::{
+        Expr, ExprTrait, Func, OnConflict, Query, SelectStatement, SimpleExpr, SubQueryStatement,
+    },
 };
 
 use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
@@ -216,27 +218,47 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
         .await
 }
 
+pub(crate) fn has_unwatched_subquery() -> SelectStatement {
+    Query::select()
+        .expr(Expr::val(1))
+        .from(watchlist_items::Entity)
+        .and_where(
+            Expr::col((
+                watchlist_items::Entity,
+                watchlist_items::Column::WatchlistId,
+            ))
+            .equals((watchlists::Entity, watchlists::Column::Id)),
+        )
+        .and_where(
+            Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
+        )
+        .to_owned()
+}
+
+pub(super) fn text_match_expr(normalized_query: &str) -> SimpleExpr {
+    use watchlist_items::Column;
+    let has = |column: Column| {
+        Expr::expr(
+            Func::cust("instr")
+                .arg(Func::lower(Expr::col(column)))
+                .arg(normalized_query),
+        )
+        .gt(0)
+    };
+    has(Column::Title)
+        .or(has(Column::ParentTitle))
+        .or(has(Column::Episode))
+}
+
 pub(super) fn apply_text_filter(
     watchlist_id: i64,
     mode: ItemOrderMode,
     normalized_query: &str,
 ) -> sea_orm::Select<watchlist_items::Entity> {
-    use watchlist_items::Column;
-    let mut query = watchlist_items::Entity::find().filter(Column::WatchlistId.eq(watchlist_id));
+    let mut query = watchlist_items::Entity::find()
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id));
     if !normalized_query.is_empty() {
-        let has = |column: Column| {
-            Expr::expr(
-                Func::cust("instr")
-                    .arg(Func::lower(Expr::col(column)))
-                    .arg(normalized_query),
-            )
-            .gt(0)
-        };
-        query = query.filter(
-            has(Column::Title)
-                .or(has(Column::ParentTitle))
-                .or(has(Column::Episode)),
-        );
+        query = query.filter(text_match_expr(normalized_query));
     }
     mode.apply_order(query)
 }

@@ -1,6 +1,7 @@
 use super::{WatchlistRecord, Watchlists, storage};
 use crate::database::entities::watchlists;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, TransactionTrait};
+use std::collections::HashMap;
 
 pub(crate) struct CountedWatchlist {
     pub watchlist: WatchlistRecord,
@@ -18,16 +19,7 @@ impl Watchlists {
         headers.sort_by(WatchlistRecord::compare_recency);
         let counts = storage::total_counts_all(&transaction).await?;
         transaction.commit().await?;
-        Ok(headers
-            .into_iter()
-            .map(|watchlist| {
-                let total_items = counts.get(&watchlist.id).copied().unwrap_or(0);
-                CountedWatchlist {
-                    watchlist,
-                    total_items,
-                }
-            })
-            .collect())
+        Ok(attach_counts(headers, &counts))
     }
 
     pub(crate) async fn counted_records_by_ids(
@@ -45,16 +37,7 @@ impl Watchlists {
         let found_ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
         let counts = storage::total_counts_for(&transaction, &found_ids).await?;
         transaction.commit().await?;
-        Ok(headers
-            .into_iter()
-            .map(|watchlist| {
-                let total_items = counts.get(&watchlist.id).copied().unwrap_or(0);
-                CountedWatchlist {
-                    watchlist,
-                    total_items,
-                }
-            })
-            .collect())
+        Ok(attach_counts(headers, &counts))
     }
 
     pub(crate) async fn counted_records_for_move(
@@ -81,15 +64,22 @@ impl Watchlists {
         let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
         let counts = storage::total_counts_for(&transaction, &ids).await?;
         transaction.commit().await?;
-        Ok(headers
-            .into_iter()
-            .map(|watchlist| {
-                let total_items = counts.get(&watchlist.id).copied().unwrap_or(0);
-                CountedWatchlist {
-                    watchlist,
-                    total_items,
-                }
-            })
-            .collect())
+        Ok(attach_counts(headers, &counts))
     }
+}
+
+fn attach_counts(
+    headers: Vec<WatchlistRecord>,
+    counts: &HashMap<i64, i64>,
+) -> Vec<CountedWatchlist> {
+    headers
+        .into_iter()
+        .map(|watchlist| {
+            let total_items = counts.get(&watchlist.id).copied().unwrap_or(0);
+            CountedWatchlist {
+                watchlist,
+                total_items,
+            }
+        })
+        .collect()
 }

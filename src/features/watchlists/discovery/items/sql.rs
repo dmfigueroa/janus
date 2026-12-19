@@ -161,19 +161,7 @@ pub(super) async fn grouped_titles_page<C: ConnectionTrait>(
         .from(watchlist_items::Entity)
         .and_where(Expr::col(Column::WatchlistId).eq(watchlist_id));
     if !normalized_query.is_empty() {
-        let has = |column: Column| {
-            Expr::expr(
-                Func::cust("instr")
-                    .arg(Func::lower(Expr::col(column)))
-                    .arg(normalized_query),
-            )
-            .gt(0)
-        };
-        select.and_where(
-            has(Column::Title)
-                .or(has(Column::ParentTitle))
-                .or(has(Column::Episode)),
-        );
+        select.and_where(storage::text_match_expr(normalized_query));
     }
     select
         .group_by_col(Alias::new("group_title"))

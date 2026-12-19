@@ -2,16 +2,15 @@ use std::collections::HashSet;
 
 use crate::database::entities::watchlist_items;
 use sea_orm::{
-    ActiveValue::NotSet,
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect,
-    Set,
-    sea_query::{CaseStatement, Expr, ExprTrait},
+    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
+    QueryFilter, QuerySelect, Set,
 };
 
 use super::{MoveFailure, MoveSource};
 use crate::features::watchlists::{
     ItemOrderMode, MediaType, WatchlistRecord,
     addition::InsertionIntent,
+    custom_ranks,
     storage::{bump_revision, stamp_last_added},
 };
 
@@ -88,7 +87,6 @@ struct DestinationRow {
 }
 
 const TRANSFER_CHUNK_SIZE: usize = 500;
-const RENUMBER_CHUNK_SIZE: usize = 400;
 
 pub(super) async fn move_rows(
     transaction: &impl ConnectionTrait,
@@ -97,34 +95,13 @@ pub(super) async fn move_rows(
     insertion: Option<InsertionIntent>,
 ) -> Result<Result<(), MoveFailure>, DbErr> {
     let first_rank = if destination.item_order_mode == ItemOrderMode::Custom {
-        let existing: Vec<DestinationRow> = ItemOrderMode::Custom
-            .apply_order(
-                watchlist_items::Entity::find()
-                    .filter(watchlist_items::Column::WatchlistId.eq(destination.id)),
-            )
-            .into_partial_model()
-            .all(transaction)
-            .await?;
-        let identities: HashSet<_> = existing
-            .iter()
-            .map(|row| (row.tmdb_id.as_str(), row.media_type))
-            .collect();
-        if items
-            .iter()
-            .any(|item| identities.contains(&(item.tmdb_id.as_str(), item.media_type)))
-        {
-            return Ok(Err(MoveFailure::Duplicate));
-        }
-        let index = match insertion_index(&existing, insertion) {
-            Ok(index) => index,
+        match prepare_custom_insertion(transaction, destination.id, items, insertion).await? {
+            Ok(rank) => Some(rank),
             Err(failure) => return Ok(Err(failure)),
-        };
-        renumber(transaction, destination.id, &existing, index, items.len()).await?;
-        Some(index as i64 + 1)
-    } else {
-        if has_destination_duplicate(transaction, destination.id, items).await? {
-            return Ok(Err(MoveFailure::Duplicate));
         }
+    } else if has_destination_duplicate(transaction, destination.id, items).await? {
+        return Ok(Err(MoveFailure::Duplicate));
+    } else {
         None
     };
     transfer_batch(transaction, items, destination.id, first_rank).await?;
@@ -136,6 +113,38 @@ pub(super) async fn move_rows(
         bump_revision(transaction, source_id).await?;
     }
     Ok(Ok(()))
+}
+
+async fn prepare_custom_insertion(
+    transaction: &impl ConnectionTrait,
+    destination_id: i64,
+    items: &[watchlist_items::Model],
+    insertion: Option<InsertionIntent>,
+) -> Result<Result<i64, MoveFailure>, DbErr> {
+    let existing: Vec<DestinationRow> = ItemOrderMode::Custom
+        .apply_order(
+            watchlist_items::Entity::find()
+                .filter(watchlist_items::Column::WatchlistId.eq(destination_id)),
+        )
+        .into_partial_model()
+        .all(transaction)
+        .await?;
+    let identities: HashSet<_> = existing
+        .iter()
+        .map(|row| (row.tmdb_id.as_str(), row.media_type))
+        .collect();
+    if items
+        .iter()
+        .any(|item| identities.contains(&(item.tmdb_id.as_str(), item.media_type)))
+    {
+        return Ok(Err(MoveFailure::Duplicate));
+    }
+    let index = match insertion_index(&existing, insertion) {
+        Ok(index) => index,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    renumber(transaction, destination_id, &existing, index, items.len()).await?;
+    Ok(Ok(index as i64 + 1))
 }
 
 async fn has_destination_duplicate(
@@ -193,21 +202,15 @@ async fn renumber(
     insertion_index: usize,
     count: usize,
 ) -> Result<(), DbErr> {
-    let dense = existing
-        .iter()
-        .enumerate()
-        .all(|(index, row)| row.custom_rank == Some(index as i64 + 1));
-    if dense {
+    if custom_ranks::is_dense(existing.iter().map(|row| row.custom_rank)) {
         if insertion_index < existing.len() && count > 0 {
-            watchlist_items::Entity::update_many()
-                .col_expr(
-                    watchlist_items::Column::CustomRank,
-                    Expr::col(watchlist_items::Column::CustomRank).add(count as i64),
-                )
-                .filter(watchlist_items::Column::WatchlistId.eq(destination_id))
-                .filter(watchlist_items::Column::CustomRank.gte(insertion_index as i64 + 1))
-                .exec(transaction)
-                .await?;
+            custom_ranks::shift_from(
+                transaction,
+                destination_id,
+                insertion_index as i64 + 1,
+                count as i64,
+            )
+            .await?;
         }
         return Ok(());
     }
@@ -219,20 +222,7 @@ async fn renumber(
             (row.custom_rank != Some(rank)).then_some((row.id, rank))
         })
         .collect();
-    for chunk in updates.chunks(RENUMBER_CHUNK_SIZE) {
-        let rank_case = chunk
-            .iter()
-            .fold(CaseStatement::new(), |case, &(id, rank)| {
-                case.case(Expr::col(watchlist_items::Column::Id).eq(id), rank)
-            });
-        watchlist_items::Entity::update_many()
-            .col_expr(watchlist_items::Column::CustomRank, rank_case.into())
-            .filter(watchlist_items::Column::WatchlistId.eq(destination_id))
-            .filter(watchlist_items::Column::Id.is_in(chunk.iter().map(|&(id, _)| id)))
-            .exec(transaction)
-            .await?;
-    }
-    Ok(())
+    custom_ranks::assign_chunked(transaction, destination_id, &updates).await
 }
 
 async fn transfer_batch(

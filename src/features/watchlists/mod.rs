@@ -35,6 +35,7 @@ pub use write::{SetWatched, SetWatchedOutcome};
 
 mod choices;
 mod cooldown;
+mod custom_ranks;
 mod delete;
 mod field_patch;
 mod item_order;

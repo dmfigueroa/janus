@@ -5,12 +5,11 @@
 
 use crate::database::entities::watchlist_items;
 use sea_orm::{
-    ActiveValue::NotSet,
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, Set,
-    TransactionTrait, TryInsertResult,
-    sea_query::{CaseStatement, Expr, ExprTrait},
+    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
+    QuerySelect, Set, TransactionTrait, TryInsertResult,
 };
 
+use super::super::custom_ranks;
 use super::super::storage::{bump_revision, immediate, item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, validate_addition_destination};
@@ -18,7 +17,6 @@ use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_ord
 use super::request::InsertionIntent;
 
 const INSERT_CHUNK_SIZE: usize = 500;
-const RANK_UPDATE_CHUNK_SIZE: usize = 400;
 
 pub(super) enum PersistResult {
     Inserted(u64),
@@ -227,43 +225,20 @@ async fn apply_rank_updates(
         return Ok(());
     }
     if let Some((start_rank, delta)) = contiguous_suffix_shift(existing, updates) {
-        watchlist_items::Entity::update_many()
-            .col_expr(
-                watchlist_items::Column::CustomRank,
-                Expr::col(watchlist_items::Column::CustomRank).add(delta),
-            )
-            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-            .filter(watchlist_items::Column::CustomRank.gte(start_rank))
-            .exec(transaction)
-            .await?;
-        return Ok(());
+        return custom_ranks::shift_from(transaction, watchlist_id, start_rank, delta).await;
     }
-    for chunk in updates.chunks(RANK_UPDATE_CHUNK_SIZE) {
-        let rank_case = chunk.iter().fold(CaseStatement::new(), |case, update| {
-            case.case(
-                Expr::col(watchlist_items::Column::Id).eq(update.id),
-                update.rank,
-            )
-        });
-        watchlist_items::Entity::update_many()
-            .col_expr(watchlist_items::Column::CustomRank, rank_case.into())
-            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-            .filter(watchlist_items::Column::Id.is_in(chunk.iter().map(|update| update.id)))
-            .exec(transaction)
-            .await?;
-    }
-    Ok(())
+    let pairs: Vec<(i64, i64)> = updates
+        .iter()
+        .map(|update| (update.id, update.rank))
+        .collect();
+    custom_ranks::assign_chunked(transaction, watchlist_id, &pairs).await
 }
 
 fn contiguous_suffix_shift(
     existing: &[StoredOrderItem],
     updates: &[RankUpdate],
 ) -> Option<(i64, i64)> {
-    let dense = existing
-        .iter()
-        .enumerate()
-        .all(|(index, item)| item.custom_rank == Some(index as i64 + 1));
-    if !dense {
+    if !custom_ranks::is_dense(existing.iter().map(|item| item.custom_rank)) {
         return None;
     }
     let first_old = updates.first()?.old_rank?;

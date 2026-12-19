@@ -1,4 +1,5 @@
 pub mod manage_view;
+mod memberships;
 mod model;
 mod rules;
 mod storage;
@@ -16,16 +17,13 @@ pub use write::{
     save_custom_lineup, set_lineup_watchlists, update_lineup,
 };
 
-use crate::database::entities::{lineup_watchlists, lineups, watchlist_items, watchlists};
+use crate::database::entities::lineups;
 use crate::features::watchlists::{
     CooldownCutoff, WatchlistRank, WatchlistRecord, WatchlistSummary, Watchlists, all_summaries_in,
     compare_recency, hydrate,
 };
 use model::ranked::RankedLineup;
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, TransactionTrait,
-    sea_query::{Condition, Expr, ExprTrait, Query},
-};
+use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
@@ -157,37 +155,12 @@ async fn read_custom_lineup(
         return Ok(None);
     };
     let cutoff = CooldownCutoff::current();
-    let member_subquery = Query::select()
-        .column(lineup_watchlists::Column::WatchlistId)
-        .from(lineup_watchlists::Entity)
-        .and_where(lineup_watchlists::Column::LineupId.eq(id))
-        .to_owned();
-    let mut query = watchlists::Entity::find().filter(
-        Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(member_subquery),
-    );
-    if eligible_only {
-        let has_unwatched = Query::select()
-            .expr(Expr::val(1))
-            .from(watchlist_items::Entity)
-            .and_where(
-                Expr::col((
-                    watchlist_items::Entity,
-                    watchlist_items::Column::WatchlistId,
-                ))
-                .equals((watchlists::Entity, watchlists::Column::Id)),
-            )
-            .and_where(
-                Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
-            )
-            .to_owned();
-        query = query.filter(
-            Condition::all()
-                .add(watchlists::Column::PausedAt.is_null())
-                .add(cutoff.admits())
-                .add(Expr::exists(has_unwatched)),
-        );
-    }
-    let mut headers = query.all(&transaction).await?;
+    let mut headers = storage::custom_lineup_member_watchlists(
+        &transaction,
+        id,
+        eligible_only.then_some(&cutoff),
+    )
+    .await?;
     headers.sort_by(WatchlistRecord::compare_recency);
     let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
     let summaries = hydrate(&transaction, headers, &ids).await?;

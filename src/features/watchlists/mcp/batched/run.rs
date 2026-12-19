@@ -16,31 +16,14 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 pub(super) async fn run_batch(lists: &Watchlists, attempts: Vec<Attempt>) -> Value {
-    let has_writes = attempts
-        .iter()
-        .any(|attempt| !matches!(attempt, Attempt::Rejected(_)));
-    if !has_writes {
-        let results = attempts
-            .into_iter()
-            .map(|attempt| match attempt {
-                Attempt::Rejected(result) => result,
-                _ => internal_error(),
-            })
-            .collect();
-        return render(results);
+    if !has_executable_attempts(&attempts) {
+        return render(attempts_as_rejected_or_failed(attempts));
     }
     let transaction = match lists.0.begin_with_options(immediate()).await {
         Ok(transaction) => transaction,
         Err(error) => {
             eprintln!("MCP batch transaction begin failed: {error}");
-            let results = attempts
-                .into_iter()
-                .map(|attempt| match attempt {
-                    Attempt::Rejected(result) => result,
-                    _ => internal_error(),
-                })
-                .collect();
-            return render(results);
+            return render(attempts_as_rejected_or_failed(attempts));
         }
     };
     let mut touched = HashSet::new();
@@ -48,26 +31,49 @@ pub(super) async fn run_batch(lists: &Watchlists, attempts: Vec<Attempt>) -> Val
     for (index, attempt) in attempts.into_iter().enumerate() {
         results.push(run_attempt(&transaction, attempt, index, &mut touched).await);
     }
+    bump_touched_revisions(&transaction, touched).await;
+    if let Err(error) = transaction.commit().await {
+        eprintln!("MCP batch transaction commit failed: {error}");
+        return render(fail_succeeded_entries(results));
+    }
+    render(results)
+}
+
+fn has_executable_attempts(attempts: &[Attempt]) -> bool {
+    attempts
+        .iter()
+        .any(|attempt| !matches!(attempt, Attempt::Rejected(_)))
+}
+
+fn attempts_as_rejected_or_failed(attempts: Vec<Attempt>) -> Vec<BatchEntry> {
+    attempts
+        .into_iter()
+        .map(|attempt| match attempt {
+            Attempt::Rejected(result) => result,
+            _ => internal_error(),
+        })
+        .collect()
+}
+
+fn fail_succeeded_entries(results: Vec<BatchEntry>) -> Vec<BatchEntry> {
+    results
+        .into_iter()
+        .map(|entry| {
+            if entry.is_success() {
+                internal_error()
+            } else {
+                entry
+            }
+        })
+        .collect()
+}
+
+async fn bump_touched_revisions<C: ConnectionTrait>(connection: &C, touched: HashSet<i64>) {
     for watchlist_id in touched {
-        if let Err(error) = bump_revision(&transaction, watchlist_id).await {
+        if let Err(error) = bump_revision(connection, watchlist_id).await {
             eprintln!("MCP batch revision bump failed for watchlist {watchlist_id}: {error}");
         }
     }
-    if let Err(error) = transaction.commit().await {
-        eprintln!("MCP batch transaction commit failed: {error}");
-        let results = results
-            .into_iter()
-            .map(|entry| {
-                if entry.is_success() {
-                    internal_error()
-                } else {
-                    entry
-                }
-            })
-            .collect();
-        return render(results);
-    }
-    render(results)
 }
 
 async fn run_attempt<C: ConnectionTrait>(

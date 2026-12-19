@@ -12,8 +12,9 @@ use std::fmt::Write as _;
 use super::ItemOrderMode;
 use super::Watchlists;
 use super::storage;
-use super::summary::{self, SummarySelection, WatchlistSummary};
+use super::summary::{self, WatchlistSummary};
 pub(crate) use super::summary_queries::{all_summaries_in, hydrate, hydrate_with_counts};
+use super::timeline_load::snapshot_from_limited_items;
 
 pub use crate::database::entities::{
     watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord,
@@ -168,17 +169,8 @@ impl Watchlists {
         let read_limit = initial_rows.map(|rows| rows + counts.watched_items as u64 + 1);
         let items = storage::items(&transaction, id, watchlist.item_order_mode, read_limit).await?;
         transaction.commit().await?;
-        let next = items.iter().find(|item| item.is_unwatched()).cloned();
-        let stats = summary::build_stats(
-            counts.total_items,
-            counts.watched_items,
-            SummarySelection::new(next, items.first()),
-        );
         Ok(Some(ConditionalSnapshot::Snapshot {
-            snapshot: Box::new(WatchlistSnapshot {
-                watchlist: WatchlistSummary { watchlist, stats },
-                items,
-            }),
+            snapshot: Box::new(snapshot_from_limited_items(watchlist, counts, items)),
             etag,
         }))
     }

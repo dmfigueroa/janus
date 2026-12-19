@@ -1,3 +1,6 @@
+//! Per-batch in-memory provider cache so repeated lookups within one MCP batch
+//! (e.g. multiple episodes of the same show) reuse upstream responses.
+
 use crate::integrations::Providers;
 use crate::integrations::comicvine::{
     ComicIssue, ComicvineCatalog, ComicvineFailure, ComicvineIssueDetail, ComicvineSearchPage,
@@ -8,6 +11,8 @@ use crate::integrations::tmdb::{
     TmdbCatalog, TmdbEpisode, TmdbFailure, TmdbKind, TmdbMovie, TmdbSearchPage, TmdbShow,
 };
 use std::collections::HashMap;
+use std::future::Future;
+use std::hash::Hash;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -18,6 +23,24 @@ pub(super) fn wrap_providers_for_batch(providers: &Providers) -> Providers {
         google_books: Arc::clone(&providers.google_books),
         comicvine: Arc::new(BatchComicvineCatalog::new(Arc::clone(&providers.comicvine))),
     }
+}
+
+async fn cached_get<K, V, E, Fut>(
+    cache: &Mutex<HashMap<K, V>>,
+    key: K,
+    fetch: impl FnOnce() -> Fut,
+) -> Result<V, E>
+where
+    K: Eq + Hash,
+    V: Clone,
+    Fut: Future<Output = Result<V, E>>,
+{
+    if let Some(cached) = cache.lock().await.get(&key).cloned() {
+        return Ok(cached);
+    }
+    let value = fetch().await?;
+    cache.lock().await.insert(key, value.clone());
+    Ok(value)
 }
 
 struct BatchTmdbCatalog {
@@ -49,25 +72,11 @@ impl TmdbCatalog for BatchTmdbCatalog {
     }
 
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.movies.lock().await.get(&id).cloned() {
-                return Ok(cached);
-            }
-            let movie = self.inner.movie(id).await?;
-            self.movies.lock().await.insert(id, movie.clone());
-            Ok(movie)
-        })
+        Box::pin(cached_get(&self.movies, id, move || self.inner.movie(id)))
     }
 
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.shows.lock().await.get(&id).cloned() {
-                return Ok(cached);
-            }
-            let show = self.inner.show(id).await?;
-            self.shows.lock().await.insert(id, show.clone());
-            Ok(show)
-        })
+        Box::pin(cached_get(&self.shows, id, move || self.inner.show(id)))
     }
 
     fn season<'a>(
@@ -75,17 +84,9 @@ impl TmdbCatalog for BatchTmdbCatalog {
         id: u64,
         season_number: i64,
     ) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.seasons.lock().await.get(&(id, season_number)).cloned() {
-                return Ok(cached);
-            }
-            let episodes = self.inner.season(id, season_number).await?;
-            self.seasons
-                .lock()
-                .await
-                .insert((id, season_number), episodes.clone());
-            Ok(episodes)
-        })
+        Box::pin(cached_get(&self.seasons, (id, season_number), move || {
+            self.inner.season(id, season_number)
+        }))
     }
 }
 
@@ -120,50 +121,26 @@ impl ComicvineCatalog for BatchComicvineCatalog {
         &'a self,
         volume_id: &'a str,
     ) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.volumes.lock().await.get(volume_id).cloned() {
-                return Ok(cached);
-            }
-            let volume = self.inner.volume(volume_id).await?;
-            self.volumes
-                .lock()
-                .await
-                .insert(volume_id.to_owned(), volume.clone());
-            Ok(volume)
-        })
+        Box::pin(cached_get(&self.volumes, volume_id.to_owned(), || {
+            self.inner.volume(volume_id)
+        }))
     }
 
     fn issues<'a>(
         &'a self,
         volume_id: &'a str,
     ) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.issues.lock().await.get(volume_id).cloned() {
-                return Ok(cached);
-            }
-            let issues = self.inner.issues(volume_id).await?;
-            self.issues
-                .lock()
-                .await
-                .insert(volume_id.to_owned(), issues.clone());
-            Ok(issues)
-        })
+        Box::pin(cached_get(&self.issues, volume_id.to_owned(), || {
+            self.inner.issues(volume_id)
+        }))
     }
 
     fn issue<'a>(
         &'a self,
         issue_id: &'a str,
     ) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
-        Box::pin(async move {
-            if let Some(cached) = self.single_issues.lock().await.get(issue_id).cloned() {
-                return Ok(cached);
-            }
-            let detail = self.inner.issue(issue_id).await?;
-            self.single_issues
-                .lock()
-                .await
-                .insert(issue_id.to_owned(), detail.clone());
-            Ok(detail)
-        })
+        Box::pin(cached_get(&self.single_issues, issue_id.to_owned(), || {
+            self.inner.issue(issue_id)
+        }))
     }
 }

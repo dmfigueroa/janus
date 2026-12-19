@@ -165,8 +165,37 @@ where
         Command,
     ) -> BoxFuture<'a, Result<(RemovalOutcome, Option<i64>), DbErr>>,
 {
-    let parsed: Vec<(usize, Result<Command, RemovalOutcome>)> = args
-        .removals
+    let parsed = parse_removals(args);
+    if !parsed.iter().any(|(_, entry)| entry.is_ok()) {
+        return StructuredEnvelope(BatchEnvelope {
+            results: fallback_results(parsed),
+        });
+    }
+    let Ok(transaction) = lists.0.begin_with_options(immediate()).await else {
+        return StructuredEnvelope(BatchEnvelope {
+            results: fallback_results(parsed),
+        });
+    };
+    let (mut results, touched) =
+        execute_removals_in_transaction(&transaction, tool_name, parsed, execute).await;
+    for watchlist_id in touched {
+        if let Err(error) = bump_revision(&transaction, watchlist_id).await {
+            eprintln!("MCP {tool_name} revision bump failed for watchlist {watchlist_id}: {error}");
+        }
+    }
+    if let Err(error) = transaction.commit().await {
+        eprintln!("MCP {tool_name} commit failed: {error}");
+        for item in &mut results {
+            item.outcome = RemovalOutcome::internal_error();
+        }
+    }
+    StructuredEnvelope(BatchEnvelope { results })
+}
+
+fn parse_removals<Command: RemovalCommand>(
+    args: RemovalsArgs<Command>,
+) -> Vec<(usize, Result<Command, RemovalOutcome>)> {
+    args.removals
         .into_iter()
         .enumerate()
         .map(|(index, input)| {
@@ -177,34 +206,39 @@ where
             };
             (index, entry)
         })
-        .collect();
-    let has_commands = parsed.iter().any(|(_, entry)| entry.is_ok());
-    if !has_commands {
-        let results = parsed
-            .into_iter()
-            .map(|(index, entry)| IndexedResult {
-                index,
-                outcome: entry.err().unwrap_or_else(RemovalOutcome::internal_error),
-            })
-            .collect();
-        return StructuredEnvelope(BatchEnvelope { results });
-    }
-    let Ok(transaction) = lists.0.begin_with_options(immediate()).await else {
-        let results = parsed
-            .into_iter()
-            .map(|(index, entry)| IndexedResult {
-                index,
-                outcome: entry.err().unwrap_or_else(RemovalOutcome::internal_error),
-            })
-            .collect();
-        return StructuredEnvelope(BatchEnvelope { results });
-    };
+        .collect()
+}
+
+fn fallback_results<Command>(
+    parsed: Vec<(usize, Result<Command, RemovalOutcome>)>,
+) -> Vec<IndexedResult<RemovalOutcome>> {
+    parsed
+        .into_iter()
+        .map(|(index, entry)| IndexedResult {
+            index,
+            outcome: entry.err().unwrap_or_else(RemovalOutcome::internal_error),
+        })
+        .collect()
+}
+
+async fn execute_removals_in_transaction<Command, F>(
+    transaction: &DatabaseTransaction,
+    tool_name: &str,
+    parsed: Vec<(usize, Result<Command, RemovalOutcome>)>,
+    execute: F,
+) -> (Vec<IndexedResult<RemovalOutcome>>, HashSet<i64>)
+where
+    F: for<'a> Fn(
+        &'a DatabaseTransaction,
+        Command,
+    ) -> BoxFuture<'a, Result<(RemovalOutcome, Option<i64>), DbErr>>,
+{
     let mut touched = HashSet::new();
     let mut results = Vec::with_capacity(parsed.len());
     for (index, entry) in parsed {
         let outcome = match entry {
             Err(outcome) => outcome,
-            Ok(command) => match execute(&transaction, command).await {
+            Ok(command) => match execute(transaction, command).await {
                 Ok((outcome, watchlist_id)) => {
                     if let Some(id) = watchlist_id {
                         touched.insert(id);
@@ -219,16 +253,5 @@ where
         };
         results.push(IndexedResult { index, outcome });
     }
-    for watchlist_id in touched {
-        if let Err(error) = bump_revision(&transaction, watchlist_id).await {
-            eprintln!("MCP {tool_name} revision bump failed for watchlist {watchlist_id}: {error}");
-        }
-    }
-    if let Err(error) = transaction.commit().await {
-        eprintln!("MCP {tool_name} commit failed: {error}");
-        for item in &mut results {
-            item.outcome = RemovalOutcome::internal_error();
-        }
-    }
-    StructuredEnvelope(BatchEnvelope { results })
+    (results, touched)
 }

@@ -1,10 +1,9 @@
-use super::storage::bump_revision;
+use super::custom_ranks;
+use super::storage::{bump_revision, immediate};
 use super::{ItemOrderMode, Watchlists};
 use crate::database::entities::watchlist_items;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect,
-    SqliteTransactionMode, TransactionOptions, TransactionTrait,
-    sea_query::{CaseStatement, Expr, ExprTrait},
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
 };
 use serde::Deserialize;
 
@@ -68,13 +67,7 @@ impl Watchlists {
         if input.moved_item_id == input.reference_item_id {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::InvalidReorder));
         }
-        let transaction = self
-            .0
-            .begin_with_options(TransactionOptions {
-                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-                ..TransactionOptions::default()
-            })
-            .await?;
+        let transaction = self.0.begin_with_options(immediate()).await?;
         let outcome = reorder_in(&transaction, id, input).await?;
         if matches!(outcome, ReorderOutcome::Reordered) {
             bump_revision(&transaction, id).await?;
@@ -111,10 +104,7 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
         .into_tuple()
         .all(transaction)
         .await?;
-    let dense = items
-        .iter()
-        .enumerate()
-        .all(|(index, (_, rank))| *rank == Some(index as i64 + 1));
+    let dense = custom_ranks::is_dense(items.iter().map(|&(_, rank)| rank));
     let Some(source_index) = items
         .iter()
         .position(|(item_id, _)| *item_id == input.moved_item_id)
@@ -147,12 +137,10 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
                 (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
             })
             .collect::<Vec<_>>();
-        assign_custom_ranks(transaction, id, &changed_ranks).await?;
+        custom_ranks::assign_chunked(transaction, id, &changed_ranks).await?;
     }
     Ok(ReorderOutcome::Reordered)
 }
-
-const RANK_UPDATE_CHUNK_SIZE: usize = 400;
 
 async fn shift_dense_move<C: ConnectionTrait>(
     database: &C,
@@ -173,44 +161,12 @@ async fn shift_dense_move<C: ConnectionTrait>(
     } else {
         (destination_index as i64 + 1, source_index as i64, 1_i64)
     };
-    watchlist_items::Entity::update_many()
-        .col_expr(
-            watchlist_items::Column::CustomRank,
-            Expr::col(watchlist_items::Column::CustomRank).add(delta),
-        )
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::CustomRank.gte(low))
-        .filter(watchlist_items::Column::CustomRank.lte(high))
-        .exec(database)
-        .await?;
-    watchlist_items::Entity::update_many()
-        .col_expr(
-            watchlist_items::Column::CustomRank,
-            Expr::val(destination_index as i64 + 1),
-        )
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::Id.eq(moved_item_id))
-        .exec(database)
-        .await?;
-    Ok(())
-}
-
-async fn assign_custom_ranks<C: ConnectionTrait>(
-    database: &C,
-    watchlist_id: i64,
-    ranks: &[(i64, i64)],
-) -> Result<(), DbErr> {
-    for chunk in ranks.chunks(RANK_UPDATE_CHUNK_SIZE) {
-        let mut case = CaseStatement::new();
-        for &(item_id, rank) in chunk {
-            case = case.case(Expr::col(watchlist_items::Column::Id).eq(item_id), rank);
-        }
-        watchlist_items::Entity::update_many()
-            .col_expr(watchlist_items::Column::CustomRank, case.into())
-            .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-            .filter(watchlist_items::Column::Id.is_in(chunk.iter().map(|&(item_id, _)| item_id)))
-            .exec(database)
-            .await?;
-    }
-    Ok(())
+    custom_ranks::shift_range(database, watchlist_id, low, high, delta).await?;
+    custom_ranks::set_single(
+        database,
+        watchlist_id,
+        moved_item_id,
+        destination_index as i64 + 1,
+    )
+    .await
 }

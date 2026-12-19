@@ -16,7 +16,7 @@ use view::{
     detail_view, search_view,
 };
 
-use crate::features::search::destination::{find_choice, last_added_choices};
+use crate::features::search::destination::{ListChoice, find_choice, last_added_choices};
 use crate::features::watchlists::addition::{add_custom_item, add_provider_media};
 use crate::http::{FormOrJson, Representation, ResponseFormat};
 use crate::{AppState, features::search};
@@ -87,26 +87,42 @@ pub(crate) async fn search(
             .get("hx-target")
             .and_then(|value| value.to_str().ok())
             == Some("search-screen");
-    if !is_screen {
-        let (outcome, active_record) = tokio::join!(
-            search::search_media(&state.providers, &query.query, media_type, page),
-            async {
-                match query.watchlist {
-                    Some(id) => state.lists.record(id).await.ok().flatten(),
-                    None => None,
-                }
-            }
-        );
-        let active_watchlist =
-            active_record.map(|record| crate::features::search::destination::ListChoice {
-                id: record.id,
-                name: record.name,
-                custom: record.item_order_mode
-                    == crate::features::watchlists::ItemOrderMode::Custom,
-            });
-        let view = search_view(query.query.trim(), media_type, &outcome, active_watchlist);
-        return render(format, SearchResults { view: &view });
+    if is_screen {
+        render_search_screen(&state, format, representation, &query, media_type, page).await
+    } else {
+        render_results_fragment(&state, format, &query, media_type, page).await
     }
+}
+
+async fn render_results_fragment(
+    state: &AppState,
+    format: ResponseFormat,
+    query: &SearchQuery,
+    media_type: SearchableMediaType,
+    page: i64,
+) -> Response {
+    let (outcome, active_record) = tokio::join!(
+        search::search_media(&state.providers, &query.query, media_type, page),
+        async {
+            match query.watchlist {
+                Some(id) => state.lists.record(id).await.ok().flatten(),
+                None => None,
+            }
+        }
+    );
+    let active_watchlist = active_record.as_ref().map(ListChoice::from_record);
+    let view = search_view(query.query.trim(), media_type, &outcome, active_watchlist);
+    render(format, SearchResults { view: &view })
+}
+
+async fn render_search_screen(
+    state: &AppState,
+    format: ResponseFormat,
+    representation: Representation,
+    query: &SearchQuery,
+    media_type: SearchableMediaType,
+    page: i64,
+) -> Response {
     let (outcome, watchlists) = tokio::join!(
         search::search_media(&state.providers, &query.query, media_type, page),
         async {

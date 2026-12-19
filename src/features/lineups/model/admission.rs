@@ -1,6 +1,6 @@
 use super::SystemLineupKey;
-use crate::database::entities::{lineup_watchlists, watchlist_items, watchlists};
-use crate::features::lineups::storage::StoredLineup;
+use crate::database::entities::{lineup_watchlists, watchlists};
+use crate::features::lineups::storage::{StoredLineup, eligible_watchlist_condition};
 use crate::features::watchlists::{CooldownCutoff, MediaType, next_unwatched_media_type};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr,
@@ -86,35 +86,15 @@ impl Admission {
     }
 
     fn select_custom_next_ids(&self, cutoff: &CooldownCutoff, limit: usize) -> SelectStatement {
-        let members = Query::select()
-            .column(lineup_watchlists::Column::WatchlistId)
-            .from(lineup_watchlists::Entity)
-            .and_where(
-                lineup_watchlists::Column::LineupId.is_in(self.custom_lineup_ids.iter().copied()),
-            )
-            .to_owned();
-        let has_unwatched = Query::select()
-            .expr(Expr::val(1))
-            .from(watchlist_items::Entity)
-            .and_where(
-                Expr::col((
-                    watchlist_items::Entity,
-                    watchlist_items::Column::WatchlistId,
-                ))
-                .equals((watchlists::Entity, watchlists::Column::Id)),
-            )
-            .and_where(
-                Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
-            )
-            .to_owned();
         let mut select = Query::select();
         select
             .column((watchlists::Entity, watchlists::Column::Id))
             .from(watchlists::Entity)
-            .and_where(Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(members))
-            .and_where(watchlists::Column::PausedAt.is_null())
-            .cond_where(cutoff.admits())
-            .and_where(Expr::exists(has_unwatched))
+            .and_where(
+                Expr::col((watchlists::Entity, watchlists::Column::Id))
+                    .in_subquery(self.custom_members_subquery()),
+            )
+            .cond_where(eligible_watchlist_condition(cutoff))
             .limit(limit as u64);
         for column in [
             watchlists::Column::LastWatchedAt,
@@ -124,6 +104,16 @@ impl Admission {
             select.order_by((watchlists::Entity, column), Order::Asc);
         }
         select
+    }
+
+    fn custom_members_subquery(&self) -> SelectStatement {
+        Query::select()
+            .column(lineup_watchlists::Column::WatchlistId)
+            .from(lineup_watchlists::Entity)
+            .and_where(
+                lineup_watchlists::Column::LineupId.is_in(self.custom_lineup_ids.iter().copied()),
+            )
+            .to_owned()
     }
 
     fn select_next_ids(&self, cutoff: &CooldownCutoff, limit: usize) -> WithQuery {
@@ -178,16 +168,10 @@ impl Admission {
     }
 
     fn holds(&self) -> Expr {
-        let members = Query::select()
-            .column(lineup_watchlists::Column::WatchlistId)
-            .from(lineup_watchlists::Entity)
-            .and_where(
-                lineup_watchlists::Column::LineupId.is_in(self.custom_lineup_ids.iter().copied()),
-            )
-            .to_owned();
         let next_media_type = next_unwatched_media_type();
         Expr::case(
-            Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(members),
+            Expr::col((watchlists::Entity, watchlists::Column::Id))
+                .in_subquery(self.custom_members_subquery()),
             next_media_type.clone().is_not_null(),
         )
         .finally(
