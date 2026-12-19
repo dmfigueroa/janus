@@ -1,0 +1,24 @@
+<div
+  id="browse-more"
+  class="browse-more"
+  hx-get="{{view.more_url(cursor, true)}}"
+  hx-trigger="intersect"
+  hx-include="#browse-loaded"
+  hx-target="this"
+  hx-swap="outerHTML"
+  hx-sync="#list-requests:queue all"
+  hx-indicator="#browse-more"
+>
+  <a
+    class="browse-more-link"
+    href="{{view.more_url(cursor, false)}}"
+    hx-get="{{view.more_url(cursor, true)}}"
+    hx-include="#browse-loaded"
+    hx-target="#browse-more"
+    hx-swap="outerHTML"
+    hx-sync="#list-requests:queue all"
+    hx-indicator="#browse-more"
+    data-browse-more-link
+    >Load more watchlists</a
+  >
+</div>

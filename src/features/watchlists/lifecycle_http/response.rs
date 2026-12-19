@@ -130,6 +130,8 @@ fn refresh_filters(filters: &ListFilters, body: &LifecycleBody) -> BrowseFilters
         } else {
             Some(body.cursor.clone())
         },
+        loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
+        append: false,
     }
 }
 

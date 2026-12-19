@@ -239,6 +239,7 @@ fn search_cursor_continues_with_the_remaining_page() {
         &BrowseFilters {
             query: "list".into(),
             cursor: Some(cursor),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -308,6 +309,7 @@ fn search_cursor_rejects_a_query_mismatch() {
             &BrowseFilters {
                 query: "other".into(),
                 cursor: Some(cursor),
+                ..Default::default()
             },
         )
         .is_err()
@@ -411,6 +413,76 @@ fn section_cards_filters_collapsible_lifecycle_and_rejects_unknown_keys() {
     assert_eq!(paused[0].id, 2);
 
     assert!(BrowseView::section_cards(&summaries, "unknown").is_none());
+}
+
+#[test]
+fn keyset_cursor_stays_drift_free_rejects_offset_and_honors_loaded_watermark() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let mut summaries = (1..=65)
+        .map(|id| {
+            summary(
+                id,
+                &format!("Active {id:02}"),
+                &format!("2020-01-{:02}", (id % 28) + 1),
+                Some(&format!("2024-01-01 00:{:02}:00.000", id)),
+                false,
+                2,
+                1,
+            )
+        })
+        .collect::<Vec<_>>();
+    let first = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
+    let cursor = first.next_cursor.expect("first page continues");
+
+    // Rotate card #1 and anchor #50 to the back and pause #2.
+    summaries[0].watchlist.last_watched_at = Some("2026-01-01 00:00:01.000".into());
+    summaries[49].watchlist.last_watched_at = Some("2026-01-01 00:00:02.000".into());
+    summaries[1].watchlist.paused_at = Some("2026-01-01T00:00:00.000Z".into());
+
+    let second = BrowseView::build(
+        &summaries,
+        &BrowseFilters {
+            cursor: Some(cursor),
+            append: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ids = second
+        .primary_cards()
+        .iter()
+        .map(|card| card.id)
+        .collect::<Vec<_>>();
+    assert_eq!(ids, (51..=65).chain([1, 50]).collect::<Vec<_>>());
+    assert!(
+        second
+            .primary_cards()
+            .iter()
+            .all(|c| c.cursor.is_empty() && !c.priority_cover)
+    );
+
+    let legacy = URL_SAFE_NO_PAD.encode(r#"{"offset":50}"#);
+    assert!(
+        BrowseView::build(
+            &summaries,
+            &BrowseFilters {
+                cursor: Some(legacy),
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
+
+    let watermarked = BrowseView::build(
+        &summaries,
+        &BrowseFilters {
+            loaded: Some(60),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(watermarked.loaded_count(), 60);
+    assert!(watermarked.next_cursor.is_some());
 }
 
 #[test]

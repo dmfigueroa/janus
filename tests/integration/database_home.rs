@@ -444,7 +444,10 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
     assert!(fragment.contains("id=\"watchlist-browse\""), "{fragment}");
     assert!(!fragment.contains("<html"), "{fragment}");
     assert!(fragment.contains("Bulk list 00"), "{fragment}");
-    assert!(fragment.contains("Next page"), "{fragment}");
+    assert!(
+        fragment.contains("id=\"browse-more\"") && !fragment.contains("Next page"),
+        "{fragment}"
+    );
 }
 
 #[tokio::test]
@@ -650,13 +653,17 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
             .unwrap(),
     )
     .await;
-    assert_eq!(
-        html.matches("class=\"watchlist-card\" role=\"group\"")
-            .count(),
-        50,
+    assert_eq!(html.matches("data-watchlist-id=\"").count(), 50, "{html}");
+    assert!(
+        html.contains("id=\"browse-more\"")
+            && html.contains("Load more watchlists")
+            && !html.contains("Next page"),
         "{html}"
     );
-    assert!(html.contains("Next page"), "{html}");
+    assert!(
+        html.find("id=\"watchlist-section-empty\"").unwrap()
+            < html.find("id=\"watchlist-grid\"").unwrap()
+    );
     assert!(html.contains("Empty (1)"), "{html}");
     assert!(html.contains("Paged 00"), "{html}");
     assert!(!html.contains("Paged tail"), "{html}");
@@ -691,6 +698,35 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
     assert_eq!(empty["card_count"], 1);
     assert!(empty["cards"].as_array().unwrap().is_empty());
     let cursor = json["next_cursor"].as_str().unwrap();
+    for (uri, htmx, marker) in [
+        (
+            format!("/watchlists?cursor={cursor}&append=true&loaded=50"),
+            true,
+            "value=\"52\"",
+        ),
+        (
+            format!("/watchlists?cursor={cursor}"),
+            false,
+            "<!doctype html>",
+        ),
+        ("/watchlists?loaded=52".into(), true, "Paged tail"),
+    ] {
+        let mut req = Request::builder().uri(uri);
+        if htmx {
+            req = req.header("hx-request", "true");
+        }
+        let html = body(
+            app.clone()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert!(
+            html.contains(marker) && html.contains("Paged tail"),
+            "{html}"
+        );
+    }
     let second_response = app
         .oneshot(
             Request::builder()

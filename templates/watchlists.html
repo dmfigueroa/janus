@@ -99,6 +99,7 @@
   id="watchlist-refresh"
   hidden
   hx-get=""
+  hx-include="#browse-loaded"
   hx-trigger="watchlist-saved from:body, live-invalidate from:body"
   hx-target="#watchlist-browse"
   hx-select="#watchlist-browse"
@@ -132,4 +133,5 @@
 {% include "watchlist-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
 {% endblock %} {% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHLIST_MERGE_JS_URL }}"></script>
+<script type="module" src="{{ crate::assets::WATCHLIST_BROWSE_SCROLL_JS_URL }}"></script>
 {% endblock %}

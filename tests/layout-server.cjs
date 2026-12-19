@@ -12,7 +12,7 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function createFixture(databasePath, timelineItems, itemsPerYear) {
+async function createFixture(databasePath, timelineItems, itemsPerYear, watchlists) {
   execFileSync(process.execPath, [path.join(__dirname, "create_v1_fixture.cjs"), databasePath], {
     cwd: root,
     stdio: "inherit",
@@ -21,7 +21,7 @@ async function createFixture(databasePath, timelineItems, itemsPerYear) {
   const database = openSqliteConnection(databasePath);
   try {
     const insertWatchlist = database.prepare(
-      "INSERT INTO watchlists(id,name,description,item_order_mode) VALUES(?,?,?, 'release')",
+      "INSERT INTO watchlists(id,name,description,item_order_mode,last_watched_at) VALUES(?,?,?,'release',?)",
     );
     const insertItem = database.prepare(
       "INSERT INTO watchlist_items(id,watchlist_id,tmdb_id,source,media_type,title,is_watched,release_date) VALUES(?,?,?,'tmdb','movie',?,?,?)",
@@ -40,9 +40,10 @@ async function createFixture(databasePath, timelineItems, itemsPerYear) {
       }
     }
     database.transaction(() => {
-      for (let index = 0; index < 6; index += 1) {
+      for (let index = 0; index < watchlists; index += 1) {
         const watchlistId = 100 + index;
-        insertWatchlist.run(watchlistId, `Layout list ${index + 1}`, "Layout fixture");
+        const stamp = `2024-01-01 ${String(Math.floor(index / 60)).padStart(2, "0")}:${String(index % 60).padStart(2, "0")}:00.000`;
+        insertWatchlist.run(watchlistId, `Layout list ${index + 1}`, "Layout fixture", stamp);
         insertItems(watchlistId, index);
       }
     })();
@@ -116,12 +117,12 @@ function cargoBuild() {
   });
 }
 
-async function startServer({ timelineItems = 3, itemsPerYear = 25 } = {}) {
+async function startServer({ timelineItems = 3, itemsPerYear = 25, watchlists = 6 } = {}) {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "janus-layout-"));
   let child;
   try {
     const databasePath = path.join(temporaryDirectory, "v1.sqlite");
-    await createFixture(databasePath, timelineItems, itemsPerYear);
+    await createFixture(databasePath, timelineItems, itemsPerYear, watchlists);
     cargoBuild();
     const port = await availablePort();
     const baseURL = `http://127.0.0.1:${port}`;

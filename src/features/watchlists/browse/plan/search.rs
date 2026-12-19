@@ -1,15 +1,14 @@
 use super::super::super::discovery::folded;
 use super::super::super::format::format_count;
-use super::super::{BrowseError, BrowseMode, encode};
+use super::super::{BrowseError, BrowseKeyset, BrowseMode, encode};
 use super::{BrowseRow, PlannedBrowse, PlannedSection, page_ids, totals_text};
-
-struct SearchCursorOffset(usize);
 
 pub(super) fn plan(
     rows: &[BrowseRow<'_>],
     query: String,
     cursor: String,
-    offset: usize,
+    after: Option<&BrowseKeyset>,
+    limit: usize,
     search: String,
 ) -> Result<PlannedBrowse, BrowseError> {
     let mut ordered = rows
@@ -18,9 +17,12 @@ pub(super) fn plan(
         .collect::<Vec<_>>();
     ordered.sort_by(|left, right| left.record.compare_recency(right.record));
     let total_matches = ordered.len();
-    let (card_ids, next_offset) = page_search(&ordered, SearchCursorOffset(offset));
+    let (card_ids, next_keyset) = page_ids(&ordered, after, limit);
     let search = Some(search);
-    let next_cursor = next_offset.map(|next| encode(next, &search)).transpose()?;
+    let next_cursor = next_keyset
+        .as_ref()
+        .map(|next| encode(next, &search))
+        .transpose()?;
     let sections = (!card_ids.is_empty())
         .then_some(PlannedSection::Loaded {
             title: None,
@@ -42,14 +44,8 @@ pub(super) fn plan(
         next_cursor,
         empty_message: (total_matches == 0).then_some("No watchlists match your search."),
         mode: BrowseMode::Search,
+        prioritize_covers: after.is_none(),
     })
-}
-
-fn page_search(
-    matches: &[&BrowseRow<'_>],
-    offset: SearchCursorOffset,
-) -> (Vec<i64>, Option<usize>) {
-    page_ids(matches, offset.0)
 }
 
 fn summary_line(query: &str, matches: usize, total: usize) -> String {

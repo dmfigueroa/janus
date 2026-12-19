@@ -29,6 +29,7 @@ pub(crate) struct LifecycleBody {
     previous_position: Option<String>,
     #[serde(rename = "appliedPosition")]
     applied_position: String,
+    loaded: Option<String>,
 }
 
 pub(super) struct Saved {

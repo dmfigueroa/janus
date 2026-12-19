@@ -126,7 +126,7 @@ summary,
 .nav-item,
 .lineup-chip,
 .search-tabs a,
-.pagination a,
+.browse-more-link,
 .watch-now-customize,
 .lineup-view-all,
 .lineup-empty-action,
@@ -887,7 +887,15 @@ button.card-rotation-button.is-watch {
 }
 
 .watchlist-section {
-  margin-top: 2rem;
+  border-bottom: var(--border-size-1) solid var(--border);
+}
+
+.watchlist-section:has(+ .browse-heading) {
+  margin-bottom: var(--size-4);
+}
+
+.watchlist-section[open] .watchlist-grid {
+  padding-bottom: var(--size-4);
 }
 
 .watchlist-section summary {
@@ -947,30 +955,44 @@ button.card-rotation-button.is-watch {
   margin: 0 0 0.75rem;
 }
 
-.pagination {
-  margin-top: 2rem;
+.browse-more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin-block-start: -100svh;
+  padding-block-start: 100svh;
+  padding-block-end: var(--size-2);
+  pointer-events: none;
 }
 
-.pagination a {
+.browse-more-link {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   min-height: var(--control-size-lg);
-  padding: 0.5rem 0.9rem;
+  padding: var(--size-2) var(--size-4);
   border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-control);
   text-decoration: none;
   transition:
     transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) ease;
+    background-color var(--motion-duration) ease,
+    opacity var(--motion-duration) ease;
+}
+
+.browse-more.htmx-request .browse-more-link {
+  opacity: 0.6;
+  pointer-events: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .pagination a:hover {
+  .browse-more-link:hover {
     background: var(--bg-subtle);
   }
 }
 
-.pagination a:active {
+.browse-more-link:active {
   transform: scale(var(--press-scale));
 }
 
@@ -2251,7 +2273,7 @@ body:has(#notification:not([hidden])) .pwa-update {
   button.card-rotation-button:not(:disabled):hover .action-disc,
   .watchlist-search button:active,
   .clear-search:active,
-  .pagination a:active,
+  .browse-more-link:active,
   .nav-item:active,
   button.watchlist-action-button:active:not(:disabled),
   .create-tile:active,

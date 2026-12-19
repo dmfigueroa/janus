@@ -834,3 +834,63 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         axum::http::StatusCode::BAD_REQUEST
     );
 }
+
+#[tokio::test]
+async fn htmx_browse_rotate_and_undo_preserve_loaded_watermark() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    execute(
+        &lists,
+        "WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 54)
+         INSERT INTO watchlists(id, name, item_order_mode, last_watched_at)
+         SELECT 200 + n, printf('Rotation %02d', n), 'release', printf('2024-01-01 00:%02d:00.000', n) FROM seq",
+        vec![],
+    )
+    .await;
+    execute(
+        &lists,
+        "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, is_watched)
+         SELECT id * 10, id, printf('rot-%d', id), 'tmdb', 'movie', name, 0 FROM watchlists WHERE id >= 200",
+        vec![],
+    )
+    .await;
+    let app = janus_v2::database_router(lists.0.clone());
+
+    let skipped = text(
+        app.clone()
+            .oneshot(post(
+                "/watchlists/200/rotate",
+                "application/x-www-form-urlencoded",
+                true,
+                "surface=browse&loaded=55&itemId=2000&action=skip".into(),
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        skipped.matches("data-watchlist-id=\"").count(),
+        55,
+        "{skipped}"
+    );
+    assert!(skipped.contains(">Undo<"), "{skipped}");
+
+    let applied = position(&lists, 200).await.unwrap();
+    let undone = text(
+        app.oneshot(post(
+            "/watchlists/200/undo",
+            "application/x-www-form-urlencoded",
+            true,
+            format!("surface=browse&loaded=55&itemId=2000&action=skip&previousPosition=2024-01-01%2000:00:00.000&appliedPosition={applied}"),
+        ))
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        undone.matches("data-watchlist-id=\"").count(),
+        55,
+        "{undone}"
+    );
+    assert!(undone.contains("Rotation 00"), "{undone}");
+}

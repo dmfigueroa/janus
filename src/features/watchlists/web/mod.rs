@@ -91,12 +91,19 @@ async fn load_timeline(
     ))
 }
 
+pub(crate) fn parse_loaded(raw: Option<&str>) -> Option<usize> {
+    raw.and_then(|value| value.trim().parse().ok())
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ListFilters {
     #[serde(default)]
     pub(crate) query: String,
     pub(crate) cursor: Option<String>,
+    #[serde(default)]
+    pub(crate) append: bool,
+    pub(crate) loaded: Option<String>,
 }
 
 #[derive(Template)]
@@ -113,6 +120,13 @@ struct BrowseFragment<'a> {
     view: &'a BrowseView,
 }
 
+#[derive(Template)]
+#[template(path = "watchlist-browse-chunk.html")]
+struct BrowseChunkFragment<'a> {
+    view: &'a BrowseView,
+    loaded_count: usize,
+}
+
 pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
     BrowseFragment { view }.render()
 }
@@ -123,9 +137,13 @@ pub async fn list(
     Query(filters): Query<ListFilters>,
 ) -> Result<Response, Failure> {
     use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
+    let append = filters.append;
+    let loaded = parse_loaded(filters.loaded.as_deref());
     let filters = BrowseFilters {
         query: filters.query,
         cursor: filters.cursor,
+        loaded,
+        append,
     };
     let view = BrowseView::load(&lists, &filters)
         .await
@@ -141,6 +159,11 @@ pub async fn list(
     format
         .respond(&view, async {
             match representation {
+                Representation::Html if append => BrowseChunkFragment {
+                    view: &view,
+                    loaded_count: loaded.unwrap_or(0).saturating_add(view.loaded_count()),
+                }
+                .render(),
                 Representation::Html => BrowseFragment { view: &view }.render(),
                 Representation::Page | Representation::Json => ListPage {
                     view: &view,

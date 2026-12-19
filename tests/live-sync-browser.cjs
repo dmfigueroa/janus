@@ -15,8 +15,8 @@ const markup = `<!doctype html><html><head><meta name="htmx-config" content='{"d
   <span id="watch-now-refresh" hidden hx-get="/watch-now" hx-trigger="live-invalidate from:body" hx-target="#watch-now" hx-swap="outerHTML"></span>
 </body></html>`;
 
-function pageShow(window, persisted) {
-  const event = new window.Event("pageshow");
+function pageTransition(window, type, persisted) {
+  const event = new window.Event(type);
   Object.defineProperty(event, "persisted", { value: persisted });
   return event;
 }
@@ -138,7 +138,10 @@ test("a refresh frame, persisted pageshow, visible document, and resume re-get a
     assert.equal(session.hits[0].trigger, "watch-now-refresh");
     assert.equal(session.window.document.getElementById("watch-now").textContent, "fresh");
 
-    session.window.dispatchEvent(pageShow(session.window, true));
+    session.window.dispatchEvent(pageTransition(session.window, "pagehide", true));
+    assert.equal(session.sources.at(-1).readyState, 2);
+
+    session.window.dispatchEvent(pageTransition(session.window, "pageshow", true));
     await waitForHits(session.hits, 2);
     assert.equal(session.sources.length, 2);
     assert.equal(session.sources.at(-1).url, "/sync?last=4");
@@ -157,7 +160,7 @@ test("a refresh frame, persisted pageshow, visible document, and resume re-get a
     await waitForHits(session.hits, 4);
     assert.equal(session.sources.length, 3);
 
-    session.window.dispatchEvent(pageShow(session.window, false));
+    session.window.dispatchEvent(pageTransition(session.window, "pageshow", false));
     await new Promise((resolve) => setTimeout(resolve, 40));
     assert.equal(session.hits.length, 4);
     assert.equal(session.sources.at(-1).readyState, 1);

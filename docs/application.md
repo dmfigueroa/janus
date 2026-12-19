@@ -161,16 +161,19 @@ typed operation and project the typed `ItemPage` / `SummaryPage` result themselv
 MCP coercion, unknown-field filtering and JSON envelopes stay in `mcp.rs`.
 
 The browse home is separate from MCP discovery. `browse/` turns one typed summary snapshot
-into v1-style cards: stored recency ordering, NFC-plus-lowercase name matching, bound
-continuation cursors, lifecycle sections, cover selection, progress, next-item labels and
-paused dates. Search and pagination coordinate through HTMX on `#list-requests` (`hx-sync`
-and `hx-indicator="#watchlist-browse, #browse-indicator"`), with no custom browse script.
-The server-rendered cursor still replaces the current result page and remains bound to the
-normalized query.
+into v1-style cards: stored recency ordering, NFC-plus-lowercase name matching, keyset
+continuation cursors on `(last_watched_at, created_at, id)`, lifecycle sections, cover
+selection, progress, next-item labels and paused dates. Search, lazy lifecycle disclosures,
+and append-only infinite scroll (`#browse-more` with CSS lookahead and a clickable fallback
+link) coordinate through HTMX on `#list-requests` (`hx-sync`), keeping `Completed`, `Empty`,
+and `Paused` drawers above the active grid and preserving loaded cards and scroll depth across
+Watch/Skip mutations, SSE `live-invalidate` refreshes, and `bfcache` restores (`#browse-loaded`
+watermark + `static/watchlist-browse-scroll.js`).
 `snapshot.rs` reads the home summaries in one transaction with grouped counts
 and mode-specific ranked selections instead of loading every item or issuing per-list
-queries. `web/` chooses the full page or the grid fragment;
-HTMX search and pagination swap only `#watchlist-browse` and push the new URL. A
+queries. `web/` chooses the full page, the grid fragment, or an append-only chunk;
+HTMX search swaps `#watchlist-browse` and pushes the new URL while infinite scroll appends
+chunks into `#watchlist-grid`. A
 shared layout provides the v1 bottom navigation on the home and detail pages. Delete is
 on the detail header menu and the shared card menu. Merge selection stays in `<watchlist-merge>` while
 search swaps only the grid.
