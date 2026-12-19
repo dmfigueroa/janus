@@ -128,7 +128,8 @@ test("card, undo, search, refresh, and pagination share #list-requests", () => {
   for (const name of [
     "notification-oob.html",
     "watchlists.html",
-    "watchlist-browse.html",
+    "watchlist-lifecycle-sections.html",
+    "watchlist-browse-more.html",
     "watch-now.html",
     "lineup-detail.html",
   ]) {

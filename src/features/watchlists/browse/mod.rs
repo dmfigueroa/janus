@@ -14,11 +14,14 @@ use card::{CardContext, card};
 use serde::{Deserialize, Serialize};
 
 pub(super) const PAGE_SIZE: usize = 50;
+pub(super) const MAX_LOADED_WATERMARK: usize = 2_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
     pub query: String,
     pub cursor: Option<String>,
+    pub loaded: Option<usize>,
+    pub append: bool,
 }
 
 #[derive(Debug)]
@@ -115,6 +118,29 @@ impl BrowseView {
         self.mode.is_search()
     }
 
+    pub fn has_collapsible_sections(&self) -> bool {
+        self.sections.iter().any(|section| section.collapsible)
+    }
+
+    pub fn primary_cards(&self) -> &[BrowseCard] {
+        self.sections
+            .iter()
+            .find(|section| !section.collapsible)
+            .map_or(&[], |section| section.cards.as_slice())
+    }
+
+    pub fn loaded_count(&self) -> usize {
+        self.primary_cards().len()
+    }
+
+    pub fn more_page_url(&self, cursor: &str) -> String {
+        more_url(&self.query, cursor, false)
+    }
+
+    pub fn more_chunk_url(&self, cursor: &str) -> String {
+        more_url(&self.query, cursor, true)
+    }
+
     /// # Errors
     ///
     /// Returns [`BrowseError::InvalidCursor`] when a cursor was made for another
@@ -166,14 +192,55 @@ impl BrowseSection {
     }
 }
 
+fn more_url(query: &str, cursor: &str, append: bool) -> String {
+    let mut params = form_urlencoded::Serializer::new(String::new());
+    if !query.is_empty() {
+        params.append_pair("query", query);
+    }
+    params.append_pair("cursor", cursor);
+    if append {
+        params.append_pair("append", "true");
+    }
+    format!("/watchlists?{}", params.finish())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(super) struct BrowseKeyset {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) last_watched_at: Option<String>,
+    pub(super) created_at: String,
+    pub(super) id: i64,
+}
+
+impl BrowseKeyset {
+    pub(super) fn from_record(record: &super::WatchlistRecord) -> Self {
+        Self {
+            last_watched_at: record.last_watched_at.clone(),
+            created_at: record.created_at.clone(),
+            id: record.id,
+        }
+    }
+
+    pub(super) fn is_before(&self, record: &super::WatchlistRecord) -> bool {
+        self.last_watched_at
+            .cmp(&record.last_watched_at)
+            .then_with(|| self.created_at.cmp(&record.created_at))
+            .then_with(|| self.id.cmp(&record.id))
+            .is_lt()
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct Cursor {
-    offset: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_watched_at: Option<String>,
+    created_at: String,
+    id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     search: Option<String>,
 }
 
-fn decode(cursor: &str, search: Option<&str>) -> Result<usize, BrowseError> {
+fn decode(cursor: &str, search: Option<&str>) -> Result<BrowseKeyset, BrowseError> {
     let bytes = URL_SAFE_NO_PAD
         .decode(cursor)
         .map_err(|_| BrowseError::InvalidCursor)?;
@@ -181,12 +248,18 @@ fn decode(cursor: &str, search: Option<&str>) -> Result<usize, BrowseError> {
     if cursor.search.as_deref() != search {
         return Err(BrowseError::InvalidCursor);
     }
-    Ok(cursor.offset)
+    Ok(BrowseKeyset {
+        last_watched_at: cursor.last_watched_at,
+        created_at: cursor.created_at,
+        id: cursor.id,
+    })
 }
 
-fn encode(offset: usize, search: &Option<String>) -> Result<String, BrowseError> {
+fn encode(keyset: &BrowseKeyset, search: &Option<String>) -> Result<String, BrowseError> {
     let cursor = Cursor {
-        offset,
+        last_watched_at: keyset.last_watched_at.clone(),
+        created_at: keyset.created_at.clone(),
+        id: keyset.id,
         search: search.clone(),
     };
     serde_json::to_vec(&cursor)

@@ -1,0 +1,13 @@
+<div id="watchlist-card-{{watchlist_id}}-browse" hx-swap-oob="delete"></div>
+{% if let Some(card) = updated_card %}
+<div hx-swap-oob="beforebegin:#watchlist-create-tile">{% include "watchlist-card.html" %}</div>
+{% endif %}{% if update_lifecycle %}
+<div
+  id="watchlist-lifecycle-sections"
+  class="watchlist-lifecycle-sections"
+  hx-swap-oob="outerHTML"
+  {% if !view.has_collapsible_sections() %}hidden{% endif %}
+>
+  {% include "watchlist-lifecycle-sections.html" %}
+</div>
+{% endif %}

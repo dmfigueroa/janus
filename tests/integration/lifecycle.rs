@@ -834,3 +834,104 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         axum::http::StatusCode::BAD_REQUEST
     );
 }
+
+#[tokio::test]
+async fn htmx_browse_rotate_uses_oob_swaps_and_undo_preserves_loaded_watermark() {
+    let fixture = Fixture::v1();
+    let lists = lists(&fixture).await;
+    for index in 0..55 {
+        execute(
+            &lists,
+            "INSERT INTO watchlists(id, name, item_order_mode, last_watched_at) VALUES(?, ?, 'release', ?)",
+            vec![
+                (200 + index).into(),
+                format!("Rotation {index:02}").into(),
+                format!("2024-01-01 00:{:02}:00.000", index).into(),
+            ],
+        )
+        .await;
+        execute(
+            &lists,
+            "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, is_watched) VALUES(?, ?, ?, 'tmdb', 'movie', ?, 0)",
+            vec![
+                (2000 + index).into(),
+                (200 + index).into(),
+                format!("rot-{index}").into(),
+                format!("Movie {index}").into(),
+            ],
+        )
+        .await;
+    }
+    let app = janus_v2::database_router(lists.0.clone());
+
+    // Skip on card #200 while 55 cards are loaded (56 total active including #41):
+    // #200 rotates past the 55-card watermark, so server deletes only #watchlist-card-200-browse via OOB.
+    let skipped = app
+        .clone()
+        .oneshot(post(
+            "/watchlists/200/rotate",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=browse&query=&cursor=&loaded=55&itemId=2000&action=skip".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(skipped.status(), axum::http::StatusCode::OK);
+    assert_eq!(skipped.headers()["hx-reswap"], "none");
+    let skipped_html = text(skipped).await;
+    assert!(
+        !skipped_html.contains("id=\"watchlist-browse\""),
+        "{skipped_html}"
+    );
+    assert!(
+        skipped_html.contains("id=\"watchlist-card-200-browse\" hx-swap-oob=\"delete\""),
+        "{skipped_html}"
+    );
+    assert!(skipped_html.contains(">Undo<"), "{skipped_html}");
+
+    // Watching the sole item of #201 completes it -> deletes card via OOB and updates #watchlist-lifecycle-sections OOB.
+    let completed = app
+        .clone()
+        .oneshot(post(
+            "/watchlists/201/rotate",
+            "application/x-www-form-urlencoded",
+            true,
+            "surface=browse&query=&cursor=&loaded=55&itemId=2001&action=watched".into(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(completed.status(), axum::http::StatusCode::OK);
+    assert_eq!(completed.headers()["hx-reswap"], "none");
+    let completed_html = text(completed).await;
+    assert!(
+        completed_html.contains("id=\"watchlist-card-201-browse\" hx-swap-oob=\"delete\""),
+        "{completed_html}"
+    );
+    assert!(
+        completed_html.contains("id=\"watchlist-lifecycle-sections\"")
+            && completed_html.contains("Completed (1)"),
+        "{completed_html}"
+    );
+
+    // Undo honors loaded=55 so it restores all loaded cards instead of resetting to 50.
+    let applied = position(&lists, 200).await.unwrap();
+    let undone = app
+        .oneshot(post(
+            "/watchlists/200/undo",
+            "application/x-www-form-urlencoded",
+            true,
+            format!(
+                "surface=browse&query=&cursor=&loaded=55&itemId=2000&action=skip&previousPosition=2024-01-01%2000:00:00.000&appliedPosition={applied}"
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(undone.status(), axum::http::StatusCode::OK);
+    let undone_html = text(undone).await;
+    assert_eq!(
+        undone_html.matches("data-watchlist-id=\"").count(),
+        55,
+        "{undone_html}"
+    );
+    assert!(undone_html.contains("Rotation 00"), "{undone_html}");
+}

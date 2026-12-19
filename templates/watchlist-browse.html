@@ -1,4 +1,13 @@
 <div id="watchlist-browse" class="watchlist-browse" aria-busy="false">
+  <input type="hidden" id="browse-loaded" name="loaded" value="{{view.loaded_count()}}" />
+  <div
+    id="watchlist-lifecycle-sections"
+    class="watchlist-lifecycle-sections"
+    {% if !view.has_collapsible_sections() %}hidden{% endif %}
+  >
+    {% include "watchlist-lifecycle-sections.html" %}
+  </div>
+
   <div class="browse-heading">
     <h2 id="browse-heading" tabindex="-1">{{view.heading}}</h2>
     {% if !view.summary.is_empty() %}
@@ -6,61 +15,18 @@
     {% endif %}
   </div>
 
-  {% for section in view.sections %} {% if section.collapsible %}
-  <details
-    class="watchlist-section"
-    id="watchlist-section-{{section.key}}"
-    hx-get="/watchlists/sections/{{section.key}}"
-    hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]"
-    hx-target="#watchlist-section-body-{{section.key}}"
-    hx-swap="innerHTML"
-    hx-sync="#list-requests:queue all"
-  >
-    <summary>
-      <h3>{{section.title.unwrap_or_default()}} ({{section.count_label()}})</h3>
-      <svg
-        class="chevron"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="m6 9 6 6 6-6"></path>
-      </svg>
-    </summary>
-    <div id="watchlist-section-body-{{section.key}}" class="watchlist-grid">
-      <p class="section-loading" role="status">Loading…</p>
-    </div>
-  </details>
-  {% else %}
-  <div class="watchlist-grid">
-    {% for card in section.cards %} {% include "watchlist-card.html" %} {% endfor %} {% if
-    section.create_tile %} {% include "watchlist-create-tile.html" %} {% endif %}
+  {% for section in view.sections %}{% if !section.collapsible %}
+  <div id="watchlist-grid" class="watchlist-grid">
+    {% for card in section.cards %}{% include "watchlist-card.html" %}{% endfor %}
+    {% if let Some(cursor) = view.next_cursor %}{% include "watchlist-browse-more.html" %}{% endif %}
+    {% if section.create_tile %}{% include "watchlist-create-tile.html" %}{% endif %}
   </div>
-  {% endif %} {% endfor %} {% if let Some(message) = view.empty_message %}
+  {% endif %}{% endfor %} {% if let Some(message) = view.empty_message %}
   <div class="empty-state">
     <p role="status">{{message}}</p>
     {% if view.is_search() %}
     <a class="clear-search" href="/watchlists">Clear search</a>
     {% endif %}
   </div>
-  {% endif %} {% if let Some(cursor) = view.next_cursor %}
-  <nav class="pagination" aria-label="Watchlist pages">
-    <a
-      href="/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
-      hx-get="/watchlists?query={{view.query|urlencode}}&amp;cursor={{cursor|urlencode}}"
-      hx-target="#watchlist-browse"
-      hx-select="#watchlist-browse"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-      hx-sync="#list-requests:queue all"
-      hx-indicator="#watchlist-browse, #browse-indicator"
-      data-page-link
-      >Next page</a
-    >
-  </nav>
   {% endif %}
 </div>

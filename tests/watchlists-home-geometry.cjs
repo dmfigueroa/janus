@@ -63,7 +63,8 @@ function evaluateLayout(page) {
       }
       function visibleGrid() {
         return [...document.querySelectorAll(".watchlist-grid")].find(
-          (candidate) => candidate.getClientRects().length > 0,
+          (candidate) =>
+            !candidate.closest("details:not([open])") && candidate.getClientRects().length > 0,
         );
       }
       function headingSnapshot() {

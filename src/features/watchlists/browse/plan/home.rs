@@ -1,5 +1,5 @@
 use super::super::super::WatchlistLifecycle;
-use super::super::{BrowseError, BrowseMode, encode};
+use super::super::{BrowseError, BrowseKeyset, BrowseMode, encode};
 use super::{BrowseRow, PlannedBrowse, PlannedSection, page_ids, totals_text};
 
 struct HomeCensus {
@@ -11,12 +11,11 @@ struct HomeCensus {
     items: i64,
 }
 
-struct RotationCursorOffset(usize);
-
 pub(super) fn plan(
     rows: &[BrowseRow<'_>],
     cursor: String,
-    offset: usize,
+    after: Option<&BrowseKeyset>,
+    limit: usize,
 ) -> Result<PlannedBrowse, BrowseError> {
     let mut rotation = Vec::new();
     let mut completed = 0;
@@ -33,8 +32,11 @@ pub(super) fn plan(
         }
     }
     rotation.sort_by(|left, right| left.record.compare_recency(right.record));
-    let (card_ids, next_offset) = page_rotation(&rotation, RotationCursorOffset(offset));
-    let next_cursor = next_offset.map(|next| encode(next, &None)).transpose()?;
+    let (card_ids, next_keyset) = page_ids(&rotation, after, limit);
+    let next_cursor = next_keyset
+        .as_ref()
+        .map(|next| encode(next, &None))
+        .transpose()?;
     Ok(home_page(
         HomeCensus {
             rotation: rotation.len(),
@@ -47,6 +49,7 @@ pub(super) fn plan(
         card_ids,
         cursor,
         next_cursor,
+        after.is_none(),
     ))
 }
 
@@ -55,6 +58,7 @@ fn home_page(
     card_ids: Vec<i64>,
     cursor: String,
     next_cursor: Option<String>,
+    prioritize_covers: bool,
 ) -> PlannedBrowse {
     PlannedBrowse {
         card_ids,
@@ -67,6 +71,7 @@ fn home_page(
         next_cursor,
         empty_message: (census.watchlists == 0).then_some("No watchlists yet."),
         mode: BrowseMode::Home,
+        prioritize_covers,
     }
 }
 
@@ -90,11 +95,4 @@ fn home_sections(census: &HomeCensus) -> Vec<PlannedSection> {
         }
     }
     sections
-}
-
-fn page_rotation(
-    rotation: &[&BrowseRow<'_>],
-    offset: RotationCursorOffset,
-) -> (Vec<i64>, Option<usize>) {
-    page_ids(rotation, offset.0)
 }

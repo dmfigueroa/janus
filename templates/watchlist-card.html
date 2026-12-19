@@ -1,4 +1,9 @@
-<div class="watchlist-card" role="group">
+<div
+  id="watchlist-card-{{card.id}}-{{card.surface.as_str()}}"
+  class="watchlist-card"
+  data-watchlist-id="{{card.id}}"
+  role="group"
+>
   <label class="merge-toggle">
     <input class="merge-toggle-input" type="checkbox" value="{{card.id}}" />
     <span class="visually-hidden">Select {{card.name}}</span>
@@ -62,6 +67,7 @@
         method="post"
         action="/watchlists/{{card.id}}/rotate"
         hx-post="/watchlists/{{card.id}}/rotate"
+        hx-include="#browse-loaded"
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"
@@ -92,6 +98,7 @@
         method="post"
         action="/watchlists/{{card.id}}/rotate"
         hx-post="/watchlists/{{card.id}}/rotate"
+        hx-include="#browse-loaded"
         hx-target="{{card.target}}"
         hx-select="{{card.target}}"
         hx-swap="outerHTML"

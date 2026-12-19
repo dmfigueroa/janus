@@ -444,7 +444,10 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
     assert!(fragment.contains("id=\"watchlist-browse\""), "{fragment}");
     assert!(!fragment.contains("<html"), "{fragment}");
     assert!(fragment.contains("Bulk list 00"), "{fragment}");
-    assert!(fragment.contains("Next page"), "{fragment}");
+    assert!(fragment.contains("id=\"browse-more\""), "{fragment}");
+    assert!(fragment.contains("Load more watchlists"), "{fragment}");
+    assert!(fragment.contains("hx-trigger=\"intersect\""), "{fragment}");
+    assert!(!fragment.contains("Next page"), "{fragment}");
 }
 
 #[tokio::test]
@@ -650,14 +653,16 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
             .unwrap(),
     )
     .await;
-    assert_eq!(
-        html.matches("class=\"watchlist-card\" role=\"group\"")
-            .count(),
-        50,
-        "{html}"
-    );
-    assert!(html.contains("Next page"), "{html}");
+    assert_eq!(html.matches("data-watchlist-id=\"").count(), 50, "{html}");
+    assert!(html.contains("id=\"browse-more\""), "{html}");
+    assert!(html.contains("Load more watchlists"), "{html}");
+    assert!(!html.contains("Next page"), "{html}");
     assert!(html.contains("Empty (1)"), "{html}");
+    assert!(
+        html.find("id=\"watchlist-lifecycle-sections\"").unwrap()
+            < html.find("id=\"watchlist-grid\"").unwrap(),
+        "collapsible lifecycle sections must appear above the infinite grid"
+    );
     assert!(html.contains("Paged 00"), "{html}");
     assert!(!html.contains("Paged tail"), "{html}");
     assert!(!html.contains("Paged 49"), "{html}");
@@ -691,6 +696,73 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
     assert_eq!(empty["card_count"], 1);
     assert!(empty["cards"].as_array().unwrap().is_empty());
     let cursor = json["next_cursor"].as_str().unwrap();
+
+    // Append-only HTMX chunk returns only the next slice and updates #browse-loaded OOB.
+    let chunk_response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/watchlists?cursor={cursor}&append=true&loaded=50"))
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(chunk_response.status(), StatusCode::OK);
+    let chunk_html = body(chunk_response).await;
+    assert!(
+        !chunk_html.contains("id=\"watchlist-browse\""),
+        "{chunk_html}"
+    );
+    assert!(!chunk_html.contains("id=\"browse-more\""), "{chunk_html}");
+    assert!(chunk_html.contains("Paged 49"), "{chunk_html}");
+    assert!(chunk_html.contains("Paged tail"), "{chunk_html}");
+    assert!(
+        chunk_html.contains("id=\"browse-loaded\"")
+            && chunk_html.contains("value=\"52\"")
+            && chunk_html.contains("hx-swap-oob=\"outerHTML\""),
+        "{chunk_html}"
+    );
+
+    // Progressive enhancement: non-HTMX GET on cursor returns the full HTML page.
+    let fallback_response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/watchlists?cursor={cursor}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(fallback_response.status(), StatusCode::OK);
+    let fallback_html = body(fallback_response).await;
+    assert!(fallback_html.contains("<!doctype html>"), "{fallback_html}");
+    assert!(fallback_html.contains("Paged 49"), "{fallback_html}");
+    assert!(fallback_html.contains("Paged tail"), "{fallback_html}");
+
+    // Watermark refresh returns all loaded cards instead of resetting to 50.
+    let refreshed_response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists?loaded=52")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed_response.status(), StatusCode::OK);
+    let refreshed_html = body(refreshed_response).await;
+    assert_eq!(
+        refreshed_html.matches("data-watchlist-id=\"").count(),
+        52,
+        "{refreshed_html}"
+    );
+    assert!(refreshed_html.contains("Paged tail"), "{refreshed_html}");
+
     let second_response = app
         .oneshot(
             Request::builder()

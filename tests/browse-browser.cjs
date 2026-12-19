@@ -67,16 +67,30 @@ test("create tile geometry is owned by CSS across resizes and swapped grids", ()
   dom.window.close();
 });
 
-test("browse templates use HTMX indicator and CSS request styling without browse.js", () => {
+test("browse templates use infinite-scroll sentinel, lookahead CSS, and lifecycle sections above the grid", () => {
   const watchlistsTemplate = fs.readFileSync(path.join(root, "templates/watchlists.html"), "utf8");
   const browseTemplate = fs.readFileSync(
     path.join(root, "templates/watchlist-browse.html"),
     "utf8",
   );
+  const moreTemplate = fs.readFileSync(
+    path.join(root, "templates/watchlist-browse-more.html"),
+    "utf8",
+  );
   const css = fs.readFileSync(path.join(root, "static/app.css"), "utf8");
   assert.ok(watchlistsTemplate.includes('hx-indicator="#watchlist-browse, #browse-indicator"'));
-  assert.ok(browseTemplate.includes('hx-indicator="#watchlist-browse, #browse-indicator"'));
+  assert.ok(watchlistsTemplate.includes('hx-include="#browse-loaded"'));
+  assert.ok(
+    browseTemplate.indexOf('id="watchlist-lifecycle-sections"') <
+      browseTemplate.indexOf('id="watchlist-grid"'),
+  );
+  assert.ok(moreTemplate.includes('hx-trigger="intersect"'));
+  assert.ok(!moreTemplate.includes("once"));
+  assert.ok(moreTemplate.includes('hx-swap="outerHTML"'));
+  assert.ok(moreTemplate.includes("data-browse-more-link"));
   assert.ok(css.includes(".watchlist-browse.htmx-request"));
+  assert.ok(css.includes("content-visibility: auto"));
+  assert.ok(css.includes("contain-intrinsic-size"));
 });
 
 test("merge selection restores on cards lazy-loaded inside a collapsed section", async () => {

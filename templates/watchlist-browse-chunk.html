@@ -1,0 +1,7 @@
+{% for card in view.primary_cards() %}{% include "watchlist-card.html" %}{% endfor %}{% if let Some(cursor) = view.next_cursor %}{% include "watchlist-browse-more.html" %}{% endif %}<input
+  type="hidden"
+  id="browse-loaded"
+  name="loaded"
+  value="{{loaded_count}}"
+  hx-swap-oob="outerHTML"
+/>

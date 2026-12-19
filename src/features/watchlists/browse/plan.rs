@@ -8,8 +8,8 @@ use super::super::format::format_count;
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::{
-    BrowseCard, BrowseError, BrowseFilters, BrowseSection, BrowseView, PAGE_SIZE, browse_card,
-    decode, mark_priority_covers,
+    BrowseCard, BrowseError, BrowseFilters, BrowseKeyset, BrowseSection, BrowseView,
+    MAX_LOADED_WATERMARK, PAGE_SIZE, browse_card, decode, mark_priority_covers,
 };
 
 struct BrowseRow<'a> {
@@ -39,6 +39,7 @@ pub(super) struct PlannedBrowse {
     next_cursor: Option<String>,
     empty_message: Option<&'static str>,
     mode: super::BrowseMode,
+    prioritize_covers: bool,
 }
 
 enum PlannedSection {
@@ -103,7 +104,9 @@ impl PlannedBrowse {
                 },
             })
             .collect::<Vec<_>>();
-        if let Some(primary) = sections.iter_mut().find(|section| !section.collapsible) {
+        if self.prioritize_covers
+            && let Some(primary) = sections.iter_mut().find(|section| !section.collapsible)
+        {
             mark_priority_covers(&mut primary.cards);
         }
         BrowseView {
@@ -156,26 +159,44 @@ pub(super) fn from_records(
 fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse, BrowseError> {
     let query = filters.query.trim().to_owned();
     let search = (!query.is_empty()).then(|| folded(&query));
-    let offset = match filters.cursor.as_deref() {
-        Some(cursor) => decode(cursor, search.as_deref())?,
-        None => 0,
+    let after = filters
+        .cursor
+        .as_deref()
+        .map(|cursor| decode(cursor, search.as_deref()))
+        .transpose()?;
+    let limit = if after.is_some() {
+        PAGE_SIZE
+    } else {
+        filters.loaded.map_or(PAGE_SIZE, |count| {
+            count.clamp(PAGE_SIZE, MAX_LOADED_WATERMARK)
+        })
     };
-    let cursor = filters.cursor.clone().unwrap_or_default();
+    let cursor = if filters.append {
+        String::new()
+    } else {
+        filters.cursor.clone().unwrap_or_default()
+    };
     match search {
-        Some(search) => search::plan(rows, query, cursor, offset, search),
-        None => home::plan(rows, cursor, offset),
+        Some(search) => search::plan(rows, query, cursor, after.as_ref(), limit, search),
+        None => home::plan(rows, cursor, after.as_ref(), limit),
     }
 }
 
-fn page_ids(ordered: &[&BrowseRow<'_>], offset: usize) -> (Vec<i64>, Option<usize>) {
-    let next = offset.saturating_add(PAGE_SIZE);
-    let card_ids = ordered
+fn page_ids(
+    ordered: &[&BrowseRow<'_>],
+    after: Option<&BrowseKeyset>,
+    limit: usize,
+) -> (Vec<i64>, Option<BrowseKeyset>) {
+    let mut remaining = ordered
         .iter()
-        .skip(offset)
-        .take(PAGE_SIZE)
-        .map(|row| row.record.id)
-        .collect();
-    (card_ids, (next < ordered.len()).then_some(next))
+        .copied()
+        .filter(|row| after.is_none_or(|cursor| cursor.is_before(row.record)));
+    let page = remaining.by_ref().take(limit).collect::<Vec<_>>();
+    let next_keyset = remaining
+        .next()
+        .and_then(|_| page.last().map(|row| BrowseKeyset::from_record(row.record)));
+    let card_ids = page.into_iter().map(|row| row.record.id).collect();
+    (card_ids, next_keyset)
 }
 
 fn totals_text(watchlists: usize, items: i64) -> String {

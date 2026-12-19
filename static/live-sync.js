@@ -103,9 +103,15 @@ function streamIsClosed() {
   return !source || source.readyState === EventSource.CLOSED;
 }
 
-function openSync() {
+function closeSync() {
   source?.close();
+  source = null;
   streamController?.abort();
+  streamController = null;
+}
+
+function openSync() {
+  closeSync();
   streamController = new AbortController();
   const { signal: streamSignal } = streamController;
   source = new EventSource(syncUrl());
@@ -132,8 +138,13 @@ function onVisible() {
 }
 
 function reopen() {
-  source?.close();
+  quietUntil = 0;
+  closeSync();
   revalidate();
+}
+
+function onPageHide() {
+  closeSync();
 }
 
 function onPageShow({ persisted }) {
@@ -150,15 +161,9 @@ document.body.addEventListener("htmx:afterRequest", onAfterRequest, { signal });
 document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 document.addEventListener("close", onDialogClose, { signal, capture: true });
 document.addEventListener("visibilitychange", onVisible, { signal });
+window.addEventListener("pagehide", onPageHide, { signal });
 window.addEventListener("pageshow", onPageShow, { signal });
 document.addEventListener("resume", onResume, { signal });
-signal.addEventListener(
-  "abort",
-  () => {
-    source?.close();
-    streamController?.abort();
-  },
-  { once: true },
-);
+signal.addEventListener("abort", closeSync, { once: true });
 
 openSync();

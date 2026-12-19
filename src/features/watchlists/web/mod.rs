@@ -91,12 +91,44 @@ async fn load_timeline(
     ))
 }
 
+pub(crate) fn deserialize_optional_usize<'de, D>(deserializer: D) -> Result<Option<usize>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Number(usize),
+        Text(String),
+    }
+
+    match Option::<Value>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(Value::Number(value)) => Ok(Some(value)),
+        Some(Value::Text(text)) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                trimmed
+                    .parse::<usize>()
+                    .map(Some)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ListFilters {
     #[serde(default)]
     pub(crate) query: String,
     pub(crate) cursor: Option<String>,
+    #[serde(default)]
+    pub(crate) append: bool,
+    #[serde(default, deserialize_with = "deserialize_optional_usize")]
+    pub(crate) loaded: Option<usize>,
 }
 
 #[derive(Template)]
@@ -113,6 +145,13 @@ struct BrowseFragment<'a> {
     view: &'a BrowseView,
 }
 
+#[derive(Template)]
+#[template(path = "watchlist-browse-chunk.html")]
+struct BrowseChunkFragment<'a> {
+    view: &'a BrowseView,
+    loaded_count: usize,
+}
+
 pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
     BrowseFragment { view }.render()
 }
@@ -123,9 +162,13 @@ pub async fn list(
     Query(filters): Query<ListFilters>,
 ) -> Result<Response, Failure> {
     use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
+    let append = filters.append;
+    let prior_loaded = filters.loaded.unwrap_or(0);
     let filters = BrowseFilters {
         query: filters.query,
         cursor: filters.cursor,
+        loaded: filters.loaded,
+        append,
     };
     let view = BrowseView::load(&lists, &filters)
         .await
@@ -141,6 +184,11 @@ pub async fn list(
     format
         .respond(&view, async {
             match representation {
+                Representation::Html if append => BrowseChunkFragment {
+                    view: &view,
+                    loaded_count: prior_loaded.saturating_add(view.loaded_count()),
+                }
+                .render(),
                 Representation::Html => BrowseFragment { view: &view }.render(),
                 Representation::Page | Representation::Json => ListPage {
                     view: &view,
