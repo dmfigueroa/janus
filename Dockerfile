@@ -26,21 +26,18 @@ RUN --mount=type=cache,id=janus-cargo-registry,target=/usr/local/cargo/registry,
       && rm -rf src; \
     fi
 
-COPY askama.toml tools/sync-docker-mtimes.py ./
-COPY src ./src
-COPY templates ./templates
-COPY static ./static
-COPY pwa ./pwa
-# Restore mtimes of byte-identical sources so fresh git clones keep Cargo's
-# incremental cache warm, while touching changed, added, or rolled-back files.
+COPY --link askama.toml tools/sync-docker-mtimes.py ./
+COPY --link src ./src
+COPY --link templates ./templates
+COPY --link static ./static
+COPY --link pwa ./pwa
+# Skip Cargo when tracked sources and toolchain match the cached binary, and
+# restore unchanged mtimes so fresh git clones keep incremental compiles warm.
 RUN --mount=type=cache,id=janus-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=janus-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=janus-v2-release-target,target=/var/cache/janus-target,sharing=locked \
     if [ ! -d /var/cache/janus-target/release/deps ] && [ -d /build/target ]; then mkdir -p /var/cache/janus-target && cp -a /build/target/. /var/cache/janus-target/; fi \
-    && python3 sync-docker-mtimes.py sync /var/cache/janus-target/.source-state /var/cache/janus-target/release/janus-v2 \
-    && CARGO_TARGET_DIR=/var/cache/janus-target cargo build --locked --release \
-    && test "$(stat -c %s /var/cache/janus-target/release/janus-v2)" -gt 1000000 \
-    && python3 sync-docker-mtimes.py record /var/cache/janus-target/.source-state \
+    && CARGO_TARGET_DIR=/var/cache/janus-target python3 sync-docker-mtimes.py build /var/cache/janus-target/.source-state /var/cache/janus-target/release/janus-v2 -- cargo build --locked --release \
     && cp /var/cache/janus-target/release/janus-v2 /build/janus-v2
 
 FROM docker.io/library/debian:bookworm-slim
@@ -49,8 +46,8 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=builder /build/janus-v2 /usr/local/bin/janus-v2
+COPY --link --from=builder /build/janus-v2 /usr/local/bin/janus-v2
 ENV JANUS_V2_BIND=0.0.0.0:3001
 EXPOSE 3001
-HEALTHCHECK --interval=5s --timeout=3s --start-period=2s CMD curl --fail --silent http://127.0.0.1:3001/health/live || exit 1
+HEALTHCHECK --interval=2s --timeout=2s --start-period=1s CMD curl --fail --silent http://127.0.0.1:3001/health/live || exit 1
 CMD ["janus-v2"]
