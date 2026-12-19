@@ -43,14 +43,13 @@ async function verifyBrowse(page, baseURL) {
 
   const card75 = page.locator(cardsSelector).nth(74);
   const id75 = await card75.getAttribute("data-watchlist-id");
-  const watchButton = card75.locator(".card-rotation-button.is-watch");
-  await watchButton.scrollIntoViewIfNeeded();
+  await card75.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
   const scrollBefore = await page.evaluate(() => window.scrollY);
-  assert.ok(scrollBefore > 1000, `expected deep scroll, got ${scrollBefore}`);
-  await watchButton.click();
+  assert.ok(scrollBefore > 6000, `expected deep scroll to card 75, got ${scrollBefore}`);
+  await card75.locator(".card-rotation-button.is-watch").click();
   await page.locator(`.watchlist-card[data-watchlist-id="${id75}"]`).waitFor({ state: "detached" });
   assert.equal(await page.locator(cardsSelector).count(), 100);
   const scrollAfterWatch = await page.evaluate(() => window.scrollY);
