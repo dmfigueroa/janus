@@ -645,7 +645,7 @@ button.watchlist-actions-trigger {
     height: var(--status-control-size);
     margin-inline: 0.625rem;
     padding: 0;
-    border: var(--border-size-1) solid var(--border);
+    border: var(--border-size-2) solid var(--fg-muted);
     border-radius: var(--radius-control);
     color: transparent;
     background: transparent;

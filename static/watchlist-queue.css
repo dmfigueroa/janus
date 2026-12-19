@@ -188,7 +188,8 @@ watchlist-view .filter-button[aria-pressed="true"] {
   article {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto calc(var(--control-size-lg) + var(--size-2));
-    align-items: start;
+    grid-template-rows: auto auto;
+    align-items: stretch;
     gap: 0;
     padding: 0;
   }
@@ -200,21 +201,23 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .reorder-handle {
     grid-column: 1;
     grid-row: 1;
-    margin-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-7)) / 2);
+    align-self: center;
     margin-inline-start: var(--size-2);
   }
 
   .item-controls {
     grid-column: -3 / -2;
     grid-row: 1;
-    margin-block-start: var(--size-2);
+    align-self: center;
     min-block-size: var(--control-size-lg);
   }
 
   .index-accordion {
     grid-column: 1 / -1;
-    grid-row: 1;
-    display: block;
+    grid-row: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
     min-inline-size: 0;
     border-radius: inherit;
   }
@@ -356,10 +359,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
   @media (max-width: 30rem) {
     --index-handle-space: calc(var(--size-6) + var(--size-2));
     --index-controls-space: calc(var(--control-size) + var(--status-control-size) + var(--size-2));
-
-    .reorder-handle {
-      margin-block-start: calc(var(--size-2) + (var(--control-size-lg) - var(--size-6)) / 2);
-    }
   }
 
   @media (max-width: 30rem) and (pointer: coarse) {
