@@ -98,6 +98,7 @@ mod tests {
                 sqlite
                     .filename(&path)
                     .in_memory(false)
+                    .shared_cache(false)
                     .create_if_missing(true)
                     .read_only(false)
                     .foreign_keys(true)

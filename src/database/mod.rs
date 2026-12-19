@@ -26,6 +26,9 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
             options
                 .filename(&absolute)
                 .in_memory(false)
+                // `ConnectOptions::new("sqlite::memory:")` enables shared cache, which uses
+                // table-level locking and surfaces SQLITE_LOCKED (code 6) deadlocks under WAL.
+                .shared_cache(false)
                 .create_if_missing(true)
                 .read_only(false)
                 .foreign_keys(true)
