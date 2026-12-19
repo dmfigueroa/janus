@@ -70,4 +70,5 @@ jobs:
       - name: Require incremental release cache
         run: |
           grep -q 'CARGO_INCREMENTAL=1' Dockerfile
-          grep -q 'target=/var/cache/janus-target' Dockerfile
+          test "$(grep -c 'target=/var/cache/janus-target' Dockerfile)" -ge 2
+          grep -q 'sync-docker-mtimes.py' Dockerfile

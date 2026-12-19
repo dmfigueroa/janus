@@ -45,6 +45,7 @@ jobs:
               - Cargo.lock
               - build.rs
               - Dockerfile
+              - tools/sync-docker-mtimes.py
               - rust-toolchain.toml
               - .dockerignore
               - .github/workflows/publish-v2.yml
