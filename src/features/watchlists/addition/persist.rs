@@ -6,14 +6,17 @@
 use crate::database::entities::watchlist_items;
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
-    QuerySelect, Set, TransactionTrait, TryInsertResult, sea_query::Expr,
+    QuerySelect, Set, TransactionTrait, TryInsertResult,
 };
 
-use super::super::storage::{bump_revision, item_order_mode, stamp_last_added};
+use super::super::custom_ranks;
+use super::super::storage::{bump_revision, immediate, item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
 use super::destination::{DestinationFailure, validate_addition_destination};
-use super::order::{CustomOrderPlan, StoredOrderItem, plan_custom_order};
+use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_order};
 use super::request::InsertionIntent;
+
+const INSERT_CHUNK_SIZE: usize = 500;
 
 pub(super) enum PersistResult {
     Inserted(u64),
@@ -95,7 +98,7 @@ pub(super) async fn persist_items(
     if items.is_empty() {
         return Ok(PersistResult::Inserted(0));
     }
-    let transaction = lists.0.begin().await?;
+    let transaction = lists.0.begin_with_options(immediate()).await?;
     let outcome = write_items(&transaction, watchlist_id, items, insertion).await;
     match outcome {
         Ok(result) => {
@@ -150,8 +153,11 @@ async fn insert_release(
     items: &[watchlist_items::ActiveModel],
 ) -> Result<PersistResult, DbErr> {
     let mut inserted = 0u64;
-    for item in items {
-        let result = watchlist_items::Entity::insert(prepare_insert(watchlist_id, item, None))
+    for chunk in items.chunks(INSERT_CHUNK_SIZE) {
+        let models = chunk
+            .iter()
+            .map(|item| prepare_insert(watchlist_id, item, None));
+        let result = watchlist_items::Entity::insert_many(models)
             .on_conflict_do_nothing_on([
                 watchlist_items::Column::WatchlistId,
                 watchlist_items::Column::TmdbId,
@@ -190,29 +196,65 @@ async fn insert_custom(
             Ok(PersistResult::InvalidReference { reference_item_id })
         }
         CustomOrderPlan::Writes { inserts, updates } => {
-            let mut count = 0;
-            for insert in inserts {
-                let item = &items[insert.pending_index];
-                let inserted = watchlist_items::Entity::insert(prepare_insert(
-                    watchlist_id,
-                    item,
-                    Some(insert.rank),
-                ))
-                .exec_without_returning(transaction)
-                .await?;
-                count += inserted;
-            }
-            for update in updates {
-                watchlist_items::Entity::update_many()
-                    .col_expr(watchlist_items::Column::CustomRank, Expr::val(update.rank))
-                    .filter(watchlist_items::Column::Id.eq(update.id))
-                    .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-                    .exec(transaction)
+            apply_rank_updates(transaction, watchlist_id, &existing, &updates).await?;
+            let mut count = 0u64;
+            for chunk in inserts.chunks(INSERT_CHUNK_SIZE) {
+                let models = chunk.iter().map(|insert| {
+                    prepare_insert(
+                        watchlist_id,
+                        &items[insert.pending_index],
+                        Some(insert.rank),
+                    )
+                });
+                count += watchlist_items::Entity::insert_many(models)
+                    .exec_without_returning(transaction)
                     .await?;
             }
             Ok(PersistResult::Inserted(count))
         }
     }
+}
+
+async fn apply_rank_updates(
+    transaction: &impl ConnectionTrait,
+    watchlist_id: i64,
+    existing: &[StoredOrderItem],
+    updates: &[RankUpdate],
+) -> Result<(), DbErr> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    if let Some((start_rank, delta)) = contiguous_suffix_shift(existing, updates) {
+        return custom_ranks::shift_from(transaction, watchlist_id, start_rank, delta).await;
+    }
+    let pairs: Vec<(i64, i64)> = updates
+        .iter()
+        .map(|update| (update.id, update.rank))
+        .collect();
+    custom_ranks::assign_chunked(transaction, watchlist_id, &pairs).await
+}
+
+fn contiguous_suffix_shift(
+    existing: &[StoredOrderItem],
+    updates: &[RankUpdate],
+) -> Option<(i64, i64)> {
+    if !custom_ranks::is_dense(existing.iter().map(|item| item.custom_rank)) {
+        return None;
+    }
+    let first_old = updates.first()?.old_rank?;
+    let delta = updates.first()?.rank - first_old;
+    if delta <= 0 {
+        return None;
+    }
+    let expected_len = existing.len().checked_sub(first_old as usize - 1)?;
+    if updates.len() != expected_len {
+        return None;
+    }
+    let uniform = updates.iter().enumerate().all(|(offset, update)| {
+        let expected_old = first_old + offset as i64;
+        update.old_rank == Some(expected_old) && update.rank == expected_old + delta
+    });
+    uniform.then_some((first_old, delta))
 }
 
 async fn load_custom_items(

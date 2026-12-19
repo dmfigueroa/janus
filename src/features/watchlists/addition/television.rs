@@ -63,6 +63,16 @@ pub(super) async fn add_episode(
     show_title: Option<&str>,
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
+    let episode_id_text = episode_id.to_string();
+    match persist::media_exists(lists, watchlist_id, &episode_id_text, MediaType::Episode).await {
+        Ok(true) => {
+            return WatchlistWriteResult::Duplicate {
+                message: "Already in watchlist".into(),
+            };
+        }
+        Ok(false) => {}
+        Err(error) => return internal_error(error),
+    }
     let loaded = match load_show(catalog, show_id).await {
         Ok(loaded) => loaded,
         Err(failure) => return tmdb_failure(failure),
@@ -70,7 +80,7 @@ pub(super) async fn add_episode(
     let Some(episode) = loaded
         .episodes
         .iter()
-        .find(|episode| episode.id == episode_id.to_string())
+        .find(|episode| episode.id == episode_id_text)
     else {
         return WatchlistWriteResult::failed(
             WriteFailure::NotFound,
@@ -121,17 +131,15 @@ async fn fetch_seasons(
     show_id: u64,
     seasons: &[i64],
 ) -> Result<Vec<TmdbEpisode>, TmdbFailure> {
-    let mut episodes = Vec::new();
-    for season_numbers in seasons.chunks(SEASON_CONCURRENCY) {
-        let batch = futures::future::try_join_all(
-            season_numbers
-                .iter()
-                .map(|season| catalog.season(show_id, *season)),
-        )
+    use futures::stream::{self, StreamExt, TryStreamExt};
+    let season_lists: Vec<Vec<TmdbEpisode>> = stream::iter(seasons.iter().copied())
+        .map(|season| catalog.season(show_id, season))
+        .buffered(SEASON_CONCURRENCY)
+        .try_collect()
         .await?;
-        for season_episodes in batch {
-            episodes.extend(season_episodes);
-        }
+    let mut episodes = Vec::new();
+    for season_episodes in season_lists {
+        episodes.extend(season_episodes);
     }
     Ok(episodes)
 }

@@ -118,7 +118,10 @@ async fn move_in_transaction(
     destination_id: i64,
     insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
-    let transaction = lists.0.begin().await?;
+    let transaction = lists
+        .0
+        .begin_with_options(super::storage::immediate())
+        .await?;
     let outcome = apply_move(&transaction, source, destination_id, insertion).await;
     match outcome {
         Ok(MoveResult::Moved { .. }) => transaction.commit().await?,

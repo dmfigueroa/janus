@@ -151,16 +151,14 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
             let offsets: Vec<u32> = (issues.len() as u32..total_results)
                 .step_by(ISSUE_PAGE_LIMIT as usize)
                 .collect();
-            for batch in offsets.chunks(ISSUE_CONCURRENCY) {
-                let pages = futures::future::try_join_all(
-                    batch
-                        .iter()
-                        .map(|offset| self.issue_page(volume_id, *offset)),
-                )
+            use futures::stream::{self, StreamExt, TryStreamExt};
+            let pages: Vec<(Vec<ComicIssue>, u32)> = stream::iter(offsets)
+                .map(|offset| self.issue_page(volume_id, offset))
+                .buffered(ISSUE_CONCURRENCY)
+                .try_collect()
                 .await?;
-                for (page, _) in pages {
-                    issues.extend(page);
-                }
+            for (page, _) in pages {
+                issues.extend(page);
             }
             Ok(issues)
         })
@@ -207,7 +205,7 @@ fn volume_url(volume_id: &str) -> String {
 
 fn issues_url(volume_id: &str, offset: u32) -> String {
     format!(
-        "https://comicvine.gamespot.com/api/issues/?format=json&filter=volume:{volume_id}&sort=issue_number:asc&field_list=id,name,issue_number,image,cover_date,description,deck&limit={ISSUE_PAGE_LIMIT}&offset={offset}"
+        "https://comicvine.gamespot.com/api/issues/?format=json&filter=volume:{volume_id}&sort=issue_number:asc&field_list=id,name,issue_number,image,cover_date&limit={ISSUE_PAGE_LIMIT}&offset={offset}"
     )
 }
 

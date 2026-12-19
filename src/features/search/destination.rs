@@ -15,6 +15,14 @@ pub(crate) struct ListChoice {
 }
 
 impl ListChoice {
+    pub(crate) fn from_record(record: &WatchlistRecord) -> Self {
+        Self {
+            id: record.id,
+            name: record.name.clone(),
+            custom: record.item_order_mode == ItemOrderMode::Custom,
+        }
+    }
+
     pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {
         *selected_id == Some(self.id)
     }

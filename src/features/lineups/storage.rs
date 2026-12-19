@@ -1,12 +1,16 @@
+pub(super) use super::memberships::{
+    custom_lineup_member_watchlists, custom_lineup_overview_counts, eligible_watchlist_condition,
+    memberships, memberships_for_lineup, replace_members,
+};
 use super::{LineupReference, SystemLineupKey};
 use crate::database::entities::lineup_kind::LineupKind;
-use crate::database::entities::{lineup_watchlists, lineups, watchlists};
+use crate::database::entities::{lineups, watchlists};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait, sea_query::Expr,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
+    sea_query::{CaseStatement, Expr, ExprTrait},
 };
-use std::collections::{HashMap, HashSet};
 
 pub(super) enum StoredLineup {
     System {
@@ -44,6 +48,16 @@ pub(super) fn immediate() -> TransactionOptions {
     }
 }
 
+pub(super) fn has_all_system_lineups(configured: &[StoredLineup]) -> bool {
+    let mut count = 0usize;
+    for entry in configured {
+        if let StoredLineup::System { .. } = entry {
+            count += 1;
+        }
+    }
+    count == SystemLineupKey::ALL.len()
+}
+
 pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
     connection: &C,
 ) -> Result<(), DbErr> {
@@ -65,27 +79,21 @@ pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn ensure_system_lineups_seeded(
+pub(super) async fn begin_seeded_read(
     database: &DatabaseConnection,
-) -> Result<(), DbErr> {
-    if system_defaults_present(database).await? {
-        return Ok(());
+) -> Result<(DatabaseTransaction, Vec<StoredLineup>), DbErr> {
+    let transaction = database.begin().await?;
+    let configured = configured_lineups(&transaction).await?;
+    if has_all_system_lineups(&configured) {
+        return Ok((transaction, configured));
     }
-    let transaction = database.begin_with_options(immediate()).await?;
-    seed_system_lineups_in(&transaction).await?;
-    transaction.commit().await
-}
-
-async fn system_defaults_present<C: ConnectionTrait>(database: &C) -> Result<bool, DbErr> {
-    let rows: Vec<Option<SystemLineupKey>> = lineups::Entity::find()
-        .select_only()
-        .column(lineups::Column::SystemKey)
-        .filter(lineups::Column::SystemKey.is_not_null())
-        .into_tuple()
-        .all(database)
-        .await?;
-    let keys: HashSet<_> = rows.into_iter().flatten().collect();
-    Ok(SystemLineupKey::ALL.iter().all(|key| keys.contains(key)))
+    drop(transaction);
+    let write_transaction = database.begin_with_options(immediate()).await?;
+    seed_system_lineups_in(&write_transaction).await?;
+    write_transaction.commit().await?;
+    let transaction = database.begin().await?;
+    let configured = configured_lineups(&transaction).await?;
+    Ok((transaction, configured))
 }
 
 pub(super) async fn configured_lineups<C: ConnectionTrait>(
@@ -101,18 +109,17 @@ pub(super) async fn configured_lineups<C: ConnectionTrait>(
         .collect()
 }
 
-pub(super) async fn memberships<C: ConnectionTrait>(
+pub(super) async fn custom_lineup_by_id<C: ConnectionTrait>(
     database: &C,
-) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
-    let rows = lineup_watchlists::Entity::find().all(database).await?;
-    let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
-    for membership in rows {
-        grouped
-            .entry(membership.lineup_id)
-            .or_default()
-            .insert(membership.watchlist_id);
+    id: i64,
+) -> Result<Option<lineups::Model>, DbErr> {
+    if id <= 0 {
+        return Ok(None);
     }
-    Ok(grouped)
+    lineups::Entity::find_by_id(id)
+        .filter(lineups::Column::Kind.eq(LineupKind::Custom))
+        .one(database)
+        .await
 }
 
 pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(
@@ -164,29 +171,6 @@ pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn replace_members<C: ConnectionTrait>(
-    connection: &C,
-    lineup_id: i64,
-    watchlist_ids: &[i64],
-) -> Result<(), DbErr> {
-    lineup_watchlists::Entity::delete_many()
-        .filter(lineup_watchlists::Column::LineupId.eq(lineup_id))
-        .exec(connection)
-        .await?;
-    if !watchlist_ids.is_empty() {
-        let models = watchlist_ids
-            .iter()
-            .map(|&watchlist_id| lineup_watchlists::ActiveModel {
-                lineup_id: Set(lineup_id),
-                watchlist_id: Set(watchlist_id),
-            });
-        lineup_watchlists::Entity::insert_many(models)
-            .exec_without_returning(connection)
-            .await?;
-    }
-    Ok(())
-}
-
 pub(super) async fn delete_lineup_row<C: ConnectionTrait>(
     connection: &C,
     id: i64,
@@ -195,14 +179,21 @@ pub(super) async fn delete_lineup_row<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn set_lineup_rank<C: ConnectionTrait>(
+pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(
     connection: &C,
-    id: i64,
-    rank: i64,
+    updates: &[(i64, i64)],
 ) -> Result<(), DbErr> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let rank_case = updates
+        .iter()
+        .fold(CaseStatement::new(), |case, &(id, rank)| {
+            case.case(Expr::col(lineups::Column::Id).eq(id), rank)
+        });
     lineups::Entity::update_many()
-        .col_expr(lineups::Column::Rank, Expr::val(rank))
-        .filter(lineups::Column::Id.eq(id))
+        .col_expr(lineups::Column::Rank, rank_case.into())
+        .filter(lineups::Column::Id.is_in(updates.iter().map(|&(id, _)| id)))
         .exec(connection)
         .await?;
     Ok(())

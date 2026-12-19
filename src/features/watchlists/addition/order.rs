@@ -26,6 +26,7 @@ pub struct RankedInsert {
 
 pub struct RankUpdate {
     pub id: i64,
+    pub old_rank: Option<i64>,
     pub rank: i64,
 }
 
@@ -175,7 +176,14 @@ fn assign_ranks(slots: &[Slot]) -> CustomOrderPlan {
                 pending_index: *index,
                 rank,
             }),
-            Slot::Existing { id, .. } => updates.push(RankUpdate { id: *id, rank }),
+            Slot::Existing { id, custom_rank } if *custom_rank != Some(rank) => {
+                updates.push(RankUpdate {
+                    id: *id,
+                    old_rank: *custom_rank,
+                    rank,
+                });
+            }
+            Slot::Existing { .. } => {}
         }
     }
     CustomOrderPlan::Writes { inserts, updates }

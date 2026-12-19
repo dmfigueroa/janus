@@ -14,6 +14,7 @@ mod watched_patch;
 mod watched_run;
 
 pub(super) const INITIAL_ROWS: usize = 25;
+pub(super) use chunk::CHUNK_SIZE;
 
 pub use mode::{TimelineFilters, TimelineMode};
 

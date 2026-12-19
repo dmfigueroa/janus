@@ -2,9 +2,13 @@
 //! Skip still rejects the whole call when any id is not a positive integer.
 
 use super::{batched::BatchEntry, object_schema};
-use crate::features::watchlists::{DeleteOutcome, SkipOutcome, Watchlists};
+use crate::features::watchlists::{
+    DeleteOutcome, SkipOutcome, delete::delete_watchlist_in, lifecycle::skip_watchlist_in,
+};
 use rmcp::model::{Tool, ToolAnnotations};
+use sea_orm::ConnectionTrait;
 use serde_json::{Map, Number, Value, json};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 pub(super) fn parse_delete(entry: &Value) -> Result<i64, (Option<Number>, &'static str)> {
@@ -20,12 +24,12 @@ pub(super) fn parse_delete(entry: &Value) -> Result<i64, (Option<Number>, &'stat
     Ok(watchlist_id)
 }
 
-pub(super) async fn delete_entry(
-    lists: &Watchlists,
+pub(super) async fn delete_entry_in<C: ConnectionTrait>(
+    connection: &C,
     watchlist_id: i64,
     index: usize,
 ) -> BatchEntry {
-    match lists.delete_watchlist(watchlist_id).await {
+    match delete_watchlist_in(connection, watchlist_id).await {
         Ok(DeleteOutcome::Deleted) => {
             BatchEntry::done("deleted", "Watchlist deleted.").with_watchlist_id(watchlist_id)
         }
@@ -41,9 +45,15 @@ pub(super) async fn delete_entry(
     }
 }
 
-pub(super) async fn skip_entry(lists: &Watchlists, watchlist_id: i64, index: usize) -> BatchEntry {
-    match lists.skip_watchlist(watchlist_id).await {
+pub(super) async fn skip_entry_in<C: ConnectionTrait>(
+    connection: &C,
+    watchlist_id: i64,
+    index: usize,
+    touched: &mut HashSet<i64>,
+) -> BatchEntry {
+    match skip_watchlist_in(connection, watchlist_id).await {
         Ok(SkipOutcome::Skipped) => {
+            touched.insert(watchlist_id);
             BatchEntry::done("skipped", "Watchlist skipped.").with_watchlist_id(watchlist_id)
         }
         Ok(SkipOutcome::NotFound) => {

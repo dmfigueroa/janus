@@ -3,8 +3,8 @@
 
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
-    Condition, EntityTrait, Order, QueryOrder, Select,
-    sea_query::{Expr, ExprTrait, Func, Query, SimpleExpr, SubQueryStatement, WindowStatement},
+    EntityTrait, Order, QueryOrder, Select,
+    sea_query::{Expr, ExprTrait, Query, SimpleExpr, SubQueryStatement, WindowStatement},
 };
 
 pub use crate::database::entities::item_order_mode::ItemOrderMode;
@@ -49,30 +49,11 @@ impl ItemOrderMode {
     }
 
     pub(crate) fn next_unwatched_media_type(self) -> SimpleExpr {
-        match self {
-            Self::Release => {
-                let release_date = || Expr::col(watchlist_items::Column::ReleaseDate);
-                let date_order = || vec![release_date(), Expr::col(watchlist_items::Column::Id)];
-                Func::coalesce([
-                    first_unwatched_media_type(
-                        Condition::all().add(release_date().gt("")),
-                        date_order(),
-                    ),
-                    first_unwatched_media_type(
-                        Condition::any()
-                            .add(release_date().is_null())
-                            .add(release_date().eq("")),
-                        date_order(),
-                    ),
-                ])
-                .into()
-            }
-            Self::Custom => first_unwatched_media_type(Condition::all(), self.order_exprs()),
-        }
+        first_unwatched_media_type(self.order_exprs())
     }
 }
 
-fn first_unwatched_media_type(part: Condition, order: Vec<SimpleExpr>) -> SimpleExpr {
+fn first_unwatched_media_type(order: Vec<SimpleExpr>) -> SimpleExpr {
     let mut select = Query::select();
     select
         .column(watchlist_items::Column::MediaType)
@@ -85,7 +66,6 @@ fn first_unwatched_media_type(part: Condition, order: Vec<SimpleExpr>) -> Simple
             .equals((watchlists::Entity, watchlists::Column::Id)),
         )
         .and_where(Expr::col(watchlist_items::Column::IsWatched).eq(false))
-        .cond_where(part)
         .limit(1);
     for expr in order {
         select.order_by_expr(expr, Order::Asc);

@@ -3,13 +3,14 @@ use std::collections::HashSet;
 use crate::database::entities::watchlist_items;
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    QueryFilter, Set, sea_query::Expr,
+    QueryFilter, QuerySelect, Set,
 };
 
 use super::{MoveFailure, MoveSource};
 use crate::features::watchlists::{
     ItemOrderMode, MediaType, WatchlistRecord,
     addition::InsertionIntent,
+    custom_ranks,
     storage::{bump_revision, stamp_last_added},
 };
 
@@ -85,16 +86,45 @@ struct DestinationRow {
     media_type: MediaType,
 }
 
+const TRANSFER_CHUNK_SIZE: usize = 500;
+
 pub(super) async fn move_rows(
     transaction: &impl ConnectionTrait,
     destination: &WatchlistRecord,
     items: &[watchlist_items::Model],
     insertion: Option<InsertionIntent>,
 ) -> Result<Result<(), MoveFailure>, DbErr> {
+    let first_rank = if destination.item_order_mode == ItemOrderMode::Custom {
+        match prepare_custom_insertion(transaction, destination.id, items, insertion).await? {
+            Ok(rank) => Some(rank),
+            Err(failure) => return Ok(Err(failure)),
+        }
+    } else if has_destination_duplicate(transaction, destination.id, items).await? {
+        return Ok(Err(MoveFailure::Duplicate));
+    } else {
+        None
+    };
+    transfer_batch(transaction, items, destination.id, first_rank).await?;
+    stamp_last_added(transaction, destination.id).await?;
+    bump_revision(transaction, destination.id).await?;
+    if let Some(source_id) = items.first().map(|item| item.watchlist_id)
+        && source_id != destination.id
+    {
+        bump_revision(transaction, source_id).await?;
+    }
+    Ok(Ok(()))
+}
+
+async fn prepare_custom_insertion(
+    transaction: &impl ConnectionTrait,
+    destination_id: i64,
+    items: &[watchlist_items::Model],
+    insertion: Option<InsertionIntent>,
+) -> Result<Result<i64, MoveFailure>, DbErr> {
     let existing: Vec<DestinationRow> = ItemOrderMode::Custom
         .apply_order(
             watchlist_items::Entity::find()
-                .filter(watchlist_items::Column::WatchlistId.eq(destination.id)),
+                .filter(watchlist_items::Column::WatchlistId.eq(destination_id)),
         )
         .into_partial_model()
         .all(transaction)
@@ -109,34 +139,44 @@ pub(super) async fn move_rows(
     {
         return Ok(Err(MoveFailure::Duplicate));
     }
-
-    let first_rank = if destination.item_order_mode == ItemOrderMode::Custom {
-        let index = match insertion_index(&existing, insertion) {
-            Ok(index) => index,
-            Err(failure) => return Ok(Err(failure)),
-        };
-        renumber(transaction, &existing, index, items.len()).await?;
-        Some(index as i64 + 1)
-    } else {
-        None
+    let index = match insertion_index(&existing, insertion) {
+        Ok(index) => index,
+        Err(failure) => return Ok(Err(failure)),
     };
-    for (offset, item) in (0_i64..).zip(items) {
-        transfer(
-            transaction,
-            item,
-            destination.id,
-            first_rank.map(|rank| rank + offset),
-        )
-        .await?;
+    renumber(transaction, destination_id, &existing, index, items.len()).await?;
+    Ok(Ok(index as i64 + 1))
+}
+
+async fn has_destination_duplicate(
+    transaction: &impl ConnectionTrait,
+    destination_id: i64,
+    items: &[watchlist_items::Model],
+) -> Result<bool, DbErr> {
+    for chunk in items.chunks(TRANSFER_CHUNK_SIZE) {
+        let tmdb_ids = chunk.iter().map(|item| item.tmdb_id.as_str());
+        let existing: Vec<(String, MediaType)> = watchlist_items::Entity::find()
+            .select_only()
+            .columns([
+                watchlist_items::Column::TmdbId,
+                watchlist_items::Column::MediaType,
+            ])
+            .filter(watchlist_items::Column::WatchlistId.eq(destination_id))
+            .filter(watchlist_items::Column::TmdbId.is_in(tmdb_ids))
+            .into_tuple()
+            .all(transaction)
+            .await?;
+        let existing_set: HashSet<(&str, MediaType)> = existing
+            .iter()
+            .map(|(tmdb_id, media_type)| (tmdb_id.as_str(), *media_type))
+            .collect();
+        if chunk
+            .iter()
+            .any(|item| existing_set.contains(&(item.tmdb_id.as_str(), item.media_type)))
+        {
+            return Ok(true);
+        }
     }
-    stamp_last_added(transaction, destination.id).await?;
-    bump_revision(transaction, destination.id).await?;
-    if let Some(source_id) = items.first().map(|item| item.watchlist_id)
-        && source_id != destination.id
-    {
-        bump_revision(transaction, source_id).await?;
-    }
-    Ok(Ok(()))
+    Ok(false)
 }
 
 fn insertion_index(
@@ -157,38 +197,56 @@ fn insertion_index(
 
 async fn renumber(
     transaction: &impl ConnectionTrait,
+    destination_id: i64,
     existing: &[DestinationRow],
     insertion_index: usize,
     count: usize,
 ) -> Result<(), DbErr> {
-    for (index, row) in existing.iter().enumerate() {
-        let rank = (index + 1 + if index >= insertion_index { count } else { 0 }) as i64;
-        if row.custom_rank != Some(rank) {
-            watchlist_items::Entity::update_many()
-                .col_expr(watchlist_items::Column::CustomRank, Expr::val(rank))
-                .filter(watchlist_items::Column::Id.eq(row.id))
-                .exec(transaction)
-                .await?;
+    if custom_ranks::is_dense(existing.iter().map(|row| row.custom_rank)) {
+        if insertion_index < existing.len() && count > 0 {
+            custom_ranks::shift_from(
+                transaction,
+                destination_id,
+                insertion_index as i64 + 1,
+                count as i64,
+            )
+            .await?;
         }
+        return Ok(());
     }
-    Ok(())
+    let updates: Vec<(i64, i64)> = existing
+        .iter()
+        .enumerate()
+        .filter_map(|(index, row)| {
+            let rank = (index + 1 + if index >= insertion_index { count } else { 0 }) as i64;
+            (row.custom_rank != Some(rank)).then_some((row.id, rank))
+        })
+        .collect();
+    custom_ranks::assign_chunked(transaction, destination_id, &updates).await
 }
 
-async fn transfer(
+async fn transfer_batch(
     transaction: &impl ConnectionTrait,
-    item: &watchlist_items::Model,
+    items: &[watchlist_items::Model],
     destination_id: i64,
-    rank: Option<i64>,
+    first_rank: Option<i64>,
 ) -> Result<(), DbErr> {
-    let mut active = item.clone().into_active_model();
-    active.id = NotSet;
-    active.watchlist_id = Set(destination_id);
-    active.custom_rank = Set(rank);
-    watchlist_items::Entity::insert(active)
-        .exec_without_returning(transaction)
-        .await?;
-    watchlist_items::Entity::delete_by_id(item.id)
-        .exec(transaction)
-        .await?;
+    for (chunk_index, chunk) in items.chunks(TRANSFER_CHUNK_SIZE).enumerate() {
+        let base_offset = (chunk_index * TRANSFER_CHUNK_SIZE) as i64;
+        let inserts = chunk.iter().enumerate().map(|(offset, item)| {
+            let mut active = item.clone().into_active_model();
+            active.id = NotSet;
+            active.watchlist_id = Set(destination_id);
+            active.custom_rank = Set(first_rank.map(|rank| rank + base_offset + offset as i64));
+            active
+        });
+        watchlist_items::Entity::insert_many(inserts)
+            .exec_without_returning(transaction)
+            .await?;
+        watchlist_items::Entity::delete_many()
+            .filter(watchlist_items::Column::Id.is_in(chunk.iter().map(|item| item.id)))
+            .exec(transaction)
+            .await?;
+    }
     Ok(())
 }

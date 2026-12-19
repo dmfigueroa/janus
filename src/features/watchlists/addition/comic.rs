@@ -30,17 +30,16 @@ pub(super) async fn add_volume(
         Ok(existing) => existing,
         Err(error) => return internal_error(error),
     };
-    let title = if title.is_empty() {
-        match catalog.volume(volume_id).await {
-            Ok(volume) => volume.title,
+    let (title, issues) = if title.is_empty() {
+        match tokio::try_join!(catalog.volume(volume_id), catalog.issues(volume_id)) {
+            Ok((volume, issues)) => (volume.title, issues),
             Err(failure) => return comicvine_failure(failure),
         }
     } else {
-        title.to_owned()
-    };
-    let issues = match catalog.issues(volume_id).await {
-        Ok(issues) => issues,
-        Err(failure) => return comicvine_failure(failure),
+        match catalog.issues(volume_id).await {
+            Ok(issues) => (title.to_owned(), issues),
+            Err(failure) => return comicvine_failure(failure),
+        }
     };
     let parent_id = format!("comicvine:{volume_id}");
     let items = new_issues(issues, &existing, &parent_id, &title);
@@ -55,6 +54,15 @@ pub(super) async fn add_issue(
     parent: Option<&ComicParent>,
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
+    match persist::media_exists(lists, watchlist_id, issue_id, MediaType::Comic).await {
+        Ok(true) => {
+            return WatchlistWriteResult::Duplicate {
+                message: "Already in watchlist".into(),
+            };
+        }
+        Ok(false) => {}
+        Err(error) => return internal_error(error),
+    }
     let detail = match catalog.issue(issue_id).await {
         Ok(detail) => detail,
         Err(failure) => return comicvine_failure(failure),
