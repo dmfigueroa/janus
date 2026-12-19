@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,

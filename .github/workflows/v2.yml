@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+env:
+  CARGO_BUILD_BUILD_DIR: target
 jobs:
   dom:
     name: V2 DOM Tests

@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::Fixture;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
@@ -19,7 +19,7 @@ async fn baseline() -> (Fixture, DatabaseConnection) {
         });
     let database = Database::connect(options).await.unwrap();
     database
-        .execute_unprepared(include_str!("../src/database/baseline.sql"))
+        .execute_unprepared(include_str!("../../src/database/baseline.sql"))
         .await
         .unwrap();
     database

@@ -21,6 +21,12 @@ under the `.tool-versions` Node (through `tools/pinned-node.sh`), so fixture hel
 Node on `PATH` and need no manual `JANUS_TEST_NODE`; extra arguments are appended to the cargo
 command. Set `JANUS_TEST_NODE` yourself to override that choice, and point it at the same Node
 (`bash tools/pinned-node.sh node -p process.execPath`). Node is a test fixture dependency only.
+Rust integration tests live as modules under `tests/integration/` and compile into one binary via
+`tests/integration/main.rs`. `.cargo/config.toml` shares Cargo intermediate artifacts across git
+worktrees in `{cargo-cache-home}/build/janus` while keeping each worktree's uplifted binary in
+`target/debug/janus-v2`; CI overrides `CARGO_BUILD_BUILD_DIR=target` for `Swatinem/rust-cache`,
+and `[profile.dev]` sets `debug = 0` (override with `CARGO_PROFILE_DEV_DEBUG=2` when a debugger
+needs DWARF info).
 
 `JANUS_V2_BIND` defaults to `127.0.0.1:3001`. `DATABASE_URL` is a required filesystem path,
 Missing files are created and baselined. Incompatible schema and unsupported stored

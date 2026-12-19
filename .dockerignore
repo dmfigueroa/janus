@@ -23,6 +23,7 @@ todos.json
 count.txt
 
 # Tooling / CI / docs not needed to compile
+.cargo
 .devcontainer
 .github
 .vscode

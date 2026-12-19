@@ -46,6 +46,9 @@ brotli = "9"
 flate2 = "1"
 tower = { version = "0.5", features = ["util"] }
 
+[profile.dev]
+debug = 0
+
 [lints.clippy]
 cloned_instead_of_copied = "warn"
 explicit_iter_loop = "warn"

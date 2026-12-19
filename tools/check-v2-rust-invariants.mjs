@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const v2SourceDirectory = fileURLToPath(new URL("../src/", import.meta.url));
+const v2TestsDirectory = fileURLToPath(new URL("../tests/", import.meta.url));
 const composeFilePath = fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
 const WATCHLIST_STORAGE_PATH = "features/watchlists/storage.rs";
 const RAW_WATCHLIST_UPDATE = /\bUPDATE\s+watchlists\s+SET\b/i;
@@ -57,6 +58,16 @@ export function checkComposeProviderKeys(providerKeys, composeSource) {
     );
 }
 
+export function checkIntegrationTestLayout(testRootEntries) {
+  return testRootEntries
+    .filter((name) => name.endsWith(".rs"))
+    .sort()
+    .map(
+      (name) =>
+        `tests/${name}: Top-level Rust integration test files compile a separate binary each. Move it under tests/integration/ and declare it in tests/integration/main.rs.`,
+    );
+}
+
 async function listRustFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
@@ -70,9 +81,10 @@ async function listRustFiles(directory) {
 }
 
 async function runCheck() {
-  const [files, composeSource] = await Promise.all([
+  const [files, composeSource, testRootEntries] = await Promise.all([
     listRustFiles(v2SourceDirectory),
     readFile(composeFilePath, "utf8"),
+    readdir(v2TestsDirectory),
   ]);
   const entries = await Promise.all(
     files.map(async (filePath) => [
@@ -90,7 +102,8 @@ async function runCheck() {
     extractProviderEnvKeys(integrationSources),
     composeSource,
   );
-  const violations = [...updateViolations, ...composeViolations];
+  const testLayoutViolations = checkIntegrationTestLayout(testRootEntries);
+  const violations = [...updateViolations, ...composeViolations, ...testLayoutViolations];
 
   if (violations.length > 0) {
     console.error(violations.join("\n"));
