@@ -81,7 +81,7 @@ test("browse templates use infinite-scroll sentinel, lookahead CSS, and lifecycl
   assert.ok(watchlistsTemplate.includes('hx-indicator="#watchlist-browse, #browse-indicator"'));
   assert.ok(watchlistsTemplate.includes('hx-include="#browse-loaded"'));
   assert.ok(
-    browseTemplate.indexOf('id="watchlist-lifecycle-sections"') <
+    browseTemplate.indexOf('id="watchlist-section-') <
       browseTemplate.indexOf('id="watchlist-grid"'),
   );
   assert.ok(moreTemplate.includes('hx-trigger="intersect"'));

@@ -143,10 +143,6 @@ function reopen() {
   revalidate();
 }
 
-function onPageHide() {
-  closeSync();
-}
-
 function onPageShow({ persisted }) {
   if (!persisted) return;
   reopen();
@@ -161,7 +157,7 @@ document.body.addEventListener("htmx:afterRequest", onAfterRequest, { signal });
 document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 document.addEventListener("close", onDialogClose, { signal, capture: true });
 document.addEventListener("visibilitychange", onVisible, { signal });
-window.addEventListener("pagehide", onPageHide, { signal });
+window.addEventListener("pagehide", closeSync, { signal });
 window.addEventListener("pageshow", onPageShow, { signal });
 document.addEventListener("resume", onResume, { signal });
 signal.addEventListener("abort", closeSync, { once: true });

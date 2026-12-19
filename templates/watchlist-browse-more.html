@@ -1,7 +1,7 @@
 <div
   id="browse-more"
   class="browse-more"
-  hx-get="{{view.more_chunk_url(cursor)}}"
+  hx-get="{{view.more_url(cursor, true)}}"
   hx-trigger="intersect"
   hx-include="#browse-loaded"
   hx-target="this"
@@ -11,8 +11,8 @@
 >
   <a
     class="browse-more-link"
-    href="{{view.more_page_url(cursor)}}"
-    hx-get="{{view.more_chunk_url(cursor)}}"
+    href="{{view.more_url(cursor, false)}}"
+    hx-get="{{view.more_url(cursor, true)}}"
     hx-include="#browse-loaded"
     hx-target="#browse-more"
     hx-swap="outerHTML"

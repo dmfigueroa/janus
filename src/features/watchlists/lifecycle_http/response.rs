@@ -1,7 +1,6 @@
 use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
 use super::super::web::{self, ListFilters};
 use super::super::{WatchlistSurface, Watchlists};
-use super::browse_oob::render_browse_rotate_oob;
 use super::{LifecycleBody, Rejection, Saved};
 use crate::features::lineups;
 use crate::http::{
@@ -24,17 +23,8 @@ pub(super) async fn respond(
     saved: Saved,
 ) -> Response {
     if is_htmx_request(&headers) {
-        return match render_surface(&lists, id, &filters, &body, &headers, &saved).await {
-            Ok((html, reswap_none)) => {
-                let mut response = Html(html).into_response();
-                if reswap_none {
-                    response.headers_mut().insert(
-                        HeaderName::from_static("hx-reswap"),
-                        HeaderValue::from_static("none"),
-                    );
-                }
-                with_api_vary(response)
-            }
+        return match render_surface(&lists, &filters, &body, &headers, &saved).await {
+            Ok(html) => with_api_vary(Html(html).into_response()),
             Err(rejection) => reject(rejection, &body, &headers, format),
         };
     }
@@ -55,14 +45,13 @@ pub(super) async fn respond(
 
 async fn render_surface(
     lists: &Watchlists,
-    id: i64,
     filters: &ListFilters,
     body: &LifecycleBody,
     headers: &HeaderMap,
     saved: &Saved,
-) -> Result<(String, bool), Rejection> {
+) -> Result<String, Rejection> {
     let surface = WatchlistSurface::from_lifecycle(&body.surface);
-    let (markup, target, reswap_none) = match surface {
+    let (markup, target) = match surface {
         WatchlistSurface::WatchNow => {
             let selected = lineups::web::current_url_lineup(headers);
             let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
@@ -73,7 +62,7 @@ async fn render_surface(
                 })?;
             let html = lineups::web::render_watch_now_fragment(&watch_now)
                 .map_err(|_| Rejection::Internal)?;
-            (html, "#watch-now", false)
+            (html, "#watch-now")
         }
         WatchlistSurface::Lineup => {
             let lineup_id = parse_lineup_id(&body.lineup_id)
@@ -87,35 +76,26 @@ async fn render_surface(
                 .ok_or(Rejection::NotFound)?;
             let html = lineups::web::render_custom_lineup_fragment(&custom)
                 .map_err(|_| Rejection::Internal)?;
-            (html, "#lineup-detail", false)
+            (html, "#lineup-detail")
         }
         WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
-            let browse_filters = refresh_filters(filters, body);
-            let view =
-                BrowseView::load(lists, &browse_filters)
-                    .await
-                    .map_err(|error| match error {
-                        BrowseLoadError::InvalidCursor => {
-                            Rejection::BadRequest("Invalid watchlist cursor.")
-                        }
-                        BrowseLoadError::Database(error) => {
-                            eprintln!("Lifecycle refresh failed: {error}");
-                            Rejection::Internal
-                        }
-                    })?;
-            let use_oob =
-                browse_filters.cursor.is_none() && matches!(saved.code, "rotated" | "skipped");
-            let html = if use_oob {
-                render_browse_rotate_oob(id, &view, &body.action)
-            } else {
-                web::render_browse(&view)
-            }
-            .map_err(|_| Rejection::Internal)?;
-            (html, "#watchlist-browse", use_oob)
+            let view = BrowseView::load(lists, &refresh_filters(filters, body))
+                .await
+                .map_err(|error| match error {
+                    BrowseLoadError::InvalidCursor => {
+                        Rejection::BadRequest("Invalid watchlist cursor.")
+                    }
+                    BrowseLoadError::Database(error) => {
+                        eprintln!("Lifecycle refresh failed: {error}");
+                        Rejection::Internal
+                    }
+                })?;
+            let html = web::render_browse(&view).map_err(|_| Rejection::Internal)?;
+            (html, "#watchlist-browse")
         }
     };
     if saved.notice.is_empty() {
-        return Ok((markup, reswap_none));
+        return Ok(markup);
     }
     let href = undo_href(saved);
     let undo = saved.undo.as_ref().map(|undo| UndoNotice {
@@ -131,7 +111,7 @@ async fn render_surface(
         applied_position: &undo.applied_position,
     });
     let extra = render_notification_oob(&saved.notice, undo).map_err(|_| Rejection::Internal)?;
-    Ok((format!("{markup}{extra}"), reswap_none))
+    Ok(format!("{markup}{extra}"))
 }
 
 fn parse_lineup_id(raw: &str) -> Option<i64> {
@@ -150,7 +130,7 @@ fn refresh_filters(filters: &ListFilters, body: &LifecycleBody) -> BrowseFilters
         } else {
             Some(body.cursor.clone())
         },
-        loaded: body.loaded.or(filters.loaded),
+        loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
         append: false,
     }
 }

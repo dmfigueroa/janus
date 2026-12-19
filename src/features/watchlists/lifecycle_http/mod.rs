@@ -1,4 +1,3 @@
-mod browse_oob;
 mod cards;
 mod response;
 
@@ -30,8 +29,7 @@ pub(crate) struct LifecycleBody {
     previous_position: Option<String>,
     #[serde(rename = "appliedPosition")]
     applied_position: String,
-    #[serde(default, deserialize_with = "super::web::deserialize_optional_usize")]
-    loaded: Option<usize>,
+    loaded: Option<String>,
 }
 
 pub(super) struct Saved {

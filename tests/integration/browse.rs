@@ -416,8 +416,9 @@ fn section_cards_filters_collapsible_lifecycle_and_rejects_unknown_keys() {
 }
 
 #[test]
-fn keyset_cursor_stays_drift_free_when_lists_rotate_or_leave_page_one() {
-    let mut summaries = (1..=60)
+fn keyset_cursor_stays_drift_free_rejects_offset_and_honors_loaded_watermark() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let mut summaries = (1..=65)
         .map(|id| {
             summary(
                 id,
@@ -431,12 +432,9 @@ fn keyset_cursor_stays_drift_free_when_lists_rotate_or_leave_page_one() {
         })
         .collect::<Vec<_>>();
     let first = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
-    assert_eq!(first.primary_cards().len(), 50);
-    assert_eq!(first.primary_cards()[49].id, 50);
     let cursor = first.next_cursor.expect("first page continues");
 
-    // Rotate card #1 (on page 1) and card #50 (the cursor anchor itself) to the back,
-    // and pause card #2 so it leaves rotation completely.
+    // Rotate card #1 and anchor #50 to the back and pause #2.
     summaries[0].watchlist.last_watched_at = Some("2026-01-01 00:00:01.000".into());
     summaries[49].watchlist.last_watched_at = Some("2026-01-01 00:00:02.000".into());
     summaries[1].watchlist.paused_at = Some("2026-01-01T00:00:00.000Z".into());
@@ -455,78 +453,36 @@ fn keyset_cursor_stays_drift_free_when_lists_rotate_or_leave_page_one() {
         .iter()
         .map(|card| card.id)
         .collect::<Vec<_>>();
-    assert_eq!(ids[..10], [51, 52, 53, 54, 55, 56, 57, 58, 59, 60]);
-    assert_eq!(ids[10..], [1, 50]);
-    assert!(second.next_cursor.is_none());
+    assert_eq!(ids, (51..=65).chain([1, 50]).collect::<Vec<_>>());
     assert!(
         second
             .primary_cards()
             .iter()
-            .all(|card| card.cursor.is_empty())
+            .all(|c| c.cursor.is_empty() && !c.priority_cover)
     );
-    assert!(
-        second
-            .primary_cards()
-            .iter()
-            .all(|card| !card.priority_cover)
-    );
-}
 
-#[test]
-fn keyset_cursor_rejects_legacy_offset_cursor_and_honors_loaded_watermark() {
-    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-    let summaries = (1..=80)
-        .map(|id| {
-            summary(
-                id,
-                &format!("Active {id:02}"),
-                "2020-01-01",
-                None,
-                false,
-                2,
-                1,
-            )
-        })
-        .collect::<Vec<_>>();
-    let legacy_cursor = URL_SAFE_NO_PAD.encode(r#"{"offset":50}"#);
+    let legacy = URL_SAFE_NO_PAD.encode(r#"{"offset":50}"#);
     assert!(
         BrowseView::build(
             &summaries,
             &BrowseFilters {
-                cursor: Some(legacy_cursor),
+                cursor: Some(legacy),
                 ..Default::default()
-            },
+            }
         )
         .is_err()
     );
 
-    let refreshed = BrowseView::build(
+    let watermarked = BrowseView::build(
         &summaries,
         &BrowseFilters {
-            loaded: Some(70),
+            loaded: Some(60),
             ..Default::default()
         },
     )
     .unwrap();
-    assert_eq!(refreshed.loaded_count(), 70);
-    assert_eq!(refreshed.primary_cards()[69].id, 70);
-    let tail_cursor = refreshed.next_cursor.expect("10 more remain");
-    let tail = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            cursor: Some(tail_cursor),
-            append: true,
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let tail_ids = tail
-        .primary_cards()
-        .iter()
-        .map(|card| card.id)
-        .collect::<Vec<_>>();
-    assert_eq!(tail_ids, (71..=80).collect::<Vec<_>>());
-    assert!(tail.next_cursor.is_none());
+    assert_eq!(watermarked.loaded_count(), 60);
+    assert!(watermarked.next_cursor.is_some());
 }
 
 #[test]

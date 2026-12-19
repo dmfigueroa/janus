@@ -91,32 +91,8 @@ async fn load_timeline(
     ))
 }
 
-pub(crate) fn deserialize_optional_usize<'de, D>(deserializer: D) -> Result<Option<usize>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Value {
-        Number(usize),
-        Text(String),
-    }
-
-    match Option::<Value>::deserialize(deserializer)? {
-        None => Ok(None),
-        Some(Value::Number(value)) => Ok(Some(value)),
-        Some(Value::Text(text)) => {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                Ok(None)
-            } else {
-                trimmed
-                    .parse::<usize>()
-                    .map(Some)
-                    .map_err(serde::de::Error::custom)
-            }
-        }
-    }
+pub(crate) fn parse_loaded(raw: Option<&str>) -> Option<usize> {
+    raw.and_then(|value| value.trim().parse().ok())
 }
 
 #[derive(Deserialize, Default)]
@@ -127,8 +103,7 @@ pub struct ListFilters {
     pub(crate) cursor: Option<String>,
     #[serde(default)]
     pub(crate) append: bool,
-    #[serde(default, deserialize_with = "deserialize_optional_usize")]
-    pub(crate) loaded: Option<usize>,
+    pub(crate) loaded: Option<String>,
 }
 
 #[derive(Template)]
@@ -163,11 +138,11 @@ pub async fn list(
 ) -> Result<Response, Failure> {
     use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
     let append = filters.append;
-    let prior_loaded = filters.loaded.unwrap_or(0);
+    let loaded = parse_loaded(filters.loaded.as_deref());
     let filters = BrowseFilters {
         query: filters.query,
         cursor: filters.cursor,
-        loaded: filters.loaded,
+        loaded,
         append,
     };
     let view = BrowseView::load(&lists, &filters)
@@ -186,7 +161,7 @@ pub async fn list(
             match representation {
                 Representation::Html if append => BrowseChunkFragment {
                     view: &view,
-                    loaded_count: prior_loaded.saturating_add(view.loaded_count()),
+                    loaded_count: loaded.unwrap_or(0).saturating_add(view.loaded_count()),
                 }
                 .render(),
                 Representation::Html => BrowseFragment { view: &view }.render(),

@@ -167,7 +167,7 @@ selection, progress, next-item labels and paused dates. Search, lazy lifecycle d
 and append-only infinite scroll (`#browse-more` with CSS lookahead and a clickable fallback
 link) coordinate through HTMX on `#list-requests` (`hx-sync`), keeping `Completed`, `Empty`,
 and `Paused` drawers above the active grid and preserving loaded cards and scroll depth across
-Watch/Skip OOB swaps, SSE `live-invalidate` refreshes, and `bfcache` restores (`#browse-loaded`
+Watch/Skip mutations, SSE `live-invalidate` refreshes, and `bfcache` restores (`#browse-loaded`
 watermark + `static/watchlist-browse-scroll.js`).
 `snapshot.rs` reads the home summaries in one transaction with grouped counts
 and mode-specific ranked selections instead of loading every item or issuing per-list
