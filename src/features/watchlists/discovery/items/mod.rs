@@ -8,17 +8,19 @@
 //! present, otherwise its own.
 
 mod query;
+mod sql;
 
 pub use query::{
     ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, ItemQuery,
     ProviderIdentity,
 };
 
-use super::{CursorBinding, DiscoveryError, invalid, paginate};
+use super::{CursorBinding, DiscoveryError, encode_cursor, invalid};
 use crate::features::watchlists::{
-    MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary, Watchlists,
+    MediaType, WatchlistItem, WatchlistSummary, Watchlists, storage,
 };
 use query::ResultView;
+use sea_orm::TransactionTrait;
 use std::collections::BTreeMap;
 
 /// One page of discovered items or titles, ready for an adapter.
@@ -130,49 +132,48 @@ impl Watchlists {
 
     async fn get_items(&self, query: GetQuery) -> Result<ItemPage, DiscoveryError> {
         let watchlist_id = query.watchlist_id;
-        let (watchlist, items, order_token) = match query.view {
-            ResultView::Items => {
-                let Some(WatchlistDetail {
-                    watchlist,
-                    items,
-                    order_token,
-                }) = self
-                    .detail(watchlist_id)
-                    .await
-                    .map_err(DiscoveryError::Database)?
-                else {
-                    return Err(watchlist_not_found(watchlist_id));
-                };
-                (watchlist, items, Some(order_token))
-            }
-            ResultView::Titles => {
-                let Some(WatchlistSnapshot { watchlist, items }) = self
-                    .snapshot(watchlist_id)
-                    .await
-                    .map_err(DiscoveryError::Database)?
-                else {
-                    return Err(watchlist_not_found(watchlist_id));
-                };
-                (watchlist, items, None)
-            }
-        };
         let binding = CursorBinding::Items {
             watchlist_id,
             page_size: query.page.size(),
             query: None,
             titles: query.view == ResultView::Titles,
         };
-        let (results, next_cursor) = match query.view {
-            ResultView::Items => {
-                let (items, cursor) = paginate(items, &query.page, &binding)?;
-                (ItemResults::Items(items), cursor)
-            }
-            ResultView::Titles => {
-                let grouped = grouped_titles(&items);
-                let (titles, cursor) = paginate(grouped, &query.page, &binding)?;
-                (ItemResults::Titles(titles), cursor)
-            }
+        let offset = query.page.offset(&binding)?;
+
+        let transaction = self.0.begin().await.map_err(DiscoveryError::Database)?;
+        let Some(watchlist) = sql::load_summary(&transaction, watchlist_id)
+            .await
+            .map_err(DiscoveryError::Database)?
+        else {
+            return Err(watchlist_not_found(watchlist_id));
         };
+        let mode = watchlist.watchlist.item_order_mode;
+        let (results, has_more) = sql::load_results_page(
+            &transaction,
+            watchlist_id,
+            mode,
+            "",
+            query.view,
+            offset,
+            query.page.size(),
+        )
+        .await?;
+        let order_token = if query.view == ResultView::Items {
+            Some(
+                sql::order_token_for_watchlist(&transaction, watchlist_id, mode)
+                    .await
+                    .map_err(DiscoveryError::Database)?,
+            )
+        } else {
+            None
+        };
+        transaction
+            .commit()
+            .await
+            .map_err(DiscoveryError::Database)?;
+        let next_cursor = has_more
+            .then(|| encode_cursor(&binding, offset.saturating_add(query.page.size())))
+            .transpose()?;
         Ok(ItemPage::Get {
             watchlist: Box::new(watchlist),
             results,
@@ -188,14 +189,12 @@ impl Watchlists {
                 selector,
                 view,
             } => {
-                let Some(WatchlistSnapshot { items, .. }) = self
-                    .snapshot(watchlist_id)
+                let selected = sql::exact_items(&self.0, watchlist_id, &selector)
                     .await
-                    .map_err(DiscoveryError::Database)?
-                else {
+                    .map_err(DiscoveryError::Database)?;
+                if selected.is_empty() {
                     return Ok(ItemPage::empty_find(view));
-                };
-                let selected = select_exact(items, selector);
+                }
                 let results = match view {
                     ResultView::Items => ItemResults::Items(selected),
                     ResultView::Titles => ItemResults::Titles(grouped_titles(&selected)),
@@ -211,31 +210,39 @@ impl Watchlists {
                 view,
                 page,
             } => {
-                let Some(WatchlistSnapshot { items, .. }) = self
-                    .snapshot(watchlist_id)
+                let binding = CursorBinding::Items {
+                    watchlist_id,
+                    page_size: page.size(),
+                    query: Some(query.clone()),
+                    titles: view == ResultView::Titles,
+                };
+                let offset = page.offset(&binding)?;
+                let normalized_query = query.to_ascii_lowercase();
+
+                let transaction = self.0.begin().await.map_err(DiscoveryError::Database)?;
+                let Some(mode) = storage::item_order_mode(&transaction, watchlist_id)
                     .await
                     .map_err(DiscoveryError::Database)?
                 else {
                     return Err(watchlist_not_found(watchlist_id));
                 };
-                let selected = filter_text(items, &query);
-                let binding = CursorBinding::Items {
+                let (results, has_more) = sql::load_results_page(
+                    &transaction,
                     watchlist_id,
-                    page_size: page.size(),
-                    query: Some(query),
-                    titles: view == ResultView::Titles,
-                };
-                let (results, next_cursor) = match view {
-                    ResultView::Items => {
-                        let (items, cursor) = paginate(selected, &page, &binding)?;
-                        (ItemResults::Items(items), cursor)
-                    }
-                    ResultView::Titles => {
-                        let grouped = grouped_titles(&selected);
-                        let (titles, cursor) = paginate(grouped, &page, &binding)?;
-                        (ItemResults::Titles(titles), cursor)
-                    }
-                };
+                    mode,
+                    &normalized_query,
+                    view,
+                    offset,
+                    page.size(),
+                )
+                .await?;
+                transaction
+                    .commit()
+                    .await
+                    .map_err(DiscoveryError::Database)?;
+                let next_cursor = has_more
+                    .then(|| encode_cursor(&binding, offset.saturating_add(page.size())))
+                    .transpose()?;
                 Ok(ItemPage::Find {
                     results,
                     next_cursor,
@@ -247,29 +254,6 @@ impl Watchlists {
 
 fn watchlist_not_found(watchlist_id: i64) -> DiscoveryError {
     invalid(format!("Watchlist {watchlist_id} was not found."))
-}
-
-fn select_exact(items: Vec<WatchlistItem>, selector: ExactSelector) -> Vec<WatchlistItem> {
-    match selector {
-        ExactSelector::Id(target) => items.into_iter().filter(|item| item.id == target).collect(),
-        ExactSelector::Provider(provider) => items
-            .into_iter()
-            .filter(|item| {
-                item.source == provider.provider
-                    && (item.tmdb_id == provider.provider_id
-                        || item.parent_id.as_deref() == Some(provider.provider_id.as_str()))
-                    && item.media_type == provider.media_type
-            })
-            .collect(),
-    }
-}
-
-fn filter_text(items: Vec<WatchlistItem>, query: &str) -> Vec<WatchlistItem> {
-    let query = query.to_ascii_lowercase();
-    items
-        .into_iter()
-        .filter(|item| item.matches_text(&query))
-        .collect()
 }
 
 fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {

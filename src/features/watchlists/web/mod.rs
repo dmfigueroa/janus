@@ -71,11 +71,19 @@ async fn load_timeline(
     filters: TimelineFilters,
     expanded_item_ids: &[i64],
 ) -> Result<TimelineView, Failure> {
-    let snapshot = lists
-        .snapshot(id)
-        .await
-        .map_err(failure)?
-        .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
+    let use_initial_limit = !filters.mode.is_reel()
+        && filters.query.trim().is_empty()
+        && filters.focus.is_none()
+        && expanded_item_ids.is_empty();
+    let snapshot = if use_initial_limit {
+        lists
+            .initial_snapshot(id, super::timeline::INITIAL_ROWS as u64)
+            .await
+    } else {
+        lists.snapshot(id).await
+    }
+    .map_err(failure)?
+    .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     Ok(TimelineView::with_expanded(
         &snapshot,
         &filters,

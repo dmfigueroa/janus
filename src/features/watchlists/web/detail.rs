@@ -20,12 +20,12 @@ pub async fn detail(
     let after = filters.after;
     let timeline_filters = filters.timeline(&headers);
     if let Some(after) = after {
-        let snapshot = lists
-            .snapshot(id)
+        let slice = lists
+            .timeline_chunk_slice(id, &timeline_filters, after)
             .await
             .map_err(failure)?
             .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-        let html = TimelineView::render_chunk(&snapshot, &timeline_filters, after)
+        let html = TimelineView::render_chunk_slice(&slice, &timeline_filters)
             .map_err(failure)?
             .ok_or((
                 StatusCode::CONFLICT,

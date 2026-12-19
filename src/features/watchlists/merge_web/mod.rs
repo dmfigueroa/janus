@@ -2,8 +2,9 @@
 
 mod present;
 
+use super::Watchlists;
+use super::choices::CountedWatchlist;
 use super::merge::{MergeOutcome, MergeRejection, MergeRequest};
-use super::{WatchlistSummary, Watchlists};
 use crate::http::{Representation, ResponseFormat};
 use axum::{
     body::Body,
@@ -104,41 +105,38 @@ pub async fn merge_submit(
     } else {
         draft_from_form(&bytes)
     };
-    let listed = match load_listed(&lists, &draft.sources).await {
-        Ok(listed) => listed,
-        Err(error) => return internal(format, error),
-    };
     if let Some(message) = draft.web_error() {
-        return refuse(
+        return refuse_loading(
+            &lists,
             format,
-            &listed,
             draft,
             StatusCode::BAD_REQUEST,
             "validation_error",
             message,
-        );
+        )
+        .await;
     }
     let request = match MergeRequest::try_from(draft.input()) {
         Ok(request) => request,
         Err(rejection) => {
             let message = rejection.message.clone();
-            return refuse(
+            return refuse_loading(
+                &lists,
                 format,
-                &listed,
                 draft,
                 StatusCode::BAD_REQUEST,
                 rejection.code.as_str(),
                 &message,
-            );
+            )
+            .await;
         }
     };
-    apply_merge(lists, format, listed, draft, request).await
+    apply_merge(lists, format, draft, request).await
 }
 
 async fn apply_merge(
     lists: Watchlists,
     format: ResponseFormat,
-    listed: Listed,
     draft: Draft,
     request: MergeRequest,
 ) -> Response {
@@ -147,24 +145,25 @@ async fn apply_merge(
             target_id,
             deleted_source_ids,
         }) => merged(format, target_id, deleted_source_ids),
-        Ok(MergeOutcome::Rejected(rejection)) => rejected(format, listed, draft, rejection),
+        Ok(MergeOutcome::Rejected(rejection)) => rejected(&lists, format, draft, rejection).await,
         Err(error) => {
             eprintln!("Watchlist merge failed: {error}");
-            refuse(
+            refuse_loading(
+                &lists,
                 format,
-                &listed,
                 draft,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
                 present::FAILED_MESSAGE,
             )
+            .await
         }
     }
 }
 
-fn rejected(
+async fn rejected(
+    lists: &Watchlists,
     format: ResponseFormat,
-    listed: Listed,
     draft: Draft,
     rejection: MergeRejection,
 ) -> Response {
@@ -173,19 +172,48 @@ fn rejected(
     } else {
         StatusCode::BAD_REQUEST
     };
-    refuse(
+    refuse_loading(
+        lists,
         format,
-        &listed,
         draft,
         status,
         rejection.code.as_str(),
         &rejection.message,
     )
+    .await
+}
+
+async fn refuse_loading(
+    lists: &Watchlists,
+    format: ResponseFormat,
+    draft: Draft,
+    status: StatusCode,
+    code: &'static str,
+    message: &str,
+) -> Response {
+    if format.representation() == Representation::Json {
+        return refuse(
+            format,
+            &Listed {
+                rows: Vec::new(),
+                missing: false,
+            },
+            draft,
+            status,
+            code,
+            message,
+        );
+    }
+    let listed = match load_listed(lists, &draft.sources).await {
+        Ok(listed) => listed,
+        Err(error) => return internal(format, error),
+    };
+    refuse(format, &listed, draft, status, code, message)
 }
 
 async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm::DbErr> {
-    let summaries = lists.all_summaries().await?;
-    let by_id = summaries.iter().map(summary_id).collect::<HashMap<_, _>>();
+    let counted = lists.counted_records_by_ids(ids).await?;
+    let by_id = counted.iter().map(counted_id).collect::<HashMap<_, _>>();
     let mut rows = Vec::new();
     let mut missing = false;
     let mut seen = HashSet::new();
@@ -194,15 +222,15 @@ async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm:
             continue;
         }
         match by_id.get(id) {
-            Some(summary) => rows.push(row_from(summary)),
+            Some(entry) => rows.push(row_from(entry)),
             None => missing = true,
         }
     }
     Ok(Listed { rows, missing })
 }
 
-fn summary_id(summary: &WatchlistSummary) -> (i64, &WatchlistSummary) {
-    (summary.watchlist.id, summary)
+fn counted_id(entry: &CountedWatchlist) -> (i64, &CountedWatchlist) {
+    (entry.watchlist.id, entry)
 }
 
 fn repeated_ids(input: &str, key: &str) -> Vec<i64> {

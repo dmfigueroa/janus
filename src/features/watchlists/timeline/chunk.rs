@@ -1,8 +1,11 @@
+use super::super::ItemOrderMode;
+use super::super::dialog::WatchlistForm;
 use super::super::format::display_year_str;
-use super::{TimelineFilters, TimelineView, WatchlistItem, WatchlistSnapshot};
+use super::super::timeline_load::TimelineChunkSlice;
+use super::{Row, TimelineFilters, TimelineView, WatchlistItem, runs};
 use askama::Template;
 
-const CHUNK_SIZE: usize = 64;
+pub(crate) const CHUNK_SIZE: usize = 64;
 
 pub(super) struct Window<'a> {
     pub(super) items: &'a [&'a WatchlistItem],
@@ -61,18 +64,40 @@ struct Chunk<'a> {
 }
 
 impl TimelineView {
-    pub(crate) fn render_chunk(
-        snapshot: &WatchlistSnapshot,
+    pub(crate) fn render_chunk_slice(
+        slice: &TimelineChunkSlice,
         filters: &TimelineFilters,
-        after: i64,
     ) -> Result<Option<String>, askama::Error> {
-        let view = Self::from_parts(
-            &snapshot.watchlist,
-            &snapshot.items,
-            filters,
-            &[],
-            Some(after),
-        );
+        let list = &slice.watchlist;
+        let custom = list.item_order_mode == ItemOrderMode::Custom;
+        let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
+        let focus = slice.focus_exists.then_some(filters.focus).flatten();
+        let eager_ids: Vec<i64> = focus.into_iter().collect();
+        let default_focus = slice
+            .default_focused
+            .as_ref()
+            .map(|item| Row::from_item(item, custom, false));
+        let view = Self {
+            id: list.id,
+            name: list.name.clone(),
+            description: String::new(),
+            description_expandable: false,
+            custom,
+            progress: 0,
+            watched: 0,
+            total: 0,
+            query: filters.query.clone(),
+            unwatched: filters.unwatched,
+            mode: filters.mode,
+            default_focus,
+            next_after: slice.next_after,
+            continues_year: slice.continues_year,
+            sections: runs::build_sections(&item_refs, custom, filters.unwatched, &eager_ids),
+            shared_episode_parent: None,
+            focus,
+            paused: list.paused_at.is_some(),
+            form: WatchlistForm::edit(list),
+        };
         if view.is_empty() {
             return Ok(None);
         }

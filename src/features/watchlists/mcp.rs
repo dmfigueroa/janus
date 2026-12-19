@@ -186,7 +186,13 @@ impl ServerHandler for WatchlistMcp {
             self.call_routed(route, request.arguments.unwrap_or_default())
                 .await?
         };
-        self.publish_tool(&name);
+        let is_error = matches!(
+            &response,
+            CallToolResponse::Complete(result) if result.is_error == Some(true)
+        );
+        if !is_error {
+            self.publish_tool(&name);
+        }
         Ok(response)
     }
 }

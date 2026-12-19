@@ -20,12 +20,11 @@ pub(crate) async fn publish_mutations(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    let method = request.method().clone();
-    let path = request.uri().path().to_owned();
+    let scopes = scopes_for_mutation(request.method(), request.uri().path());
     let response = next.run(request).await;
     let status = response.status();
-    if (status.is_success() || status.is_redirection())
-        && let Some(scopes) = scopes_for_mutation(&method, &path)
+    if let Some(scopes) = scopes
+        && (status.is_success() || status.is_redirection())
     {
         hub.publish(&scopes);
     }

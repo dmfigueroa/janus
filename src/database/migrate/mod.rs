@@ -3,6 +3,7 @@ mod m20251205_baseline;
 mod m20261210_constraints;
 mod m20261214_rotation_entry_position;
 mod m20261216_watchlist_revisions;
+mod m20261219_performance_indexes;
 
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, Set};
 use sea_orm_migration::prelude::*;
@@ -18,6 +19,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261210_constraints::Migration),
             Box::new(m20261214_rotation_entry_position::Migration),
             Box::new(m20261216_watchlist_revisions::Migration),
+            Box::new(m20261219_performance_indexes::Migration),
         ]
     }
 }
@@ -124,7 +126,7 @@ mod tests {
             BASELINE_TABLES.len()
         );
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 4);
+        assert_eq!(applied.len(), 5);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -139,7 +141,7 @@ mod tests {
         run(&database).await.unwrap();
         run(&database).await.unwrap();
         let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 4);
+        assert_eq!(applied.len(), 5);
         let _ = std::fs::remove_file(&path);
     }
 }

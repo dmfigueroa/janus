@@ -3,6 +3,7 @@
 //! `add_media_to_watchlists` follows the batch envelope: ordered per-entry
 //! results, and a bad entry does not stop the rest.
 
+mod batch_cache;
 mod envelopes;
 mod media_comic;
 mod payloads;
@@ -97,12 +98,18 @@ pub(super) async fn call_add(
             "Invalid media addition input".into(),
         ));
     }
+    let cached_providers = if additions.len() > 1 {
+        Some(batch_cache::wrap_providers_for_batch(providers))
+    } else {
+        None
+    };
+    let active_providers = cached_providers.as_ref().unwrap_or(providers);
     let mut results = Vec::with_capacity(additions.len());
     for (index, entry) in additions.iter().enumerate() {
         let identity = identity(entry);
         let outcome = match entry.as_object() {
             Some(entry) => match parse_addition(entry) {
-                Ok(addition) => add_provider_media(lists, providers, &addition).await,
+                Ok(addition) => add_provider_media(lists, active_providers, &addition).await,
                 Err(message) => validation_error(message),
             },
             None => validation_error("Invalid media addition."),

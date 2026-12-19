@@ -1,29 +1,26 @@
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DbErr,
-    sea_query::{Expr, ExprTrait, Func, Query},
+    ColumnTrait, Condition,
+    sea_query::{Expr, ExprTrait},
 };
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::WatchlistRecord;
-use super::storage::ROTATION_STAMP_FORMAT;
 use crate::database::entities::watchlists;
 
 pub(crate) struct CooldownCutoff(String);
 
 impl CooldownCutoff {
-    pub(crate) async fn read<C: ConnectionTrait>(database: &C) -> Result<Self, DbErr> {
-        let select = Query::select()
-            .expr(
-                Func::cust("strftime")
-                    .arg(ROTATION_STAMP_FORMAT)
-                    .arg("now")
-                    .arg("-1 day"),
-            )
-            .to_owned();
-        let row = database
-            .query_one(&select)
-            .await?
-            .ok_or_else(|| DbErr::Custom("Missing cool-down cutoff".to_owned()))?;
-        row.try_get_by_index(0).map(Self)
+    pub(crate) fn current() -> Self {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or(Duration::ZERO);
+        let cutoff = now.saturating_sub(Duration::from_secs(86_400));
+        let secs = i64::try_from(cutoff.as_secs()).unwrap_or(0);
+        let millis = cutoff.subsec_millis();
+        let timestamp = chrono::DateTime::from_timestamp(secs, millis * 1_000_000)
+            .map(|dt| dt.format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+            .unwrap_or_default();
+        Self(timestamp)
     }
 
     pub(crate) fn admits(&self) -> Condition {

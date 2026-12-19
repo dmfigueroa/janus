@@ -13,7 +13,7 @@ pub(crate) use manage::{
 };
 
 use super::view::{CustomLineupView, WatchNowView};
-use super::{CustomLineup, Lineup, LineupReference, WatchNow, read_lineup};
+use super::{CustomLineup, WatchNow, read_custom_lineup_eligible};
 use crate::features::PrimaryNav;
 use crate::features::watchlists::Watchlists;
 use crate::http::{is_htmx_request, with_api_vary};
@@ -107,7 +107,7 @@ pub(crate) async fn custom_lineup_page(
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
     let lineup_id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
-    let lineup = read_lineup(&lists, LineupReference::Custom(lineup_id))
+    let custom = read_custom_lineup_eligible(&lists, lineup_id)
         .await
         .map_err(|error| {
             WebFailure::internal(
@@ -115,10 +115,8 @@ pub(crate) async fn custom_lineup_page(
                 error,
                 "Unable to load lineup. Please try again.",
             )
-        })?;
-    let Some(Lineup::Custom(custom)) = lineup else {
-        return Err(WebFailure::not_found());
-    };
+        })?
+        .ok_or_else(WebFailure::not_found)?;
     let view = CustomLineupView::from_lineup(&custom);
     let html = if is_htmx_request(&headers) {
         render_html(

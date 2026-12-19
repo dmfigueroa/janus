@@ -48,7 +48,7 @@ impl TimelineFilters {
         }
     }
 
-    pub(super) fn normalized_query(&self) -> String {
+    pub(crate) fn normalized_query(&self) -> String {
         self.query.trim().to_ascii_lowercase()
     }
 }

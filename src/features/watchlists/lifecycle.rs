@@ -114,29 +114,14 @@ impl Watchlists {
     /// Returns database failures, including a rejected recency write.
     pub async fn skip_watchlist(&self, watchlist_id: i64) -> Result<SkipOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some(paused_at) = watchlists::Entity::find_by_id(watchlist_id)
-            .select_only()
-            .column(watchlists::Column::PausedAt)
-            .into_tuple::<Option<String>>()
-            .one(&transaction)
-            .await?
-        else {
+        let outcome = skip_watchlist_in(&transaction, watchlist_id).await?;
+        if outcome == SkipOutcome::Skipped {
+            bump_revision(&transaction, watchlist_id).await?;
+            transaction.commit().await?;
+        } else {
             transaction.rollback().await?;
-            return Ok(SkipOutcome::NotFound);
-        };
-        if paused_at.is_some() {
-            transaction.rollback().await?;
-            return Ok(SkipOutcome::Paused);
         }
-        update_watchlists()
-            .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
-            .filter(watchlists::Column::Id.eq(watchlist_id))
-            .filter(watchlists::Column::PausedAt.is_null())
-            .exec(&transaction)
-            .await?;
-        bump_revision(&transaction, watchlist_id).await?;
-        transaction.commit().await?;
-        Ok(SkipOutcome::Skipped)
+        Ok(outcome)
     }
 
     /// Watches or skips the offered next item and moves the watchlist to the back.
@@ -270,6 +255,31 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(UndoOutcome::Restored)
     }
+}
+
+pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
+    transaction: &C,
+    watchlist_id: i64,
+) -> Result<SkipOutcome, DbErr> {
+    let Some(paused_at) = watchlists::Entity::find_by_id(watchlist_id)
+        .select_only()
+        .column(watchlists::Column::PausedAt)
+        .into_tuple::<Option<String>>()
+        .one(transaction)
+        .await?
+    else {
+        return Ok(SkipOutcome::NotFound);
+    };
+    if paused_at.is_some() {
+        return Ok(SkipOutcome::Paused);
+    }
+    update_watchlists()
+        .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
+        .filter(watchlists::Column::Id.eq(watchlist_id))
+        .filter(watchlists::Column::PausedAt.is_null())
+        .exec(transaction)
+        .await?;
+    Ok(SkipOutcome::Skipped)
 }
 
 fn lifecycle_outcome(updated: bool) -> LifecycleOutcome {

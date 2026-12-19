@@ -2,10 +2,9 @@ use std::collections::HashMap;
 
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 
+use super::super::snapshot::hydrate_with_counts;
 use super::super::storage::{self, ItemCounts};
-use super::super::{
-    WatchlistLifecycle, WatchlistRecord, WatchlistSummary, Watchlists, summaries_by_ids,
-};
+use super::super::{WatchlistLifecycle, WatchlistRecord, Watchlists};
 use super::plan;
 use super::{BrowseCard, BrowseError, BrowseFilters, BrowseView, browse_card};
 
@@ -37,7 +36,8 @@ impl BrowseView {
         let transaction = lists.0.begin().await?;
         let (headers, counts) = headers_with_counts(&transaction).await?;
         let planned = plan::from_records(&headers, &counts, filters)?;
-        let summaries = hydrate_page(&transaction, &planned.card_ids).await?;
+        let summaries =
+            hydrate_with_counts(&transaction, headers, &counts, &planned.card_ids).await?;
         transaction.commit().await?;
         Ok(planned.finish(&summaries))
     }
@@ -57,7 +57,7 @@ impl BrowseView {
             .collect::<Vec<_>>();
         matched.sort_by(WatchlistRecord::compare_recency);
         let matched_ids = matched.iter().map(|header| header.id).collect::<Vec<_>>();
-        let summaries = hydrate_page(&transaction, &matched_ids).await?;
+        let summaries = hydrate_with_counts(&transaction, matched, &counts, &matched_ids).await?;
         transaction.commit().await?;
         Ok(Some(
             summaries
@@ -87,15 +87,4 @@ async fn headers_with_counts(
     let header_ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
     let counts = storage::counts_for(database, &header_ids).await?;
     Ok((headers, counts))
-}
-
-async fn hydrate_page(
-    database: &impl ConnectionTrait,
-    card_ids: &[i64],
-) -> Result<Vec<WatchlistSummary>, DbErr> {
-    if card_ids.is_empty() {
-        Ok(Vec::new())
-    } else {
-        summaries_by_ids(database, card_ids).await
-    }
 }

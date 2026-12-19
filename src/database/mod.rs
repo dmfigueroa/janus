@@ -17,7 +17,7 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
         .map_err(|error| DbErr::Custom(format!("DATABASE_URL file is not reachable: {error}")))?;
     let mut options = ConnectOptions::new("sqlite::memory:");
     options
-        .max_connections(2)
+        .max_connections(8)
         .min_connections(1)
         .connect_timeout(Duration::from_secs(5))
         .acquire_timeout(Duration::from_secs(5))
@@ -30,6 +30,9 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
                 .read_only(false)
                 .foreign_keys(true)
                 .busy_timeout(Duration::from_secs(5))
+                .pragma("synchronous", "NORMAL")
+                .pragma("temp_store", "MEMORY")
+                .pragma("cache_size", "-16000")
         });
     let database = Database::connect(options).await?;
     let setup = async {

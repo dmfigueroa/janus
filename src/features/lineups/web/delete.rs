@@ -5,8 +5,8 @@ use super::responses::{
 };
 use crate::features::lineups::manage_view::LineupDeleteView;
 use crate::features::lineups::{
-    Lineup, LineupError, LineupReference, LineupRejection, LineupRejectionCode, delete_lineup,
-    read_lineup,
+    LineupError, LineupReference, LineupRejection, LineupRejectionCode, delete_lineup,
+    read_custom_lineup_identity,
 };
 use crate::features::watchlists::Watchlists;
 use crate::http::{ResponseFormat, see_other};
@@ -29,7 +29,7 @@ pub(crate) async fn delete_lineup_form(
     Path(raw_id): Path<String>,
 ) -> Result<Html<String>, WebFailure> {
     let lineup_id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
-    let lineup = read_lineup(&lists, LineupReference::Custom(lineup_id))
+    let identity = read_custom_lineup_identity(&lists, lineup_id)
         .await
         .map_err(|error| {
             WebFailure::internal(
@@ -37,11 +37,14 @@ pub(crate) async fn delete_lineup_form(
                 error,
                 "Unable to load lineup.",
             )
-        })?;
-    let Some(Lineup::Custom(custom)) = lineup else {
-        return Err(WebFailure::not_found());
+        })?
+        .ok_or_else(WebFailure::not_found)?;
+    let form = LineupDeleteView {
+        lineup_id: identity.id,
+        name: identity.name,
+        action: format!("/rotations/custom/{}/delete", identity.id),
+        error: None,
     };
-    let form = LineupDeleteView::for_lineup(&custom, None);
     render_html(
         &LineupDeleteFormFragment { form: &form },
         "Delete lineup form render failed",
@@ -66,12 +69,6 @@ pub(crate) async fn delete_lineup_submit(
             },
         );
     };
-    let existing_name = read_lineup(&lists, LineupReference::Custom(lineup_id))
-        .await
-        .ok()
-        .flatten()
-        .map(|lineup| lineup.identity().name.clone())
-        .unwrap_or_else(|| "this lineup".to_owned());
 
     match delete_lineup(&lists, LineupReference::Custom(lineup_id)).await {
         Ok(()) => match client {
@@ -83,14 +80,18 @@ pub(crate) async fn delete_lineup_submit(
             ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
         },
         Err(LineupError::Rejected(rejection)) => match client {
-            ClientKind::Htmx => render_delete_error(lineup_id, existing_name, rejection.message),
+            ClientKind::Htmx => {
+                let name = existing_lineup_name(&lists, lineup_id).await;
+                render_delete_error(lineup_id, name, rejection.message)
+            }
             ClientKind::HtmlPage | ClientKind::JsonApi => rejection_response(client, rejection),
         },
         Err(LineupError::Database(error)) => {
             eprintln!("Delete lineup failed for {lineup_id}: {error}");
             match client {
                 ClientKind::Htmx => {
-                    render_delete_error(lineup_id, existing_name, GENERIC_SAVE_ERROR.into())
+                    let name = existing_lineup_name(&lists, lineup_id).await;
+                    render_delete_error(lineup_id, name, GENERIC_SAVE_ERROR.into())
                 }
                 ClientKind::HtmlPage | ClientKind::JsonApi => failure_response(
                     client,
@@ -100,6 +101,15 @@ pub(crate) async fn delete_lineup_submit(
             }
         }
     }
+}
+
+async fn existing_lineup_name(lists: &Watchlists, lineup_id: i64) -> String {
+    read_custom_lineup_identity(lists, lineup_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|identity| identity.name)
+        .unwrap_or_else(|| "this lineup".to_owned())
 }
 
 fn render_delete_error(lineup_id: i64, name: String, message: String) -> Response {
