@@ -83,7 +83,7 @@ const checkOrderModeV1Read = (database) => {
     { id: 102, custom_rank: 4 },
     { id: 106, custom_rank: 5 },
     { id: 103, custom_rank: 6 },
-    { id: 107, custom_rank: null },
+    { id: 107, custom_rank: 7 },
   ]);
   const releaseIds = database
     .prepare(`SELECT id FROM watchlist_items WHERE watchlist_id = 41 ORDER BY ${releaseSql}`)

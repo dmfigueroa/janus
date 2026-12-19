@@ -223,18 +223,29 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
     transaction: &C,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
-    let already_ranked = watchlist_items::Entity::find()
+    let has_unranked = watchlist_items::Entity::find()
         .select_only()
         .column(watchlist_items::Column::Id)
         .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::CustomRank.is_not_null())
+        .filter(watchlist_items::Column::CustomRank.is_null())
         .into_tuple::<i64>()
         .one(transaction)
         .await?
         .is_some();
-    if already_ranked {
+    if !has_unranked {
         return Ok(());
     }
+    let max_rank = watchlist_items::Entity::find()
+        .select_only()
+        .expr(Func::coalesce([
+            Expr::col(watchlist_items::Column::CustomRank).max(),
+            Expr::val(0_i64),
+        ]))
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .into_tuple::<i64>()
+        .one(transaction)
+        .await?
+        .unwrap_or(0);
     let mut window = WindowStatement::new();
     ItemOrderMode::Release.apply_window_order(&mut window);
     let cte_select = Query::select()
@@ -242,6 +253,7 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
         .expr_window_as(Func::cust("row_number"), window, Alias::new("rank"))
         .from(watchlist_items::Entity)
         .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
+        .and_where(Expr::col(watchlist_items::Column::CustomRank).is_null())
         .to_owned();
     let cte = CommonTableExpression::new()
         .table_name(Alias::new("release_order"))
@@ -251,7 +263,7 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
         .table(watchlist_items::Entity)
         .value(
             watchlist_items::Column::CustomRank,
-            Expr::col((Alias::new("release_order"), Alias::new("rank"))),
+            Expr::col((Alias::new("release_order"), Alias::new("rank"))).add(max_rank),
         )
         .from(Alias::new("release_order"))
         .and_where(

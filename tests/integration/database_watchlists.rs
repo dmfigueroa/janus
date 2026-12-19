@@ -748,7 +748,7 @@ async fn mcp_update_watchlists_switch_to_custom_preserves_release_ranks() {
             .iter()
             .map(|item| (item.id, item.custom_rank))
             .collect::<Vec<_>>(),
-        vec![(102, Some(1)), (101, Some(2)), (103, None)]
+        vec![(102, Some(1)), (101, Some(2)), (103, Some(3))]
     );
 }
 
@@ -779,7 +779,7 @@ async fn mcp_update_watchlists_custom_ranks_survive_release_round_trip() {
             .iter()
             .map(|item| (item.id, item.custom_rank))
             .collect::<Vec<_>>(),
-        vec![(102, Some(1)), (101, Some(2)), (103, None)]
+        vec![(102, Some(1)), (101, Some(2)), (103, Some(3))]
     );
 }
 
@@ -983,11 +983,73 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
             (102, Some(4)),
             (106, Some(5)),
             (103, Some(6)),
-            (107, None),
+            (107, Some(7)),
         ]
     );
     assert_eq!(schema_before, schema_snapshot(&database).await);
     change_v1(&fixture, "check-order-mode-v1-read");
+
+    let anchored = janus_v2::addition::add_custom_item(
+        &lists,
+        &janus_v2::addition::CustomItemAddition {
+            watchlist_id: 41,
+            title: janus_v2::ItemTitle::parse("Anchored Before Backfilled").unwrap(),
+            kind: janus_v2::addition::CustomItemKind::Movie,
+            release_date: None,
+            draft_id: Some("anchored-before-107".to_owned()),
+            insertion: Some(janus_v2::addition::InsertionIntent::Before(107)),
+        },
+    )
+    .await;
+    assert_eq!(anchored.code(), "added");
+    let after_anchor = lists.detail(41).await.unwrap().unwrap();
+    let anchored_item = after_anchor
+        .items
+        .iter()
+        .find(|item| item.tmdb_id == "anchored-before-107")
+        .expect("anchored item inserted");
+    assert_eq!(anchored_item.custom_rank, Some(7));
+    assert_eq!(
+        after_anchor
+            .items
+            .iter()
+            .find(|item| item.id == 107)
+            .expect("backfilled item still present")
+            .custom_rank,
+        Some(8)
+    );
+}
+
+#[tokio::test]
+async fn open_database_handles_concurrent_reads_and_writes_without_shared_cache_deadlock() {
+    let fixture = Fixture::v1().await;
+    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let lists = janus_v2::Watchlists(database);
+
+    for round in 0..25 {
+        let lists_a = lists.clone();
+        let lists_b = lists.clone();
+        let lists_c = lists.clone();
+        let (watched_result, skip_result, read_result) = tokio::join!(
+            async move {
+                lists_a
+                    .set_watched(janus_v2::SetWatched {
+                        item_id: 101,
+                        is_watched: round % 2 == 0,
+                        update_watchlist_recency: true,
+                        expect_watchlist_id: Some(41),
+                    })
+                    .await
+            },
+            async move { lists_b.skip_watchlist(42).await },
+            async move { lists_c.detail(41).await },
+        );
+        watched_result.expect("concurrent set_watched must not deadlock");
+        skip_result.expect("concurrent skip_watchlist must not deadlock");
+        read_result
+            .expect("concurrent detail read must not deadlock")
+            .expect("watchlist 41 exists");
+    }
 }
 
 #[tokio::test]
