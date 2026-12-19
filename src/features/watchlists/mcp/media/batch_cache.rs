@@ -1,6 +1,3 @@
-//! Per-batch in-memory provider cache so repeated lookups within one MCP batch
-//! (e.g. multiple episodes of the same show) reuse upstream responses.
-
 use crate::integrations::Providers;
 use crate::integrations::comicvine::{
     ComicIssue, ComicvineCatalog, ComicvineFailure, ComicvineIssueDetail, ComicvineSearchPage,

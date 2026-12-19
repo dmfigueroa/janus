@@ -327,7 +327,6 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
     ));
     let providers = Providers::tmdb_only(tmdb);
 
-    // Call MCP add_media_to_watchlists with 3 episodes of show 77 in one batch.
     let app = database_router_with_providers(database.clone(), providers.clone());
     let session = mcp_session(&app, "perf-tmdb-cache").await;
     let payload = result(
@@ -366,7 +365,6 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
         "batch of 3 episodes should fetch show + season once (2 calls), got {calls_after_batch}"
     );
 
-    // Adding an already-present episode again makes 0 TMDB calls.
     let dup = janus_v2::addition::add_provider_media(
         &lists,
         &providers,

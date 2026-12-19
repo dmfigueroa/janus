@@ -1,5 +1,3 @@
-//! SQLite persistence for custom-lineup watchlist memberships and eligibility aggregates.
-
 use crate::database::entities::{lineup_watchlists, watchlists};
 use crate::features::watchlists::storage::has_unwatched_subquery;
 use crate::features::watchlists::{CooldownCutoff, WatchlistRecord};

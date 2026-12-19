@@ -1,5 +1,3 @@
-//! Shared SQLite persistence primitives for custom-order item ranks.
-
 use crate::database::entities::watchlist_items;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,

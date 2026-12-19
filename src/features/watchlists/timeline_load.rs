@@ -1,5 +1,3 @@
-//! Focused timeline reads: initial windows, single watched runs, and scroll chunks.
-
 use sea_orm::{DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
