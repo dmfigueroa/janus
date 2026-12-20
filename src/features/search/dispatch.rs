@@ -1,25 +1,128 @@
-//! Provider dispatch for one search request.
-//!
-//! Each provider failure collapses to `provider_unavailable`; this layer never
-//! exposes provider-specific error codes to callers.
-
-use crate::integrations::Providers;
-use crate::integrations::comicvine::ComicvineCatalog;
-use crate::integrations::google_books::GoogleBooksCatalog;
-use crate::integrations::rawg::RawgCatalog;
-use crate::integrations::tmdb::{TmdbCatalog, TmdbKind};
-
 use super::{
     MediaProvider, MediaSearchOutcome, SearchableMediaType, UnifiedMedia, local_rejection,
-    normalize_page, normalize_query,
+    normalize_page,
 };
+use crate::integrations::Providers;
+use crate::integrations::comicvine::ComicvineSearchHit;
+use crate::integrations::google_books::Book;
+use crate::integrations::rawg::RawgGame;
+use crate::integrations::tmdb::{TmdbKind, TmdbSearchHit};
 
 const PAGE_SIZE: u32 = 20;
 
-/// Search one media category through the matching provider.
-///
-/// Empty queries and deprecated types never call a provider. A missing key,
-/// transport failure, or malformed body is `provider_unavailable`.
+fn hit(
+    provider: MediaProvider,
+    id: String,
+    media_type: SearchableMediaType,
+    title: String,
+    year: Option<String>,
+    overview: Option<String>,
+    poster: Option<String>,
+) -> UnifiedMedia {
+    UnifiedMedia {
+        provider,
+        id,
+        media_type,
+        title,
+        release_date: None,
+        year,
+        overview,
+        poster,
+        backdrop: None,
+        rating: None,
+        authors: None,
+    }
+}
+
+impl From<TmdbSearchHit> for UnifiedMedia {
+    fn from(h: TmdbSearchHit) -> Self {
+        let kind = match h.media_type {
+            TmdbKind::Movie => SearchableMediaType::Movie,
+            TmdbKind::Tv => SearchableMediaType::Tv,
+        };
+        Self {
+            release_date: h.release_date,
+            backdrop: h.backdrop,
+            rating: h.rating,
+            ..hit(
+                MediaProvider::Tmdb,
+                h.id,
+                kind,
+                h.title,
+                h.year,
+                h.overview,
+                h.poster,
+            )
+        }
+    }
+}
+
+impl From<RawgGame> for UnifiedMedia {
+    fn from(h: RawgGame) -> Self {
+        Self {
+            release_date: h.release_date,
+            rating: h.rating,
+            ..hit(
+                MediaProvider::Rawg,
+                h.id,
+                SearchableMediaType::Game,
+                h.title,
+                h.year,
+                h.overview,
+                h.poster,
+            )
+        }
+    }
+}
+
+impl From<Book> for UnifiedMedia {
+    fn from(h: Book) -> Self {
+        Self {
+            release_date: h.release_date,
+            rating: h.rating,
+            authors: h.authors,
+            ..hit(
+                MediaProvider::GoogleBooks,
+                h.id,
+                SearchableMediaType::Book,
+                h.title,
+                h.year,
+                h.overview,
+                h.poster,
+            )
+        }
+    }
+}
+
+impl From<ComicvineSearchHit> for UnifiedMedia {
+    fn from(h: ComicvineSearchHit) -> Self {
+        hit(
+            MediaProvider::Comicvine,
+            h.id,
+            SearchableMediaType::Comic,
+            h.title,
+            h.year,
+            h.overview,
+            h.poster,
+        )
+    }
+}
+
+fn finish<H: Into<UnifiedMedia>, E>(
+    page: u32,
+    result: Result<(Vec<H>, u32, u32), E>,
+) -> MediaSearchOutcome {
+    match result {
+        Ok((hits, total_pages, total_results)) => MediaSearchOutcome::Results {
+            results: hits.into_iter().map(Into::into).collect(),
+            page,
+            total_pages,
+            total_results,
+        },
+        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
+    }
+}
+
 pub async fn search_media(
     providers: &Providers,
     query: &str,
@@ -27,158 +130,54 @@ pub async fn search_media(
     page: i64,
 ) -> MediaSearchOutcome {
     let page = normalize_page(page);
-    let query = normalize_query(query);
-    if let Some(outcome) = local_rejection(&query, media_type, page) {
+    let query = query.trim();
+    if let Some(outcome) = local_rejection(query, media_type, page) {
         return outcome;
     }
+    let pages = |total: u32| total.div_ceil(PAGE_SIZE).max(1);
     match media_type {
-        SearchableMediaType::Movie => {
-            search_tmdb(providers.tmdb.as_ref(), TmdbKind::Movie, &query, page).await
-        }
-        SearchableMediaType::Tv => {
-            search_tmdb(providers.tmdb.as_ref(), TmdbKind::Tv, &query, page).await
-        }
-        SearchableMediaType::Game => search_rawg(providers.rawg.as_ref(), &query, page).await,
-        SearchableMediaType::Book => {
-            search_books(providers.google_books.as_ref(), &query, page).await
-        }
-        SearchableMediaType::Comic => {
-            search_comics(providers.comicvine.as_ref(), &query, page).await
-        }
+        SearchableMediaType::Movie => finish(
+            page,
+            providers
+                .tmdb
+                .search(TmdbKind::Movie, query, page)
+                .await
+                .map(|r| (r.hits, r.total_pages, r.total_results)),
+        ),
+        SearchableMediaType::Tv => finish(
+            page,
+            providers
+                .tmdb
+                .search(TmdbKind::Tv, query, page)
+                .await
+                .map(|r| (r.hits, r.total_pages, r.total_results)),
+        ),
+        SearchableMediaType::Game => finish(
+            page,
+            providers
+                .rawg
+                .search(query, page)
+                .await
+                .map(|r| (r.hits, pages(r.total_results), r.total_results)),
+        ),
+        SearchableMediaType::Book => finish(
+            page,
+            providers
+                .google_books
+                .search(query, page)
+                .await
+                .map(|r| (r.hits, pages(r.total_results), r.total_results)),
+        ),
+        SearchableMediaType::Comic => finish(
+            page,
+            providers
+                .comicvine
+                .search(query, page)
+                .await
+                .map(|r| (r.hits, pages(r.total_results), r.total_results)),
+        ),
         SearchableMediaType::Anime | SearchableMediaType::Manga => {
             MediaSearchOutcome::ProviderUnavailable { page }
         }
     }
-}
-
-async fn search_tmdb(
-    catalog: &dyn TmdbCatalog,
-    kind: TmdbKind,
-    query: &str,
-    page: u32,
-) -> MediaSearchOutcome {
-    match catalog.search(kind, query, page).await {
-        Ok(found) => MediaSearchOutcome::Results {
-            results: found
-                .hits
-                .into_iter()
-                .map(|hit| UnifiedMedia {
-                    provider: MediaProvider::Tmdb,
-                    id: hit.id,
-                    media_type: match hit.media_type {
-                        TmdbKind::Movie => SearchableMediaType::Movie,
-                        TmdbKind::Tv => SearchableMediaType::Tv,
-                    },
-                    title: hit.title,
-                    release_date: hit.release_date,
-                    year: hit.year,
-                    overview: hit.overview,
-                    poster: hit.poster,
-                    backdrop: hit.backdrop,
-                    rating: hit.rating,
-                    authors: None,
-                })
-                .collect(),
-            page,
-            total_pages: found.total_pages,
-            total_results: found.total_results,
-        },
-        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
-    }
-}
-
-async fn search_rawg(catalog: &dyn RawgCatalog, query: &str, page: u32) -> MediaSearchOutcome {
-    match catalog.search(query, page).await {
-        Ok(found) => MediaSearchOutcome::Results {
-            results: found
-                .hits
-                .into_iter()
-                .map(|hit| UnifiedMedia {
-                    provider: MediaProvider::Rawg,
-                    id: hit.id,
-                    media_type: SearchableMediaType::Game,
-                    title: hit.title,
-                    release_date: hit.release_date,
-                    year: hit.year,
-                    overview: hit.overview,
-                    poster: hit.poster,
-                    backdrop: None,
-                    rating: hit.rating,
-                    authors: None,
-                })
-                .collect(),
-            page,
-            total_pages: total_pages(found.total_results),
-            total_results: found.total_results,
-        },
-        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
-    }
-}
-
-async fn search_books(
-    catalog: &dyn GoogleBooksCatalog,
-    query: &str,
-    page: u32,
-) -> MediaSearchOutcome {
-    match catalog.search(query, page).await {
-        Ok(found) => MediaSearchOutcome::Results {
-            results: found
-                .hits
-                .into_iter()
-                .map(|hit| UnifiedMedia {
-                    provider: MediaProvider::GoogleBooks,
-                    id: hit.id,
-                    media_type: SearchableMediaType::Book,
-                    title: hit.title,
-                    release_date: hit.release_date,
-                    year: hit.year,
-                    overview: hit.overview,
-                    poster: hit.poster,
-                    backdrop: None,
-                    rating: hit.rating,
-                    authors: hit.authors,
-                })
-                .collect(),
-            page,
-            total_pages: total_pages(found.total_results),
-            total_results: found.total_results,
-        },
-        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
-    }
-}
-
-async fn search_comics(
-    catalog: &dyn ComicvineCatalog,
-    query: &str,
-    page: u32,
-) -> MediaSearchOutcome {
-    match catalog.search(query, page).await {
-        Ok(found) => MediaSearchOutcome::Results {
-            results: found
-                .hits
-                .into_iter()
-                .map(|hit| UnifiedMedia {
-                    provider: MediaProvider::Comicvine,
-                    id: hit.id,
-                    media_type: SearchableMediaType::Comic,
-                    title: hit.title,
-                    release_date: None,
-                    year: hit.year,
-                    overview: hit.overview,
-                    poster: hit.poster,
-                    backdrop: None,
-                    rating: None,
-                    authors: None,
-                })
-                .collect(),
-            page,
-            total_pages: total_pages(found.total_results),
-            total_results: found.total_results,
-        },
-        Err(_) => MediaSearchOutcome::ProviderUnavailable { page },
-    }
-}
-
-fn total_pages(total_results: u32) -> u32 {
-    total_results.div_ceil(PAGE_SIZE).max(1)
 }

@@ -1,7 +1,6 @@
-use super::payloads::{parse_enable_payload, parse_reorder_payload};
 use super::responses::{
     ClientKind, GENERIC_SAVE_ERROR, failure_response, htmx_error_response, json_response,
-    rejection_response, rejection_status, render_htmx_fragment,
+    parse_enable, parse_reorder, rejection_response, rejection_status, render_htmx_fragment,
 };
 use crate::features::PrimaryNav;
 use crate::features::lineups::manage_view::ManageLineupsView;
@@ -16,10 +15,9 @@ use askama::Template;
 use axum::{
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
-use sea_orm::DbErr;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -44,51 +42,50 @@ struct ReorderLineupsFragment<'a> {
     reorder_error: Option<&'a str>,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct MoveLineupFields {
+    reference: String,
+    direction: LineupMoveDirection,
+}
+
 pub(crate) async fn manage_lineups_page(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
+    let fail = |context: &str, error: &dyn std::fmt::Display| {
+        eprintln!("{context}: {error}");
+        failure_response(
+            client,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Unable to load lineups.",
+        )
+    };
     if client == ClientKind::JsonApi {
         return match read_lineups(&lists).await {
             Ok(lineups) => json_response(StatusCode::OK, list_envelope(&lineups)),
-            Err(error) => manage_load_failure(client, &error),
+            Err(error) => fail("Manage Lineups failed", &error),
         };
     }
     let lineups = match read_lineup_overviews(&lists).await {
         Ok(lineups) => lineups,
-        Err(error) => return manage_load_failure(client, &error),
+        Err(error) => return fail("Manage Lineups failed", &error),
     };
     let view = ManageLineupsView::from_lineups(&lineups);
-    let rendered = match client {
-        ClientKind::Htmx => ManageLineupsFragment { view: &view }.render(),
-        ClientKind::HtmlPage | ClientKind::JsonApi => ManageLineupsPage {
+    let rendered = if client == ClientKind::Htmx {
+        ManageLineupsFragment { view: &view }.render()
+    } else {
+        ManageLineupsPage {
             view: &view,
             nav: PrimaryNav::none(),
         }
-        .render(),
+        .render()
     };
     match rendered {
         Ok(html) => with_api_vary(Html(html).into_response()),
-        Err(error) => {
-            eprintln!("Manage Lineups render failed: {error}");
-            failure_response(
-                client,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to load lineups.",
-            )
-        }
+        Err(error) => fail("Manage Lineups render failed", &error),
     }
-}
-
-fn manage_load_failure(client: ClientKind, error: &DbErr) -> Response {
-    eprintln!("Manage Lineups failed: {error}");
-    failure_response(
-        client,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "Unable to load lineups.",
-    )
 }
 
 pub(crate) async fn enable_lineup_submit(
@@ -98,11 +95,11 @@ pub(crate) async fn enable_lineup_submit(
     body: Bytes,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
-    let (reference, enabled) = match parse_enable_payload(&headers, &body) {
+    let (reference, enabled) = match parse_enable(&headers, &body) {
         Ok(parsed) => parsed,
         Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
     };
-    let reference_token = reference.to_string();
+    let token = reference.to_string();
     let outcome = update_lineup(
         &lists,
         reference,
@@ -112,33 +109,39 @@ pub(crate) async fn enable_lineup_submit(
         },
     )
     .await;
-    enable_mutation_response(&lists, client, &reference_token, outcome).await
+    if client != ClientKind::Htmx {
+        return non_htmx_outcome(client, "Enable lineup failed", outcome);
+    }
+    let (status, row_error) = htmx_outcome_status("Enable lineup failed", &outcome);
+    let Ok(lineups) = read_lineup_overviews(&lists).await else {
+        return htmx_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            row_error.unwrap_or(GENERIC_SAVE_ERROR),
+        );
+    };
+    let mut view = ManageLineupsView::from_lineups(&lineups);
+    if let Some(msg) = row_error
+        && let Some(row) = view.rows.iter_mut().find(|r| r.reference_token == token)
+    {
+        row.row_error = Some(msg.to_owned());
+    }
+    render_htmx_fragment(
+        &ManageLineupsFragment { view: &view },
+        status,
+        "Manage Lineups fragment render failed",
+    )
 }
 
-async fn enable_mutation_response(
-    lists: &Watchlists,
-    client: ClientKind,
-    reference_token: &str,
-    outcome: Result<(), LineupError>,
-) -> Response {
-    if client != ClientKind::Htmx {
-        return manage_mutation_response(lists, client, "Enable lineup failed", outcome).await;
-    }
+fn htmx_outcome_status<'a>(
+    context: &str,
+    outcome: &'a Result<(), LineupError>,
+) -> (StatusCode, Option<&'a str>) {
     match outcome {
-        Ok(()) => render_manage_list_response(lists, StatusCode::OK, None).await,
-        Err(LineupError::Rejected(rejection)) => {
-            let status = rejection_status(rejection.code);
-            render_manage_list_response(lists, status, Some((reference_token, &rejection.message)))
-                .await
-        }
+        Ok(()) => (StatusCode::OK, None),
+        Err(LineupError::Rejected(r)) => (rejection_status(r.code), Some(r.message.as_str())),
         Err(LineupError::Database(error)) => {
-            eprintln!("Enable lineup failed: {error}");
-            render_manage_list_response(
-                lists,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Some((reference_token, GENERIC_SAVE_ERROR)),
-            )
-            .await
+            eprintln!("{context}: {error}");
+            (StatusCode::INTERNAL_SERVER_ERROR, Some(GENERIC_SAVE_ERROR))
         }
     }
 }
@@ -150,18 +153,18 @@ pub(crate) async fn reorder_lineups_submit(
     body: Bytes,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
-    let (references, moved) = match parse_reorder_payload(&headers, &body) {
-        Ok(parsed) => parsed,
-        Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
-    };
-    let outcome = reorder_lineups(&lists, &references).await;
-    reorder_mutation_response(&lists, client, moved.as_deref(), outcome).await
-}
-
-#[derive(Deserialize)]
-pub(crate) struct MoveLineupFields {
-    reference: String,
-    direction: LineupMoveDirection,
+    match parse_reorder(&headers, &body) {
+        Ok((refs, moved)) => {
+            reorder_response(
+                &lists,
+                client,
+                moved.as_deref(),
+                reorder_lineups(&lists, &refs).await,
+            )
+            .await
+        }
+        Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
+    }
 }
 
 pub(crate) async fn move_lineup_submit(
@@ -171,92 +174,69 @@ pub(crate) async fn move_lineup_submit(
     FormOrJson(fields): FormOrJson<MoveLineupFields>,
 ) -> Response {
     let client = ClientKind::detect(&headers, format);
-    let reference = match fields.reference.parse() {
-        Ok(reference) => reference,
-        Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
-    };
-    let outcome = move_lineup(&lists, reference, fields.direction).await;
-    reorder_mutation_response(&lists, client, Some(&fields.reference), outcome).await
+    match fields.reference.parse() {
+        Ok(reference) => {
+            reorder_response(
+                &lists,
+                client,
+                Some(&fields.reference),
+                move_lineup(&lists, reference, fields.direction).await,
+            )
+            .await
+        }
+        Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
+    }
 }
 
-async fn reorder_mutation_response(
+async fn reorder_response(
     lists: &Watchlists,
     client: ClientKind,
     moved: Option<&str>,
     outcome: Result<(), LineupError>,
 ) -> Response {
     if client != ClientKind::Htmx {
-        return manage_mutation_response(lists, client, "Reorder lineups failed", outcome).await;
+        return non_htmx_outcome(client, "Reorder lineups failed", outcome);
     }
-    match outcome {
-        Ok(()) => render_reorder_response(lists, StatusCode::OK, moved, None).await,
-        Err(LineupError::Rejected(rejection)) => {
-            let status = rejection_status(rejection.code);
-            render_reorder_response(lists, status, None, Some(&rejection.message)).await
-        }
-        Err(LineupError::Database(error)) => {
-            eprintln!("Reorder lineups failed: {error}");
-            render_reorder_response(
-                lists,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                None,
-                Some(GENERIC_SAVE_ERROR),
-            )
-            .await
-        }
+    let (status, reorder_error) = htmx_outcome_status("Reorder lineups failed", &outcome);
+    let Ok(lineups) = read_lineup_overviews(lists).await else {
+        return htmx_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            reorder_error.unwrap_or(GENERIC_SAVE_ERROR),
+        );
+    };
+    let view = ManageLineupsView::from_lineups(&lineups);
+    let status_message = reorder_error
+        .is_none()
+        .then(|| view.moved_status(moved))
+        .flatten();
+    let mut response = render_htmx_fragment(
+        &ReorderLineupsFragment {
+            view: &view,
+            status_message,
+            reorder_error,
+        },
+        status,
+        "Manage Lineups reorder render failed",
+    );
+    if let Some(message) = reorder_error
+        && let Ok(value) = HeaderValue::from_str(message)
+    {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-janus-message"), value);
     }
+    response
 }
 
-async fn render_reorder_response(
-    lists: &Watchlists,
-    status: StatusCode,
-    moved_reference: Option<&str>,
-    reorder_error: Option<&str>,
-) -> Response {
-    match read_lineup_overviews(lists).await {
-        Ok(lineups) => {
-            let view = ManageLineupsView::from_lineups(&lineups);
-            let status_message = view.moved_status(moved_reference);
-            let mut response = render_htmx_fragment(
-                &ReorderLineupsFragment {
-                    view: &view,
-                    status_message,
-                    reorder_error,
-                },
-                status,
-                "Manage Lineups reorder render failed",
-            );
-            if let Some(message) = reorder_error
-                && let Ok(value) = axum::http::HeaderValue::from_str(message)
-            {
-                response.headers_mut().insert(
-                    axum::http::HeaderName::from_static("x-janus-message"),
-                    value,
-                );
-            }
-            response
-        }
-        Err(error) => {
-            eprintln!("Manage Lineups reorder reload failed: {error}");
-            htmx_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                reorder_error.unwrap_or(GENERIC_SAVE_ERROR),
-            )
-        }
-    }
-}
-
-async fn manage_mutation_response(
-    lists: &Watchlists,
+fn non_htmx_outcome(
     client: ClientKind,
     context: &str,
     outcome: Result<(), LineupError>,
 ) -> Response {
     match outcome {
         Ok(()) => match client {
-            ClientKind::Htmx => render_manage_list_response(lists, StatusCode::OK, None).await,
             ClientKind::HtmlPage => see_other("/rotations"),
-            ClientKind::JsonApi => json_response(StatusCode::OK, json!({ "success": true })),
+            _ => json_response(StatusCode::OK, json!({ "success": true })),
         },
         Err(LineupError::Rejected(rejection)) => rejection_response(client, rejection),
         Err(LineupError::Database(error)) => {
@@ -265,38 +245,6 @@ async fn manage_mutation_response(
                 client,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 GENERIC_SAVE_ERROR,
-            )
-        }
-    }
-}
-
-async fn render_manage_list_response(
-    lists: &Watchlists,
-    status: StatusCode,
-    row_error: Option<(&str, &str)>,
-) -> Response {
-    match read_lineup_overviews(lists).await {
-        Ok(lineups) => {
-            let mut view = ManageLineupsView::from_lineups(&lineups);
-            if let Some((reference, message)) = row_error
-                && let Some(row) = view
-                    .rows
-                    .iter_mut()
-                    .find(|row| row.reference_token == reference)
-            {
-                row.row_error = Some(message.to_owned());
-            }
-            render_htmx_fragment(
-                &ManageLineupsFragment { view: &view },
-                status,
-                "Manage Lineups fragment render failed",
-            )
-        }
-        Err(error) => {
-            eprintln!("Manage Lineups reload failed: {error}");
-            htmx_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                row_error.map_or(GENERIC_SAVE_ERROR, |(_, message)| message),
             )
         }
     }

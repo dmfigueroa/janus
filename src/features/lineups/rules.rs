@@ -12,30 +12,12 @@ pub enum LineupErrorField {
     Name,
 }
 
-impl LineupErrorField {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Name => "name",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineupRejectionCode {
     ValidationError,
     NotFound,
     Forbidden,
-}
-
-impl LineupRejectionCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::ValidationError => "validation_error",
-            Self::NotFound => "not_found",
-            Self::Forbidden => "forbidden",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +35,6 @@ impl LineupRejection {
             message: message.into(),
         }
     }
-
     pub(super) fn name_validation(message: impl Into<String>) -> Self {
         Self {
             code: LineupRejectionCode::ValidationError,
@@ -61,7 +42,6 @@ impl LineupRejection {
             message: message.into(),
         }
     }
-
     pub(super) fn not_found() -> Self {
         Self {
             code: LineupRejectionCode::NotFound,
@@ -69,7 +49,6 @@ impl LineupRejection {
             message: "Lineup not found.".into(),
         }
     }
-
     pub(super) fn forbidden(message: impl Into<String>) -> Self {
         Self {
             code: LineupRejectionCode::Forbidden,
@@ -80,11 +59,10 @@ impl LineupRejection {
 }
 
 impl fmt::Display for LineupRejection {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
     }
 }
-
 impl std::error::Error for LineupRejection {}
 
 #[derive(Debug)]
@@ -107,22 +85,19 @@ impl From<LineupRejection> for LineupError {
         Self::Rejected(rejection)
     }
 }
-
 impl From<DbErr> for LineupError {
     fn from(error: DbErr) -> Self {
         Self::Database(error)
     }
 }
-
 impl fmt::Display for LineupError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Rejected(rejection) => rejection.fmt(formatter),
-            Self::Database(error) => error.fmt(formatter),
+            Self::Rejected(r) => r.fmt(f),
+            Self::Database(e) => e.fmt(f),
         }
     }
 }
-
 impl std::error::Error for LineupError {}
 
 pub(super) fn find_target(
@@ -133,15 +108,6 @@ pub(super) fn find_target(
         return None;
     }
     existing.iter().find(|entry| entry.reference() == reference)
-}
-
-pub(super) fn find_custom_target(existing: &[storage::StoredLineup], id: i64) -> Option<i64> {
-    (id > 0).then(|| {
-        existing.iter().find_map(|entry| match entry {
-            storage::StoredLineup::Custom { identity } if identity.id == id => Some(identity.id),
-            _ => None,
-        })
-    })?
 }
 
 pub(super) fn validate_custom_name<'a>(
@@ -160,11 +126,12 @@ pub(super) fn validate_custom_name<'a>(
             "Lineup name must be 120 characters or fewer.",
         ));
     }
-    let normalized = unicode_case_fold(trimmed);
+    let fold = |text: &str| text.nfc().collect::<String>().to_lowercase();
+    let normalized = fold(trimmed);
     let conflict = existing
         .iter()
         .filter(|entry| Some(entry.identity().id) != exclude_id)
-        .find(|entry| unicode_case_fold(&entry.identity().name) == normalized);
+        .find(|entry| fold(&entry.identity().name) == normalized);
     match conflict {
         Some(entry) if entry.is_system() => Err(LineupRejection::name_validation(format!(
             "{} is reserved for an automatic lineup.",
@@ -175,10 +142,6 @@ pub(super) fn validate_custom_name<'a>(
         )),
         None => Ok(trimmed),
     }
-}
-
-fn unicode_case_fold(value: &str) -> String {
-    value.nfc().collect::<String>().to_lowercase()
 }
 
 pub(super) async fn valid_watchlists<C: ConnectionTrait>(

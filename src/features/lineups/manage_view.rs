@@ -1,5 +1,5 @@
-use super::{CustomLineup, LineupOverview};
-use crate::features::watchlists::{WatchlistSummary, format::format_count};
+use super::LineupOverview;
+use crate::features::watchlists::format::format_count;
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +28,51 @@ impl ManageLineupsView {
         let rows = lineups
             .iter()
             .enumerate()
-            .map(|(index, lineup)| row_from_lineup(lineup, index, count))
+            .map(|(index, lineup)| {
+                let identity = lineup.identity();
+                let (key, is_custom, custom_id, custom_href, description) = match lineup {
+                    LineupOverview::System { system_key, .. } => (
+                        format!("system-{}", system_key.as_str()),
+                        false,
+                        0,
+                        None,
+                        "Automatic".to_owned(),
+                    ),
+                    LineupOverview::Custom {
+                        identity,
+                        configured_count,
+                        eligible_count,
+                    } => (
+                        format!("custom-{}", identity.id),
+                        true,
+                        identity.id,
+                        Some(format!("/rotations/custom/{}", identity.id)),
+                        format!(
+                            "Custom · {} {} · {} available now",
+                            format_count(*configured_count),
+                            if *configured_count == 1 {
+                                "list"
+                            } else {
+                                "lists"
+                            },
+                            format_count(*eligible_count)
+                        ),
+                    ),
+                };
+                ManageLineupRowView {
+                    key,
+                    reference_token: lineup.reference().to_string(),
+                    name: identity.name.clone(),
+                    is_custom,
+                    custom_id,
+                    custom_href,
+                    description,
+                    enabled: identity.enabled,
+                    can_move_up: index > 0,
+                    can_move_down: index + 1 < count,
+                    row_error: None,
+                }
+            })
             .collect();
         Self { rows }
     }
@@ -43,57 +87,9 @@ impl ManageLineupsView {
     }
 }
 
-fn row_from_lineup(lineup: &LineupOverview, index: usize, count: usize) -> ManageLineupRowView {
-    let identity = lineup.identity();
-    let reference = lineup.reference();
-    let (key, is_custom, custom_id, custom_href, description) = match lineup {
-        LineupOverview::System { system_key, .. } => (
-            format!("system-{}", system_key.as_str()),
-            false,
-            0,
-            None,
-            "Automatic".to_owned(),
-        ),
-        LineupOverview::Custom {
-            identity,
-            configured_count,
-            eligible_count,
-        } => {
-            let list_word = if *configured_count == 1 {
-                "list"
-            } else {
-                "lists"
-            };
-            (
-                format!("custom-{}", identity.id),
-                true,
-                identity.id,
-                Some(format!("/rotations/custom/{}", identity.id)),
-                format!(
-                    "Custom · {} {list_word} · {} available now",
-                    format_count(*configured_count),
-                    format_count(*eligible_count)
-                ),
-            )
-        }
-    };
-    ManageLineupRowView {
-        key,
-        reference_token: reference.to_string(),
-        name: identity.name.clone(),
-        is_custom,
-        custom_id,
-        custom_href,
-        description,
-        enabled: identity.enabled,
-        can_move_up: index > 0,
-        can_move_down: index + 1 < count,
-        row_error: None,
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineupEditorSurface {
+    #[default]
     Manage,
     Detail,
 }
@@ -123,19 +119,13 @@ pub struct LineupWatchlistChoice {
     pub visible: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LineupEditorDraft {
     pub name: String,
     pub selected_ids: Vec<i64>,
     pub search: String,
     pub selected_only: bool,
     pub surface: LineupEditorSurface,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LineupEditorMode {
-    Create,
-    Edit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,69 +147,6 @@ pub struct LineupEditorView {
 }
 
 impl LineupEditorView {
-    pub fn create(watchlists: &[WatchlistSummary]) -> Self {
-        Self::from_draft(
-            None,
-            LineupEditorDraft {
-                name: String::new(),
-                selected_ids: Vec::new(),
-                search: String::new(),
-                selected_only: false,
-                surface: LineupEditorSurface::Manage,
-            },
-            watchlists,
-            None,
-            None,
-        )
-    }
-
-    pub fn edit(
-        lineup: &CustomLineup,
-        watchlists: &[WatchlistSummary],
-        surface: LineupEditorSurface,
-    ) -> Self {
-        let selected_ids = lineup
-            .configured_watchlists
-            .iter()
-            .map(|summary| summary.watchlist.id)
-            .collect();
-        Self::from_draft(
-            Some(lineup.identity.id),
-            LineupEditorDraft {
-                name: lineup.identity.name.clone(),
-                selected_ids,
-                search: String::new(),
-                selected_only: false,
-                surface,
-            },
-            watchlists,
-            None,
-            None,
-        )
-    }
-
-    pub fn from_draft(
-        lineup_id: Option<i64>,
-        draft: LineupEditorDraft,
-        watchlists: &[WatchlistSummary],
-        name_error: Option<String>,
-        general_error: Option<String>,
-    ) -> Self {
-        Self::from_entries(
-            lineup_id,
-            draft,
-            watchlists.iter().map(|summary| {
-                (
-                    summary.watchlist.id,
-                    summary.watchlist.name.clone(),
-                    summary.stats.total_items,
-                )
-            }),
-            name_error,
-            general_error,
-        )
-    }
-
     pub(crate) fn from_entries(
         lineup_id: Option<i64>,
         draft: LineupEditorDraft,
@@ -227,19 +154,14 @@ impl LineupEditorView {
         name_error: Option<String>,
         general_error: Option<String>,
     ) -> Self {
-        let mode = if lineup_id.is_some() {
-            LineupEditorMode::Edit
-        } else {
-            LineupEditorMode::Create
-        };
-        let selected_set: HashSet<i64> = draft.selected_ids.iter().copied().collect();
-        let search_lower = draft.search.to_lowercase();
-        let choices: Vec<LineupWatchlistChoice> = watchlists
+        let selected: HashSet<i64> = draft.selected_ids.iter().copied().collect();
+        let needle = draft.search.to_lowercase();
+        let choices: Vec<_> = watchlists
             .into_iter()
             .map(|(id, name, total)| {
-                let checked = selected_set.contains(&id);
-                let matches_search =
-                    search_lower.is_empty() || name.to_lowercase().contains(&search_lower);
+                let checked = selected.contains(&id);
+                let visible = (needle.is_empty() || name.to_lowercase().contains(&needle))
+                    && (!draft.selected_only || checked);
                 LineupWatchlistChoice {
                     id,
                     name,
@@ -249,25 +171,23 @@ impl LineupEditorView {
                         if total == 1 { "" } else { "s" }
                     ),
                     checked,
-                    visible: matches_search && (!draft.selected_only || checked),
+                    visible,
                 }
             })
             .collect();
         let selected_count = choices.iter().filter(|choice| choice.checked).count();
         let has_visible_choices = choices.iter().any(|choice| choice.visible);
-        let action = match lineup_id {
-            Some(id) => format!("/rotations/custom/{id}"),
-            None => "/rotations".to_owned(),
+        let (title, submit_label, action) = match lineup_id {
+            Some(id) => (
+                "Edit lineup",
+                "Save changes",
+                format!("/rotations/custom/{id}"),
+            ),
+            None => ("Create lineup", "Create lineup", "/rotations".to_owned()),
         };
         Self {
-            title: match mode {
-                LineupEditorMode::Edit => "Edit lineup",
-                LineupEditorMode::Create => "Create lineup",
-            },
-            submit_label: match mode {
-                LineupEditorMode::Edit => "Save changes",
-                LineupEditorMode::Create => "Create lineup",
-            },
+            title,
+            submit_label,
             action,
             surface: draft.surface,
             lineup_id,
@@ -290,15 +210,4 @@ pub struct LineupDeleteView {
     pub name: String,
     pub action: String,
     pub error: Option<String>,
-}
-
-impl LineupDeleteView {
-    pub fn for_lineup(lineup: &CustomLineup, error: Option<String>) -> Self {
-        Self {
-            lineup_id: lineup.identity.id,
-            name: lineup.identity.name.clone(),
-            action: format!("/rotations/custom/{}/delete", lineup.identity.id),
-            error,
-        }
-    }
 }

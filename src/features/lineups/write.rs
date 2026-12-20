@@ -1,10 +1,12 @@
 use super::rules::{
-    LineupError, LineupRejection, find_custom_target, find_target, resolve_complete_order,
-    valid_watchlists, validate_custom_name,
+    LineupError, LineupRejection, find_target, resolve_complete_order, valid_watchlists,
+    validate_custom_name,
 };
 use super::{LineupReference, storage};
+use crate::database::entities::lineups;
 use crate::features::watchlists::Watchlists;
-use sea_orm::{DatabaseTransaction, TransactionTrait};
+use crate::features::watchlists::storage::immediate;
+use sea_orm::{DatabaseTransaction, EntityTrait, TransactionTrait};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveCustomLineup {
@@ -19,9 +21,13 @@ pub struct LineupChanges {
     pub enabled: Option<bool>,
 }
 
-/// Runs a lineup write inside an `IMMEDIATE` transaction with seeded system lineups.
-/// Commits idempotent system-lineup seeding even on domain rejections to match v1's
-/// Drizzle transaction commit semantics and SQLite `sqlite_sequence` progression.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LineupMoveDirection {
+    Up,
+    Down,
+}
+
 async fn with_seeded_lineups<T>(
     lists: &Watchlists,
     operation: impl AsyncFnOnce(
@@ -29,7 +35,7 @@ async fn with_seeded_lineups<T>(
         Vec<storage::StoredLineup>,
     ) -> Result<T, LineupError>,
 ) -> Result<T, LineupError> {
-    let transaction = lists.0.begin_with_options(storage::immediate()).await?;
+    let transaction = lists.0.begin_with_options(immediate()).await?;
     let mut existing = storage::configured_lineups(&transaction).await?;
     let mut seeded = false;
     if !storage::has_all_system_lineups(&existing) {
@@ -70,9 +76,11 @@ pub async fn save_custom_lineup(
 ) -> Result<i64, LineupError> {
     with_seeded_lineups(lists, async move |transaction, existing| {
         let target_id = match input.id {
-            Some(requested_id) => Some(
-                find_custom_target(&existing, requested_id)
-                    .ok_or_else(LineupRejection::not_found)?,
+            Some(id) => Some(
+                find_target(&existing, LineupReference::Custom(id))
+                    .ok_or_else(LineupRejection::not_found)?
+                    .identity()
+                    .id,
             ),
             None => None,
         };
@@ -122,18 +130,13 @@ pub async fn update_lineup(
         if changes.name.is_some() && target.is_system() {
             return Err(LineupRejection::forbidden("Automatic lineups cannot be renamed.").into());
         }
-        let trimmed_name = changes
+        let trimmed = changes
             .name
             .as_deref()
-            .map(|raw_name| validate_custom_name(raw_name, &existing, Some(target.identity().id)))
+            .map(|raw| validate_custom_name(raw, &existing, Some(target.identity().id)))
             .transpose()?;
-        storage::update_lineup_fields(
-            transaction,
-            target.identity().id,
-            trimmed_name,
-            changes.enabled,
-        )
-        .await?;
+        storage::update_lineup_fields(transaction, target.identity().id, trimmed, changes.enabled)
+            .await?;
         Ok(())
     })
     .await
@@ -169,7 +172,9 @@ pub async fn delete_lineup(
     }
     with_seeded_lineups(lists, async move |transaction, existing| {
         let target = find_target(&existing, reference).ok_or_else(LineupRejection::not_found)?;
-        storage::delete_lineup_row(transaction, target.identity().id).await?;
+        lineups::Entity::delete_by_id(target.identity().id)
+            .exec(transaction)
+            .await?;
         Ok(())
     })
     .await
@@ -185,13 +190,6 @@ pub async fn reorder_lineups(
         persist_order(transaction, &existing, &ordered_ids).await
     })
     .await
-}
-
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum LineupMoveDirection {
-    Up,
-    Down,
 }
 
 pub(crate) async fn move_lineup(
@@ -211,10 +209,7 @@ pub(crate) async fn move_lineup(
         let Some(neighbor) = neighbor else {
             return Ok(());
         };
-        let mut ordered_ids = existing
-            .iter()
-            .map(|entry| entry.identity().id)
-            .collect::<Vec<_>>();
+        let mut ordered_ids: Vec<_> = existing.iter().map(|entry| entry.identity().id).collect();
         ordered_ids.swap(index, neighbor);
         persist_order(transaction, &existing, &ordered_ids).await
     })
@@ -226,15 +221,15 @@ async fn persist_order(
     existing: &[storage::StoredLineup],
     ordered_ids: &[i64],
 ) -> Result<(), LineupError> {
-    let current_ranks = existing
+    let current: std::collections::HashMap<_, _> = existing
         .iter()
-        .map(|entry| (entry.identity().id, entry.identity().rank))
-        .collect::<std::collections::HashMap<_, _>>();
-    let updates: Vec<(i64, i64)> = ordered_ids
+        .map(|e| (e.identity().id, e.identity().rank))
+        .collect();
+    let updates: Vec<_> = ordered_ids
         .iter()
         .copied()
         .zip(0_i64..)
-        .filter(|&(id, rank)| current_ranks.get(&id).copied() != Some(rank))
+        .filter(|&(id, rank)| current.get(&id).copied() != Some(rank))
         .collect();
     storage::set_lineup_ranks(transaction, &updates).await?;
     Ok(())

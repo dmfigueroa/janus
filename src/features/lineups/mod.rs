@@ -1,5 +1,4 @@
 pub mod manage_view;
-mod memberships;
 mod model;
 mod rules;
 mod storage;
@@ -19,30 +18,25 @@ pub use write::{
 
 use crate::database::entities::lineups;
 use crate::features::watchlists::{
-    CooldownCutoff, WatchlistRank, WatchlistRecord, WatchlistSummary, Watchlists, all_summaries_in,
-    compare_recency, hydrate,
+    CooldownCutoff, WatchlistRank, WatchlistRecord, Watchlists, all_summaries_in, compare_recency,
+    hydrate,
 };
-use model::ranked::RankedLineup;
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use model::RankedLineup;
+use sea_orm::{DbErr, TransactionTrait};
 use std::collections::{HashMap, HashSet};
 
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
     let (transaction, configured) = storage::begin_seeded_read(&lists.0).await?;
     let mut summaries = all_summaries_in(&transaction).await?;
-    let cutoff = CooldownCutoff::current();
     let memberships = storage::memberships(&transaction).await?;
     transaction.commit().await?;
     summaries.sort_by(compare_recency);
-    let ranks = summaries
-        .iter()
-        .map(WatchlistRank::from)
-        .collect::<Vec<_>>();
-    let summaries_by_id = by_id(&summaries);
+    let cutoff = CooldownCutoff::current();
+    let ranks: Vec<_> = summaries.iter().map(WatchlistRank::from).collect();
+    let by_id: HashMap<_, _> = summaries.iter().map(|s| (s.watchlist.id, s)).collect();
     let lineups = configured
         .into_iter()
-        .map(|entry| {
-            RankedLineup::build(entry, &ranks, &memberships, &cutoff).into_lineup(&summaries_by_id)
-        })
+        .map(|entry| RankedLineup::build(entry, &ranks, &memberships, &cutoff).into_lineup(&by_id))
         .collect();
     Ok(LineupManagementData {
         lineups,
@@ -56,8 +50,8 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
 
 pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
     let (transaction, configured) = storage::begin_seeded_read(&lists.0).await?;
-    let cutoff = CooldownCutoff::current();
-    let custom_counts = storage::custom_lineup_overview_counts(&transaction, &cutoff).await?;
+    let custom_counts =
+        storage::custom_lineup_overview_counts(&transaction, &CooldownCutoff::current()).await?;
     transaction.commit().await?;
     Ok(configured
         .into_iter()
@@ -100,17 +94,23 @@ pub async fn read_lineup(
         return Ok(None);
     };
     let ranks = WatchlistRank::load_sorted(&transaction).await?;
-    let cutoff = CooldownCutoff::current();
-    let ranked = RankedLineup::build(entry, &ranks, &HashMap::new(), &cutoff);
-    let shown = ranked
+    let ranked = RankedLineup::build(entry, &ranks, &HashMap::new(), &CooldownCutoff::current());
+    let shown: HashSet<i64> = ranked
         .configured
         .iter()
         .chain(&ranked.eligible)
         .copied()
         .collect();
-    let summaries = hydrate_shown(&transaction, &ranks, &shown).await?;
+    let headers: Vec<_> = ranks
+        .iter()
+        .filter(|r| shown.contains(&r.watchlist.id))
+        .map(|r| r.watchlist.clone())
+        .collect();
+    let ids: Vec<_> = headers.iter().map(|h| h.id).collect();
+    let summaries = hydrate(&transaction, headers, &ids).await?;
     transaction.commit().await?;
-    Ok(Some(ranked.into_lineup(&by_id(&summaries))))
+    let by_id: HashMap<_, _> = summaries.iter().map(|s| (s.watchlist.id, s)).collect();
+    Ok(Some(ranked.into_lineup(&by_id)))
 }
 
 pub(crate) async fn read_custom_lineup_eligible(
@@ -162,7 +162,7 @@ async fn read_custom_lineup(
     )
     .await?;
     headers.sort_by(WatchlistRecord::compare_recency);
-    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
+    let ids: Vec<_> = headers.iter().map(|h| h.id).collect();
     let summaries = hydrate(&transaction, headers, &ids).await?;
     transaction.commit().await?;
     if eligible_only {
@@ -182,25 +182,4 @@ async fn read_custom_lineup(
         configured_watchlists: summaries,
         eligible_watchlists,
     }))
-}
-
-async fn hydrate_shown<C: ConnectionTrait>(
-    database: &C,
-    ranks: &[WatchlistRank],
-    shown: &HashSet<i64>,
-) -> Result<Vec<WatchlistSummary>, DbErr> {
-    let headers = ranks
-        .iter()
-        .filter(|rank| shown.contains(&rank.watchlist.id))
-        .map(|rank| rank.watchlist.clone())
-        .collect::<Vec<_>>();
-    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
-    hydrate(database, headers, &ids).await
-}
-
-fn by_id(summaries: &[WatchlistSummary]) -> HashMap<i64, &WatchlistSummary> {
-    summaries
-        .iter()
-        .map(|summary| (summary.watchlist.id, summary))
-        .collect()
 }

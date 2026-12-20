@@ -1,6 +1,6 @@
 use crate::AppState;
 use crate::features::watchlists::addition::WatchlistWriteResult;
-use crate::http::{Representation, ResponseFormat};
+use crate::http::{Representation, ResponseFormat, ascii_json, render_template};
 use askama::Template;
 use axum::{
     Json,
@@ -37,24 +37,31 @@ pub(super) async fn resolve_scoped_context(
     watchlist_id: i64,
 ) -> Option<ScopedContextOob> {
     let raw_url = headers.get("hx-current-url")?.to_str().ok()?;
-    let (path, query) = split_path_and_query(raw_url)?;
+    let without_scheme = raw_url.split_once("://").map_or(raw_url, |(_, rest)| {
+        rest.find('/').map_or("", |i| &rest[i..])
+    });
+    let (path, query) = without_scheme.split('#').next()?.split_once('?')?;
     if path != "/search" {
         return None;
     }
     let pairs: Vec<(String, String)> = parse(query.as_bytes())
-        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    let current_watchlist = pairs
+    let current = pairs
         .iter()
-        .find(|(key, _)| key == "watchlist")
-        .and_then(|(_, value)| value.parse::<i64>().ok())?;
-    if current_watchlist == watchlist_id {
+        .find(|(k, _)| k == "watchlist")?
+        .1
+        .parse::<i64>()
+        .ok()?;
+    if current == watchlist_id {
         return None;
     }
     let record = state.lists.record(watchlist_id).await.ok()??;
-    let mut replaced = Serializer::new(String::new());
-    let mut clear_href_query = Serializer::new(String::new());
-    let mut media_type = "movie".to_owned();
+    let (mut replaced, mut clear_href, mut media_type) = (
+        Serializer::new(String::new()),
+        Serializer::new(String::new()),
+        "movie".to_owned(),
+    );
     for (key, value) in &pairs {
         if key == "watchlist" {
             replaced.append_pair("watchlist", &watchlist_id.to_string());
@@ -64,30 +71,22 @@ pub(super) async fn resolve_scoped_context(
                 media_type.clone_from(value);
             }
             if key != "page" {
-                clear_href_query.append_pair(key, value);
+                clear_href.append_pair(key, value);
             }
         }
     }
-    clear_href_query.append_pair("page", "1");
-    let mut clear_get_query = Serializer::new(String::new());
-    clear_get_query.append_pair("type", &media_type);
-    clear_get_query.append_pair("page", "1");
+    clear_href.append_pair("page", "1");
+    let mut clear_get = Serializer::new(String::new());
+    clear_get
+        .append_pair("type", &media_type)
+        .append_pair("page", "1");
     Some(ScopedContextOob {
         id: watchlist_id,
         name: record.name,
-        clear_href: format!("/search?{}", clear_href_query.finish()),
-        clear_get: format!("/search?{}", clear_get_query.finish()),
+        clear_href: format!("/search?{}", clear_href.finish()),
+        clear_get: format!("/search?{}", clear_get.finish()),
         replace_url: format!("/search?{}", replaced.finish()),
     })
-}
-
-fn split_path_and_query(raw_url: &str) -> Option<(&str, &str)> {
-    let after_scheme = raw_url
-        .split_once("://")
-        .map(|(_, rest)| rest.find('/').map_or("", |index| &rest[index..]))
-        .unwrap_or(raw_url);
-    let without_fragment = after_scheme.split('#').next().unwrap_or(after_scheme);
-    without_fragment.split_once('?')
 }
 
 pub(super) fn add_response(
@@ -95,21 +94,32 @@ pub(super) fn add_response(
     result: &WatchlistWriteResult,
     quick_add: bool,
     watchlist_id: i64,
-    scoped_context: Option<&ScopedContextOob>,
+    scoped: Option<&ScopedContextOob>,
 ) -> Response {
-    let body = json!({
-        "success": result.success(),
-        "code": result.code(),
-        "message": result.message(),
-        "affectedCount": result.affected_count(),
-    });
     if format.representation() == Representation::Json {
-        return vary(format, (json_status(result), Json(body)).into_response());
+        let status = if result.success() {
+            StatusCode::OK
+        } else {
+            match result.code() {
+                "not_found" => StatusCode::NOT_FOUND,
+                "provider_unavailable" | "provider_not_configured" => {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+                "internal_error" => StatusCode::INTERNAL_SERVER_ERROR,
+                _ => StatusCode::BAD_REQUEST,
+            }
+        };
+        let body = json!({
+            "success": result.success(), "code": result.code(),
+            "message": result.message(), "affectedCount": result.affected_count(),
+        });
+        return vary(format, (status, Json(body)).into_response());
     }
     if result.success() {
+        let trigger = json!({ "dialog-close": "#search-dialog", "search-added": { "message": result.message() } }).to_string();
         return vary(
             format,
-            saved(result.message(), watchlist_id, scoped_context),
+            saved_with_oob(&trigger, result.message(), watchlist_id, scoped),
         );
     }
     if quick_add {
@@ -118,59 +128,26 @@ pub(super) fn add_response(
             crate::http::htmx_notice_response(None, result.message()),
         );
     }
-    match (SearchAlert {
-        message: result.message(),
-    })
-    .render()
-    {
-        Ok(markup) => vary(format, Html(markup).into_response()),
-        Err(error) => {
-            eprintln!("Search alert render failed: {error}");
-            vary(
-                format,
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to render search.",
-                )
-                    .into_response(),
-            )
-        }
-    }
+    render(
+        format,
+        &SearchAlert {
+            message: result.message(),
+        },
+    )
 }
 
 pub(super) fn custom_saved_response(
     message: &str,
     watchlist_id: i64,
-    scoped_context: Option<&ScopedContextOob>,
+    scoped: Option<&ScopedContextOob>,
 ) -> Response {
     let trigger = json!({
         "dialog-close": "#custom-item-dialog",
         "custom-item-created": {},
-        "search-added": {"message": message}
+        "search-added": { "message": message },
     })
     .to_string();
-    saved_with_oob(&trigger, message, watchlist_id, scoped_context)
-}
-
-fn json_status(result: &WatchlistWriteResult) -> StatusCode {
-    if result.success() {
-        return StatusCode::OK;
-    }
-    match result.code() {
-        "not_found" => StatusCode::NOT_FOUND,
-        "provider_unavailable" | "provider_not_configured" => StatusCode::SERVICE_UNAVAILABLE,
-        "internal_error" => StatusCode::INTERNAL_SERVER_ERROR,
-        _ => StatusCode::BAD_REQUEST,
-    }
-}
-
-fn saved(message: &str, watchlist_id: i64, scoped_context: Option<&ScopedContextOob>) -> Response {
-    let trigger = json!({
-        "dialog-close": "#search-dialog",
-        "search-added": {"message": message}
-    })
-    .to_string();
-    saved_with_oob(&trigger, message, watchlist_id, scoped_context)
+    saved_with_oob(&trigger, message, watchlist_id, scoped)
 }
 
 fn saved_with_oob(
@@ -179,30 +156,21 @@ fn saved_with_oob(
     watchlist_id: i64,
     scoped_context: Option<&ScopedContextOob>,
 ) -> Response {
-    let notice = match crate::http::render_notification_oob(message, None) {
-        Ok(html) => html,
-        Err(error) => {
-            eprintln!("Notification render failed: {error}");
-            return crate::http::with_api_vary(
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to render notification.",
-                )
-                    .into_response(),
-            );
-        }
+    let Ok(notice) = crate::http::render_notification_oob(message, None) else {
+        return crate::http::with_api_vary(
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Unable to render notification.",
+            )
+                .into_response(),
+        );
     };
-    let oob = match (SearchSavedOob {
+    let Ok(oob) = (SearchSavedOob {
         watchlist_id,
         scoped_context,
     })
-    .render()
-    {
-        Ok(html) => html,
-        Err(error) => {
-            eprintln!("Search OOB render failed: {error}");
-            return crate::http::htmx_notice_response(Some(trigger), message);
-        }
+    .render() else {
+        return crate::http::htmx_notice_response(Some(trigger), message);
     };
     let mut response = (StatusCode::OK, Html(format!("{notice}{oob}"))).into_response();
     response.headers_mut().insert(
@@ -224,32 +192,19 @@ fn saved_with_oob(
     crate::http::with_api_vary(response)
 }
 
-fn ascii_json(json: &str) -> String {
-    use std::fmt::Write as _;
-    let mut escaped = String::with_capacity(json.len());
-    for unit in json.encode_utf16() {
-        if let Ok(ascii @ 0..=127) = u8::try_from(unit) {
-            escaped.push(char::from(ascii));
-        } else {
-            let _ = write!(escaped, "\\u{unit:04x}");
-        }
-    }
-    escaped
-}
-
 pub(super) fn render_open_dialog(
     format: ResponseFormat,
-    template: impl Template,
-    dialog_selector: &str,
+    template: &impl Template,
+    selector: &str,
 ) -> Response {
     let mut response = render(format, template);
-    if response.status() == StatusCode::OK {
-        let trigger = json!({ "dialog-open": dialog_selector }).to_string();
-        if let Ok(value) = HeaderValue::from_str(&ascii_json(&trigger)) {
-            response
-                .headers_mut()
-                .insert(HeaderName::from_static("hx-trigger-after-swap"), value);
-        }
+    if response.status() == StatusCode::OK
+        && let Ok(value) =
+            HeaderValue::from_str(&ascii_json(&json!({ "dialog-open": selector }).to_string()))
+    {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("hx-trigger-after-swap"), value);
     }
     response
 }
@@ -257,39 +212,24 @@ pub(super) fn render_open_dialog(
 pub(super) fn render_status(
     format: ResponseFormat,
     status: StatusCode,
-    template: impl Template,
+    template: &impl Template,
 ) -> Response {
-    match template.render() {
-        Ok(markup) => vary(format, (status, Html(markup)).into_response()),
-        Err(error) => {
-            eprintln!("Search render failed: {error}");
-            vary(
-                format,
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to render search.",
-                )
-                    .into_response(),
-            )
-        }
-    }
+    vary(
+        format,
+        render_template(status, template, "Unable to render search."),
+    )
 }
 
-pub(super) fn render(format: ResponseFormat, template: impl Template) -> Response {
-    match template.render() {
-        Ok(markup) => vary(format, Html(markup).into_response()),
-        Err(error) => {
-            eprintln!("Search render failed: {error}");
-            vary(
-                format,
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unable to render search.",
-                )
-                    .into_response(),
-            )
-        }
-    }
+pub(super) fn render(format: ResponseFormat, template: &impl Template) -> Response {
+    render_status(format, StatusCode::OK, template)
+}
+
+pub(super) fn detail_json(view: &super::view::DetailView) -> serde_json::Value {
+    json!({
+        "provider": view.provider, "providerId": view.provider_id, "mediaType": view.media_type, "title": view.title,
+        "posterImage": view.has_poster.then_some(&view.poster), "year": view.year_label,
+        "releaseDate": (!view.release_date.is_empty()).then_some(&view.release_date), "overview": view.overview,
+    })
 }
 
 pub(super) fn vary(format: ResponseFormat, mut response: Response) -> Response {

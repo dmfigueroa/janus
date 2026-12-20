@@ -1,30 +1,19 @@
-//! Media search outcomes shared by the web page and `search_media`.
-//!
-//! Query and page normalization, deprecated categories, and the four outcome
-//! statuses live here. Provider HTTP stays in `integrations`. Movies and TV call
-//! TMDB, games call RAWG, books call Google Books, and comics call ComicVine.
-//! Anime and manga stay unavailable.
+//! Media search outcomes and destination choices shared by web and MCP.
 
-pub mod web;
-
-mod destination;
 mod dispatch;
+pub mod web;
 
 pub use dispatch::search_media;
 
-/// Shown when the trimmed query is empty. No provider is contacted.
-pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
+use crate::features::watchlists::{ItemOrderMode, WatchlistRecord};
+use std::borrow::Cow;
 
-/// Shown when a provider cannot answer, including kinds this slice does not call.
+pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
 pub const PROVIDER_UNAVAILABLE_MESSAGE: &str =
     "Search is temporarily unavailable for this media type. Please try again later.";
-
-/// v1's authoritative copy for anime and manga search.
 pub const DEPRECATED_MEDIA_MESSAGE: &str =
     "Anime and manga categories are deprecated while we revisit provider data quality.";
 
-/// Categories the search contract accepts. Anime and manga stay in the enum and
-/// are rejected before any provider call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchableMediaType {
     Movie,
@@ -49,7 +38,6 @@ impl SearchableMediaType {
             _ => return None,
         })
     }
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Movie => "movie",
@@ -61,7 +49,6 @@ impl SearchableMediaType {
             Self::Manga => "manga",
         }
     }
-
     pub fn label(self) -> &'static str {
         match self {
             Self::Movie => "Movies",
@@ -73,18 +60,14 @@ impl SearchableMediaType {
             Self::Manga => "Manga",
         }
     }
-
     pub fn is_deprecated(self) -> bool {
         matches!(self, Self::Anime | Self::Manga)
     }
-
-    /// Tabs v1 renders. Anime and manga are reachable only by an explicit type.
     pub fn tabs() -> &'static [Self] {
         &[Self::Movie, Self::Tv, Self::Game, Self::Book, Self::Comic]
     }
 }
 
-/// Provider identity stored on a search hit and echoed by MCP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaProvider {
     Tmdb,
@@ -106,7 +89,6 @@ impl MediaProvider {
     }
 }
 
-/// One search hit in the shape MCP and the detail sheet share.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnifiedMedia {
     pub provider: MediaProvider,
@@ -122,7 +104,6 @@ pub struct UnifiedMedia {
     pub authors: Option<Vec<String>>,
 }
 
-/// The four search statuses. Messages are the constants above, not free text.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MediaSearchOutcome {
     Results {
@@ -151,7 +132,6 @@ impl MediaSearchOutcome {
             Self::ProviderUnavailable { .. } => "provider_unavailable",
         }
     }
-
     pub fn page(&self) -> u32 {
         match self {
             Self::Results { page, .. }
@@ -160,7 +140,6 @@ impl MediaSearchOutcome {
             | Self::ProviderUnavailable { page } => *page,
         }
     }
-
     pub fn message(&self) -> Option<&'static str> {
         match self {
             Self::Results { .. } => None,
@@ -171,12 +150,6 @@ impl MediaSearchOutcome {
     }
 }
 
-/// Trimmed query. An empty result is `empty_query` and does not call a provider.
-pub fn normalize_query(query: &str) -> String {
-    query.trim().to_owned()
-}
-
-/// v1's `Math.max(1, Math.trunc(page))` for a finite integer page.
 pub fn normalize_page(page: i64) -> u32 {
     if page < 1 {
         1
@@ -185,17 +158,60 @@ pub fn normalize_page(page: i64) -> u32 {
     }
 }
 
-/// Local rejections that happen before a provider call. `None` means search.
 pub fn local_rejection(
     query: &str,
     media_type: SearchableMediaType,
     page: u32,
 ) -> Option<MediaSearchOutcome> {
     if query.is_empty() {
-        return Some(MediaSearchOutcome::EmptyQuery { page });
+        Some(MediaSearchOutcome::EmptyQuery { page })
+    } else if media_type.is_deprecated() {
+        Some(MediaSearchOutcome::DeprecatedMediaType { page })
+    } else {
+        None
     }
-    if media_type.is_deprecated() {
-        return Some(MediaSearchOutcome::DeprecatedMediaType { page });
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ListChoice {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) custom: bool,
+}
+
+impl ListChoice {
+    pub(crate) fn from_record(record: &WatchlistRecord) -> Self {
+        Self {
+            id: record.id,
+            name: record.name.clone(),
+            custom: record.item_order_mode == ItemOrderMode::Custom,
+        }
     }
-    None
+    pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {
+        *selected_id == Some(self.id)
+    }
+    pub(crate) fn is_anticipated(&self, anticipated_id: &Option<i64>) -> bool {
+        *anticipated_id == Some(self.id)
+    }
+}
+
+pub(crate) fn last_added_choices<'a>(
+    records: impl IntoIterator<Item = &'a WatchlistRecord>,
+) -> Vec<ListChoice> {
+    let ts = |record: &'a WatchlistRecord| -> Cow<'a, str> {
+        let raw = record
+            .last_item_added_at
+            .as_deref()
+            .unwrap_or(&record.created_at)
+            .trim();
+        let trimmed = raw.strip_suffix('Z').unwrap_or(raw);
+        if trimmed.contains('T') {
+            Cow::Owned(trimmed.replace('T', " "))
+        } else {
+            Cow::Borrowed(trimmed)
+        }
+    };
+    let mut ordered: Vec<_> = records.into_iter().collect();
+    ordered.sort_by(|left, right| ts(right).cmp(&ts(left)).then(right.id.cmp(&left.id)));
+    ordered.into_iter().map(ListChoice::from_record).collect()
 }

@@ -1,4 +1,4 @@
-use super::model::watch_now::{FEATURED_LIMIT, UPCOMING_LIMIT, watch_now_key};
+use super::model::{FEATURED_LIMIT, UPCOMING_LIMIT, watch_now_key};
 use super::{CustomLineup, LineupPreview, LineupReference, StagedLineup, WatchNow};
 use crate::features::watchlists::browse::{
     BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
@@ -55,22 +55,19 @@ impl WatchNowView {
             }
         }
     }
-
     pub fn is_empty(&self) -> bool {
         matches!(self, Self::Empty)
     }
-
     pub fn active_lineup_view(&self) -> Option<&WatchNowStage> {
         match self {
             Self::Stage(stage) => Some(stage),
-            Self::Empty | Self::Picker(_) => None,
+            _ => None,
         }
     }
-
     pub fn lineups(&self) -> &[WatchNowPick] {
         match self {
             Self::Picker(lineups) => lineups,
-            Self::Empty | Self::Stage(_) => &[],
+            _ => &[],
         }
     }
 }
@@ -86,7 +83,7 @@ pub struct CustomLineupView {
 impl CustomLineupView {
     pub fn from_lineup(lineup: &CustomLineup) -> Self {
         let scope = format!("lineup-{}", lineup.identity.id);
-        let mut cards = lineup
+        let mut cards: Vec<_> = lineup
             .eligible_watchlists
             .iter()
             .map(|summary| {
@@ -97,7 +94,7 @@ impl CustomLineupView {
                     Some(lineup.identity.id),
                 )
             })
-            .collect::<Vec<_>>();
+            .collect();
         mark_priority_covers(&mut cards);
         let empty = cards.is_empty();
         Self {
@@ -120,10 +117,9 @@ impl From<&StagedLineup> for WatchNowStage {
             .skip(FEATURED_LIMIT)
             .take(UPCOMING_LIMIT - FEATURED_LIMIT)
             .filter_map(|summary| {
-                let next_item = summary.stats.next_unwatched.as_ref()?;
                 Some(UpcomingChip {
                     watchlist_id: summary.watchlist.id,
-                    label: next_item_with_parent_label(next_item),
+                    label: next_item_with_parent_label(summary.stats.next_unwatched.as_ref()?),
                 })
             })
             .collect();
@@ -157,10 +153,10 @@ impl From<&LineupPreview> for WatchNowPick {
 }
 
 fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
-    let menu_scope = format!("watch-now-{key}");
+    let scope = format!("watch-now-{key}");
     next_up
         .iter()
         .take(FEATURED_LIMIT)
-        .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &menu_scope, None))
+        .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &scope, None))
         .collect()
 }
