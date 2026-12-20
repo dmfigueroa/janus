@@ -3,15 +3,7 @@
 {% endblock %} {% block content %}
 <main id="list-requests" class="home">
   {% include "lineup-detail-shell.html" %}
-  <div
-    id="lineup-detail-refresh"
-    hidden
-    hx-get="/rotations/custom/{{ view.id }}"
-    hx-trigger="lineup-saved from:body, watchlist-deleted from:body, live-invalidate from:body"
-    hx-target="#lineup-detail-shell"
-    hx-swap="outerHTML"
-    hx-sync="#list-requests:queue all"
-  ></div>
+  <div id="lineup-detail-refresh" hidden hx-get="/rotations/custom/{{ view.id }}" hx-trigger="lineup-saved from:body, watchlist-deleted from:body, live-invalidate from:body" hx-target="#lineup-detail-shell" hx-swap="outerHTML" hx-sync="#list-requests:queue all"></div>
 </main>
 {% include "lineup-editor-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
 {% endblock %}

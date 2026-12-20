@@ -1,8 +1,6 @@
 <div class="index-panel-body">
   <div class="timeline-art {{item.media}}">
-    {% if !item.poster.is_empty() %}
-    <img class="poster" loading="lazy" decoding="async" src="{{item.poster}}" alt="" referrerpolicy="no-referrer" />
-    {% endif %}
+    {% if !item.poster.is_empty() %}<img class="poster" loading="lazy" decoding="async" src="{{item.poster}}" alt="" referrerpolicy="no-referrer" />{% endif %}
     <span>{{item.media}}</span>
   </div>
   <dl class="index-details">

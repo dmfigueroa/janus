@@ -2,49 +2,15 @@
 source: tests/integration/contracts_snapshot.rs
 expression: html
 ---
-<form
-  id="item-remove-form"
-  class="dialog-form item-remove-form"
-  method="post"
-  action="/watchlists/41/items/101/remove"
-  hx-post="/watchlists/41/items/101/remove"
-  hx-target="#item-remove-form"
-  hx-swap="outerHTML"
-  hx-disabled-elt="#item-remove-form input:not([disabled]), #item-remove-form button:not([disabled])"
-  data-item-remove-form
-  data-fallback-error="Failed to remove item"
->
+<form id="item-remove-form" class="dialog-form item-remove-form" method="post" action="/watchlists/41/items/101/remove" hx-post="/watchlists/41/items/101/remove" hx-target="#item-remove-form" hx-swap="outerHTML" hx-disabled-elt="#item-remove-form input:not([disabled]), #item-remove-form button:not([disabled])" data-item-remove-form data-fallback-error="Failed to remove item">
   <header class="dialog-header item-remove-header">
     <h2 id="item-remove-title">Remove episode?</h2>
-    <p id="item-remove-description" class="dialog-help">
-This will remove
-      <strong>Opening &#60;script&#62;</strong> from this watchlist.
-</p>
+    <p id="item-remove-description" class="dialog-help">This will remove <strong>Opening &#60;script&#62;</strong> from this watchlist.</p>
   </header>
 
-<p
-    id="item-remove-error"
-    class="form-error"
-    role="alert"
-    data-item-remove-error
-hidden
->
-
-</p>
+<p id="item-remove-error" class="form-error" role="alert" data-item-remove-error hidden></p>
   <footer class="dialog-footer item-remove-footer" aria-live="polite" data-item-remove-footer>
-    <button
-      type="button"
-      class="button-secondary"
-      commandfor="item-remove-dialog"
-      command="request-close"
-      autofocus
-      data-item-remove-cancel
-    >
-      Cancel
-    </button>
-    <button type="submit" class="button-danger" data-item-remove-submit>
-      <span class="submit-label-idle">Remove episode</span>
-      <span class="submit-label-busy" aria-hidden="true">Removing…</span>
-    </button>
+    <button type="button" class="button-secondary" commandfor="item-remove-dialog" command="request-close" autofocus data-item-remove-cancel>Cancel</button>
+    <button type="submit" class="button-danger" data-item-remove-submit><span class="submit-label-idle">Remove episode</span> <span class="submit-label-busy" aria-hidden="true">Removing…</span></button>
   </footer>
 </form>

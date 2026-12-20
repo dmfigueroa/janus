@@ -10,29 +10,32 @@ class WatchlistReorder extends HTMLElement {
     super();
     this.phase = REORDER_PHASE.idle;
     this.state = this.attachInternals?.().states;
-    this.onKeydown = (event) => this.handleKeydown(event);
-    this.onPointerStart = (event) => this.handlePointerStart(event);
-    this.onClick = (event) => this.handleClick(event);
-    this.onMenuToggle = (event) => this.handleMenuToggle(event);
-    this.onBeforeRequest = (event) => this.handleBeforeRequest(event);
-    this.onBeforeSwap = (event) => this.handleBeforeSwap(event);
-    this.onAfterSwap = (event) => this.handleAfterSwap(event);
   }
   connectedCallback() {
     this.#events = new AbortController();
     const { signal } = this.#events;
-    this.addEventListener("keydown", this.onKeydown, { signal });
-    this.addEventListener("pointerdown", this.onPointerStart, { capture: true, signal });
-    this.addEventListener("touchstart", this.onPointerStart, {
+    this.addEventListener("keydown", (event) => this.handleKeydown(event), { signal });
+    this.addEventListener("pointerdown", (event) => this.handlePointerStart(event), {
+      capture: true,
+      signal,
+    });
+    this.addEventListener("touchstart", (event) => this.handlePointerStart(event), {
       capture: true,
       passive: true,
       signal,
     });
-    this.addEventListener("click", this.onClick, { capture: true, signal });
-    this.addEventListener("toggle", this.onMenuToggle, { capture: true, signal });
-    document.addEventListener("htmx:beforeRequest", this.onBeforeRequest, { signal });
-    document.addEventListener("htmx:beforeSwap", this.onBeforeSwap, { signal });
-    document.addEventListener("htmx:afterSwap", this.onAfterSwap, { signal });
+    this.addEventListener("click", (event) => this.handleClick(event), { capture: true, signal });
+    this.addEventListener("toggle", (event) => this.handleMenuToggle(event), {
+      capture: true,
+      signal,
+    });
+    document.addEventListener("htmx:beforeRequest", (event) => this.handleBeforeRequest(event), {
+      signal,
+    });
+    document.addEventListener("htmx:beforeSwap", (event) => this.handleBeforeSwap(event), {
+      signal,
+    });
+    document.addEventListener("htmx:afterSwap", (event) => this.handleAfterSwap(event), { signal });
   }
   disconnectedCallback() {
     this.#events?.abort();
@@ -42,31 +45,31 @@ class WatchlistReorder extends HTMLElement {
   get recovery() {
     return document.getElementById("reorder-recovery");
   }
-  handlePointerStart(event) {
-    if (this.#sortableReady || this.blocked()) return;
-    if (!(event.target instanceof Element) || !event.target.closest(".reorder-handle")) return;
-    this.initializeGroups();
+  handlePointerStart({ target }) {
+    if (
+      !this.#sortableReady &&
+      !this.blocked() &&
+      target instanceof Element &&
+      target.closest(".reorder-handle")
+    ) {
+      WatchlistReorderGroups.initialize(this);
+      this.#sortableReady = true;
+    }
   }
   handleClick(event) {
-    if (this.isBusy()) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
-    if (
+    const blockTrigger =
       this.phase === REORDER_PHASE.dragging &&
       event.target instanceof Element &&
-      event.target.closest("[data-item-actions-trigger]")
-    ) {
+      event.target.closest("[data-item-actions-trigger]");
+    if (this.isBusy() || blockTrigger) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   }
-  handleMenuToggle(event) {
-    const menu = event.target;
-    if (!(menu instanceof Element) || !menu.matches(".item-actions-menu")) return;
-    if (event.newState === "open") this.#openMenu = menu;
-    else if (this.#openMenu === menu) this.#openMenu = null;
+  handleMenuToggle({ target, newState }) {
+    if (!(target instanceof Element) || !target.matches(".item-actions-menu")) return;
+    if (newState === "open") this.#openMenu = target;
+    else if (this.#openMenu === target) this.#openMenu = null;
   }
   isBusy() {
     return this.phase === REORDER_PHASE.saving || this.getAttribute("aria-busy") === "true";
@@ -75,26 +78,20 @@ class WatchlistReorder extends HTMLElement {
     const source = event.detail?.elt ?? event.detail?.requestConfig?.elt;
     if (source === this || source === this.recovery) {
       this.pendingXhr = event.detail?.xhr;
-      return;
-    }
-    if (this.blocked() && source instanceof Node && this.contains(source)) {
+    } else if (this.blocked() && source instanceof Node && this.contains(source)) {
       event.preventDefault();
     }
   }
   handleBeforeSwap(event) {
     if (!this.swapAffectsTimeline(event)) return;
-    if (this.isOwnRequest(event)) {
-      this.destroyGroups();
-      return;
-    }
-    if (this.blocked()) event.preventDefault();
-    else this.destroyGroups();
+    if (this.isOwnRequest(event) || !this.blocked()) this.destroyGroups();
+    else event.preventDefault();
   }
   handleAfterSwap(event) {
     if (this.swapAffectsTimeline(event)) this.#openMenu = null;
   }
-  swapAffectsTimeline(event) {
-    const target = event.detail?.target;
+  swapAffectsTimeline({ detail }) {
+    const target = detail?.target;
     return Boolean(target && (target === this || this.contains(target) || target.contains(this)));
   }
   blocked() {
@@ -110,13 +107,11 @@ class WatchlistReorder extends HTMLElement {
       this.#openMenu = null;
     }
   }
-  isOwnRequest(event) {
+  isOwnRequest({ detail }) {
     const source =
-      event.detail?.requestConfig?.elt ??
-      (event.detail?.xhr && event.detail.xhr === this.pendingXhr ? this.pendingSource : null);
-    return (
-      Boolean(source) && [this, this.recovery].includes(source) && event.detail?.target === this
-    );
+      detail?.requestConfig?.elt ??
+      (detail?.xhr && detail.xhr === this.pendingXhr ? this.pendingSource : null);
+    return Boolean(source) && [this, this.recovery].includes(source) && detail?.target === this;
   }
   announce(message) {
     const status = this.querySelector("#reorder-status");
@@ -168,10 +163,6 @@ class WatchlistReorder extends HTMLElement {
     this.state?.delete("busy");
     if (this.#sortableReady) WatchlistReorderGroups.setDisabled(this, false);
     this.removeAttribute("aria-busy");
-  }
-  initializeGroups() {
-    WatchlistReorderGroups.initialize(this);
-    this.#sortableReady = true;
   }
   destroyGroups() {
     if (!this.#sortableReady) return;

@@ -8,25 +8,8 @@
     {% for hit in view.hits %}
     <article class="search-hit">
       <form class="search-hit-open">
-        <input type="hidden" name="provider" value="{{ hit.provider }}" />
-        <input type="hidden" name="providerId" value="{{ hit.provider_id }}" />
-        <input type="hidden" name="mediaType" value="{{ hit.media_type }}" />
-        <input type="hidden" name="title" value="{{ hit.title }}" />
-        <input type="hidden" name="year" value="{{ hit.year }}" />
-        <input type="hidden" name="overview" value="{{ hit.overview }}" />
-        <input type="hidden" name="poster" value="{{ hit.poster }}" />
-        <input type="hidden" name="backdrop" value="{{ hit.backdrop }}" />
-        <input type="hidden" name="releaseDate" value="{{ hit.release_date }}" />
-        <input type="hidden" name="rating" value="{{ hit.rating_label }}" />
-        <button
-          type="button"
-          class="search-hit-button"
-          hx-get="/search/detail"
-          hx-include="closest form, #search-preferred-watchlist"
-          hx-target="#search-dialog"
-          hx-swap="innerHTML"
-          hx-sync="#search-dialog:replace"
-        >
+        <input type="hidden" name="provider" value="{{ hit.provider }}" /><input type="hidden" name="providerId" value="{{ hit.provider_id }}" /><input type="hidden" name="mediaType" value="{{ hit.media_type }}" /><input type="hidden" name="title" value="{{ hit.title }}" /><input type="hidden" name="year" value="{{ hit.year }}" /><input type="hidden" name="overview" value="{{ hit.overview }}" /><input type="hidden" name="poster" value="{{ hit.poster }}" /><input type="hidden" name="backdrop" value="{{ hit.backdrop }}" /><input type="hidden" name="releaseDate" value="{{ hit.release_date }}" /><input type="hidden" name="rating" value="{{ hit.rating_label }}" />
+        <button type="button" class="search-hit-button" hx-get="/search/detail" hx-include="closest form, #search-preferred-watchlist" hx-target="#search-dialog" hx-swap="innerHTML" hx-sync="#search-dialog:replace">
           <span class="search-poster">
             {% if hit.has_poster %}
             <img src="{{ hit.poster }}" alt="" width="500" height="750" loading="lazy" />
@@ -34,11 +17,7 @@
             <span class="search-poster-empty">No poster</span>
             {% endif %} {% if hit.has_rating %}
             <span class="search-rating" data-high="{{ hit.high_rating }}">
-              {% if hit.high_rating %}
-              <svg class="search-rating-star" aria-hidden="true" width="12" height="12">
-                <use href="#janus-icon-star"></use>
-              </svg>
-              {% endif %}
+              {% if hit.high_rating %}<svg class="search-rating-star" aria-hidden="true" width="12" height="12"><use href="#janus-icon-star"></use></svg>{% endif %}
               <span>{{ hit.rating_label }}</span>
             </span>
             {% endif %}
@@ -55,64 +34,22 @@
       </form>
       {% if view.active_watchlist.is_some() %}
       <form class="search-quick-add" method="post" action="/search/add">
-        <input type="hidden" name="provider" value="{{ hit.provider }}" />
-        <input type="hidden" name="providerId" value="{{ hit.provider_id }}" />
-        <input type="hidden" name="mediaType" value="{{ hit.media_type }}" />
-        <input type="hidden" name="title" value="{{ hit.title }}" />
-        <input type="hidden" name="releaseDate" value="{{ hit.release_date }}" />
-        <input type="hidden" name="insertionPosition" value="end" />
-        <input type="hidden" name="quickAdd" value="true" />
-        <button
-          type="button"
-          class="search-quick-add-button"
-          aria-label="Quick add {{ hit.title }}"
-          hx-post="/search/add"
-          hx-include="closest form, #search-quick-watchlist-id"
-          hx-swap="none"
-          hx-disabled-elt="this"
-          hx-indicator="this"
-        >
-          <svg aria-hidden="true" width="16" height="16">
-            <use href="#janus-icon-plus"></use>
-          </svg>
+        <input type="hidden" name="provider" value="{{ hit.provider }}" /><input type="hidden" name="providerId" value="{{ hit.provider_id }}" /><input type="hidden" name="mediaType" value="{{ hit.media_type }}" /><input type="hidden" name="title" value="{{ hit.title }}" /><input type="hidden" name="releaseDate" value="{{ hit.release_date }}" /><input type="hidden" name="insertionPosition" value="end" /><input type="hidden" name="quickAdd" value="true" />
+        <button type="button" class="search-quick-add-button" aria-label="Quick add {{ hit.title }}" hx-post="/search/add" hx-include="closest form, #search-quick-watchlist-id" hx-swap="none" hx-disabled-elt="this" hx-indicator="this">
+          <svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg>
         </button>
       </form>
       {% endif %}
     </article>
     {% endfor %} {% if view.has_next %}
-    <div
-      id="search-more"
-      class="search-more"
-      hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}"
-      hx-include="#search-active-watchlist"
-      hx-trigger="revealed"
-      hx-target="this"
-      hx-swap="outerHTML"
-      hx-select=".search-hit, #search-more, #search-end"
-      hx-sync="#search-results:abort"
-      role="status"
-      aria-label="Loading more results"
-    >
+    <div id="search-more" class="search-more" hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}" hx-include="#search-active-watchlist" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-select=".search-hit, #search-more, #search-end" hx-sync="#search-results:abort" role="status" aria-label="Loading more results">
       <span class="htmx-indicator">Loading more...</span>
     </div>
     {% else %}
     <div id="search-end" class="search-end">
       <p class="search-status">Can't find what you're looking for?</p>
-      <button
-        type="button"
-        class="search-custom-button search-custom-button-compact"
-        commandfor="custom-item-dialog"
-        command="show-modal"
-        data-custom-item-open
-        hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}"
-        hx-include="#search-preferred-watchlist"
-        hx-target="#custom-item-form"
-        hx-swap="outerHTML"
-        hx-sync="#custom-item-dialog:replace"
-      >
-        <svg aria-hidden="true" width="16" height="16">
-          <use href="#janus-icon-plus"></use>
-        </svg>
+      <button type="button" class="search-custom-button search-custom-button-compact" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace">
+        <svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg>
         Create Custom Item
       </button>
     </div>
@@ -120,21 +57,8 @@
   </div>
   {% else %}
   <div id="search-end" class="search-empty-actions">
-    <button
-      type="button"
-      class="search-custom-button"
-      commandfor="custom-item-dialog"
-      command="show-modal"
-      data-custom-item-open
-      hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}"
-      hx-include="#search-preferred-watchlist"
-      hx-target="#custom-item-form"
-      hx-swap="outerHTML"
-      hx-sync="#custom-item-dialog:replace"
-    >
-      <svg aria-hidden="true" width="16" height="16">
-        <use href="#janus-icon-plus"></use>
-      </svg>
+    <button type="button" class="search-custom-button" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace">
+      <svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg>
       Create Custom Item
     </button>
   </div>

@@ -1,18 +1,4 @@
-<dialog
-  id="watchlist-merge-dialog"
-  class="dialog"
-  closedby="any"
-  aria-labelledby="watchlist-merge-title"
-  data-watchlist-merge-dialog
->
-  <form
-    id="watchlist-merge-loader"
-    hidden
-    method="get"
-    action="/watchlists/merge"
-    hx-get="/watchlists/merge"
-    hx-target="#watchlist-merge-form"
-    hx-swap="outerHTML"
-  ></form>
+<dialog id="watchlist-merge-dialog" class="dialog" closedby="any" aria-labelledby="watchlist-merge-title" data-watchlist-merge-dialog>
+  <form id="watchlist-merge-loader" hidden method="get" action="/watchlists/merge" hx-get="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML"></form>
   {% include "watchlist-merge-shell.html" %}
 </dialog>

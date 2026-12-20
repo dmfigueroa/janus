@@ -2,16 +2,6 @@
   <span class="watchlist-progress-count">{{view.watched_label()}}/{{view.total_label()}} Watched</span>
   <span class="watchlist-progress-percent">{{view.progress}}% Complete</span>
 </div>
-<div
-  class="progress-track"
-  role="progressbar"
-  aria-label="Watchlist progress"
-  aria-valuenow="{{view.progress}}"
-  aria-valuemin="0"
-  aria-valuemax="100"
->
-  <div
-    class="progress-fill{% if view.complete() %} complete{% endif %}"
-    style="--progress: {{view.progress_ratio()}}"
-  ></div>
+<div class="progress-track" role="progressbar" aria-label="Watchlist progress" aria-valuenow="{{view.progress}}" aria-valuemin="0" aria-valuemax="100">
+  <div class="progress-fill{% if view.complete() %} complete{% endif %}" style="--progress: {{view.progress_ratio()}}"></div>
 </div>

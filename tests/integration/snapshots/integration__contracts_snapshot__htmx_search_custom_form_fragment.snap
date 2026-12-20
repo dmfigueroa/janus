@@ -2,150 +2,63 @@
 source: tests/integration/contracts_snapshot.rs
 expression: html
 ---
-<form
-  id="custom-item-form"
-  class="dialog-form custom-item-form"
-  method="post"
-  action="/search/custom"
-  hx-post="/search/custom"
-  hx-target="#custom-item-form"
-  hx-swap="outerHTML"
-  hx-disabled-elt="#custom-item-form input:not([disabled]), #custom-item-form button:not([disabled]), #custom-item-form select:not([disabled]), #custom-item-form textarea:not([disabled])"
-  hx-indicator="#custom-item-pending"
->
+<form id="custom-item-form" class="dialog-form custom-item-form" method="post" action="/search/custom" hx-post="/search/custom" hx-target="#custom-item-form" hx-swap="outerHTML" hx-disabled-elt="#custom-item-form input:not([disabled]), #custom-item-form button:not([disabled]), #custom-item-form select:not([disabled]), #custom-item-form textarea:not([disabled])" hx-indicator="#custom-item-pending">
   <input type="hidden" name="providerId" value="custom-[uuid]" />
   <fieldset class="dialog-fields">
     <legend class="visually-hidden">Add custom item</legend>
     <div class="form-field">
       <label for="custom-item-title">Title</label>
-      <input
-        id="custom-item-title"
-        name="title"
-        type="text"
-        value=""
-        maxlength="250"
-        placeholder="e.g. My Favorite obscure movie"
-        autocomplete="off"
-        required
-        pattern=".*\S.*"
-autofocus
-
-/>
+      <input id="custom-item-title" name="title" type="text" value="" maxlength="250" placeholder="e.g. My Favorite obscure movie" autocomplete="off" required pattern=".*\S.*" autofocus  />
       <p id="custom-item-title-error" class="form-error" role="alert"></p>
     </div>
     <div class="custom-item-row">
       <div class="form-field">
         <label for="custom-item-type">Type</label>
         <select id="custom-item-type" name="mediaType">
-          <option value="movie" selected>
-            Movie
-          </option>
-          <option value="book" >
-            Book
-          </option>
-          <option value="game" >
-            Game
-          </option>
-          <option value="comic" >
-            Comic
-          </option>
+          <option value="movie" selected>Movie</option>
+          <option value="book" >Book</option>
+          <option value="game" >Game</option>
+          <option value="comic" >Comic</option>
         </select>
       </div>
       <div class="form-field">
         <label for="custom-item-year">Year (Optional)</label>
-        <input
-          id="custom-item-year"
-          name="year"
-          type="text"
-          value=""
-          placeholder="YYYY"
-          inputmode="numeric"
-          autocomplete="off"
-
-/>
+        <input id="custom-item-year" name="year" type="text" value="" placeholder="YYYY" inputmode="numeric" autocomplete="off"  />
         <p id="custom-item-year-error" class="form-error" role="alert"></p>
       </div>
     </div>
     <div class="form-field">
       <label for="custom-item-overview">Description (Optional)</label>
-      <textarea
-        id="custom-item-overview"
-        name="overview"
-        maxlength="2000"
-        placeholder="Brief description..."
-        rows="3"
-      ></textarea>
+      <textarea id="custom-item-overview" name="overview" maxlength="2000" placeholder="Brief description..." rows="3"></textarea>
     </div>
 
 
 <details class="search-watchlist-picker">
       <summary class="search-watchlist-summary">
         <span class="search-target-label">
-          <span class="search-target-default">
-            Adding to <strong dir="auto" data-search-target-name>ΟΣ</strong>
-          </span>
+          <span class="search-target-default">Adding to <strong dir="auto" data-search-target-name>ΟΣ</strong></span>
           <span class="search-target-changed">Different watchlist selected</span>
           <span class="search-target-none">Choose a watchlist</span>
         </span>
         <span class="search-target-toggle">
           <span class="is-closed">Change</span>
           <span class="is-open">Done</span>
-          <svg class="search-target-chevron" aria-hidden="true" width="14" height="14">
-            <use href="#janus-icon-chevron-down"></use>
-          </svg>
+          <svg class="search-target-chevron" aria-hidden="true" width="14" height="14"><use href="#janus-icon-chevron-down"></use></svg>
         </span>
       </summary>
       <div class="search-watchlist">
-        <label class="visually-hidden" id="custom-watchlist-field-label" for="custom-watchlist-input"
-          >Watchlist</label
+        <label class="visually-hidden" id="custom-watchlist-field-label" for="custom-watchlist-input">Watchlist</label
         >
-        <input
-          id="custom-watchlist-input"
-          type="search"
-          name="q"
-          form="custom-watchlist-filter"
-          autocomplete="off"
-          spellcheck="false"
-          enterkeyhint="search"
-          placeholder="Search watchlists..."
-          value=""
-          hx-get="/search/watchlists?scope=custom&amp;anticipatedId=42"
-          hx-trigger="input changed delay:150ms, search"
-          hx-target="#custom-watchlist-options"
-          hx-swap="outerHTML"
-          hx-include="#custom-item-form input[name='watchlistId']:checked"
-          hx-sync="#custom-watchlist-options:abort"
-        />
-<div
-  id="custom-watchlist-options"
-  class="search-watchlist-options"
-  role="radiogroup"
-  aria-labelledby="custom-watchlist-field-label"
->
+        <input id="custom-watchlist-input" type="search" name="q" form="custom-watchlist-filter" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Search watchlists..." value="" hx-get="/search/watchlists?scope=custom&amp;anticipatedId=42" hx-trigger="input changed delay:150ms, search" hx-target="#custom-watchlist-options" hx-swap="outerHTML" hx-include="#custom-item-form input[name='watchlistId']:checked" hx-sync="#custom-watchlist-options:abort" />
+<div id="custom-watchlist-options" class="search-watchlist-options" role="radiogroup" aria-labelledby="custom-watchlist-field-label">
  
 <label class="search-watchlist-option">
-    <input
-      type="radio"
-      name="watchlistId"
-      value="42"
-      data-order="release"
-data-anticipated
-required
-checked
-/>
+    <input type="radio" name="watchlistId" value="42" data-order="release" data-anticipated required checked />
     <span>ΟΣ</span>
   </label>
 
 <label class="search-watchlist-option">
-    <input
-      type="radio"
-      name="watchlistId"
-      value="41"
-      data-order="custom"
-
-required
-
-/>
+    <input type="radio" name="watchlistId" value="41" data-order="custom"  required  />
     <span>Café 東京 &#60;collection&#62;</span>
   </label>
  
@@ -155,41 +68,15 @@ required
 
 <fieldset id="custom-item-insertion" class="custom-item-insertion">
       <legend>Insert in custom order</legend>
-      <label>
-        <input
-          type="radio"
-          name="insertionPosition"
-          value="beginning"
-
-/>
-        Beginning
-      </label>
-      <label>
-        <input
-          type="radio"
-          name="insertionPosition"
-          value="end"
-checked
-/>
-        End
-      </label>
+      <label><input type="radio" name="insertionPosition" value="beginning"  /> Beginning</label>
+      <label><input type="radio" name="insertionPosition" value="end" checked /> End</label>
     </fieldset>
 
 </fieldset>
   <p id="custom-item-form-error" class="form-error" role="alert"></p>
   <footer class="dialog-footer">
     <span id="custom-item-pending" class="htmx-indicator" role="status">Adding…</span>
-    <button
-      type="button"
-      class="button-secondary"
-      commandfor="custom-item-dialog"
-      command="request-close"
-      data-custom-item-dialog-close
-    >
-      Cancel
-    </button>
-    <button type="submit" class="button-primary" >
-      Add item
-    </button>
+    <button type="button" class="button-secondary" commandfor="custom-item-dialog" command="request-close" data-custom-item-dialog-close>Cancel</button>
+    <button type="submit" class="button-primary" >Add item</button>
   </footer>
 </form>

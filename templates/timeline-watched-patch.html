@@ -54,14 +54,6 @@
 {% for row in view.focus_picks %}
   {% include "watchlist-queue-pick.html" %}
 {% endfor %}
-<div
-  id="watchlist-progress"
-  class="watchlist-progress"
-  data-watched="{{view.watched}}"
-  data-total="{{view.total}}"
-  hx-swap-oob="outerHTML"
->
-  {% include "watchlist-progress.html" %}
-</div>
+<div id="watchlist-progress" class="watchlist-progress" data-watched="{{view.watched}}" data-total="{{view.total}}" hx-swap-oob="outerHTML">{% include "watchlist-progress.html" %}</div>
 {% let queue_focus_oob = true %}
 {% include "watchlist-queue-focus.html" %}

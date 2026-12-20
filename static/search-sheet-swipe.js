@@ -5,15 +5,10 @@ const DISMISS_VELOCITY = 0.11;
 const DISMISS_DISTANCE_RATIO = 0.25;
 const MAX_DISMISS_DISTANCE = 120;
 const IGNORED_TARGET = 'input, textarea, select, [role="radiogroup"], button';
-const HANDLE_SELECTOR = "[data-sheet-swipe-handle]";
+const SWIPE_PHASE = { idle: "idle", tracking: "tracking", dragging: "dragging" };
 
-function isMobileSheet() {
-  return !window.matchMedia("(min-width: 48rem)").matches;
-}
-
-function dampedOffset(deltaY) {
-  return deltaY >= 0 ? deltaY : -Math.pow(-deltaY, 0.65);
-}
+const isMobileSheet = () => !window.matchMedia("(min-width: 48rem)").matches;
+const dampedOffset = (deltaY) => (deltaY >= 0 ? deltaY : -Math.pow(-deltaY, 0.65));
 
 function shouldDismiss(dialog, deltaY, elapsedMs) {
   if (deltaY <= 0) return false;
@@ -22,26 +17,19 @@ function shouldDismiss(dialog, deltaY, elapsedMs) {
 }
 
 function syncSwipeSurface(dialog) {
-  if (!isMobileSheet()) {
-    dialog.removeAttribute("data-swipe-surface");
-    return;
-  }
-  if (dialog.scrollTop > 0) {
-    dialog.dataset.swipeSurface = "scrolled";
-    return;
-  }
-  dialog.dataset.swipeSurface = dialog.scrollHeight > dialog.clientHeight ? "top" : "full";
+  if (!isMobileSheet()) return void dialog.removeAttribute("data-swipe-surface");
+  if (dialog.scrollTop > 0) dialog.dataset.swipeSurface = "scrolled";
+  else dialog.dataset.swipeSurface = dialog.scrollHeight > dialog.clientHeight ? "top" : "full";
 }
 
-function isSwipeHandle(target) {
-  return target instanceof Element && Boolean(target.closest(HANDLE_SELECTOR));
-}
+const targetClosest = (target, selector) =>
+  target instanceof Element ? target.closest(selector) : null;
 
-function canStartSwipe(dialog, event) {
-  if (!dialog.open || !isMobileSheet()) return false;
-  if (event.pointerType === "mouse" || dialog.querySelector(".htmx-request")) return false;
-  if (!isSwipeHandle(event.target) && dialog.scrollTop > 0) return false;
-  return !(event.target instanceof Element && event.target.closest(IGNORED_TARGET));
+function canStartSwipe(dialog, { pointerType, target }) {
+  if (!dialog.open || !isMobileSheet() || pointerType === "mouse") return false;
+  if (dialog.querySelector(".htmx-request")) return false;
+  if (!targetClosest(target, "[data-sheet-swipe-handle]") && dialog.scrollTop > 0) return false;
+  return !targetClosest(target, IGNORED_TARGET);
 }
 
 function closeDialog(dialog) {
@@ -50,19 +38,6 @@ function closeDialog(dialog) {
   dialog.style.transform = "";
   if (typeof dialog.requestClose === "function") dialog.requestClose();
   else dialog.close();
-}
-
-const SWIPE_PHASE = { idle: "idle", tracking: "tracking", dragging: "dragging" };
-
-function createDragState(dialog) {
-  return {
-    dialog,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    startTime: 0,
-    phase: SWIPE_PHASE.idle,
-  };
 }
 
 function resetDrag(state) {
@@ -86,12 +61,12 @@ function beginDragIfPulledDown(state, deltaX, deltaY) {
   return true;
 }
 
-function handlePointerMove(state, event) {
-  if (event.pointerId !== state.pointerId) return;
-  const deltaY = event.clientY - state.startY;
+function handlePointerMove(state, { pointerId, clientX, clientY }) {
+  if (pointerId !== state.pointerId) return;
+  const deltaY = clientY - state.startY;
   if (
     state.phase !== SWIPE_PHASE.dragging &&
-    !beginDragIfPulledDown(state, event.clientX - state.startX, deltaY)
+    !beginDragIfPulledDown(state, clientX - state.startX, deltaY)
   ) {
     return;
   }
@@ -103,60 +78,54 @@ function finishSwipe(state, deltaY, cancelled) {
   const elapsed = Date.now() - state.startTime;
   resetDrag(state);
   if (!wasDragging) return;
-  if (!cancelled && shouldDismiss(state.dialog, deltaY, elapsed)) {
-    closeDialog(state.dialog);
-    return;
-  }
-  state.dialog.style.transform = "";
-}
-
-function observeDialogOpen(dialog, signal) {
-  if (typeof MutationObserver !== "function") return;
-  const observer = new MutationObserver(() => syncSwipeSurface(dialog));
-  observer.observe(dialog, { attributes: true, attributeFilter: ["open"] });
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  if (!cancelled && shouldDismiss(state.dialog, deltaY, elapsed)) closeDialog(state.dialog);
+  else state.dialog.style.transform = "";
 }
 
 function bindSheetSwipe(dialog) {
-  if (dialog.dataset.sheetSwipeBound === "true") {
-    syncSwipeSurface(dialog);
-    return;
-  }
+  if (dialog.dataset.sheetSwipeBound === "true") return void syncSwipeSurface(dialog);
   dialog.dataset.sheetSwipeBound = "true";
 
-  const state = createDragState(dialog);
+  const state = {
+    dialog,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    phase: SWIPE_PHASE.idle,
+  };
   const { signal } = createPageController();
-
-  observeDialogOpen(dialog, signal);
+  if (typeof MutationObserver === "function") {
+    const observer = new MutationObserver(() => syncSwipeSurface(dialog));
+    observer.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  }
   syncSwipeSurface(dialog);
 
   dialog.addEventListener(
     "pointerdown",
     (event) => {
       if (state.pointerId !== null || !canStartSwipe(dialog, event)) return;
-      state.pointerId = event.pointerId;
-      state.startX = event.clientX;
-      state.startY = event.clientY;
-      state.startTime = Date.now();
-      state.phase = SWIPE_PHASE.tracking;
+      Object.assign(state, {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startTime: Date.now(),
+        phase: SWIPE_PHASE.tracking,
+      });
     },
     { signal },
   );
   dialog.addEventListener("pointermove", (event) => handlePointerMove(state, event), { signal });
   dialog.addEventListener(
     "pointerup",
-    (event) => {
-      if (event.pointerId === state.pointerId) {
-        finishSwipe(state, event.clientY - state.startY, false);
-      }
-    },
+    ({ pointerId, clientY }) =>
+      pointerId === state.pointerId && finishSwipe(state, clientY - state.startY, false),
     { signal },
   );
   dialog.addEventListener(
     "pointercancel",
-    (event) => {
-      if (event.pointerId === state.pointerId) finishSwipe(state, 0, true);
-    },
+    ({ pointerId }) => pointerId === state.pointerId && finishSwipe(state, 0, true),
     { signal },
   );
   dialog.addEventListener("scroll", () => syncSwipeSurface(dialog), { passive: true, signal });
@@ -180,6 +149,5 @@ function attachIfPresent() {
 }
 
 attachIfPresent();
-
-const swapEvents = createPageController();
-document.addEventListener("htmx:afterSwap", attachIfPresent, { signal: swapEvents.signal });
+const { signal } = createPageController();
+document.addEventListener("htmx:afterSwap", attachIfPresent, { signal });

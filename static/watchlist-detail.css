@@ -7,29 +7,18 @@
   padding-inline: max(1rem, env(safe-area-inset-left, 0rem))
     max(1rem, env(safe-area-inset-right, 0rem));
 }
-
-@media (min-width: 48rem) {
-  .watchlist {
-    padding-inline: max(2rem, env(safe-area-inset-left, 0rem))
-      max(2rem, env(safe-area-inset-right, 0rem));
-  }
-}
-
 .watchlist-header {
   margin: 0;
 }
-
 .watchlist-title {
   display: flex;
   align-items: flex-start;
   gap: var(--size-2);
   min-width: 0;
 }
-
 .watchlist-title .badge {
   margin-top: var(--size-1);
 }
-
 .watchlist-description {
   margin: var(--size-2) 0 0;
   font-size: var(--font-size-sm);
@@ -38,30 +27,22 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
-
 .watchlist-description-disclosure {
   margin-top: var(--size-2);
 }
-
 .watchlist-description-summary {
   display: block;
   list-style: none;
   cursor: pointer;
   transition: opacity var(--motion-duration-fast) var(--ease-out);
 }
-
 .watchlist-description-summary:active {
   opacity: var(--opacity-muted);
 }
-
-.watchlist-description-summary::-webkit-details-marker {
-  display: none;
-}
-
-.watchlist-description-summary .watchlist-description {
+.watchlist-description-summary .watchlist-description,
+.watchlist-description.is-expanded {
   margin-top: 0;
 }
-
 .watchlist-description.is-clamped {
   display: -webkit-box;
   overflow: hidden;
@@ -69,7 +50,6 @@
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
-
 .watchlist-description-toggle {
   display: inline-block;
   margin-top: var(--size-1);
@@ -77,25 +57,18 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
 }
-
 .watchlist-description-toggle.is-less,
 .watchlist-description-disclosure[open] .watchlist-description.is-clamped,
 .watchlist-description-disclosure[open] .watchlist-description-toggle.is-more {
   display: none;
 }
-
 .watchlist-description-disclosure[open] .watchlist-description-toggle.is-less {
   display: inline-block;
-}
-
-.watchlist-description.is-expanded {
-  margin-top: 0;
 }
 
 .watchlist-progress {
   margin-top: var(--size-3);
 }
-
 .watchlist-progress-labels {
   display: flex;
   flex-wrap: wrap;
@@ -106,16 +79,13 @@
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
-
 .watchlist-progress-count {
   color: var(--accent-fg);
   font-weight: var(--font-weight-bold);
 }
-
 .watchlist-progress-percent {
   color: var(--fg-muted);
 }
-
 .progress-track {
   height: var(--size-2);
   margin-top: var(--size-2);
@@ -123,7 +93,6 @@
   border-radius: var(--radius-round);
   background: var(--bg-subtle);
 }
-
 .progress-fill {
   width: 100%;
   height: 100%;
@@ -135,11 +104,9 @@
     transform var(--duration-motion) var(--ease-out),
     background-color var(--duration-motion) var(--ease-out);
 }
-
 [dir="rtl"] .progress-fill {
   transform-origin: right;
 }
-
 .progress-fill.complete {
   background: var(--green);
 }
@@ -157,15 +124,6 @@
   background: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
   backdrop-filter: blur(0.75rem);
 }
-
-@media (min-width: 30rem) {
-  .watchlist-toolbar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
 .item-search {
   position: relative;
   display: flex;
@@ -174,11 +132,9 @@
   min-width: 0;
   max-width: var(--measure-search);
 }
-
 .item-search .search-icon {
   inset-inline-start: 0.625rem;
 }
-
 .item-search input[type="search"] {
   width: 100%;
   min-width: 0;
@@ -190,11 +146,8 @@
   background: transparent;
   font-size: var(--font-size-sm);
   line-height: var(--size-4);
-  transition:
-    border-color var(--motion-duration) var(--ease-out),
-    background-color var(--motion-duration) var(--ease-out);
+  transition: var(--t-field);
 }
-
 .filter-toggle {
   display: inline-flex;
   align-items: center;
@@ -206,7 +159,6 @@
   border-radius: var(--radius-field);
   background: color-mix(in srgb, var(--bg-subtle) 30%, transparent);
 }
-
 .filter-button {
   position: relative;
   display: inline-flex;
@@ -222,29 +174,15 @@
   font-weight: var(--font-weight-medium);
   line-height: var(--size-4);
   cursor: pointer;
-  transition:
-    transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) ease;
+  transition: var(--t-press-bg);
 }
-
 .filter-button:has(input:focus-visible) {
   outline: var(--border-size-2) solid var(--accent);
   outline-offset: var(--border-size-2);
 }
-
 .filter-button:has(input:checked) {
   background: var(--accent-strong);
   color: var(--fg-on-accent);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .filter-button:hover {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-  }
-
-  .filter-button:has(input:checked):hover {
-    background: color-mix(in srgb, var(--accent-strong) 90%, #000000);
-  }
 }
 
 .watchlist-actions {
@@ -255,7 +193,6 @@
   margin-inline-start: auto;
   flex-shrink: 0;
 }
-
 .watchlist-add-link {
   display: inline-flex;
   align-items: center;
@@ -269,21 +206,12 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
-  transition:
-    transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) ease;
+  transition: var(--t-press-bg);
 }
-
-.watchlist-add-link:active {
+.watchlist-add-link:active,
+.watchlist button:active:not(:disabled, .reorder-handle, .queue-pick) {
   transform: scale(var(--press-scale));
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .watchlist-add-link:hover {
-    background: var(--bg-subtle);
-  }
-}
-
 .timeline-empty {
   display: grid;
   justify-items: center;
@@ -292,11 +220,9 @@
   color: var(--fg-muted);
   text-align: center;
 }
-
 .timeline-empty p {
   margin: 0;
 }
-
 .timeline-empty-action {
   display: inline-flex;
   align-items: center;
@@ -310,7 +236,6 @@
   font-weight: var(--font-weight-medium);
   text-decoration: none;
 }
-
 button.watchlist-actions-trigger {
   display: inline-grid;
   place-items: center;
@@ -321,88 +246,21 @@ button.watchlist-actions-trigger {
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--fg-default);
-  transition:
-    transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) ease;
+  transition: var(--t-press-bg);
 }
-
 .watchlist-actions-menu {
   min-width: var(--measure-header-menu);
-  max-width: min(var(--measure-menu-max), calc(100vw - var(--size-7)));
   padding: var(--size-2);
-  border: var(--border-size-1) solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--bg-surface);
-  color: var(--fg-default);
-  box-shadow: var(--shadow-lg);
-  transform-origin: top right;
-  opacity: 0;
-  transition-property: opacity, display, overlay;
-  transition-duration: var(--motion-duration-popover-exit);
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
 }
-
-.watchlist-actions-menu:popover-open {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-1);
-  opacity: 1;
-  transition-duration: var(--motion-duration);
-
-  @starting-style {
-    opacity: 0;
-  }
-}
-
-[dir="rtl"] .watchlist-actions-menu {
-  transform-origin: top left;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .watchlist-actions-menu {
-    transform: scale(var(--popover-scale));
-    transition-property: opacity, transform, display, overlay;
-  }
-
-  .watchlist-actions-menu:popover-open {
-    transform: scale(1);
-
-    @starting-style {
-      opacity: 0;
-      transform: scale(var(--popover-scale));
-    }
-  }
-}
-
 @supports (position-area: block-end) {
   .watchlist-actions-menu {
-    inset: auto;
     margin: var(--enter-offset) 0;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks:
-      flip-block,
-      flip-inline,
-      flip-block flip-inline;
   }
 }
-
 .watchlist button {
   cursor: pointer;
 }
-
-@media (hover: hover) and (pointer: fine) {
-  button.watchlist-actions-trigger:hover,
-  button.item-actions-trigger:hover,
-  button.item-action-button:hover {
-    background: var(--bg-subtle);
-  }
-}
-
-.watchlist button:active:not(:disabled, .reorder-handle, .queue-pick) {
-  transform: scale(var(--press-scale));
-}
-
 .watchlist h1 {
   flex: 1;
   min-width: 0;
@@ -413,14 +271,6 @@ button.watchlist-actions-trigger {
   line-height: var(--font-lineheight-3);
   overflow-wrap: anywhere;
 }
-
-@media (min-width: 48rem) {
-  .watchlist h1 {
-    font-size: var(--font-size-display);
-    line-height: var(--size-7);
-  }
-}
-
 .timeline {
   position: relative;
   min-inline-size: 0;
@@ -440,12 +290,10 @@ button.watchlist-actions-trigger {
     white-space: nowrap;
     pointer-events: none;
   }
-
   .timeline-year {
     padding-block: var(--size-1);
     margin-block-start: var(--size-2);
   }
-
   article {
     position: relative;
     z-index: 1;
@@ -458,21 +306,17 @@ button.watchlist-actions-trigger {
     border-radius: var(--radius-control);
     transition: opacity var(--motion-duration) var(--ease-out);
   }
-
   .timeline-year-group.is-deferred {
     content-visibility: auto;
     contain-intrinsic-block-size: auto calc(var(--size-9) * var(--group-rows, 6));
   }
-
   article.is-deferred {
     content-visibility: auto;
     contain-intrinsic-block-size: auto var(--size-9);
   }
-
   article.is-watched {
     opacity: var(--opacity-muted);
   }
-
   h2 {
     display: inline-flex;
     align-items: center;
@@ -486,24 +330,20 @@ button.watchlist-actions-trigger {
     font-variant-numeric: tabular-nums;
     background: var(--bg-canvas);
   }
-
   h3,
   article p {
     margin: 0;
   }
-
   h3 {
     font-size: var(--font-size-1);
     font-weight: var(--font-weight-semibold);
     line-height: var(--font-lineheight-3);
   }
-
   .item-parent {
     font-size: var(--font-size-0);
     font-weight: var(--font-weight-medium);
     color: var(--fg-muted);
   }
-
   .item-authors {
     display: -webkit-box;
     overflow: hidden;
@@ -513,7 +353,6 @@ button.watchlist-actions-trigger {
     font-size: var(--font-size-0);
     color: var(--fg-muted);
   }
-
   .item-meta {
     display: flex;
     flex-wrap: wrap;
@@ -524,7 +363,6 @@ button.watchlist-actions-trigger {
     font-variant-numeric: tabular-nums;
     color: var(--fg-muted);
   }
-
   .item-content {
     display: flex;
     flex: 1 1 7rem;
@@ -546,26 +384,13 @@ button.watchlist-actions-trigger {
     font-weight: var(--font-weight-medium);
     cursor: pointer;
     list-style: none;
-    transition: background-color var(--motion-duration) ease;
+    transition: var(--t-bg);
   }
-
-  .watched-run > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .watched-run > summary:hover {
-      background: var(--bg-subtle);
-    }
-  }
-
   .watched-run > summary:active {
     background: var(--bg-subtle);
   }
-
   .watched-run.is-span {
     margin-block: var(--size-2);
-
     > summary {
       display: flex;
       align-items: flex-start;
@@ -573,41 +398,26 @@ button.watchlist-actions-trigger {
       padding: var(--size-2) var(--size-3);
       border: var(--border-size-1) solid var(--border);
       background: color-mix(in srgb, var(--bg-surface) 65%, transparent);
-      transition:
-        background-color var(--motion-duration) var(--ease-out),
-        border-color var(--motion-duration) var(--ease-out);
-
-      @media (hover: hover) and (pointer: fine) {
-        &:hover {
-          background: var(--bg-surface);
-          border-color: color-mix(in srgb, var(--fg-muted) 35%, var(--border));
-        }
-      }
+      transition: var(--t-field);
     }
-
     .watched-run-chevron {
       margin-block-start: var(--size-1);
     }
-
     &[open] > summary {
       background: var(--bg-surface);
       border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
-
       .watched-run-chevron {
         color: var(--accent-fg);
       }
-
       .watched-run-range {
         border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
         color: var(--accent-fg);
       }
-
       .watched-run-bookends {
         display: none;
       }
     }
   }
-
   .watched-run-body {
     display: flex;
     flex: 1 1 auto;
@@ -615,7 +425,6 @@ button.watchlist-actions-trigger {
     flex-direction: column;
     gap: var(--size-1);
   }
-
   .watched-run-header,
   .watched-run-subyear-row {
     display: flex;
@@ -623,7 +432,6 @@ button.watchlist-actions-trigger {
     align-items: center;
     gap: var(--size-2);
   }
-
   .watched-run-range,
   .watched-run-subyear {
     display: inline-flex;
@@ -637,12 +445,10 @@ button.watchlist-actions-trigger {
     font-weight: var(--font-weight-bold);
     font-variant-numeric: tabular-nums;
   }
-
   .watched-run-count {
     color: var(--fg-default);
     font-variant-numeric: tabular-nums;
   }
-
   .watched-run-years,
   .watched-run-subyear-hint,
   .watched-run-bookends {
@@ -650,13 +456,11 @@ button.watchlist-actions-trigger {
     font-size: var(--font-size-0);
     font-variant-numeric: tabular-nums;
   }
-
   .watched-run-bookends {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
   .watched-run-rail {
     display: flex;
     flex-direction: column;
@@ -667,11 +471,9 @@ button.watchlist-actions-trigger {
     border-inline-start: var(--border-size-2) solid
       color-mix(in srgb, var(--accent) 32%, var(--border));
   }
-
   .watched-run-subyear-row:not(:first-child) {
     margin-block-start: var(--size-2);
   }
-
   .watched-run-collapse {
     align-self: flex-start;
     min-height: var(--control-size);
@@ -683,35 +485,21 @@ button.watchlist-actions-trigger {
     color: var(--accent-fg);
     font-size: var(--font-size-0);
     font-weight: var(--font-weight-medium);
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        background: var(--bg-subtle);
-      }
-    }
   }
-
   .watched-run-chevron {
     flex-shrink: 0;
     transition: transform var(--motion-duration) var(--ease-out);
   }
-
   details.watched-run[open] > summary .watched-run-chevron {
     transform: rotate(90deg);
   }
-
-  .watched-run-label.is-expanded {
-    display: none;
-  }
-
+  .watched-run-label.is-expanded,
   details.watched-run[open] > summary .watched-run-label.is-collapsed {
     display: none;
   }
-
   details.watched-run[open] > summary .watched-run-label.is-expanded {
     display: inline;
   }
-
   .watched-run-loading {
     grid-column: 1 / -1;
     margin: 0;
@@ -720,42 +508,35 @@ button.watchlist-actions-trigger {
     font-size: var(--font-size-sm);
   }
 
-  .reorder-handle {
+  .reorder-handle,
+  button.item-actions-trigger {
     display: inline-grid;
     place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg-muted);
+  }
+  .reorder-handle {
     flex-shrink: 0;
     width: var(--size-7);
     height: var(--size-7);
     min-width: var(--size-7);
     min-height: var(--size-7);
-    padding: 0;
-    border: 0;
     border-radius: var(--radius-popover);
-    background: transparent;
-    color: var(--fg-muted);
     cursor: grab;
     touch-action: none;
     transition:
-      background-color var(--motion-duration) ease,
+      var(--t-bg),
       color var(--motion-duration) ease;
   }
-
-  @media (hover: hover) and (pointer: fine) {
-    .reorder-handle:hover {
-      background: var(--bg-subtle);
-      color: var(--fg-default);
-    }
-  }
-
   .reorder-handle:active {
     cursor: grabbing;
   }
-
   .reorder-handle:focus-visible {
     outline: var(--border-size-2) solid currentColor;
     outline-offset: calc(var(--size-1) - var(--border-size-1) / 2);
   }
-
   .item-controls {
     display: flex;
     align-items: center;
@@ -763,7 +544,6 @@ button.watchlist-actions-trigger {
     flex-shrink: 0;
     margin-inline-start: auto;
   }
-
   .item-status {
     position: relative;
     display: inline-grid;
@@ -780,12 +560,10 @@ button.watchlist-actions-trigger {
     font: inherit;
     cursor: pointer;
     transition:
-      transform var(--motion-duration-fast) var(--ease-out),
-      background-color var(--motion-duration) var(--ease-out),
-      border-color var(--motion-duration) var(--ease-out),
+      var(--t-press),
+      var(--t-field),
       color var(--motion-duration) var(--ease-out);
   }
-
   .item-status svg {
     opacity: 0;
     transform: scale(0.85);
@@ -793,102 +571,25 @@ button.watchlist-actions-trigger {
       transform var(--motion-duration) var(--ease-out),
       opacity var(--motion-duration) var(--ease-out);
   }
-
   .item-status.is-watched {
     border-color: var(--accent);
     background: var(--accent);
     color: var(--fg-on-accent);
   }
-
   .item-status.is-watched svg {
     opacity: 1;
     transform: scale(1);
   }
-
-  @media (hover: hover) and (pointer: fine) {
-    .item-status:not(.is-watched, :disabled):hover {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 10%, transparent);
-    }
-  }
-
   button.item-actions-trigger {
-    display: inline-grid;
-    place-items: center;
     min-width: var(--control-size-lg);
     min-height: var(--control-size-lg);
-    padding: 0;
-    border: 0;
     border-radius: var(--radius-round);
-    background: transparent;
-    color: var(--fg-muted);
-    transition:
-      transform var(--motion-duration-fast) var(--ease-out),
-      background-color var(--motion-duration) ease;
+    transition: var(--t-press-bg);
   }
-
   button.item-actions-trigger:disabled {
     cursor: not-allowed;
     opacity: var(--opacity-disabled);
   }
-
-  .item-actions-menu {
-    min-width: var(--size-12);
-    max-width: min(var(--measure-menu-max), calc(100vw - var(--size-7)));
-    padding: var(--size-1);
-    border: var(--border-size-1) solid var(--border);
-    border-radius: var(--radius-popover);
-    background: var(--bg-surface);
-    color: var(--fg-default);
-    box-shadow: var(--shadow-lg);
-    transform-origin: top right;
-    opacity: 0;
-    transition-property: opacity, display, overlay;
-    transition-duration: var(--motion-duration-popover-exit);
-    transition-timing-function: var(--ease-out);
-    transition-behavior: allow-discrete;
-  }
-
-  .item-actions-menu:popover-open {
-    display: flex;
-    flex-direction: column;
-    gap: var(--size-1);
-    opacity: 1;
-    transition-duration: var(--motion-duration);
-
-    @starting-style {
-      opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .item-actions-menu {
-      transform: scale(var(--popover-scale));
-      transition-property: opacity, transform, display, overlay;
-    }
-
-    .item-actions-menu:popover-open {
-      transform: scale(1);
-
-      @starting-style {
-        opacity: 0;
-        transform: scale(var(--popover-scale));
-      }
-    }
-  }
-
-  @supports (position-area: block-end) {
-    .item-actions-menu {
-      inset: auto;
-      margin: var(--size-1) 0;
-      position-area: block-end span-inline-start;
-      position-try-fallbacks:
-        flip-block,
-        flip-inline,
-        flip-block flip-inline;
-    }
-  }
-
   button.item-action-button {
     display: flex;
     align-items: center;
@@ -904,21 +605,16 @@ button.watchlist-actions-trigger {
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
     text-align: start;
-    transition:
-      transform var(--motion-duration-fast) var(--ease-out),
-      background-color var(--motion-duration) ease;
+    transition: var(--t-press-bg);
   }
-
   #timeline-more {
     margin-block-start: -75svh;
     padding-block-start: 75svh;
     pointer-events: none;
-
     button {
       pointer-events: auto;
     }
   }
-
   .timeline-endcap {
     position: relative;
     z-index: 1;
@@ -927,7 +623,6 @@ button.watchlist-actions-trigger {
     margin-top: var(--size-8);
     padding-bottom: var(--size-8);
   }
-
   .timeline-endcap-pill {
     display: inline-flex;
     align-items: center;
@@ -941,11 +636,28 @@ button.watchlist-actions-trigger {
     font-size: var(--font-size-0);
     font-weight: var(--font-weight-medium);
   }
-
   .sortable-ghost {
     opacity: var(--opacity-ghost);
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    .watched-run > summary:hover,
+    .watched-run-collapse:hover {
+      background: var(--bg-subtle);
+    }
+    .watched-run.is-span > summary:hover {
+      background: var(--bg-surface);
+      border-color: color-mix(in srgb, var(--fg-muted) 35%, var(--border));
+    }
+    .reorder-handle:hover {
+      background: var(--bg-subtle);
+      color: var(--fg-default);
+    }
+    .item-status:not(.is-watched, :disabled):hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+  }
   @media (max-width: 30rem) {
     .reorder-handle {
       width: var(--size-6);
@@ -953,33 +665,27 @@ button.watchlist-actions-trigger {
       min-width: var(--size-6);
       min-height: var(--size-6);
     }
-
     .item-status {
       margin-inline: var(--size-1);
     }
-
     button.item-actions-trigger {
       min-width: var(--control-size);
       min-height: var(--control-size);
     }
   }
-
   @media (pointer: coarse) {
     .item-status::after {
       content: "";
       position: absolute;
       inset: -0.625rem;
     }
-
     button.item-action-button {
       min-height: var(--control-size-lg);
     }
-
     button.item-actions-trigger {
       min-width: var(--control-size-lg);
       min-height: var(--control-size-lg);
     }
-
     @media (max-width: 30rem) {
       .item-status::after {
         inset-inline: -0.25rem;
@@ -997,48 +703,68 @@ button.watchlist-actions-trigger {
   font-size: var(--font-size-0);
   font-weight: var(--font-weight-semibold);
 }
-
 watchlist-reorder {
   display: block;
 }
-
 watchlist-reorder:state(busy),
 watchlist-reorder[aria-busy="true"] {
   opacity: 0.75;
 }
-
 watchlist-reorder:state(busy) button,
 watchlist-reorder[aria-busy="true"] button {
   pointer-events: none;
   cursor: not-allowed;
 }
-
 watchlist-reorder[data-dragging] button.item-actions-trigger {
   pointer-events: none;
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .filter-button:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .filter-button:has(input:checked):hover {
+    background: color-mix(in srgb, var(--accent-strong) 90%, #000000);
+  }
+  .watchlist-add-link:hover,
+  button.watchlist-actions-trigger:hover,
+  button.item-actions-trigger:hover,
+  button.item-action-button:hover {
+    background: var(--bg-subtle);
+  }
+}
+@media (min-width: 30rem) {
+  .watchlist-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+@media (min-width: 48rem) {
+  .watchlist {
+    padding-inline: max(2rem, env(safe-area-inset-left, 0rem))
+      max(2rem, env(safe-area-inset-right, 0rem));
+  }
+  .watchlist h1 {
+    font-size: var(--font-size-display);
+    line-height: var(--size-7);
+  }
+}
 @media (pointer: coarse) {
   .item-search input[type="search"] {
     min-height: var(--control-size-lg);
     font-size: 1rem;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .progress-fill {
     transition: background-color var(--duration-motion) var(--ease-out);
   }
-
-  .watchlist button:active:not(:disabled, .reorder-handle) {
-    transform: none;
-  }
-
   .timeline .watched-run-chevron {
     transition: none;
   }
-
   .timeline .item-status svg {
     transform: none;
     transition: opacity var(--motion-duration) var(--ease-out);
