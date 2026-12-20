@@ -81,8 +81,7 @@ define_provider_client!(
 
 impl<T: JsonTransport> ComicvineClient<T> {
     async fn fetch<R: DeserializeOwned>(&self, url: &str) -> Result<Envelope<R>, ComicvineFailure> {
-        let body: Envelope<R> = serde_json::from_value(self.get(url).await?)
-            .map_err(|_| ComicvineFailure::Unavailable)?;
+        let body: Envelope<R> = self.get_typed(url).await?;
         (body.error == "OK")
             .then_some(body)
             .ok_or(ComicvineFailure::Unavailable)

@@ -58,8 +58,7 @@ impl<T: JsonTransport> GoogleBooksCatalog for GoogleBooksClient<T> {
                 "https://www.googleapis.com/books/v1/volumes?q={}&startIndex={start}&maxResults={PAGE_SIZE}",
                 encode_component(query)
             );
-            let body: SearchBody = serde_json::from_value(self.get(&url).await?)
-                .map_err(|_| GoogleBooksFailure::Unavailable)?;
+            let body: SearchBody = self.get_typed(&url).await?;
             Ok(GoogleBooksSearchPage {
                 hits: body.items.into_iter().map(Into::into).collect(),
                 total_results: body.total_items.unwrap_or(0),
@@ -70,12 +69,10 @@ impl<T: JsonTransport> GoogleBooksCatalog for GoogleBooksClient<T> {
     fn book<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Book, GoogleBooksFailure>> {
         Box::pin(async move {
             let id = validate_id(id).map_err(|_| GoogleBooksFailure::Unavailable)?;
-            let item: ItemBody = serde_json::from_value(
-                self.get(&format!("https://www.googleapis.com/books/v1/volumes/{id}"))
-                    .await?,
-            )
-            .map_err(|_| GoogleBooksFailure::Unavailable)?;
-            Ok(item.into())
+            Ok(self
+                .get_typed::<ItemBody>(&format!("https://www.googleapis.com/books/v1/volumes/{id}"))
+                .await?
+                .into())
         })
     }
 }

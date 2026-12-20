@@ -1,10 +1,13 @@
 //! Shared provider transport, retry policy, fixtures, and parsing helpers.
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -15,14 +18,13 @@ pub enum ProviderFailure {
 }
 
 impl std::fmt::Display for ProviderFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
             Self::NotConfigured => "provider is not configured",
             Self::Unavailable => "provider is unavailable",
         })
     }
 }
-
 impl std::error::Error for ProviderFailure {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,13 +33,7 @@ pub enum Attempt {
     Permanent,
 }
 
-const ATTEMPTS: u32 = 3;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-const TOTAL_BUDGET: Duration = Duration::from_secs(20);
 const RETRY_STATUS: &[u16] = &[408, 429, 500, 502, 503, 504];
-const RETRY_DELAY: Duration = Duration::from_millis(300);
-const RETRY_DELAY_LIMIT: Duration = Duration::from_secs(2);
-const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub async fn with_retries<T, F, Fut>(mut attempt_fn: F) -> Result<T, ProviderFailure>
 where
@@ -45,19 +41,18 @@ where
     Fut: Future<Output = Result<T, Attempt>>,
 {
     let started = Instant::now();
-    for attempt in 1..=ATTEMPTS {
+    for attempt in 1..=3u32 {
         match attempt_fn().await {
             Ok(value) => return Ok(value),
-            Err(Attempt::Permanent) => return Err(ProviderFailure::Unavailable),
-            Err(Attempt::Transient) if attempt >= ATTEMPTS || started.elapsed() >= TOTAL_BUDGET => {
-                return Err(ProviderFailure::Unavailable);
-            }
-            Err(Attempt::Transient) => {
-                let delay = RETRY_DELAY
-                    .saturating_mul(1u32 << (attempt - 1))
-                    .min(RETRY_DELAY_LIMIT);
+            Err(Attempt::Transient)
+                if attempt < 3 && started.elapsed() < Duration::from_secs(20) =>
+            {
+                let delay = Duration::from_millis(300)
+                    .saturating_mul(1 << (attempt - 1))
+                    .min(Duration::from_secs(2));
                 tokio::time::sleep(delay).await;
             }
+            Err(_) => break,
         }
     }
     Err(ProviderFailure::Unavailable)
@@ -66,11 +61,10 @@ where
 pub fn encode_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(char::from(byte));
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
         }
     }
     encoded
@@ -93,23 +87,19 @@ impl LiveTransport {
     pub fn bearer() -> Self {
         Self::with_auth(Auth::Bearer)
     }
-
     pub fn query(param: &'static str) -> Self {
         Self::with_auth(Auth::Query(param))
     }
-
     fn with_auth(auth: Auth) -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .expect("provider HTTP client accepts a static timeout");
         Self {
-            client,
+            client: reqwest::Client::builder()
+                .timeout(Duration::from_secs(5))
+                .build()
+                .expect("provider HTTP client accepts a static timeout"),
             auth,
             user_agent: None,
         }
     }
-
     pub fn user_agent(mut self, value: &'static str) -> Self {
         self.user_agent = Some(value);
         self
@@ -118,10 +108,11 @@ impl LiveTransport {
     async fn once(&self, url: &str, api_key: &str) -> Result<Value, Attempt> {
         let target = match self.auth {
             Auth::Bearer => url.to_owned(),
-            Auth::Query(param) => {
-                let separator = if url.contains('?') { '&' } else { '?' };
-                format!("{url}{separator}{param}={}", encode_component(api_key))
-            }
+            Auth::Query(param) => format!(
+                "{url}{}{param}={}",
+                if url.contains('?') { '&' } else { '?' },
+                encode_component(api_key)
+            ),
         };
         let mut request = self.client.get(target).header("accept", "application/json");
         if let Some(user_agent) = self.user_agent {
@@ -134,11 +125,11 @@ impl LiveTransport {
         if response.status().is_success() {
             return response.json().await.map_err(|_| Attempt::Permanent);
         }
-        if RETRY_STATUS.contains(&response.status().as_u16()) {
-            Err(Attempt::Transient)
+        Err(if RETRY_STATUS.contains(&response.status().as_u16()) {
+            Attempt::Transient
         } else {
-            Err(Attempt::Permanent)
-        }
+            Attempt::Permanent
+        })
     }
 }
 
@@ -215,11 +206,10 @@ impl FixtureTransport {
             calls: Arc::new(Mutex::new(Vec::new())),
         }
     }
-
     pub fn calls(&self) -> Vec<FixtureCall> {
         self.calls
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 }
@@ -233,7 +223,7 @@ impl JsonTransport for FixtureTransport {
         Box::pin(async move {
             self.calls
                 .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(FixtureCall {
                     url: url.to_owned(),
                     api_key: api_key.to_owned(),
@@ -242,9 +232,11 @@ impl JsonTransport for FixtureTransport {
                 .routes
                 .iter()
                 .find(|route| url.contains(&route.path_contains))
-                .map(|route| &route.body)
             {
-                Some(FixtureBody::Json(body)) => Ok(body.clone()),
+                Some(FixtureRoute {
+                    body: FixtureBody::Json(body),
+                    ..
+                }) => Ok(body.clone()),
                 _ => Err(ProviderFailure::Unavailable),
             }
         })
@@ -254,21 +246,21 @@ impl JsonTransport for FixtureTransport {
 pub(super) fn blank(value: Option<String>) -> Option<String> {
     value.filter(|text| !text.is_empty())
 }
-
 pub(super) fn first_text(primary: Option<String>, fallback: Option<String>) -> Option<String> {
     blank(primary).or_else(|| blank(fallback))
 }
-
 pub(super) fn year_of(date: Option<&str>) -> Option<String> {
     date.and_then(|date| date.split('-').next())
         .filter(|year| !year.is_empty())
         .map(str::to_owned)
 }
-
 pub(super) fn scale_rating(rating: Option<f64>) -> Option<f64> {
     rating
         .filter(|rating| *rating != 0.0)
         .map(|rating| rating * 2.0)
+}
+pub(super) fn parse_value<R: DeserializeOwned>(value: Value) -> Result<R, ProviderFailure> {
+    serde_json::from_value(value).map_err(|_| ProviderFailure::Unavailable)
 }
 
 pub(super) fn validate_positive_decimal<'a>(
@@ -285,10 +277,12 @@ pub(super) fn validate_positive_decimal<'a>(
     if !matches!(bytes.next(), Some(b'1'..=b'9')) || !bytes.all(|byte| byte.is_ascii_digit()) {
         return Err(decimal_msg);
     }
-    match value.parse::<u64>() {
-        Ok(number) if number <= MAX_SAFE_INTEGER => Ok(value),
-        _ => Err(safe_msg),
-    }
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|number| *number <= 9_007_199_254_740_991)
+        .map(|_| value)
+        .ok_or(safe_msg)
 }
 
 macro_rules! define_provider_client {
@@ -298,7 +292,6 @@ macro_rules! define_provider_client {
             transport: T,
             api_key: crate::integrations::provider::ApiKey,
         }
-
         impl $client<crate::integrations::provider::LiveTransport> {
             pub fn from_env() -> Self {
                 Self {
@@ -307,7 +300,6 @@ macro_rules! define_provider_client {
                 }
             }
         }
-
         impl<T> $client<T> {
             pub fn with_key(transport: T, api_key: Option<String>) -> Self {
                 Self {
@@ -316,14 +308,18 @@ macro_rules! define_provider_client {
                 }
             }
         }
-
         impl<T: crate::integrations::provider::JsonTransport> $client<T> {
             async fn get(
                 &self,
                 url: &str,
             ) -> Result<serde_json::Value, crate::integrations::provider::ProviderFailure> {
-                let api_key = self.api_key.current()?;
-                self.transport.get_json(url, &api_key).await
+                self.transport.get_json(url, &self.api_key.current()?).await
+            }
+            async fn get_typed<R: serde::de::DeserializeOwned>(
+                &self,
+                url: &str,
+            ) -> Result<R, crate::integrations::provider::ProviderFailure> {
+                crate::integrations::provider::parse_value(self.get(url).await?)
             }
         }
     };

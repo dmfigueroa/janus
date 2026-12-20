@@ -140,6 +140,13 @@ mod tests {
     use crate::sync::{Invalidation, LiveFrame, Scope};
     use futures::StreamExt;
 
+    fn invalidation(id: u64, scope: Scope) -> Option<LiveFrame> {
+        Some(LiveFrame::Invalidate(Invalidation {
+            id,
+            scopes: vec![scope],
+        }))
+    }
+
     #[test]
     fn publish_assigns_monotonic_ids_and_ignores_an_empty_scope_list() {
         let hub = InvalidationHub::new();
@@ -157,43 +164,22 @@ mod tests {
         hub.publish(&[Scope::Watchlists]);
         let mut stream = std::pin::pin!(hub.subscribe(None));
         let id = hub.publish(&[Scope::WatchNow]).unwrap();
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id,
-                scopes: vec![Scope::WatchNow]
-            }))
-        );
+        assert_eq!(stream.next().await, invalidation(id, Scope::WatchNow));
     }
 
     #[tokio::test]
     async fn subscribe_replays_ring_entries_after_the_last_event_id_then_live_events() {
         let hub = InvalidationHub::new();
-        hub.publish(&[Scope::Watchlists]);
-        hub.publish(&[Scope::Lineups]);
-        hub.publish(&[Scope::WatchNow]);
+        for scope in [Scope::Watchlists, Scope::Lineups, Scope::WatchNow] {
+            hub.publish(&[scope]);
+        }
         let mut stream = std::pin::pin!(hub.subscribe(Some(1)));
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id: 2,
-                scopes: vec![Scope::Lineups]
-            }))
-        );
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id: 3,
-                scopes: vec![Scope::WatchNow]
-            }))
-        );
+        assert_eq!(stream.next().await, invalidation(2, Scope::Lineups));
+        assert_eq!(stream.next().await, invalidation(3, Scope::WatchNow));
         hub.publish(&[Scope::LineupCustom { id: 9 }]);
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id: 4,
-                scopes: vec![Scope::LineupCustom { id: 9 }]
-            }))
+            invalidation(4, Scope::LineupCustom { id: 9 })
         );
     }
 
@@ -214,10 +200,7 @@ mod tests {
         hub.publish(&[Scope::WatchNow]);
         assert_eq!(
             stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id: published as u64 + 1,
-                scopes: vec![Scope::WatchNow]
-            }))
+            invalidation(published as u64 + 1, Scope::WatchNow)
         );
     }
 
@@ -229,12 +212,6 @@ mod tests {
         let mut stream = std::pin::pin!(hub.subscribe(Some(40)));
         assert_eq!(stream.next().await, Some(LiveFrame::Refresh { id: 2 }));
         hub.publish(&[Scope::WatchNow]);
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Invalidate(Invalidation {
-                id: 3,
-                scopes: vec![Scope::WatchNow]
-            }))
-        );
+        assert_eq!(stream.next().await, invalidation(3, Scope::WatchNow));
     }
 }

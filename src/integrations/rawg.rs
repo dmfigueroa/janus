@@ -56,8 +56,7 @@ impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
                 "https://api.rawg.io/api/games?search={}&page={page}&page_size=20",
                 encode_component(query)
             );
-            let body: SearchBody = serde_json::from_value(self.get(&url).await?)
-                .map_err(|_| RawgFailure::Unavailable)?;
+            let body: SearchBody = self.get_typed(&url).await?;
             Ok(RawgSearchPage {
                 hits: body.results.into_iter().map(Into::into).collect(),
                 total_results: body.count.unwrap_or(0),
@@ -68,12 +67,10 @@ impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
     fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>> {
         Box::pin(async move {
             let id = validate_id(id).map_err(|_| RawgFailure::Unavailable)?;
-            let game: GameBody = serde_json::from_value(
-                self.get(&format!("https://api.rawg.io/api/games/{id}"))
-                    .await?,
-            )
-            .map_err(|_| RawgFailure::Unavailable)?;
-            Ok(game.into())
+            Ok(self
+                .get_typed::<GameBody>(&format!("https://api.rawg.io/api/games/{id}"))
+                .await?
+                .into())
         })
     }
 }
