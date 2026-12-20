@@ -94,7 +94,17 @@ jobs:
           cargo build --locked --profile dist --target x86_64-unknown-linux-musl
           binary="target/x86_64-unknown-linux-musl/dist/janus-v2"
           ls -lh "$binary"
-          file "$binary" | grep -q "statically linked"
+          file_output="$(file "$binary")"
+          echo "$file_output"
+          echo "$file_output" | grep -Eq "static(ally|-pie) linked"
+          if readelf -l "$binary" | grep -qE '^[[:space:]]*INTERP[[:space:]]'; then
+            echo "Expected static binary without PT_INTERP" >&2
+            exit 1
+          fi
+          if readelf -d "$binary" | grep -q "(NEEDED)"; then
+            echo "Expected static binary without DT_NEEDED entries" >&2
+            exit 1
+          fi
 
       - name: Stage prebuilt runtime context
         run: |
