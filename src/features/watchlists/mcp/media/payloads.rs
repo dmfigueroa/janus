@@ -1,30 +1,35 @@
-use super::media_comic;
+use super::super::parse::parse_insertion;
 use crate::features::watchlists::addition::{
-    CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
+    ComicParent, CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent,
     MediaAddition,
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
-use crate::integrations::{google_books, rawg};
+use crate::integrations::{comicvine, google_books, rawg};
 use serde_json::{Map, Value};
 
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, String> {
-    let watchlist_id = positive_int(entry.get("watchlistId")).ok_or("Invalid media addition.")?;
+    let invalid = "Invalid media addition.";
+    let watchlist_id = entry
+        .get("watchlistId")
+        .and_then(Value::as_i64)
+        .filter(|id| *id > 0)
+        .ok_or(invalid)?;
     let provider = entry
         .get("provider")
         .and_then(Value::as_str)
-        .ok_or("Invalid media addition.")?;
+        .ok_or(invalid)?;
     let provider_id = entry
         .get("providerId")
         .and_then(Value::as_str)
-        .ok_or("Invalid media addition.")?;
+        .ok_or(invalid)?;
     let media_type = entry
         .get("mediaType")
         .and_then(Value::as_str)
-        .ok_or("Invalid media addition.")?;
-    // Checked after provider ids so a bad id still fails before a bad anchor.
-    let insertion = insertion_intent(entry);
+        .ok_or(invalid)?;
+    // Checked after provider ids so a bad id fails before a bad anchor.
+    let insertion = parse_insertion(entry, "insertionPosition", true, invalid, false);
     match (provider, media_type) {
         ("tmdb", "movie") => Ok(MediaAddition::movie(
             watchlist_id,
@@ -62,46 +67,63 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
             insertion?,
         )),
         ("comicvine", "comic" | "comic_issue") => {
-            media_comic::parse(entry, watchlist_id, provider_id, media_type, insertion)
+            parse_comic(entry, watchlist_id, provider_id, media_type, insertion)
         }
         ("anilist", "anime" | "manga") => {
-            required_provider_id(provider_id)?;
+            if provider_id.trim().is_empty() {
+                return Err("Provider ID is required.".into());
+            }
             Ok(MediaAddition::deprecated(watchlist_id, insertion?))
         }
-        _ => Err("Invalid media addition.".into()),
+        _ => Err(invalid.into()),
     }
 }
 
-fn insertion_intent(entry: &Map<String, Value>) -> Result<Option<InsertionIntent>, String> {
-    let position = match entry.get("insertionPosition") {
+fn parse_comic(
+    entry: &Map<String, Value>,
+    watchlist_id: i64,
+    provider_id: &str,
+    media_type: &str,
+    insertion: Result<Option<InsertionIntent>, String>,
+) -> Result<MediaAddition, String> {
+    let id = comicvine::validate_id(provider_id)
+        .map_err(str::to_owned)?
+        .to_owned();
+    let parent = match entry.get("parent") {
         None | Some(Value::Null) => None,
-        Some(Value::String(value)) => Some(
-            InsertionPosition::parse(value).ok_or_else(|| "Invalid media addition.".to_owned())?,
-        ),
+        Some(Value::Object(parent)) => Some(ComicParent {
+            provider_id: optional_trimmed_field(parent, "providerId")?,
+            title: optional_trimmed_field(parent, "title")?,
+        }),
         Some(_) => return Err("Invalid media addition.".into()),
     };
-    let reference_item_id = match entry.get("referenceItemId") {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(positive_int(Some(value)).ok_or("Invalid media addition.")?),
-    };
-    if position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_none() {
-        return Err(
-            "referenceItemId is required when insertionPosition is before or after.".into(),
-        );
+    if media_type == "comic"
+        && parent
+            .as_ref()
+            .is_none_or(|parent| parent.provider_id.is_none())
+    {
+        return Ok(MediaAddition::comic_volume(
+            watchlist_id,
+            id,
+            String::new(),
+            insertion?,
+        ));
     }
-    if !position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_some() {
-        return Err(
-            "referenceItemId may only be set when insertionPosition is before or after.".into(),
-        );
-    }
-    InsertionIntent::from_parts(position, reference_item_id).map_err(str::to_owned)
+    Ok(MediaAddition::comic_issue(
+        watchlist_id,
+        id,
+        parent,
+        insertion?,
+    ))
 }
 
-fn required_provider_id(provider_id: &str) -> Result<(), String> {
-    if provider_id.trim().is_empty() {
-        Err("Provider ID is required.".into())
-    } else {
-        Ok(())
+fn optional_trimmed_field(map: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => {
+            Ok((!value.trim().is_empty()).then(|| value.trim().to_owned()))
+        }
+        Some(_) => Err("Invalid media addition.".into()),
     }
 }
 
@@ -116,12 +138,10 @@ fn tmdb_numeric_id(provider_id: &str) -> Result<u64, String> {
 
 fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), String> {
     let parent = entry.get("parent").and_then(Value::as_object);
-    let Some(provider_id) = parent
+    let provider_id = parent
         .and_then(|parent| parent.get("providerId"))
         .and_then(Value::as_str)
-    else {
-        return Err("Parent provider ID must be a TMDB numeric ID.".into());
-    };
+        .ok_or("Parent provider ID must be a TMDB numeric ID.")?;
     let trimmed = provider_id.trim();
     let numeric = trimmed.strip_prefix("tmdb:").unwrap_or(trimmed);
     if numeric.is_empty() || !numeric.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -129,10 +149,9 @@ fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), Stri
     }
     let show_id: u64 = numeric
         .parse()
-        .map_err(|_| "Parent provider ID must be a positive safe integer.".to_owned())?;
-    if show_id == 0 || show_id > MAX_SAFE_INTEGER {
-        return Err("Parent provider ID must be a positive safe integer.".into());
-    }
+        .ok()
+        .filter(|&id| id > 0 && id <= MAX_SAFE_INTEGER)
+        .ok_or("Parent provider ID must be a positive safe integer.")?;
     let title = parent
         .and_then(|parent| parent.get("title"))
         .and_then(Value::as_str)
@@ -142,29 +161,26 @@ fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), Stri
     Ok((show_id, title))
 }
 
-pub(super) fn positive_int(value: Option<&Value>) -> Option<i64> {
-    let number = value?.as_i64()?;
-    (number > 0).then_some(number)
-}
-
 pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAddition, String> {
-    let watchlist_id =
-        positive_int(entry.get("watchlistId")).ok_or("Invalid custom item addition.")?;
-    let raw_title = entry
-        .get("title")
-        .and_then(Value::as_str)
-        .ok_or("Invalid custom item addition.")?;
+    let invalid = "Invalid custom item addition.";
+    let watchlist_id = entry
+        .get("watchlistId")
+        .and_then(Value::as_i64)
+        .filter(|id| *id > 0)
+        .ok_or(invalid)?;
+    let raw_title = entry.get("title").and_then(Value::as_str).ok_or(invalid)?;
     let title = ItemTitle::parse(raw_title).map_err(|error| error.message().to_owned())?;
     let media_type = entry
         .get("mediaType")
         .and_then(Value::as_str)
         .and_then(CustomMediaType::parse)
-        .ok_or("Invalid custom item addition.")?;
-    let year = optional_release_date(entry, "year")?;
-    let release_date = optional_release_date(entry, "releaseDate")?;
-    let parent_title = optional_non_empty(entry, "parentTitle", "Series title is required.")?;
-    let episode = optional_non_empty(entry, "episode", "Episode label is required.")?;
-    let insertion = insertion_intent_with_message(entry, "Invalid custom item addition.")?;
+        .ok_or(invalid)?;
+    let year = optional_date(entry, "year", invalid)?;
+    let release_date = optional_date(entry, "releaseDate", invalid)?;
+    let parent_title =
+        optional_non_empty(entry, "parentTitle", invalid, "Series title is required.")?;
+    let episode = optional_non_empty(entry, "episode", invalid, "Episode label is required.")?;
+    let insertion = parse_insertion(entry, "insertionPosition", false, invalid, false)?;
     let kind = match media_type {
         CustomMediaType::Movie => CustomItemKind::Movie,
         CustomMediaType::Book => CustomItemKind::Book,
@@ -186,59 +202,35 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
     })
 }
 
-fn optional_release_date(
+fn optional_date(
     entry: &Map<String, Value>,
     key: &str,
+    invalid: &str,
 ) -> Result<Option<ReleaseDate>, String> {
-    let Some(value) = entry.get(key) else {
-        return Ok(None);
-    };
-    let text = value.as_str().ok_or("Invalid custom item addition.")?;
-    ReleaseDate::parse(text)
-        .map(Some)
-        .map_err(|error| error.message().to_owned())
+    entry
+        .get(key)
+        .map(|value| {
+            let text = value.as_str().ok_or_else(|| invalid.to_owned())?;
+            ReleaseDate::parse(text).map_err(|error| error.message().to_owned())
+        })
+        .transpose()
 }
 
 fn optional_non_empty(
     entry: &Map<String, Value>,
     key: &str,
+    invalid: &str,
     empty_message: &str,
 ) -> Result<Option<String>, String> {
-    let Some(value) = entry.get(key) else {
-        return Ok(None);
-    };
-    let text = value.as_str().ok_or("Invalid custom item addition.")?;
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Err(empty_message.to_owned());
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn insertion_intent_with_message(
-    entry: &Map<String, Value>,
-    invalid_message: &str,
-) -> Result<Option<InsertionIntent>, String> {
-    let position = match entry.get("insertionPosition") {
-        None => None,
-        Some(Value::String(value)) => {
-            Some(InsertionPosition::parse(value).ok_or_else(|| invalid_message.to_owned())?)
-        }
-        Some(_) => return Err(invalid_message.to_owned()),
-    };
-    let reference_item_id = match entry.get("referenceItemId") {
-        None => None,
-        Some(value) => Some(positive_int(Some(value)).ok_or(invalid_message)?),
-    };
-    if position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_none() {
-        return Err(
-            "referenceItemId is required when insertionPosition is before or after.".into(),
-        );
-    }
-    if !position.is_some_and(InsertionPosition::is_anchor) && reference_item_id.is_some() {
-        return Err(
-            "referenceItemId may only be set when insertionPosition is before or after.".into(),
-        );
-    }
-    InsertionIntent::from_parts(position, reference_item_id).map_err(str::to_owned)
+    entry
+        .get(key)
+        .map(|value| {
+            let trimmed = value.as_str().ok_or_else(|| invalid.to_owned())?.trim();
+            if trimmed.is_empty() {
+                Err(empty_message.to_owned())
+            } else {
+                Ok(trimmed.to_owned())
+            }
+        })
+        .transpose()
 }

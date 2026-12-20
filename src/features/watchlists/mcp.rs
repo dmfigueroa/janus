@@ -4,35 +4,26 @@ use super::Watchlists;
 use crate::integrations::Providers;
 use crate::sync::InvalidationHub;
 use axum::http::{StatusCode, header};
-use rmcp::{
-    ErrorData, RoleServer, ServerHandler,
-    handler::server::tool::{IntoCallToolResult, ToolCallContext, ToolRouter},
-    model::*,
-    service::RequestContext,
-};
-use serde::Serialize;
+use axum::response::IntoResponse;
+use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
 use serde_json::{Map, Value};
-use std::sync::Arc;
-
-#[cfg(test)]
-mod publish;
 
 mod batch;
 pub mod batched;
-mod id_batch;
 pub mod lineups;
 pub mod media;
-pub mod merge;
+mod merge;
 mod movement;
 pub mod paged;
-pub mod remove;
+mod parse;
+mod remove;
+mod schema;
 
 #[derive(Clone)]
 pub struct WatchlistMcp {
-    pub(super) lists: Watchlists,
+    lists: Watchlists,
     providers: Providers,
     sync: InvalidationHub,
-    router: ToolRouter<Self>,
 }
 
 impl WatchlistMcp {
@@ -41,24 +32,7 @@ impl WatchlistMcp {
             lists,
             providers,
             sync,
-            router: remove::router() + merge::router() + movement::router(),
         }
-    }
-
-    fn publish_tool(&self, name: &str) {
-        if let Some(scopes) = crate::sync::scopes_for_tool(name) {
-            self.sync.publish(&scopes);
-        }
-    }
-}
-
-pub(super) struct StructuredEnvelope<T>(pub T);
-
-impl<T: Serialize> IntoCallToolResult for StructuredEnvelope<T> {
-    fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
-        envelope(
-            serde_json::to_value(self.0).map_err(|error| McpCallError::Failure(error.to_string())),
-        )
     }
 }
 
@@ -72,25 +46,9 @@ enum Route {
     Lineups(&'static lineups::Contract),
     Batched(&'static batched::Contract),
     Media(media::MediaTool, &'static Tool),
-}
-
-pub(super) fn object_schema(properties: Value, required: Value) -> Map<String, Value> {
-    Map::from_iter([
-        ("type".into(), Value::from("object")),
-        ("properties".into(), properties),
-        ("required".into(), required),
-    ])
-}
-
-pub(super) fn output_schema(properties: Value, required: Option<Value>) -> Arc<Map<String, Value>> {
-    let mut schema = Map::from_iter([
-        ("type".into(), Value::from("object")),
-        ("properties".into(), properties),
-    ]);
-    if let Some(required) = required {
-        schema.insert("required".into(), required);
-    }
-    Arc::new(schema)
+    Remove(remove::Target, &'static Tool),
+    Movement(movement::Target, &'static Tool),
+    Merge(&'static Tool),
 }
 
 impl Route {
@@ -98,8 +56,11 @@ impl Route {
         match self {
             Self::Paged(contract) => &contract.tool,
             Self::Lineups(contract) => &contract.tool,
-            Self::Media(_, tool) => tool,
             Self::Batched(contract) => &contract.tool,
+            Self::Media(_, tool)
+            | Self::Remove(_, tool)
+            | Self::Movement(_, tool)
+            | Self::Merge(tool) => tool,
         }
     }
 }
@@ -112,30 +73,39 @@ fn routes() -> impl Iterator<Item = Route> {
         .chain(
             media::tools()
                 .iter()
-                .map(|(operation, tool)| Route::Media(*operation, tool)),
+                .map(|(op, tool)| Route::Media(*op, tool)),
         )
         .chain(batched::contracts().iter().map(Route::Batched))
+        .chain(
+            remove::tools()
+                .iter()
+                .map(|(target, tool)| Route::Remove(*target, tool)),
+        )
+        .chain(std::iter::once(Route::Merge(merge::tool())))
+        .chain(
+            movement::tools()
+                .iter()
+                .map(|(target, tool)| Route::Movement(*target, tool)),
+        )
 }
 
 fn route(name: &str) -> Option<Route> {
     routes().find(|route| route.tool().name == name)
 }
 
-/// Renders a tool call into the protocol envelope v1 exposed.
-fn envelope(called: Result<Value, McpCallError>) -> Result<CallToolResponse, ErrorData> {
-    match called {
+fn envelope(called: Result<Value, McpCallError>) -> CallToolResponse {
+    let mut response = match called {
         Ok(data) => {
-            let mut response = CallToolResult::structured(data);
-            response.result_type = None;
-            response.is_error = None;
-            Ok(response.into())
+            let mut result = CallToolResult::structured(data);
+            result.is_error = None;
+            result
         }
         Err(McpCallError::InvalidRequest(message) | McpCallError::Failure(message)) => {
-            let mut response = CallToolResult::error(vec![ContentBlock::text(message)]);
-            response.result_type = None;
-            Ok(response.into())
+            CallToolResult::error(vec![ContentBlock::text(message)])
         }
-    }
+    };
+    response.result_type = None;
+    response.into()
 }
 
 impl ServerHandler for WatchlistMcp {
@@ -149,61 +119,42 @@ impl ServerHandler for WatchlistMcp {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let mut all: Vec<_> = routes().map(|route| route.tool().clone()).collect();
-        all.extend(self.router.list_all());
         Ok(ListToolsResult {
-            tools: all,
+            tools: routes().map(|route| route.tool().clone()).collect(),
             ..Default::default()
         })
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        self.router
-            .get(name)
-            .cloned()
-            .or_else(|| route(name).map(|route| route.tool().clone()))
+        route(name).map(|route| route.tool().clone())
     }
 
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        context: RequestContext<RoleServer>,
+        _: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let name = request.name.clone();
-        let response = if self.router.has_route(&request.name) {
-            let mut response = self
-                .router
-                .call(ToolCallContext::new(self, request, context))
-                .await?;
-            if let CallToolResponse::Complete(result) = &mut response {
-                result.result_type = None;
-            }
-            response
-        } else {
-            let Some(route) = route(&name) else {
-                return Err(ErrorData::method_not_found::<CallToolRequestMethod>());
-            };
-            self.call_routed(route, request.arguments.unwrap_or_default())
-                .await?
+        let Some(route) = route(&request.name) else {
+            return Err(ErrorData::method_not_found::<CallToolRequestMethod>());
         };
-        let is_error = matches!(
-            &response,
-            CallToolResponse::Complete(result) if result.is_error == Some(true)
-        );
-        if !is_error {
-            self.publish_tool(&name);
+        let arguments = request.arguments.unwrap_or_default();
+        let called = self.dispatch(route, arguments).await;
+        if called.is_ok()
+            && let Some(scopes) = crate::sync::scopes_for_tool(&request.name)
+        {
+            self.sync.publish(&scopes);
         }
-        Ok(response)
+        Ok(envelope(called))
     }
 }
 
 impl WatchlistMcp {
-    async fn call_routed(
+    async fn dispatch(
         &self,
         route: Route,
         arguments: Map<String, Value>,
-    ) -> Result<CallToolResponse, ErrorData> {
-        let called = match route {
+    ) -> Result<Value, McpCallError> {
+        match route {
             Route::Paged(contract) => paged::call(&self.lists, contract, arguments).await,
             Route::Lineups(contract) => lineups::call(&self.lists, contract, arguments).await,
             Route::Batched(contract) => batched::call(&self.lists, contract, arguments).await,
@@ -216,8 +167,10 @@ impl WatchlistMcp {
             Route::Media(media::MediaTool::AddCustom, _) => {
                 media::call_add_custom(&self.lists, arguments).await
             }
-        };
-        envelope(called)
+            Route::Remove(target, _) => remove::call(&self.lists, target, arguments).await,
+            Route::Movement(target, _) => movement::call(&self.lists, target, arguments).await,
+            Route::Merge(_) => merge::call(&self.lists, arguments).await,
+        }
     }
 }
 
@@ -234,7 +187,6 @@ pub async fn compatibility(
         *response.status_mut() = StatusCode::OK;
     }
     if mcp && response.status() == StatusCode::NOT_FOUND {
-        use axum::response::IntoResponse;
         return (StatusCode::NOT_FOUND, "MCP session not found").into_response();
     }
     if mcp
@@ -252,7 +204,6 @@ pub async fn compatibility(
 const MCP_SSE_BODY_LIMIT: usize = 8 * 1024 * 1024;
 
 pub async fn legacy_json_response(response: axum::response::Response) -> axum::response::Response {
-    use axum::response::IntoResponse;
     let (mut parts, body) = response.into_parts();
     let bytes = match axum::body::to_bytes(body, MCP_SSE_BODY_LIMIT).await {
         Ok(bytes) => bytes,
@@ -267,20 +218,20 @@ pub async fn legacy_json_response(response: axum::response::Response) -> axum::r
                 .into_response();
         }
     };
-    let terminal = String::from_utf8_lossy(&bytes)
+    let Some(message) = String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| line.strip_prefix("data: "))
-        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
+        .filter_map(|data| serde_json::from_str::<Value>(data).ok())
         .find(|message| {
             message.get("id").is_some()
                 && (message.get("result").is_some() || message.get("error").is_some())
-        });
-    let Some(message) = terminal else {
+        })
+    else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "Missing MCP response").into_response();
     };
     parts.headers.insert(
         header::CONTENT_TYPE,
-        axum::http::HeaderValue::from_static("application/json"),
+        header::HeaderValue::from_static("application/json"),
     );
     for key in [
         header::CONTENT_LENGTH,
@@ -293,12 +244,28 @@ pub async fn legacy_json_response(response: axum::response::Response) -> axum::r
 }
 
 fn length_limit_exceeded(error: &dyn std::error::Error) -> bool {
-    let mut source = std::error::Error::source(error);
-    while let Some(current) = source {
-        if current.is::<http_body_util::LengthLimitError>() {
-            return true;
+    std::iter::successors(error.source(), |current| current.source())
+        .any(|current| current.is::<http_body_util::LengthLimitError>())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn write_tools_publish_and_read_tools_do_not() {
+        let tools: Vec<_> = super::routes().map(|route| route.tool().clone()).collect();
+        assert!(!tools.is_empty());
+        for tool in tools {
+            let read_only = tool
+                .annotations
+                .as_ref()
+                .and_then(|annotations| annotations.read_only_hint)
+                .unwrap_or_else(|| panic!("{} is missing a read_only hint", tool.name));
+            assert_eq!(
+                crate::sync::scopes_for_tool(tool.name.as_ref()).is_some(),
+                !read_only,
+                "{}",
+                tool.name
+            );
         }
-        source = current.source();
     }
-    false
 }

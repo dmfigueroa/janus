@@ -1,10 +1,9 @@
-use super::super::{McpCallError, id_batch};
-use super::envelopes::BatchEntry;
-use super::fields::{
-    PresentInteger, ShapeError, item_order_mode, object, present_bool, present_integer,
-    present_nullable_integer, present_nullable_number, present_string, present_string_list,
-    present_text, reorder_id,
+use super::super::McpCallError;
+use super::super::parse::{
+    PresentInteger, ShapeError, field_patch, item_order_mode, present, present_integer,
+    zod_positive_int,
 };
+use super::BatchEntry;
 use crate::features::watchlists::{
     FieldPatch,
     item_metadata::{
@@ -17,7 +16,7 @@ use crate::features::watchlists::{
 use serde_json::Value;
 
 #[derive(Clone, Copy)]
-pub(in crate::features::watchlists::mcp) enum BatchTool {
+pub(super) enum BatchTool {
     Create,
     Update,
     Reorder,
@@ -46,37 +45,6 @@ impl BatchTool {
             Self::SetWatched => "Invalid watchlist item watched input",
         }
     }
-
-    fn parse(self, entry: &Value) -> Result<Attempt, ShapeError> {
-        match self {
-            Self::Create => parse_create(entry),
-            Self::Update => parse_update(entry),
-            Self::Reorder => parse_reorder(entry),
-            Self::EditItems => parse_edit(entry),
-            Self::SetWatched => parse_watched(entry),
-            Self::Skip => parse_skip_id(entry).map(Attempt::Skip),
-            Self::Delete => Ok(match id_batch::parse_delete(entry) {
-                Ok(watchlist_id) => Attempt::Delete(watchlist_id),
-                Err((watchlist_id, message)) => Attempt::Rejected(
-                    BatchEntry::failed("validation_error", message)
-                        .with_raw_watchlist_id(watchlist_id),
-                ),
-            }),
-        }
-    }
-}
-
-pub(super) fn parse_entries(
-    kind: BatchTool,
-    entries: &[Value],
-) -> Result<Vec<Attempt>, McpCallError> {
-    entries
-        .iter()
-        .map(|entry| {
-            kind.parse(entry)
-                .map_err(|ShapeError| McpCallError::InvalidRequest(kind.invalid_message().into()))
-        })
-        .collect()
 }
 
 pub(super) enum Attempt {
@@ -87,48 +55,70 @@ pub(super) enum Attempt {
     Watched(SetWatched),
     Skip(i64),
     Delete(i64),
-    Rejected(BatchEntry),
 }
 
-fn parse_skip_id(entry: &Value) -> Result<i64, ShapeError> {
-    match entry.as_i64() {
-        Some(watchlist_id) if watchlist_id > 0 => Ok(watchlist_id),
-        _ => Err(ShapeError),
+pub(super) fn parse_entries(
+    kind: BatchTool,
+    entries: &[Value],
+) -> Result<Vec<Result<Attempt, BatchEntry>>, McpCallError> {
+    entries
+        .iter()
+        .map(|entry| {
+            parse_one(kind, entry)
+                .map_err(|ShapeError| McpCallError::InvalidRequest(kind.invalid_message().into()))
+        })
+        .collect()
+}
+
+fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    match kind {
+        BatchTool::Create => parse_create(entry),
+        BatchTool::Update => parse_update(entry),
+        BatchTool::Reorder => parse_reorder(entry),
+        BatchTool::EditItems => parse_edit(entry),
+        BatchTool::SetWatched => parse_watched(entry),
+        BatchTool::Skip => entry
+            .as_i64()
+            .filter(|id| *id > 0)
+            .map(|id| Ok(Attempt::Skip(id)))
+            .ok_or(ShapeError),
+        BatchTool::Delete => Ok(match zod_positive_int(entry) {
+            Ok(watchlist_id) => Ok(Attempt::Delete(watchlist_id)),
+            Err(message) => Err(BatchEntry::failed("validation_error", message)
+                .with_raw_watchlist_id(entry.as_number().cloned())),
+        }),
     }
 }
 
-fn parse_create(entry: &Value) -> Result<Attempt, ShapeError> {
-    let object = object(entry)?;
-    let name = present_string(object, "name")?;
-    let description = present_string(object, "description")?.map(str::to_owned);
+fn parse_create(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    let object = entry.as_object().ok_or(ShapeError)?;
+    let name = present(object, "name", Value::as_str)?;
+    let description = present(object, "description", Value::as_str)?.map(str::to_owned);
     let item_order_mode = item_order_mode(object)?;
     let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
-        return Ok(Attempt::Rejected(BatchEntry::failed(
+        return Ok(Err(BatchEntry::failed(
             "validation_error",
             "Name is required",
         )));
     };
-    Ok(Attempt::Create(NewWatchlist {
+    Ok(Ok(Attempt::Create(NewWatchlist {
         name: name.to_owned(),
         description,
         item_order_mode,
-    }))
+    })))
 }
 
-fn parse_update(entry: &Value) -> Result<Attempt, ShapeError> {
-    let object = object(entry)?;
+fn parse_update(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    let object = entry.as_object().ok_or(ShapeError)?;
     let watchlist_field = present_integer(object, "watchlistId")?;
-    let name = present_string(object, "name")?;
-    let description = present_text(object, "description")?;
+    let name = present(object, "name", Value::as_str)?;
+    let description = field_patch(object, "description", Value::as_str)?;
     let item_order_mode = item_order_mode(object)?;
-    let echoed_watchlist_id = watchlist_field.required().ok();
-    let invalid = |message| {
-        Attempt::Rejected(
-            BatchEntry::failed("validation_error", message).with_watchlist_id(echoed_watchlist_id),
-        )
-    };
+    let echoed_id = watchlist_field.required().ok();
+    let invalid =
+        |message| Err(BatchEntry::failed("validation_error", message).with_watchlist_id(echoed_id));
     let watchlist_id = match watchlist_field.required() {
-        Ok(watchlist_id) => watchlist_id,
+        Ok(id) => id,
         Err(message) => return Ok(invalid(message)),
     };
     if name.is_none() && description.is_keep() && item_order_mode.is_none() {
@@ -136,95 +126,90 @@ fn parse_update(entry: &Value) -> Result<Attempt, ShapeError> {
     }
     let name = match name {
         None => None,
-        Some(name) => {
-            let trimmed = name.trim();
-            if trimmed.is_empty() {
-                return Ok(invalid("Name is required"));
-            }
-            Some(trimmed.to_owned())
-        }
+        Some(value) if value.trim().is_empty() => return Ok(invalid("Name is required")),
+        Some(value) => Some(value.trim().to_owned()),
     };
     let description = match description {
         FieldPatch::Keep => FieldPatch::Keep,
         FieldPatch::Clear => FieldPatch::Clear,
-        FieldPatch::Replace(description) => FieldPatch::Replace(description.to_owned()),
+        FieldPatch::Replace(text) => FieldPatch::Replace(text.to_owned()),
     };
-    Ok(Attempt::Update(WatchlistChanges {
+    Ok(Ok(Attempt::Update(WatchlistChanges {
         watchlist_id,
         name,
         description,
         item_order_mode,
-    }))
+    })))
 }
 
-fn parse_reorder(entry: &Value) -> Result<Attempt, ShapeError> {
-    let object = object(entry)?;
-    let watchlist_id = reorder_id(object, "watchlistId")?;
-    let moved_item_id = reorder_id(object, "movedItemId")?;
-    let reference_item_id = reorder_id(object, "referenceItemId")?;
-    let position = match object.get("position") {
-        None => None,
-        Some(Value::String(value)) => match value.as_str() {
-            "before" => Some(ReorderPosition::Before),
-            "after" => Some(ReorderPosition::After),
-            _ => return Err(ShapeError),
-        },
-        Some(_) => return Err(ShapeError),
-    };
+fn parse_reorder(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    let object = entry.as_object().ok_or(ShapeError)?;
+    let watchlist_id = present(object, "watchlistId", Value::as_i64)?;
+    let moved_item_id = present(object, "movedItemId", Value::as_i64)?;
+    let reference_item_id = present(object, "referenceItemId", Value::as_i64)?;
+    let position = present(object, "position", |value| match value.as_str() {
+        Some("before") => Some(ReorderPosition::Before),
+        Some("after") => Some(ReorderPosition::After),
+        _ => None,
+    })?;
     Ok(
         match (watchlist_id, moved_item_id, reference_item_id, position) {
             (Some(watchlist_id), Some(moved_item_id), Some(reference_item_id), Some(position)) => {
-                Attempt::Reorder {
+                Ok(Attempt::Reorder {
                     watchlist_id,
                     reorder: Reorder {
                         moved_item_id,
                         reference_item_id,
                         position,
                     },
-                }
+                })
             }
-            _ => Attempt::Rejected(
-                BatchEntry::failed(
-                    "validation_error",
-                    "watchlistId, movedItemId, referenceItemId, and position are required.",
-                )
-                .with_watchlist_id(watchlist_id)
-                .with_moved_item_id(moved_item_id)
-                .with_reference_item_id(reference_item_id),
-            ),
+            _ => Err(BatchEntry::failed(
+                "validation_error",
+                "watchlistId, movedItemId, referenceItemId, and position are required.",
+            )
+            .with_watchlist_id(watchlist_id)
+            .with_moved_item_id(moved_item_id)
+            .with_reference_item_id(reference_item_id)),
         },
     )
 }
 
-fn parse_edit(entry: &Value) -> Result<Attempt, ShapeError> {
-    let object = object(entry)?;
+fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    let object = entry.as_object().ok_or(ShapeError)?;
     let watchlist_field = present_integer(object, "watchlistId")?;
     let item_field = present_integer(object, "watchlistItemId")?;
-    let title = present_string(object, "title")?;
-    let parent_title = present_text(object, "parentTitle")?;
-    let authors = present_string_list(object, "authors")?;
-    let season = present_nullable_integer(object, "season")?;
-    let episode = present_text(object, "episode")?;
-    let release_date = present_text(object, "releaseDate")?;
-    let runtime = present_nullable_integer(object, "runtime")?;
-    let vote_average = present_nullable_number(object, "voteAverage")?;
-    let poster_path = present_text(object, "posterImage")?;
-    let echoed_watchlist_id = watchlist_field.required().ok();
-    let echoed_item_id = item_field.required().ok();
+    let title = present(object, "title", Value::as_str)?;
+    let parent_title = field_patch(object, "parentTitle", Value::as_str)?;
+    let authors = field_patch(object, "authors", |value| {
+        value
+            .as_array()?
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+    })?;
+    let season = field_patch(object, "season", Value::as_i64)?;
+    let episode = field_patch(object, "episode", Value::as_str)?;
+    let release_date = field_patch(object, "releaseDate", Value::as_str)?;
+    let runtime = field_patch(object, "runtime", Value::as_i64)?;
+    let vote_average = field_patch(object, "voteAverage", Value::as_f64)?;
+    let poster_path = field_patch(object, "posterImage", Value::as_str)?;
+    let echoed_watchlist = watchlist_field.required().ok();
+    let echoed_item = item_field.required().ok();
     let invalid = |message| {
-        Attempt::Rejected(
-            BatchEntry::failed("validation_error", message)
-                .with_watchlist_id(echoed_watchlist_id)
-                .with_watchlist_item_id(echoed_item_id),
-        )
+        Err(BatchEntry::failed("validation_error", message)
+            .with_watchlist_id(echoed_watchlist)
+            .with_watchlist_item_id(echoed_item))
     };
-    let watchlist_id = match watchlist_field.required() {
-        Ok(watchlist_id) => watchlist_id,
-        Err(message) => return Ok(invalid(message)),
-    };
-    let item_id = match item_field.required() {
-        Ok(item_id) => item_id,
-        Err(message) => return Ok(invalid(message)),
+    let (Ok(watchlist_id), Ok(item_id)) = (watchlist_field.required(), item_field.required())
+    else {
+        return Ok(invalid(
+            watchlist_field
+                .required()
+                .and(item_field.required())
+                .err()
+                .unwrap_or("Required"),
+        ));
     };
     let changes = (|| {
         let updates = ItemFieldUpdates {
@@ -241,33 +226,31 @@ fn parse_edit(entry: &Value) -> Result<Attempt, ShapeError> {
         WatchlistItemChanges::new(watchlist_id, item_id, updates)
     })();
     Ok(match changes {
-        Ok(changes) => Attempt::Edit(changes),
+        Ok(changes) => Ok(Attempt::Edit(changes)),
         Err(error) => invalid(error.message()),
     })
 }
 
-fn parse_watched(entry: &Value) -> Result<Attempt, ShapeError> {
-    let object = object(entry)?;
+fn parse_watched(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
+    let object = entry.as_object().ok_or(ShapeError)?;
     let item_field = present_integer(object, "watchlistItemId")?;
-    let is_watched = present_bool(object, "isWatched")?;
-    let update_watchlist_recency = present_bool(object, "updateWatchlistRecency")?;
+    let is_watched = present(object, "isWatched", Value::as_bool)?;
+    let update_watchlist_recency = present(object, "updateWatchlistRecency", Value::as_bool)?;
     let item_id = item_field.required().ok();
     Ok(match (item_id, is_watched) {
-        (Some(item_id), Some(is_watched)) => Attempt::Watched(SetWatched {
+        (Some(item_id), Some(is_watched)) => Ok(Attempt::Watched(SetWatched {
             item_id,
             is_watched,
             update_watchlist_recency: update_watchlist_recency.unwrap_or(true),
             expect_watchlist_id: None,
-        }),
+        })),
         (None, Some(_)) if matches!(item_field, PresentInteger::NotInteger) => {
-            Attempt::Rejected(BatchEntry::failed("not_found", "Item not found."))
+            Err(BatchEntry::failed("not_found", "Item not found."))
         }
-        _ => Attempt::Rejected(
-            BatchEntry::failed(
-                "validation_error",
-                "watchlistItemId and isWatched are required.",
-            )
-            .with_watchlist_item_id(item_id),
-        ),
+        _ => Err(BatchEntry::failed(
+            "validation_error",
+            "watchlistItemId and isWatched are required.",
+        )
+        .with_watchlist_item_id(item_id)),
     })
 }

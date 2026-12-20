@@ -1,23 +1,17 @@
-mod envelopes;
 mod schema;
 
-pub use envelopes::{
-    batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry,
-    batch_success_entry, command_envelope, get_envelope, list_envelope,
-};
-
 use super::McpCallError;
+use super::batch::INTERNAL_ERROR_MESSAGE;
+use super::paged::summary_json;
+use super::parse::{non_empty_array, positive_integer};
 use crate::features::lineups::{
-    LineupChanges, LineupError, LineupReference, create_custom_lineup, delete_lineup, read_lineup,
-    read_lineups, reorder_lineups, set_lineup_watchlists, update_lineup,
+    Lineup, LineupChanges, LineupError, LineupReference, LineupRejection, SystemLineupKey,
+    create_custom_lineup, delete_lineup, read_lineup, read_lineups, reorder_lineups,
+    set_lineup_watchlists, update_lineup,
 };
 use crate::features::watchlists::Watchlists;
-use envelopes::{
-    McpLineupReference, PositiveId, batch_internal_error_entry, command_internal_error,
-};
 use rmcp::model::Tool;
-use serde::{Deserialize, Deserializer, de::DeserializeOwned};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::future::Future;
 use std::sync::LazyLock;
 
@@ -39,49 +33,6 @@ pub struct Contract {
     pub(super) operation: LineupOperation,
 }
 
-#[derive(Deserialize)]
-struct CreateEntry {
-    name: String,
-}
-
-#[derive(Deserialize)]
-struct UpdateEntry {
-    reference: McpLineupReference,
-    #[serde(default, deserialize_with = "deserialize_present_string")]
-    name: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_present_bool")]
-    enabled: Option<bool>,
-}
-
-#[derive(Deserialize)]
-struct ReferenceArgs {
-    reference: McpLineupReference,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SetWatchlistsArgs {
-    reference: McpLineupReference,
-    watchlist_ids: Vec<PositiveId>,
-}
-
-#[derive(Deserialize)]
-struct ReorderArgs {
-    lineups: Vec<McpLineupReference>,
-}
-
-fn deserialize_present_string<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error> {
-    String::deserialize(deserializer).map(Some)
-}
-
-fn deserialize_present_bool<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<bool>, D::Error> {
-    bool::deserialize(deserializer).map(Some)
-}
-
 static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(schema::build_contracts);
 
 pub fn contract(name: &str) -> Option<&'static Contract> {
@@ -99,138 +50,251 @@ pub(in crate::features::watchlists::mcp) async fn call(
 ) -> Result<Value, McpCallError> {
     arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
     match contract.operation {
-        LineupOperation::List => {
-            let lineups = read_lineups(lists).await.map_err(|error| {
+        LineupOperation::List => read_lineups(lists)
+            .await
+            .map(|lineups| list_envelope(&lineups))
+            .map_err(|error| {
                 eprintln!("MCP list_lineups database error: {error}");
                 McpCallError::Failure("Unable to load lineups.".into())
-            })?;
-            Ok(list_envelope(&lineups))
-        }
+            }),
         LineupOperation::Get => {
-            let args: ReferenceArgs = parse_args(arguments, "get_lineup")?;
-            let lineup = read_lineup(lists, args.reference.into())
+            let reference = parse_reference(arguments.get("reference"), "get_lineup")?;
+            read_lineup(lists, reference)
                 .await
+                .map(|lineup| get_envelope(lineup.as_ref()))
                 .map_err(|error| {
                     eprintln!("MCP get_lineup database error: {error}");
                     McpCallError::Failure("Unable to load lineup.".into())
-                })?;
-            Ok(get_envelope(lineup.as_ref()))
+                })
         }
         LineupOperation::Create => {
-            run_batch(
-                "create_lineups",
-                &arguments,
-                |index, entry: CreateEntry| async move {
-                    create_custom_lineup(lists, &entry.name)
-                        .await
-                        .map(|id| batch_created_entry(index, id))
-                },
-            )
+            run_batch("create_lineups", &arguments, |index, entry| async move {
+                let name = entry
+                    .as_object()
+                    .and_then(|map| map.get("name"))
+                    .and_then(Value::as_str);
+                let Some(name) = name else {
+                    return Ok(batch_invalid_entry(index));
+                };
+                create_custom_lineup(lists, name)
+                    .await
+                    .map(|id| batch_created_entry(index, id))
+            })
             .await
         }
         LineupOperation::Update => {
-            run_batch(
-                "update_lineups",
-                &arguments,
-                |index, entry: UpdateEntry| async move {
-                    update_lineup(
-                        lists,
-                        entry.reference.into(),
-                        LineupChanges {
-                            name: entry.name,
-                            enabled: entry.enabled,
-                        },
-                    )
+            run_batch("update_lineups", &arguments, |index, entry| async move {
+                let Some((reference, changes)) = parse_update(entry) else {
+                    return Ok(batch_invalid_entry(index));
+                };
+                update_lineup(lists, reference, changes)
                     .await
                     .map(|()| batch_success_entry(index, "updated"))
-                },
-            )
+            })
             .await
         }
         LineupOperation::Delete => {
-            run_batch(
-                "delete_lineups",
-                &arguments,
-                |index, entry: McpLineupReference| async move {
-                    delete_lineup(lists, entry.into())
-                        .await
-                        .map(|()| batch_success_entry(index, "deleted"))
-                },
-            )
+            run_batch("delete_lineups", &arguments, |index, entry| async move {
+                let Some(reference) = parse_ref_value(entry) else {
+                    return Ok(batch_invalid_entry(index));
+                };
+                delete_lineup(lists, reference)
+                    .await
+                    .map(|()| batch_success_entry(index, "deleted"))
+            })
             .await
         }
         LineupOperation::SetWatchlists => {
-            let args: SetWatchlistsArgs = parse_args(arguments, "set_lineup_watchlists")?;
-            let watchlist_ids: Vec<i64> = args.watchlist_ids.into_iter().map(|id| id.0).collect();
-            run_command(
+            let reference = parse_reference(arguments.get("reference"), "set_lineup_watchlists")?;
+            let ids = arguments
+                .get("watchlistIds")
+                .and_then(Value::as_array)
+                .and_then(|items| items.iter().map(positive_integer).collect::<Option<Vec<_>>>())
+                .ok_or_else(|| McpCallError::InvalidRequest("Invalid arguments for tool set_lineup_watchlists: watchlistIds must be positive integers.".into()))?;
+            Ok(run_command(
                 "set_lineup_watchlists",
-                set_lineup_watchlists(lists, args.reference.into(), &watchlist_ids).await,
-            )
+                set_lineup_watchlists(lists, reference, &ids).await,
+            ))
         }
         LineupOperation::Reorder => {
-            let args: ReorderArgs = parse_args(arguments, "reorder_lineups")?;
-            let references: Vec<LineupReference> =
-                args.lineups.into_iter().map(Into::into).collect();
-            run_command("reorder_lineups", reorder_lineups(lists, &references).await)
+            let references = arguments
+                .get("lineups")
+                .and_then(Value::as_array)
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .map(parse_ref_value)
+                        .collect::<Option<Vec<_>>>()
+                })
+                .ok_or_else(|| {
+                    McpCallError::InvalidRequest(
+                        "Invalid arguments for tool reorder_lineups: invalid lineup references."
+                            .into(),
+                    )
+                })?;
+            Ok(run_command(
+                "reorder_lineups",
+                reorder_lineups(lists, &references).await,
+            ))
         }
     }
 }
 
-fn parse_args<T: DeserializeOwned>(
-    arguments: Map<String, Value>,
+fn parse_ref_value(value: &Value) -> Option<LineupReference> {
+    let map = value.as_object()?;
+    match map.get("kind")?.as_str()? {
+        "system" => SystemLineupKey::parse(map.get("key")?.as_str()?).map(LineupReference::System),
+        "custom" => positive_integer(map.get("id")?).map(LineupReference::Custom),
+        _ => None,
+    }
+}
+
+fn parse_reference(
+    value: Option<&Value>,
     tool_name: &str,
-) -> Result<T, McpCallError> {
-    serde_json::from_value(Value::Object(arguments)).map_err(|error| {
-        McpCallError::InvalidRequest(format!("Invalid arguments for tool {tool_name}: {error}"))
+) -> Result<LineupReference, McpCallError> {
+    value.and_then(parse_ref_value).ok_or_else(|| {
+        McpCallError::InvalidRequest(format!(
+            "Invalid arguments for tool {tool_name}: invalid reference."
+        ))
     })
 }
 
-fn run_command(tool_name: &str, outcome: Result<(), LineupError>) -> Result<Value, McpCallError> {
+fn parse_update(value: &Value) -> Option<(LineupReference, LineupChanges)> {
+    let map = value.as_object()?;
+    let reference = parse_ref_value(map.get("reference")?)?;
+    let name = match map.get("name") {
+        None => None,
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(_) => return None,
+    };
+    let enabled = match map.get("enabled") {
+        None => None,
+        Some(Value::Bool(flag)) => Some(*flag),
+        Some(_) => return None,
+    };
+    Some((reference, LineupChanges { name, enabled }))
+}
+
+fn run_command(tool_name: &str, outcome: Result<(), LineupError>) -> Value {
     match outcome {
-        Ok(()) => Ok(command_envelope(Ok(()))),
-        Err(LineupError::Rejected(rejection)) => Ok(command_envelope(Err(rejection))),
+        Ok(()) => command_envelope(Ok(())),
+        Err(LineupError::Rejected(rejection)) => command_envelope(Err(rejection)),
         Err(LineupError::Database(error)) => {
             eprintln!("MCP {tool_name} database error: {error}");
-            Ok(command_internal_error())
+            json!({ "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE })
         }
     }
 }
 
-async fn run_batch<Entry, F, Fut>(
+async fn run_batch<'a, F, Fut>(
     tool_name: &str,
-    arguments: &Map<String, Value>,
+    arguments: &'a Map<String, Value>,
     run_entry: F,
 ) -> Result<Value, McpCallError>
 where
-    Entry: DeserializeOwned,
-    F: Fn(usize, Entry) -> Fut,
+    F: Fn(usize, &'a Value) -> Fut,
     Fut: Future<Output = Result<Value, LineupError>>,
 {
-    let Some(entries) = arguments
-        .get("lineups")
-        .and_then(Value::as_array)
-        .filter(|entries| !entries.is_empty())
-    else {
-        return Err(McpCallError::InvalidRequest(format!(
-            "Invalid arguments for tool {tool_name}: lineups must be a non-empty array."
-        )));
-    };
+    let entries = non_empty_array(
+        arguments,
+        "lineups",
+        format!("Invalid arguments for tool {tool_name}: lineups must be a non-empty array."),
+    )?;
     let mut results = Vec::with_capacity(entries.len());
-    for (index, raw_entry) in entries.iter().enumerate() {
-        let Ok(entry) = serde_json::from_value::<Entry>(raw_entry.clone()) else {
-            results.push(batch_invalid_entry(index));
-            continue;
-        };
-        match run_entry(index, entry).await {
-            Ok(value) => results.push(value),
-            Err(LineupError::Rejected(rejection)) => {
-                results.push(batch_rejection_entry(index, rejection));
-            }
+    for (index, entry) in entries.iter().enumerate() {
+        let value = match run_entry(index, entry).await {
+            Ok(value) => value,
+            Err(LineupError::Rejected(rejection)) => batch_rejection_entry(index, rejection),
             Err(LineupError::Database(error)) => {
                 eprintln!("MCP {tool_name} database error at index {index}: {error}");
-                results.push(batch_internal_error_entry(index));
+                json!({ "index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE })
             }
-        }
+        };
+        results.push(value);
     }
     Ok(batch_envelope(results))
+}
+
+pub fn list_envelope(lineups: &[Lineup]) -> Value {
+    json!({ "lineups": lineups.iter().map(lineup_json).collect::<Vec<_>>() })
+}
+
+pub fn get_envelope(lineup: Option<&Lineup>) -> Value {
+    match lineup {
+        Some(lineup) => json!({ "success": true, "lineup": lineup_json(lineup) }),
+        None => json!({ "success": false, "code": "not_found", "message": "Lineup not found." }),
+    }
+}
+
+pub fn batch_envelope(results: Vec<Value>) -> Value {
+    json!({ "results": results })
+}
+
+pub fn batch_created_entry(index: usize, id: i64) -> Value {
+    json!({ "index": index, "success": true, "id": id, "code": "created", "message": "Lineup updated." })
+}
+
+pub fn batch_success_entry(index: usize, code: &'static str) -> Value {
+    json!({ "index": index, "success": true, "code": code, "message": "Lineup updated." })
+}
+
+fn rejection_json(rejection: LineupRejection, index: Option<usize>) -> Value {
+    let mut value =
+        json!({ "success": false, "code": rejection.code, "message": rejection.message });
+    if let Some(index) = index {
+        value["index"] = json!(index);
+    }
+    if let Some(field) = rejection.field {
+        value["field"] = json!(field);
+    }
+    value
+}
+
+pub fn batch_rejection_entry(index: usize, rejection: LineupRejection) -> Value {
+    rejection_json(rejection, Some(index))
+}
+
+pub fn batch_invalid_entry(index: usize) -> Value {
+    json!({ "index": index, "success": false, "code": "validation_error", "message": "Invalid lineup input." })
+}
+
+pub fn command_envelope(outcome: Result<(), LineupRejection>) -> Value {
+    match outcome {
+        Ok(()) => json!({ "success": true }),
+        Err(rejection) => rejection_json(rejection, None),
+    }
+}
+
+fn lineup_json(lineup: &Lineup) -> Value {
+    let (identity, eligible, kind, system_key, reference, configured) = match lineup {
+        Lineup::System(system) => (
+            &system.identity,
+            &system.eligible_watchlists,
+            "system",
+            json!(system.system_key),
+            json!({ "kind": "system", "key": system.system_key }),
+            None,
+        ),
+        Lineup::Custom(custom) => (
+            &custom.identity,
+            &custom.eligible_watchlists,
+            "custom",
+            Value::Null,
+            json!({ "kind": "custom", "id": custom.identity.id }),
+            Some(&custom.configured_watchlists),
+        ),
+    };
+    let mut value = json!({
+        "id": identity.id, "name": identity.name, "enabled": identity.enabled,
+        "rank": identity.rank, "kind": kind, "systemKey": system_key, "reference": reference,
+        "eligibleWatchlists": eligible.iter().map(summary_json).collect::<Vec<_>>(),
+        "eligibleCount": eligible.len(),
+    });
+    if let Some(configured) = configured {
+        value["configuredWatchlists"] =
+            json!(configured.iter().map(summary_json).collect::<Vec<_>>());
+        value["configuredCount"] = json!(configured.len());
+    }
+    value
 }

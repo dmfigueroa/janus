@@ -1,25 +1,24 @@
-//! `search_media` is page-shaped, but its envelope is an offset page with a
-//! status, not the cursor page the watchlist read tools return.
-//! `add_media_to_watchlists` follows the batch envelope: ordered per-entry
-//! results, and a bad entry does not stop the rest.
-
 mod batch_cache;
-mod envelopes;
-mod media_comic;
 mod payloads;
 mod schema;
-mod search_json;
 
 use super::super::Watchlists;
-use super::super::addition::{add_custom_item, add_provider_media};
+use super::super::addition::{
+    CustomMediaType, WatchlistWriteResult, WriteFailure, add_custom_item, add_provider_media,
+};
 use super::McpCallError;
-use crate::features::search::{SearchableMediaType, search_media};
+use super::batch::INTERNAL_ERROR_MESSAGE;
+use super::parse::non_empty_array;
+use crate::features::search::{
+    MediaSearchOutcome, SearchableMediaType, UnifiedMedia, search_media,
+};
 use crate::integrations::Providers;
-use envelopes::{custom_identity, custom_result_json, identity, result_json, validation_error};
 pub use payloads::{parse_addition, parse_custom_addition};
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
+
+const PROVIDERS: &[&str] = &["tmdb", "rawg", "google_books", "comicvine", "anilist"];
 
 #[derive(Clone, Copy)]
 pub(super) enum MediaTool {
@@ -51,34 +50,56 @@ pub(super) async fn call_search(
     providers: &Providers,
     arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    let (query, media_type, page) = parse_search(&arguments).map_err(McpCallError::Failure)?;
-    Ok(search_json::outcome_json(
-        search_media(providers, &query, media_type, page).await,
-    ))
-}
-
-fn parse_search(
-    arguments: &Map<String, Value>,
-) -> Result<(String, SearchableMediaType, i64), String> {
-    let Some(query) = arguments.get("query").and_then(Value::as_str) else {
-        return Err("Invalid query.".into());
-    };
-    let Some(media_type) = arguments
+    let query = arguments
+        .get("query")
+        .and_then(Value::as_str)
+        .ok_or_else(|| McpCallError::Failure("Invalid query.".into()))?;
+    let media_type = arguments
         .get("mediaType")
         .and_then(Value::as_str)
         .and_then(SearchableMediaType::parse)
-    else {
-        return Err("Invalid mediaType.".into());
-    };
+        .ok_or_else(|| McpCallError::Failure("Invalid mediaType.".into()))?;
     let page = match arguments.get("page") {
         None => 1,
-        Some(Value::Number(number)) => number
+        Some(value) => value
             .as_i64()
             .filter(|page| (1..=100).contains(page))
-            .ok_or_else(|| "Invalid page.".to_owned())?,
-        Some(_) => return Err("Invalid page.".into()),
+            .ok_or_else(|| McpCallError::Failure("Invalid page.".into()))?,
     };
-    Ok((query.to_owned(), media_type, page))
+    Ok(
+        match search_media(providers, query, media_type, page).await {
+            MediaSearchOutcome::Results {
+                results,
+                page,
+                total_pages,
+                total_results,
+            } => json!({
+                "success": true,
+                "results": results.into_iter().map(hit_json).collect::<Vec<_>>(),
+                "page": page, "totalPages": total_pages, "totalResults": total_results,
+            }),
+            rejected => json!({
+                "success": false, "code": rejected.status(), "message": rejected.message().unwrap_or(""),
+            }),
+        },
+    )
+}
+
+fn hit_json(hit: UnifiedMedia) -> Value {
+    let mut value = json!({
+        "provider": hit.provider.as_str(), "providerId": hit.id,
+        "mediaType": hit.media_type.as_str(), "title": hit.title, "posterImage": hit.poster,
+    });
+    for (key, field) in [
+        ("releaseDate", hit.release_date),
+        ("year", hit.year),
+        ("overview", hit.overview),
+    ] {
+        if let Some(text) = field {
+            value[key] = Value::String(text);
+        }
+    }
+    value
 }
 
 pub(super) async fn call_add(
@@ -86,35 +107,51 @@ pub(super) async fn call_add(
     providers: &Providers,
     arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    let additions = arguments
-        .get("additions")
-        .and_then(Value::as_array)
-        .filter(|entries| !entries.is_empty())
-        .ok_or_else(|| {
-            McpCallError::InvalidRequest("additions must be a non-empty array".into())
-        })?;
+    let additions = non_empty_array(
+        &arguments,
+        "additions",
+        "additions must be a non-empty array",
+    )?;
     if additions.iter().any(|entry| !entry.is_object()) {
         return Err(McpCallError::InvalidRequest(
             "Invalid media addition input".into(),
         ));
     }
-    let cached_providers = if additions.len() > 1 {
-        Some(batch_cache::wrap_providers_for_batch(providers))
-    } else {
-        None
-    };
-    let active_providers = cached_providers.as_ref().unwrap_or(providers);
+    let cached = (additions.len() > 1).then(|| batch_cache::wrap_providers_for_batch(providers));
+    let active = cached.as_ref().unwrap_or(providers);
     let mut results = Vec::with_capacity(additions.len());
     for (index, entry) in additions.iter().enumerate() {
-        let identity = identity(entry);
-        let outcome = match entry.as_object() {
-            Some(entry) => match parse_addition(entry) {
-                Ok(addition) => add_provider_media(lists, active_providers, &addition).await,
-                Err(message) => validation_error(message),
-            },
-            None => validation_error("Invalid media addition."),
+        let outcome = match entry.as_object().map(parse_addition) {
+            Some(Ok(addition)) => add_provider_media(lists, active, &addition).await,
+            Some(Err(message)) => {
+                WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
+            }
+            None => WatchlistWriteResult::failed(
+                WriteFailure::ValidationError,
+                "Invalid media addition.",
+            ),
         };
-        results.push(result_json(index, &identity, &outcome));
+        let mut row = write_row(index, &outcome);
+        if let Some(object) = entry.as_object() {
+            if let Some(id) = object
+                .get("watchlistId")
+                .and_then(Value::as_i64)
+                .filter(|id| *id > 0)
+            {
+                row["watchlistId"] = json!(id);
+            }
+            if let Some(provider) = object
+                .get("provider")
+                .and_then(Value::as_str)
+                .filter(|p| PROVIDERS.contains(p))
+            {
+                row["provider"] = json!(provider);
+            }
+            if let Some(provider_id) = object.get("providerId").and_then(Value::as_str) {
+                row["providerId"] = json!(provider_id);
+            }
+        }
+        results.push(row);
     }
     Ok(json!({ "results": results }))
 }
@@ -123,22 +160,51 @@ pub(super) async fn call_add_custom(
     lists: &Watchlists,
     arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    let items = arguments
-        .get("items")
-        .and_then(Value::as_array)
-        .filter(|entries| !entries.is_empty())
-        .ok_or_else(|| McpCallError::InvalidRequest("items must be a non-empty array".into()))?;
+    let items = non_empty_array(&arguments, "items", "items must be a non-empty array")?;
     let mut results = Vec::with_capacity(items.len());
     for (index, entry) in items.iter().enumerate() {
-        let identity = custom_identity(entry);
-        let outcome = match entry.as_object() {
-            Some(entry) => match parse_custom_addition(entry) {
-                Ok(addition) => add_custom_item(lists, &addition).await,
-                Err(message) => validation_error(message),
-            },
-            None => validation_error("Invalid custom item addition."),
+        let outcome = match entry.as_object().map(parse_custom_addition) {
+            Some(Ok(addition)) => add_custom_item(lists, &addition).await,
+            Some(Err(message)) => {
+                WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
+            }
+            None => WatchlistWriteResult::failed(
+                WriteFailure::ValidationError,
+                "Invalid custom item addition.",
+            ),
         };
-        results.push(custom_result_json(index, &identity, &outcome));
+        let row = if matches!(
+            outcome,
+            WatchlistWriteResult::Failed {
+                code: WriteFailure::InternalError,
+                ..
+            }
+        ) {
+            json!({ "index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE })
+        } else {
+            let mut row = write_row(index, &outcome);
+            if let Some(object) = entry.as_object() {
+                if let Some(id) = object.get("watchlistId").filter(|value| value.is_number()) {
+                    row["watchlistId"] = id.clone();
+                }
+                if let Some(media) = object
+                    .get("mediaType")
+                    .and_then(Value::as_str)
+                    .and_then(CustomMediaType::parse)
+                {
+                    row["mediaType"] = json!(media.as_str());
+                }
+            }
+            row
+        };
+        results.push(row);
     }
     Ok(json!({ "results": results }))
+}
+
+fn write_row(index: usize, outcome: &WatchlistWriteResult) -> Value {
+    json!({
+        "index": index, "success": outcome.success(), "code": outcome.code(),
+        "message": outcome.message(), "affectedCount": outcome.affected_count(),
+    })
 }
