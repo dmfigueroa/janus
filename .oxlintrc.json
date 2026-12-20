@@ -1,6 +1,5 @@
 {
-  "ignorePatterns": ["static/vendor/**", "target/**", ".pnpm-store/**"],
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["static/vendor/**", "target/**"],
   "plugins": ["unicorn", "oxc"],
   "categories": {},
   "rules": {
@@ -105,8 +104,7 @@
     "unicorn/no-useless-length-check": "warn",
     "unicorn/no-useless-spread": "warn",
     "unicorn/prefer-set-size": "warn",
-    "unicorn/prefer-string-starts-ends-with": "warn",
-    "prefer-parameter-destructuring/prefer-parameter-destructuring": "error"
+    "unicorn/prefer-string-starts-ends-with": "warn"
   },
   "overrides": [
     {
@@ -125,6 +123,5 @@
   "env": {
     "builtin": true
   },
-  "globals": {},
-  "jsPlugins": ["./tools/oxlint/PreferParameterDestructuring.js"]
+  "globals": {}
 }

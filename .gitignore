@@ -1,4 +1,3 @@
-node_modules
 .DS_Store
 dist
 *.local
@@ -13,5 +12,3 @@ todos.json
 /target/
 /tests/artifacts/
 .audit/
-
-.pnpm-store/

@@ -1,3 +1,8 @@
+[workspace]
+members = [".", "xtask"]
+default-members = ["."]
+resolver = "3"
+
 [package]
 name = "janus-v2"
 version = "2.1.0"
@@ -53,7 +58,10 @@ tower = { version = "0.5", features = ["util"] }
 [profile.dev]
 debug = 0
 
-[lints.clippy]
+[lints]
+workspace = true
+
+[workspace.lints.clippy]
 cloned_instead_of_copied = "warn"
 explicit_iter_loop = "warn"
 flat_map_option = "warn"

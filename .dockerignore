@@ -1,6 +1,3 @@
-# Dependencies
-node_modules
-
 # Build output / caches
 dist
 coverage
@@ -9,6 +6,7 @@ target
 
 # VCS & env
 .git
+.githooks
 .gitignore
 .env
 .env.*
@@ -37,6 +35,8 @@ README.md
 opencode.json
 .cta.json
 skills-lock.json
-.tool-versions
+t3.json
 
-.pnpm-store
+# Keep xtask/Cargo.toml for workspace manifest validation, exclude xtask sources.
+xtask/*
+!xtask/Cargo.toml

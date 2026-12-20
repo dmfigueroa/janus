@@ -7,10 +7,14 @@ Production needs no Node runtime or frontend build.
 
 ```sh
 DATABASE_URL=/absolute/path/to/existing/sqlite.db cargo run --locked
+cargo xtask setup
+cargo xtask lint
+cargo xtask fmt --check
 cargo check --locked
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo test -p xtask --locked
 cargo build --locked --release
 ```
 
@@ -186,7 +190,7 @@ announce pending/failed requests, restore focus and refresh their list or detail
 through HTMX.
 
 Large browser smoke suite: `cargo test --locked --test browser -- --ignored --test-threads=1`
-(also `pnpm run test:v2:browser`) drives a single shared in-process `janus-v2` server via Rust
+drives a single shared in-process `janus-v2` server via Rust
 WebDriver (`fantoccini`). Set `WEBDRIVER_URL` to connect to a running WebDriver endpoint, or leave
 it unset to auto-launch `chromedriver` (`geckodriver` when `WEBDRIVER_BROWSER=firefox`). The suite
 covers only real-browser concerns:

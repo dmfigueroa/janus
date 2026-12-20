@@ -3,3 +3,6 @@
 # across git worktrees while keeping per-worktree binaries isolated in target/.
 # CI overrides this with CARGO_BUILD_BUILD_DIR=target for rust-cache.
 build-dir = "{cargo-cache-home}/build/janus"
+
+[alias]
+xtask = "run --package xtask --locked --"
