@@ -4,14 +4,14 @@ use std::collections::{HashMap, HashSet};
 use super::format::display_year_str;
 use super::storage::{self, ItemCounts, ItemStub};
 use super::summary::{self, SummarySelection, WatchlistSummary};
-use super::timeline::{CHUNK_SIZE, TimelineFilters};
-use super::{
-    ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, WatchlistSnapshot, Watchlists,
-};
+use super::timeline::{CHUNK_SIZE, TimelineFilters, previous_chunk_ends_in_year_group};
+use super::{MediaType, WatchlistItem, WatchlistRecord, WatchlistSnapshot, Watchlists};
 
 pub(crate) struct WatchedRunSlice {
     pub watchlist: WatchlistRecord,
     pub items: Vec<WatchlistItem>,
+    pub prev_year: Option<String>,
+    pub next_year: Option<String>,
 }
 
 pub(crate) struct TimelineChunkSlice {
@@ -77,19 +77,27 @@ impl Watchlists {
         let normalized_query = query.trim().to_ascii_lowercase();
         let stubs =
             storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
-        let Some(run_ids) = watched_run_ids(&stubs, mode == ItemOrderMode::Release, start_item_id)
-        else {
+        let Some((start, end)) = watched_run_bounds(&stubs, start_item_id) else {
             transaction.commit().await?;
             return Ok(Some(WatchedRunSlice {
                 watchlist,
                 items: Vec::new(),
+                prev_year: None,
+                next_year: None,
             }));
         };
+        let run_ids: Vec<i64> = stubs[start..end].iter().map(|stub| stub.id).collect();
+        let prev_year = start
+            .checked_sub(1)
+            .map(|index| stub_year(&stubs[index]).to_owned());
+        let next_year = stubs.get(end).map(|stub| stub_year(stub).to_owned());
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &run_ids).await?;
         transaction.commit().await?;
         Ok(Some(WatchedRunSlice {
             watchlist,
             items: reorder_by_ids(&run_ids, fetched),
+            prev_year,
+            next_year,
         }))
     }
 
@@ -111,12 +119,7 @@ impl Watchlists {
             transaction.commit().await?;
             return Ok(Some(TimelineChunkSlice::empty(watchlist)));
         };
-        let eager_ids = eager_ids_for_chunk(
-            window.slice,
-            mode == ItemOrderMode::Release,
-            filters.unwatched,
-            window.focus,
-        );
+        let eager_ids = eager_ids_for_chunk(window.slice, filters.unwatched, window.focus);
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &eager_ids).await?;
         let default_focused = storage::default_focused_item(
             &transaction,
@@ -180,9 +183,15 @@ fn plan_chunk_window<'a>(
     Some(ChunkWindow {
         slice,
         focus,
-        continues_year: slice
-            .first()
-            .is_some_and(|first| stub_year(first) == stub_year(&stubs[after_index])),
+        continues_year: slice.first().is_some_and(|first| {
+            previous_chunk_ends_in_year_group(
+                &stubs[..=after_index],
+                stub_year(first),
+                filters.unwatched,
+                |stub| stub.is_watched,
+                stub_year,
+            )
+        }),
         next_after: boundary.map(|_| slice[count - 1].id),
     })
 }
@@ -213,40 +222,30 @@ fn hydrate_chunk_items(
         .collect()
 }
 
-fn watched_run_ids(stubs: &[ItemStub], release_mode: bool, start_item_id: i64) -> Option<Vec<i64>> {
-    let target_index = stubs.iter().position(|stub| stub.id == start_item_id)?;
-    let target = &stubs[target_index];
-    if !target.is_watched {
+fn watched_run_bounds(stubs: &[ItemStub], start_item_id: i64) -> Option<(usize, usize)> {
+    let target = stubs.iter().position(|stub| stub.id == start_item_id)?;
+    if !stubs[target].is_watched {
         return None;
     }
-    let year = stub_year(target);
-    let same_group =
-        |stub: &ItemStub| stub.is_watched && (!release_mode || stub_year(stub) == year);
-    let mut start = target_index;
-    while start > 0 && same_group(&stubs[start - 1]) {
+    let mut start = target;
+    while start > 0 && stubs[start - 1].is_watched {
         start -= 1;
     }
-    let mut end = target_index + 1;
-    while end < stubs.len() && same_group(&stubs[end]) {
+    let mut end = target + 1;
+    while end < stubs.len() && stubs[end].is_watched {
         end += 1;
     }
-    Some(stubs[start..end].iter().map(|stub| stub.id).collect())
+    Some((start, end))
 }
 
-fn eager_ids_for_chunk(
-    slice: &[ItemStub],
-    release_mode: bool,
-    unwatched: bool,
-    focus: Option<i64>,
-) -> Vec<i64> {
+fn eager_ids_for_chunk(slice: &[ItemStub], unwatched: bool, focus: Option<i64>) -> Vec<i64> {
     if !unwatched {
         return slice.iter().map(|stub| stub.id).collect();
     }
     let focused_run: HashSet<i64> = focus
-        .and_then(|focus_id| watched_run_ids(slice, release_mode, focus_id))
-        .into_iter()
-        .flatten()
-        .collect();
+        .and_then(|focus_id| watched_run_bounds(slice, focus_id))
+        .map(|(start, end)| slice[start..end].iter().map(|stub| stub.id).collect())
+        .unwrap_or_default();
     slice
         .iter()
         .filter(|stub| !stub.is_watched || focused_run.contains(&stub.id))
@@ -265,7 +264,7 @@ fn collapsed_stub_item(watchlist_id: i64, stub: &ItemStub) -> WatchlistItem {
         tmdb_id: String::new(),
         source: String::new(),
         media_type: MediaType::Movie,
-        title: String::new(),
+        title: stub.title.clone(),
         parent_id: None,
         parent_title: None,
         season: None,

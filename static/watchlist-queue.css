@@ -419,6 +419,21 @@ watchlist-view .filter-button[aria-pressed="true"] {
     gap: var(--size-3);
   }
 
+  .watched-run.is-span .watched-run-rail {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: var(--reel-columns);
+    gap: var(--size-3);
+  }
+
+  .watched-run.is-span .watched-run-rail > :not(article) {
+    grid-column: 1 / -1;
+  }
+
+  .watched-run.is-span .watched-run-collapse {
+    justify-self: start;
+  }
+
   article {
     isolation: isolate;
     align-items: end;

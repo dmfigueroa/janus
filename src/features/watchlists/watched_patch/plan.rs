@@ -48,8 +48,14 @@ pub(super) fn plan_watched_patch(
     filters: &TimelineFilters,
     old_focus: Option<i64>,
     changed: bool,
-) -> PatchPlan {
+) -> Option<PatchPlan> {
     let position = stubs.iter().position(|stub| stub.id == item_id);
+    if !custom_order
+        && filters.unwatched
+        && position.is_some_and(|index| super::release_toggle_alters_year_groups(stubs, index))
+    {
+        return None;
+    }
     let was_watched = |stub: &ItemStub| (changed && stub.id == item_id) ^ stub.is_watched;
     let old_up_next_id = stubs
         .iter()
@@ -109,7 +115,7 @@ pub(super) fn plan_watched_patch(
         Vec::new()
     };
 
-    PatchPlan {
+    Some(PatchPlan {
         item_id,
         unwatched: filters.unwatched,
         matched: position.is_some(),
@@ -120,7 +126,7 @@ pub(super) fn plan_watched_patch(
         default_focused_id,
         focus_pick_ids,
         rendered_article_ids,
-    }
+    })
 }
 
 pub(super) fn build_edit(
@@ -282,10 +288,12 @@ fn build_run(
     })
 }
 
+pub(super) fn stub_year(stub: &ItemStub) -> &str {
+    display_year_str(stub.release_date.as_deref().unwrap_or(""))
+}
+
 fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool {
-    custom_order
-        || display_year_str(left.release_date.as_deref().unwrap_or(""))
-            == display_year_str(right.release_date.as_deref().unwrap_or(""))
+    custom_order || stub_year(left) == stub_year(right)
 }
 
 #[cfg(test)]

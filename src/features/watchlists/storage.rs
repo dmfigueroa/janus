@@ -199,6 +199,7 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
 #[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
 pub(super) struct ItemStub {
     pub id: i64,
+    pub title: String,
     pub is_watched: bool,
     pub release_date: Option<String>,
 }
@@ -212,7 +213,12 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
     use watchlist_items::Column;
     apply_text_filter(watchlist_id, mode, normalized_query)
         .select_only()
-        .columns([Column::Id, Column::IsWatched, Column::ReleaseDate])
+        .columns([
+            Column::Id,
+            Column::Title,
+            Column::IsWatched,
+            Column::ReleaseDate,
+        ])
         .into_model::<ItemStub>()
         .all(database)
         .await

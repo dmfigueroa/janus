@@ -2,7 +2,8 @@ use super::super::ItemOrderMode;
 use super::super::dialog::WatchlistForm;
 use super::super::format::display_year_str;
 use super::super::timeline_load::TimelineChunkSlice;
-use super::{Row, TimelineFilters, TimelineView, WatchlistItem, runs};
+use super::runs::{self, ReleaseSection};
+use super::{Row, TimelineFilters, TimelineView, WatchlistItem, span};
 use askama::Template;
 
 pub(crate) const CHUNK_SIZE: usize = 64;
@@ -27,9 +28,15 @@ pub(super) fn window<'a>(
     });
     let remaining = &items[start..];
     let continues_year = start > 0
-        && remaining
-            .first()
-            .is_some_and(|first| year(first) == year(items[start - 1]));
+        && remaining.first().is_some_and(|first| {
+            span::previous_chunk_ends_in_year_group(
+                &items[..start],
+                year(first),
+                unwatched,
+                |item| item.is_watched,
+                |item| year(item),
+            )
+        });
     let minimum = remaining
         .iter()
         .rposition(|item| eager_ids.contains(&item.id))
@@ -178,8 +185,15 @@ mod tests {
                     first_chunk = false;
                 } else if let Some(first) = slice.items.first() {
                     let prev_id = after.unwrap();
-                    let prev = items.iter().find(|item| item.id == prev_id).unwrap();
-                    prop_assert_eq!(slice.continues_year, year(first) == year(prev));
+                    let prev_pos = items.iter().position(|item| item.id == prev_id).unwrap();
+                    let expected_continues = span::previous_chunk_ends_in_year_group(
+                        &items[..=prev_pos],
+                        year(first),
+                        unwatched,
+                        |item| item.is_watched,
+                        year,
+                    );
+                    prop_assert_eq!(slice.continues_year, expected_continues);
                 }
                 collected.extend(slice.items.iter().map(|item| item.id));
                 match slice.next_after {

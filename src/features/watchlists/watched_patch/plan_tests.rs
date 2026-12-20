@@ -28,6 +28,7 @@ fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> Watchli
 fn stub_from(item: &WatchlistItem) -> ItemStub {
     ItemStub {
         id: item.id,
+        title: item.title.clone(),
         is_watched: item.is_watched,
         release_date: item.release_date.clone(),
     }
@@ -65,7 +66,12 @@ proptest! {
         let old_focus = focus_raw.map(|raw| items[raw % items.len()].id);
         let filters = TimelineFilters::new("", unwatched);
 
-        let plan = plan_watched_patch(&stubs, target_id, custom_order, &filters, old_focus, true);
+        let maybe_plan = plan_watched_patch(&stubs, target_id, custom_order, &filters, old_focus, true);
+        if !custom_order && unwatched && super::super::release_toggle_alters_year_groups(&stubs, target_index) {
+            prop_assert!(maybe_plan.is_none());
+            return Ok(());
+        }
+        let plan = maybe_plan.expect("expected surgical patch plan");
         let needed: HashSet<i64> = plan.needed_ids().into_iter().collect();
         let subset: HashMap<i64, WatchlistItem> = items
             .iter()

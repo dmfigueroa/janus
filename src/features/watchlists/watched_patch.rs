@@ -94,8 +94,12 @@ impl Watchlists {
                 .remove(&watchlist_id)
                 .unwrap_or_default()
         };
-        let planned =
-            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed);
+        let Some(planned) =
+            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed)
+        else {
+            transaction.commit().await?;
+            return Ok(Some(WatchedPatchSnapshot::FullReload));
+        };
         let needed_ids = planned.needed_ids();
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &needed_ids).await?;
         transaction.commit().await?;
@@ -131,4 +135,24 @@ impl Watchlists {
             },
         ))))
     }
+}
+
+pub(super) fn release_toggle_alters_year_groups(stubs: &[storage::ItemStub], index: usize) -> bool {
+    let target_year = plan::stub_year(&stubs[index]);
+    let left = (0..index)
+        .rev()
+        .take_while(|&cursor| stubs[cursor].is_watched)
+        .last()
+        .unwrap_or(index);
+    let right = (index + 1..stubs.len())
+        .take_while(|&cursor| stubs[cursor].is_watched)
+        .last()
+        .map_or(index + 1, |cursor| cursor + 1);
+    let crosses_year = stubs[left..index]
+        .iter()
+        .chain(&stubs[index + 1..right])
+        .any(|stub| plan::stub_year(stub) != target_year);
+    crosses_year
+        || !(left > 0 && plan::stub_year(&stubs[left - 1]) == target_year
+            || right < stubs.len() && plan::stub_year(&stubs[right]) == target_year)
 }

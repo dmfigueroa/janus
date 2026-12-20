@@ -160,19 +160,83 @@ fn custom_order_preserves_item_id_sequence_in_markup() {
 }
 
 #[test]
-fn release_order_splits_watched_runs_into_per_year_details() {
-    let html = fragment(&view(
+fn release_order_folds_adjacent_watched_years_into_one_span() {
+    let items = vec![
+        item(1, "A New Hope", Some("1977-05-25"), true),
+        item(2, "Empire Strikes Back", Some("1980-05-21"), true),
+        item(3, "Return of the Jedi", Some("1983-05-25"), true),
+        item(4, "Ambush", Some("2008-10-03"), true),
+        item(5, "Rising Malevolence", Some("2008-10-03"), false),
+    ];
+    let collapsed = fragment(&view(
+        ItemOrderMode::Release,
+        items.clone(),
+        &TimelineFilters::default(),
+    ));
+    assert_eq!(
+        collapsed.matches("class=\"watched-run is-span\"").count(),
+        1,
+        "{collapsed}"
+    );
+    assert!(
+        collapsed.contains("data-watched-run-ids=\"1,2,3,4\""),
+        "{collapsed}"
+    );
+    assert!(
+        collapsed.contains("<span class=\"watched-run-range\">1977–2008</span>"),
+        "{collapsed}"
+    );
+    assert!(
+        collapsed.contains("4 watched") && collapsed.contains("· 4 years"),
+        "{collapsed}"
+    );
+    assert!(collapsed.contains("A New Hope → Ambush"), "{collapsed}");
+    assert!(
+        !collapsed.contains("<h2>1977</h2>") && collapsed.contains("<h2>2008</h2>"),
+        "{collapsed}"
+    );
+    assert_eq!(collapsed.matches("<article").count(), 1, "{collapsed}");
+
+    let expanded = fragment(&view(
+        ItemOrderMode::Release,
+        items,
+        &TimelineFilters {
+            focus: Some(2),
+            ..TimelineFilters::default()
+        },
+    ));
+    assert!(
+        expanded.contains("<div class=\"watched-run-rail\">"),
+        "{expanded}"
+    );
+    assert!(
+        expanded.contains("<span class=\"watched-run-subyear\">1977</span>"),
+        "{expanded}"
+    );
+    assert!(
+        expanded.contains("<span class=\"watched-run-subyear-hint\">unwatched below</span>"),
+        "{expanded}"
+    );
+    assert!(
+        expanded.contains("data-watched-run-collapse") && expanded.contains("Collapse 1977–2008"),
+        "{expanded}"
+    );
+
+    let interior = fragment(&view(
         ItemOrderMode::Release,
         vec![
-            item(1, "First", Some("2020-01-02"), true),
-            item(2, "Second", Some("2021-02-02"), true),
+            item(1, "First", Some("2020-01-02"), false),
+            item(2, "Middle", Some("2020-02-02"), true),
+            item(3, "Last", Some("2020-03-02"), false),
         ],
         &TimelineFilters::default(),
     ));
-    assert_eq!(html.matches("class=\"watched-run\"").count(), 2);
-    assert!(html.contains("<h2>2020</h2>"), "{html}");
-    assert!(html.contains("<h2>2021</h2>"), "{html}");
-    assert!(!html.contains("<article"), "{html}");
+    assert_eq!(interior.matches("<h2>2020</h2>").count(), 1, "{interior}");
+    assert_eq!(
+        interior.matches("class=\"watched-run\"").count(),
+        1,
+        "{interior}"
+    );
 }
 
 #[test]
@@ -228,7 +292,19 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
     assert!(first_run.contains("data-item-id=\"1\""), "{first_run}");
     assert!(first_run.contains("data-item-id=\"2\""), "{first_run}");
     assert!(!first_run.contains("data-item-id=\"3\""), "{first_run}");
-    assert!(!first_run.contains("data-item-id=\"4\""), "{first_run}");
+    assert!(first_run.contains("data-item-id=\"4\""), "{first_run}");
+    assert!(
+        first_run.contains("<div class=\"watched-run-rail\">"),
+        "{first_run}"
+    );
+    assert!(
+        first_run.contains("<span class=\"watched-run-subyear\">2020</span>"),
+        "{first_run}"
+    );
+    assert!(
+        first_run.contains("<span class=\"watched-run-subyear\">2021</span>"),
+        "{first_run}"
+    );
     assert!(
         !first_run.contains("<details class=\"watched-run\""),
         "{first_run}"
@@ -237,6 +313,21 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
     assert!(
         first_run.contains("class=\"index-accordion\""),
         "{first_run}"
+    );
+    let unfiltered_first = TimelineView::render_watched_run(&snapshot, "", 1, TimelineMode::Index)
+        .unwrap()
+        .expect("unfiltered first watched run");
+    assert!(
+        unfiltered_first.contains("data-item-id=\"1\""),
+        "{unfiltered_first}"
+    );
+    assert!(
+        unfiltered_first.contains("data-item-id=\"2\""),
+        "{unfiltered_first}"
+    );
+    assert!(
+        !unfiltered_first.contains("data-item-id=\"4\""),
+        "{unfiltered_first}"
     );
     let reel_run = TimelineView::render_watched_run(&snapshot, "alpha", 1, TimelineMode::Reel)
         .unwrap()

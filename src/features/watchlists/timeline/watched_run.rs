@@ -1,5 +1,6 @@
 use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord};
 use super::runs::{ABOVE_THE_FOLD_ROWS, group_items};
+use super::span::{GroupingMode, WatchedSpan, item_year_str};
 use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
 
@@ -9,6 +10,7 @@ struct WatchedRunView<'a> {
     query: &'a str,
     unwatched: bool,
     mode: TimelineMode,
+    span: Option<WatchedSpan>,
     rows: Vec<Row>,
 }
 
@@ -33,7 +35,7 @@ struct WatchedRunTemplate<'a> {
 }
 
 impl TimelineView {
-    /// Renders only the `<article>` rows for the collapsed watched run containing `start_item_id`.
+    /// Renders the expanded body for the collapsed watched run containing `start_item_id`.
     ///
     /// # Errors
     ///
@@ -62,6 +64,16 @@ impl TimelineView {
             return Ok(None);
         }
         let custom = slice.watchlist.item_order_mode == ItemOrderMode::Custom;
+        let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
+        let span = (!custom)
+            .then(|| {
+                WatchedSpan::try_standalone(
+                    &item_refs,
+                    slice.prev_year.as_deref(),
+                    slice.next_year.as_deref(),
+                )
+            })
+            .flatten();
         let rows = slice
             .items
             .iter()
@@ -74,6 +86,7 @@ impl TimelineView {
             query,
             unwatched: true,
             mode,
+            span,
             rows,
         };
         WatchedRunTemplate { view }.render().map(Some)
@@ -92,17 +105,28 @@ impl TimelineView {
             .iter()
             .filter(|item| item.matches_text(&normalized_query))
             .collect();
-        let Some(group) = group_items(&filtered, !custom)
-            .into_iter()
-            .find(|group| group.watched && group.items.iter().any(|item| item.id == start_item_id))
-        else {
+        let groups = group_items(&filtered, GroupingMode::from_view(custom, true));
+        let Some(index) = groups.iter().position(|group| {
+            group.watched && group.items.iter().any(|item| item.id == start_item_id)
+        }) else {
             return Ok(None);
         };
-        let rows = group
+        let prev_year = index
+            .checked_sub(1)
+            .and_then(|previous| groups[previous].items.last())
+            .map(|item| item_year_str(item));
+        let next_year = groups
+            .get(index + 1)
+            .and_then(|next| next.items.first())
+            .map(|item| item_year_str(item));
+        let span = (!custom)
+            .then(|| WatchedSpan::try_standalone(&groups[index].items, prev_year, next_year))
+            .flatten();
+        let rows = groups[index]
             .items
             .iter()
             .enumerate()
-            .map(|(index, item)| Row::from_item(item, custom, index >= ABOVE_THE_FOLD_ROWS))
+            .map(|(row_index, item)| Row::from_item(item, custom, row_index >= ABOVE_THE_FOLD_ROWS))
             .collect();
         let view = WatchedRunView {
             id: list.id,
@@ -110,6 +134,7 @@ impl TimelineView {
             query,
             unwatched: true,
             mode,
+            span,
             rows,
         };
         WatchedRunTemplate { view }.render().map(Some)

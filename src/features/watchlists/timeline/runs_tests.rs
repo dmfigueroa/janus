@@ -59,10 +59,12 @@ proptest! {
     #[test]
     fn group_items_partitions_losslessly_with_maximal_adjacent_runs(
         items in items_strategy(),
-        release_mode in any::<bool>(),
+        custom in any::<bool>(),
+        unwatched in any::<bool>(),
     ) {
         let refs: Vec<&WatchlistItem> = items.iter().collect();
-        let groups = group_items(&refs, release_mode);
+        let mode = GroupingMode::from_view(custom, unwatched);
+        let groups = group_items(&refs, mode);
 
         let flattened: Vec<i64> = groups
             .iter()
@@ -74,18 +76,14 @@ proptest! {
         for group in &groups {
             prop_assert!(!group.items.is_empty());
             for item in &group.items {
-                prop_assert_eq!(item.is_watched, group.watched);
-                if release_mode {
+                if unwatched {
+                    prop_assert_eq!(item.is_watched, group.watched);
+                }
+                let shares_year = matches!(mode, GroupingMode::ReleaseAll)
+                    || (matches!(mode, GroupingMode::ReleaseFoldWatched) && !group.watched);
+                if shares_year {
                     prop_assert_eq!(item_year(item), group.year.as_str());
                 }
-            }
-        }
-
-        for pair in groups.windows(2) {
-            if release_mode {
-                prop_assert!(pair[0].watched != pair[1].watched || pair[0].year != pair[1].year);
-            } else {
-                prop_assert_ne!(pair[0].watched, pair[1].watched);
             }
         }
     }
@@ -110,12 +108,21 @@ proptest! {
                 prop_assert!(custom);
                 runs.iter().collect()
             }
-            TimelineSections::Release(groups) => {
+            TimelineSections::Release(sections) => {
                 prop_assert!(!custom);
-                for pair in groups.windows(2) {
-                    prop_assert_ne!(&pair[0].year, &pair[1].year);
+                for pair in sections.windows(2) {
+                    if let (ReleaseSection::Year(left), ReleaseSection::Year(right)) = (&pair[0], &pair[1]) {
+                        prop_assert_ne!(&left.year, &right.year);
+                    }
+                    prop_assert!(!matches!((&pair[0], &pair[1]), (ReleaseSection::WatchedSpan(_), ReleaseSection::WatchedSpan(_))));
                 }
-                groups.iter().flat_map(|group| group.runs.iter()).collect()
+                sections
+                    .iter()
+                    .flat_map(|section| match section {
+                        ReleaseSection::Year(group) => group.runs.as_slice(),
+                        ReleaseSection::WatchedSpan(run) => std::slice::from_ref(run),
+                    })
+                    .collect()
             }
         };
 
