@@ -20,9 +20,9 @@ Each verification run is isolated by `--run-id <id>`:
 
 ## Launch
 
-Prerequisite: root dependencies must be installed once per checkout (`bash tools/pinned-node.sh pnpm install --frozen-lockfile` on the host, or `pnpm install --frozen-lockfile` inside the devcontainer). Playwright Chromium must exist in `~/.cache/ms-playwright` or `PLAYWRIGHT_CHROMIUM` (install once with `bash tools/pinned-node.sh pnpm exec playwright-core install chromium`).
+Prerequisite: Rust `1.94.0` (pinned in `rust-toolchain.toml`) and a headless Chromium binary (`CHROME_BINARY`, `PLAYWRIGHT_CHROMIUM`, `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`, or `chromium`/`google-chrome` on `PATH`). No Node.js runtime or npm install is required.
 
-Start an isolated Rust stack from an empty disposable directory (applies `src/database/baseline.sql`, seeds demo rows from `tests/demo-fixture.cjs`, builds `target/debug/janus-v2` with `cargo build --locked`, starts the Rust server detached, and waits for full readiness). V2 also migrates/stamps on process start:
+Start an isolated Rust stack from an empty disposable directory (builds `target/debug/janus-v2` with `cargo build --locked`, starts the Rust server detached with `SEED_ON_STARTUP=true` unless `--empty-db` is passed so `janus-v2` runs SeaORM migrations and `seed_preview`, and waits for full readiness):
 
 ```bash
 .agents/skills/verify/scripts/verify-janus launch --run-id demo
@@ -38,7 +38,7 @@ Optional flags:
 
 1. `v2` responds HTTP `200` on `/health/ready` with `Database compatibility validated`, AND `GET /watchlists` with `Accept: application/json` returns HTTP `200`.
 
-Seeded baseline watchlists (created by `tests/demo-fixture.cjs` in ID order):
+Seeded baseline watchlists (created by `janus-v2`'s `SEED_ON_STARTUP=true` / `src/seed.rs` in ID order):
 
 1. `Marvel Cinematic Universe` (id `1`, `release`, 9 movies, 6 watched / 3 unwatched)
 2. `Star Wars` (id `2`, `release`, 7 movies, 3 watched / 4 unwatched)
@@ -61,8 +61,8 @@ Run this read-only check before driving or whenever behavior looks stale or unex
 - Current `git rev-parse HEAD` matches the `gitHead` recorded at launch.
 - Each launched PID is alive and `/proc/<pid>/cmdline` matches `janus-v2`.
 - `/health/ready` respond HTTP `200` with expected markers.
-- `janus.sqlite` opens read-only and reports watchlist and item counts.
-- Playwright Chromium executable exists on disk.
+- `janus.sqlite` opens read-only via `sqlx` and reports watchlist and item counts.
+- Headless Chromium executable exists on disk.
 
 Exit code `0` means the instance is healthy and safe to drive; exit code `1` prints which check failed.
 
@@ -72,7 +72,7 @@ Follow the matching feature file under `features/`. All browser, HTTP, and read-
 
 ### Browser actions (`drive`)
 
-`drive` executes an ordered JSON array of steps on one Playwright Chromium page (preserving dialogs, HTMX swaps, focus, and scroll) and writes a transcript plus requested screenshots and ARIA snapshots to `<evidenceDir>/<feature>/`:
+`drive` executes an ordered JSON array of steps on one headless Chromium page over Chrome DevTools Protocol (CDP) via `cargo xtask verify drive` (preserving dialogs, HTMX swaps, focus, and scroll) and writes a transcript plus requested screenshots and ARIA snapshots to `<evidenceDir>/<feature>/`:
 
 ```bash
 .agents/skills/verify/scripts/verify-janus drive \
@@ -136,7 +136,7 @@ If any step fails, `drive` saves `failure.png`, `failure.aria.txt`, and `<eviden
   "SELECT id, name, description, item_order_mode FROM watchlists ORDER BY id"
 ```
 
-`db` opens SQLite with `readonly: true` and rejects any statement that does not start with `SELECT`, `PRAGMA`, or `WITH`.
+`db` opens SQLite in read-only mode (`SqliteConnectOptions::read_only(true)`) and rejects any statement that does not start with `SELECT`, `PRAGMA`, or `WITH`.
 
 ## Evidence
 
@@ -166,10 +166,10 @@ What `cleanup` does:
 
 ## Helpers
 
-| Helper                                       | Purpose                                                                                                                                                                          |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.agents/skills/verify/scripts/verify-janus` | Executable wrapper that runs under Node 24 directly (devcontainer) or via `tools/pinned-node.sh` (host) and dispatches `launch`, `doctor`, `drive`, `http`, `db`, and `cleanup`. |
-| `.agents/skills/verify/scripts/lib/*.cjs`    | Modular implementation (`paths.cjs`, `process.cjs`, `lifecycle.cjs`, `doctor.cjs`, `locators.cjs`, `steps.cjs`, `drive.cjs`, `inspect.cjs`, `cli.cjs`).                          |
+| Helper                                       | Purpose                                                                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.agents/skills/verify/scripts/verify-janus` | Executable wrapper that dispatches `launch`, `doctor`, `drive`, `http`, `db`, and `cleanup` through `cargo xtask verify` (no Node.js runtime required).    |
+| `xtask/src/verify/*.rs`                      | Modular Rust implementation (`state.rs`, `process.rs`, `sqlite.rs`, `lifecycle.rs`, `cdp.rs`, `aria.rs`, `drive.rs`, `mod.rs`) using `sqlx` and async CDP. |
 
 ## Feature map
 

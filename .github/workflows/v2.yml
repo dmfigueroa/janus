@@ -15,7 +15,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.94.0
         with:
           components: rustfmt
-      - run: cargo fmt --check
+      - run: cargo fmt --all -- --check
 
   clippy:
     name: Rust Clippy

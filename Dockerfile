@@ -7,6 +7,10 @@ ENV CARGO_PROFILE_RELEASE_STRIP=true
 ENV CARGO_INCREMENTAL=1
 
 COPY Cargo.toml Cargo.lock build.rs ./
+COPY xtask/Cargo.toml ./xtask/Cargo.toml
+# Keep xtask's manifest satisfiable without copying xtask sources into the build
+# context; default-members = ["."] ensures xtask dependencies never compile here.
+RUN mkdir -p xtask/src && printf 'fn main() {}\n' > xtask/src/main.rs
 # Skip the stub layer compile when the persistent BuildKit target cache already
 # holds compiled dependencies (e.g. Coolify deploys where injected build args,
 # Cargo.toml bumps, or build.rs edits invalidate this layer).

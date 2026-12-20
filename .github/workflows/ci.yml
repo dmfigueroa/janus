@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  CARGO_BUILD_BUILD_DIR: target
+
 jobs:
   quality:
     name: Quality Checks
@@ -14,45 +17,47 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.94.0
         with:
-          node-version-file: .tool-versions
-          cache: "pnpm"
+          components: rustfmt
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: xtask-debug
 
       - name: Lint
-        run: pnpm run lint
+        run: cargo xtask lint
 
       - name: Format Check
-        run: pnpm run format:check
+        run: cargo xtask fmt --check
 
   test:
-    name: Tests
+    name: Tooling Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.94.0
         with:
-          node-version-file: .tool-versions
-          cache: "pnpm"
+          components: clippy
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: xtask-debug
+          save-if: "false"
 
-      - name: Run Tests
-        run: pnpm run test:tooling
+      - name: Clippy xtask
+        run: cargo clippy -p xtask --locked --all-targets -- -D warnings
+
+      - name: Run Tooling Tests
+        run: cargo test -p xtask --locked
 
   dockerfile-lint:
     name: Dockerfile Lint
