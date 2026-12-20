@@ -1,6 +1,5 @@
 use super::super::batch::run_transactional_batch;
-use super::parse::Attempt;
-use super::{BatchEntry, CreatedWatchlist, internal_error, render};
+use super::{BatchEntry, CreatedWatchlist, internal_error, parse::Attempt, render};
 use crate::features::watchlists::{
     DeleteOutcome, SkipOutcome, Watchlists,
     item_metadata::edit_watchlist_item_in,
@@ -37,6 +36,11 @@ pub(super) async fn run_batch(
     render(results)
 }
 
+fn log_internal(context: &str, index: usize, error: impl std::fmt::Display) -> BatchEntry {
+    eprintln!("MCP {context} failed for batch entry {index}: {error}");
+    internal_error()
+}
+
 async fn run_attempt<C: ConnectionTrait>(
     connection: &C,
     attempt: Attempt,
@@ -45,18 +49,15 @@ async fn run_attempt<C: ConnectionTrait>(
 ) -> BatchEntry {
     match attempt {
         Attempt::Create(input) => match create_watchlist_in(connection, input).await {
-            Ok(watchlist) => {
+            Ok(w) => {
                 BatchEntry::done("created", "Watchlist created.").with_watchlist(CreatedWatchlist {
-                    id: watchlist.id,
-                    name: watchlist.name,
-                    description: watchlist.description,
-                    item_order_mode: watchlist.item_order_mode.as_str(),
+                    id: w.id,
+                    name: w.name,
+                    description: w.description,
+                    item_order_mode: w.item_order_mode.as_str(),
                 })
             }
-            Err(error) => {
-                eprintln!("MCP create failed for batch entry {index}: {error}");
-                internal_error()
-            }
+            Err(error) => log_internal("create", index, error),
         },
         Attempt::Update(changes) => {
             let watchlist_id = changes.watchlist_id;
@@ -70,12 +71,7 @@ async fn run_attempt<C: ConnectionTrait>(
                     BatchEntry::failed("not_found", "Watchlist not found.")
                         .with_watchlist_id(watchlist_id)
                 }
-                Err(error) => {
-                    eprintln!(
-                        "MCP update failed for watchlist {watchlist_id}, batch entry {index}: {error}"
-                    );
-                    internal_error()
-                }
+                Err(error) => log_internal("update", index, error),
             }
         }
         Attempt::Reorder {
@@ -91,12 +87,7 @@ async fn run_attempt<C: ConnectionTrait>(
                 Ok(ReorderOutcome::Rejected(failure)) => {
                     BatchEntry::failed(failure.code(), failure.message())
                 }
-                Err(error) => {
-                    eprintln!(
-                        "MCP reorder failed for watchlist {watchlist_id}, batch entry {index}: {error}"
-                    );
-                    return internal_error();
-                }
+                Err(error) => return log_internal("reorder", index, error),
             };
             outcome
                 .with_watchlist_id(watchlist_id)
@@ -117,12 +108,7 @@ async fn run_attempt<C: ConnectionTrait>(
                         .with_watchlist_id(watchlist_id)
                         .with_watchlist_item_id(item_id)
                 }
-                Err(error) => {
-                    eprintln!(
-                        "MCP edit failed for watchlist {watchlist_id}, item {item_id}, batch entry {index}: {error}"
-                    );
-                    internal_error()
-                }
+                Err(error) => log_internal("edit", index, error),
             }
         }
         Attempt::Watched(update) => {
@@ -141,12 +127,7 @@ async fn run_attempt<C: ConnectionTrait>(
                     BatchEntry::failed("not_found", "Item not found.")
                         .with_watchlist_item_id(item_id)
                 }
-                Err(error) => {
-                    eprintln!(
-                        "MCP set watched failed for item {item_id}, batch entry {index}: {error}"
-                    );
-                    internal_error()
-                }
+                Err(error) => log_internal("set watched", index, error),
             }
         }
         Attempt::Skip(watchlist_id) => match skip_watchlist_in(connection, watchlist_id).await {
@@ -160,12 +141,7 @@ async fn run_attempt<C: ConnectionTrait>(
                 BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
                     .with_watchlist_id(watchlist_id)
             }
-            Err(error) => {
-                eprintln!(
-                    "MCP skip failed for watchlist {watchlist_id}, batch entry {index}: {error}"
-                );
-                internal_error()
-            }
+            Err(error) => log_internal("skip", index, error),
         },
         Attempt::Delete(watchlist_id) => {
             match delete_watchlist_in(connection, watchlist_id).await {
@@ -175,12 +151,7 @@ async fn run_attempt<C: ConnectionTrait>(
                     BatchEntry::failed("not_found", "Watchlist not found.")
                         .with_watchlist_id(watchlist_id)
                 }
-                Err(error) => {
-                    eprintln!(
-                        "MCP delete failed for watchlist {watchlist_id}, batch entry {index}: {error}"
-                    );
-                    internal_error()
-                }
+                Err(error) => log_internal("delete", index, error),
             }
         }
     }

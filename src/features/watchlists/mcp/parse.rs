@@ -1,6 +1,8 @@
 use super::McpCallError;
-use crate::features::watchlists::addition::{InsertionIntent, InsertionPosition};
-use crate::features::watchlists::{FieldPatch, ItemOrderMode};
+use crate::features::watchlists::{
+    FieldPatch, ItemOrderMode,
+    addition::{InsertionIntent, InsertionPosition},
+};
 use serde_json::{Map, Value};
 
 pub(super) struct ShapeError;
@@ -24,12 +26,9 @@ impl PresentInteger {
 
 pub(super) fn json_integer(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| {
-        let number = value.as_f64()?;
-        (number.is_finite()
-            && number.fract() == 0.0
-            && number >= i64::MIN as f64
-            && number < i64::MAX as f64)
-            .then_some(number as i64)
+        let num = value.as_f64()?;
+        (num.is_finite() && num.fract() == 0.0 && num >= i64::MIN as f64 && num < i64::MAX as f64)
+            .then_some(num as i64)
     })
 }
 
@@ -37,26 +36,24 @@ pub(super) fn positive_integer(value: &Value) -> Option<i64> {
     json_integer(value).filter(|number| *number > 0)
 }
 
-pub(super) fn json_kind(value: &Value) -> &'static str {
-    match value {
+pub(super) fn expected(kind: &str, value: &Value) -> String {
+    let actual = match value {
         Value::Null => "null",
         Value::Bool(_) => "boolean",
         Value::Number(_) => "number",
         Value::String(_) => "string",
         Value::Array(_) => "array",
         Value::Object(_) => "object",
-    }
-}
-
-pub(super) fn expected(kind: &str, value: &Value) -> String {
-    format!("Expected {kind}, received {}", json_kind(value))
+    };
+    format!("Expected {kind}, received {actual}")
 }
 
 pub(super) fn zod_positive_int(value: &Value) -> Result<i64, String> {
     let Some(integer) = json_integer(value) else {
-        return Err(match value {
-            Value::Number(_) => "Expected integer, received float".into(),
-            _ => expected("number", value),
+        return Err(if value.is_number() {
+            "Expected integer, received float".into()
+        } else {
+            expected("number", value)
         });
     };
     if integer <= 0 {

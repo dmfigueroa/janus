@@ -1,10 +1,14 @@
-use super::McpCallError;
-use super::batch::INTERNAL_ERROR_MESSAGE;
-use super::parse::{json_integer, non_empty_array, parse_insertion};
-use super::schema::{annotations, batch_input, batch_output, build_tool};
-use crate::features::watchlists::Watchlists;
-use crate::features::watchlists::addition::InsertionIntent;
-use crate::features::watchlists::movement::{MoveFailure, MoveResult, MoveSource};
+use super::{
+    McpCallError,
+    batch::INTERNAL_ERROR_MESSAGE,
+    parse::{json_integer, non_empty_array, parse_insertion, zod_positive_int},
+    schema::*,
+};
+use crate::features::watchlists::{
+    Watchlists,
+    addition::InsertionIntent,
+    movement::{MoveFailure, MoveResult, MoveSource},
+};
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
@@ -30,7 +34,6 @@ static TOOLS: LazyLock<[(Target, Tool); 2]> = LazyLock::new(|| {
         (Target::Parent, make_tool(Target::Parent)),
     ]
 });
-
 pub(super) fn tools() -> &'static [(Target, Tool)] {
     &*TOOLS
 }
@@ -51,37 +54,25 @@ fn make_tool(target: Target) -> Tool {
         ),
     };
     let mut entry = Map::from_iter([
-        (
-            "destinationWatchlistId".into(),
-            json!({ "type": "integer" }),
-        ),
+        ("destinationWatchlistId".into(), int()),
         (
             "position".into(),
-            json!({ "type": "string", "enum": ["beginning", "end", "before", "after"] }),
+            enm(&["beginning", "end", "before", "after"]),
         ),
-        (
-            "referenceItemId".into(),
-            json!({ "type": "integer", "minimum": 1 }),
-        ),
+        ("referenceItemId".into(), pos()),
     ]);
-    let mut extra = vec![
-        ("destinationWatchlistId", json!({ "type": "number" })),
-        ("affectedCount", json!({ "type": "number" })),
-    ];
-    for (key, kind) in target.echo_fields() {
-        entry.insert(
-            (*key).into(),
-            json!({ "type": if *kind == "number" { "integer" } else { kind } }),
-        );
-        extra.push((key, json!({ "type": kind })));
+    let mut extra = vec![("destinationWatchlistId", n()), ("affectedCount", n())];
+    for &(key, kind) in target.echo_fields() {
+        entry.insert(key.into(), if kind == "number" { int() } else { s() });
+        extra.push((key, json!({"type": kind})));
     }
     build_tool(
         name,
         title,
         description,
-        batch_input("moves", json!({ "type": "object", "properties": entry })),
-        batch_output(&extra),
-        annotations(false, destructive, Some(false)),
+        batch_in("moves", json!({"type": "object", "properties": entry})),
+        batch_out(&extra),
+        ann(false, destructive, Some(false)),
     )
 }
 
@@ -95,23 +86,23 @@ pub(super) async fn call(
     for (index, entry) in entries.iter().enumerate() {
         results.push(move_entry(lists, index, entry, target).await);
     }
-    Ok(json!({ "results": results }))
+    Ok(json!({"results": results}))
 }
 
 async fn move_entry(lists: &Watchlists, index: usize, entry: &Value, target: Target) -> Value {
     if entry.is_null() {
-        return json!({ "index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE });
+        return json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE});
     }
     let mut result = match parse_command(entry, target) {
         Ok((source, destination, insertion)) => {
             let outcome = lists.move_items(source, destination, insertion).await;
             if matches!(outcome, MoveResult::Rejected(MoveFailure::InternalError)) {
-                return json!({ "index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE });
+                return json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE});
             }
-            json!({ "index": index, "success": outcome.success(), "code": outcome.code(), "message": outcome.message(), "affectedCount": outcome.affected_count() })
+            json!({"index": index, "success": outcome.success(), "code": outcome.code(), "message": outcome.message(), "affectedCount": outcome.affected_count()})
         }
         Err(message) => {
-            json!({ "index": index, "success": false, "code": "validation_error", "message": message, "affectedCount": 0 })
+            json!({"index": index, "success": false, "code": "validation_error", "message": message, "affectedCount": 0})
         }
     };
     for (key, kind) in target
@@ -120,11 +111,11 @@ async fn move_entry(lists: &Watchlists, index: usize, entry: &Value, target: Tar
         .copied()
         .chain([("destinationWatchlistId", "number")])
     {
-        if let Some(value) = entry.get(key).filter(|value| {
+        if let Some(value) = entry.get(key).filter(|v| {
             if kind == "number" {
-                value.is_number()
+                v.is_number()
             } else {
-                value.is_string()
+                v.is_string()
             }
         }) {
             result[key] = value.clone();
@@ -143,7 +134,7 @@ fn parse_command(
     };
     let object = entry.as_object().ok_or(required)?;
     if let Some(reference) = object.get("referenceItemId") {
-        super::parse::zod_positive_int(reference)?;
+        zod_positive_int(reference)?;
     }
     let destination = object
         .get("destinationWatchlistId")
@@ -168,6 +159,9 @@ fn parse_command(
                 .ok_or(required)?,
         },
     };
-    let insertion = parse_insertion(object, "position", false, required, true)?;
-    Ok((source, destination, insertion))
+    Ok((
+        source,
+        destination,
+        parse_insertion(object, "position", false, required, true)?,
+    ))
 }

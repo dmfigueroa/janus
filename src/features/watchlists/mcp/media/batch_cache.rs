@@ -14,10 +14,20 @@ type Cache<K, V> = Mutex<HashMap<K, V>>;
 
 pub(super) fn wrap_providers_for_batch(providers: &Providers) -> Providers {
     Providers {
-        tmdb: Arc::new(BatchTmdb::new(Arc::clone(&providers.tmdb))),
+        tmdb: Arc::new(BatchTmdb {
+            inner: Arc::clone(&providers.tmdb),
+            movies: Mutex::default(),
+            shows: Mutex::default(),
+            seasons: Mutex::default(),
+        }),
         rawg: Arc::clone(&providers.rawg),
         google_books: Arc::clone(&providers.google_books),
-        comicvine: Arc::new(BatchComicvine::new(Arc::clone(&providers.comicvine))),
+        comicvine: Arc::new(BatchComicvine {
+            inner: Arc::clone(&providers.comicvine),
+            volumes: Mutex::default(),
+            issues: Mutex::default(),
+            single_issues: Mutex::default(),
+        }),
     }
 }
 
@@ -39,17 +49,6 @@ struct BatchTmdb {
     movies: Cache<u64, TmdbMovie>,
     shows: Cache<u64, TmdbShow>,
     seasons: Cache<(u64, i64), Vec<TmdbEpisode>>,
-}
-
-impl BatchTmdb {
-    fn new(inner: Arc<dyn TmdbCatalog>) -> Self {
-        Self {
-            inner,
-            movies: Mutex::default(),
-            shows: Mutex::default(),
-            seasons: Mutex::default(),
-        }
-    }
 }
 
 impl TmdbCatalog for BatchTmdb {
@@ -83,17 +82,6 @@ struct BatchComicvine {
     volumes: Cache<String, ComicvineVolume>,
     issues: Cache<String, Vec<ComicIssue>>,
     single_issues: Cache<String, ComicvineIssueDetail>,
-}
-
-impl BatchComicvine {
-    fn new(inner: Arc<dyn ComicvineCatalog>) -> Self {
-        Self {
-            inner,
-            volumes: Mutex::default(),
-            issues: Mutex::default(),
-            single_issues: Mutex::default(),
-        }
-    }
 }
 
 impl ComicvineCatalog for BatchComicvine {

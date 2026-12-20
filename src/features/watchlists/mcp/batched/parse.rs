@@ -36,7 +36,6 @@ impl BatchTool {
             Self::Skip | Self::Delete => ("watchlistIds", "watchlistIds must be a non-empty array"),
         }
     }
-
     pub(super) fn invalid_message(self) -> &'static str {
         match self {
             Self::Create | Self::Update | Self::Skip | Self::Delete => "Invalid watchlist input",
@@ -95,7 +94,7 @@ fn parse_create(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError
     let name = present(object, "name", Value::as_str)?;
     let description = present(object, "description", Value::as_str)?.map(str::to_owned);
     let item_order_mode = item_order_mode(object)?;
-    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+    let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) else {
         return Ok(Err(BatchEntry::failed(
             "validation_error",
             "Name is required",
@@ -114,12 +113,13 @@ fn parse_update(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError
     let name = present(object, "name", Value::as_str)?;
     let description = field_patch(object, "description", Value::as_str)?;
     let item_order_mode = item_order_mode(object)?;
-    let echoed_id = watchlist_field.required().ok();
-    let invalid =
-        |message| Err(BatchEntry::failed("validation_error", message).with_watchlist_id(echoed_id));
+    let invalid = |message| {
+        Err(BatchEntry::failed("validation_error", message)
+            .with_watchlist_id(watchlist_field.required().ok()))
+    };
     let watchlist_id = match watchlist_field.required() {
         Ok(id) => id,
-        Err(message) => return Ok(invalid(message)),
+        Err(msg) => return Ok(invalid(msg)),
     };
     if name.is_none() && description.is_keep() && item_order_mode.is_none() {
         return Ok(invalid("No fields to update."));
@@ -147,7 +147,7 @@ fn parse_reorder(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeErro
     let watchlist_id = present(object, "watchlistId", Value::as_i64)?;
     let moved_item_id = present(object, "movedItemId", Value::as_i64)?;
     let reference_item_id = present(object, "referenceItemId", Value::as_i64)?;
-    let position = present(object, "position", |value| match value.as_str() {
+    let position = present(object, "position", |v| match v.as_str() {
         Some("before") => Some(ReorderPosition::Before),
         Some("after") => Some(ReorderPosition::After),
         _ => None,
@@ -181,11 +181,10 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
     let item_field = present_integer(object, "watchlistItemId")?;
     let title = present(object, "title", Value::as_str)?;
     let parent_title = field_patch(object, "parentTitle", Value::as_str)?;
-    let authors = field_patch(object, "authors", |value| {
-        value
-            .as_array()?
+    let authors = field_patch(object, "authors", |v| {
+        v.as_array()?
             .iter()
-            .map(|item| item.as_str().map(str::to_owned))
+            .map(|i| i.as_str().map(str::to_owned))
             .collect::<Option<Vec<_>>>()
     })?;
     let season = field_patch(object, "season", Value::as_i64)?;
@@ -194,12 +193,10 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
     let runtime = field_patch(object, "runtime", Value::as_i64)?;
     let vote_average = field_patch(object, "voteAverage", Value::as_f64)?;
     let poster_path = field_patch(object, "posterImage", Value::as_str)?;
-    let echoed_watchlist = watchlist_field.required().ok();
-    let echoed_item = item_field.required().ok();
     let invalid = |message| {
         Err(BatchEntry::failed("validation_error", message)
-            .with_watchlist_id(echoed_watchlist)
-            .with_watchlist_item_id(echoed_item))
+            .with_watchlist_id(watchlist_field.required().ok())
+            .with_watchlist_item_id(item_field.required().ok()))
     };
     let (Ok(watchlist_id), Ok(item_id)) = (watchlist_field.required(), item_field.required())
     else {
@@ -212,18 +209,21 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
         ));
     };
     let changes = (|| {
-        let updates = ItemFieldUpdates {
-            title: title.map(ItemTitle::parse).transpose()?,
-            parent_title: parent_title.try_map(ParentTitle::parse)?,
-            authors: authors.try_map(ItemAuthors::parse_list)?,
-            season: season.try_map(SeasonNumber::parse_i64)?,
-            episode: episode.try_map(EpisodeLabel::parse)?,
-            release_date: release_date.try_map(ReleaseDate::parse)?,
-            runtime: runtime.try_map(RuntimeMinutes::parse_i64)?,
-            vote_average: vote_average.try_map(VoteAverage::parse_f64)?,
-            poster_path: poster_path.try_map(PosterPath::parse)?,
-        };
-        WatchlistItemChanges::new(watchlist_id, item_id, updates)
+        WatchlistItemChanges::new(
+            watchlist_id,
+            item_id,
+            ItemFieldUpdates {
+                title: title.map(ItemTitle::parse).transpose()?,
+                parent_title: parent_title.try_map(ParentTitle::parse)?,
+                authors: authors.try_map(ItemAuthors::parse_list)?,
+                season: season.try_map(SeasonNumber::parse_i64)?,
+                episode: episode.try_map(EpisodeLabel::parse)?,
+                release_date: release_date.try_map(ReleaseDate::parse)?,
+                runtime: runtime.try_map(RuntimeMinutes::parse_i64)?,
+                vote_average: vote_average.try_map(VoteAverage::parse_f64)?,
+                poster_path: poster_path.try_map(PosterPath::parse)?,
+            },
+        )
     })();
     Ok(match changes {
         Ok(changes) => Ok(Attempt::Edit(changes)),

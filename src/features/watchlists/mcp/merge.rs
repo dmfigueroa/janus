@@ -1,9 +1,11 @@
-use super::McpCallError;
-use super::parse::{expected, non_empty_array, zod_positive_int};
-use super::schema::{annotations, batch_input, batch_output, build_tool};
-use crate::features::watchlists::Watchlists;
-use crate::features::watchlists::merge::{
-    MergeInput, MergeInputTarget, MergeOutcome, MergeRequest,
+use super::{
+    McpCallError,
+    parse::{expected, non_empty_array, zod_positive_int},
+    schema::*,
+};
+use crate::features::watchlists::{
+    Watchlists,
+    merge::{MergeInput, MergeInputTarget, MergeOutcome, MergeRequest},
 };
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
@@ -18,25 +20,15 @@ static TOOL: LazyLock<Tool> = LazyLock::new(|| {
         "merge_watchlists",
         "Merge watchlists",
         "Merge explicit source watchlists into an existing target or a newly named target. Non-target source watchlists are permanently deleted. Each merge is atomic and processed independently in order; failures leave that merge unchanged. Do not retry a successful merge because its sources no longer exist.",
-        batch_input(
+        batch_in(
             "merges",
-            json!({
-                "type": "object",
-                "properties": {
-                    "sourceWatchlistIds": { "type": "array", "items": { "type": "number" } },
-                    "targetWatchlistId": { "type": "number" },
-                    "newWatchlistName": { "type": "string" }
-                }
-            }),
+            json!({"type": "object", "properties": {"sourceWatchlistIds": arr(n()), "targetWatchlistId": n(), "newWatchlistName": s()}}),
         ),
-        batch_output(&[
-            ("targetWatchlistId", json!({ "type": "number" })),
-            (
-                "deletedSourceWatchlistIds",
-                json!({ "type": "array", "items": { "type": "number" } }),
-            ),
+        batch_out(&[
+            ("targetWatchlistId", n()),
+            ("deletedSourceWatchlistIds", arr(n())),
         ]),
-        annotations(false, true, Some(false)),
+        ann(false, true, Some(false)),
     )
 });
 
@@ -57,35 +49,30 @@ pub(super) async fn call(
     for (index, entry) in merges.iter().enumerate() {
         let row = match parse_merge_entry(entry) {
             Err(message) => {
-                json!({ "index": index, "success": false, "code": "validation_error", "message": message })
+                json!({"index": index, "success": false, "code": "validation_error", "message": message})
             }
             Ok(request) => match lists.merge(request).await {
                 Ok(MergeOutcome::Merged {
                     target_id,
                     deleted_source_ids,
                 }) => json!({
-                    "index": index,
-                    "success": true,
-                    "code": "merged",
-                    "message": "Watchlists merged.",
-                    "targetWatchlistId": target_id,
-                    "deletedSourceWatchlistIds": deleted_source_ids,
+                    "index": index, "success": true, "code": "merged", "message": "Watchlists merged.",
+                    "targetWatchlistId": target_id, "deletedSourceWatchlistIds": deleted_source_ids,
                 }),
                 Ok(MergeOutcome::Rejected(rejection)) => json!({
-                    "index": index,
-                    "success": false,
+                    "index": index, "success": false,
                     "code": if rejection.code.as_str() == "not_found" { "not_found" } else { "validation_error" },
                     "message": rejection.message,
                 }),
                 Err(error) => {
                     eprintln!("MCP merge_watchlists database error at index {index}: {error}");
-                    json!({ "index": index, "success": false, "code": "internal_error", "message": MERGE_INTERNAL_ERROR })
+                    json!({"index": index, "success": false, "code": "internal_error", "message": MERGE_INTERNAL_ERROR})
                 }
             },
         };
         results.push(row);
     }
-    Ok(json!({ "results": results }))
+    Ok(json!({"results": results}))
 }
 
 fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
@@ -96,7 +83,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
             let items = raw.as_array().ok_or_else(|| expected("array", raw))?;
             for item in items {
                 item.as_f64()
-                    .filter(|number| number.is_finite())
+                    .filter(|num| num.is_finite())
                     .ok_or_else(|| expected("number", item))?;
             }
             items.iter().collect()
@@ -106,7 +93,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
         .get("targetWatchlistId")
         .map(|raw| {
             raw.as_f64()
-                .filter(|number| number.is_finite())
+                .filter(|num| num.is_finite())
                 .map(|_| raw)
                 .ok_or_else(|| expected("number", raw))
         })
@@ -140,7 +127,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
         source_watchlist_ids,
         target,
     })
-    .map_err(|rejection| rejection.message)
+    .map_err(|r| r.message)
 }
 
 #[cfg(test)]
@@ -150,7 +137,7 @@ mod tests {
 
     #[test]
     fn first_issue_matches_zod() {
-        let cases = [
+        for (input, message) in [
             (json!(null), "Expected object, received null"),
             (
                 json!({}),
@@ -204,17 +191,17 @@ mod tests {
                 json!({"sourceWatchlistIds": [1], "targetWatchlistId": null}),
                 "Expected number, received null",
             ),
-        ];
-        for (input, expected_message) in cases {
-            assert_eq!(
-                parse_merge_entry(&input).expect_err("should fail"),
-                expected_message
-            );
+        ] {
+            assert_eq!(parse_merge_entry(&input).expect_err("should fail"), message);
         }
-        let request = parse_merge_entry(
-            &json!({"sourceWatchlistIds": [2, 2, 3], "newWatchlistName": "  Merged Queue  "}),
-        )
-        .expect("valid");
-        assert_eq!(request.sources.len(), 3);
+        assert_eq!(
+            parse_merge_entry(
+                &json!({"sourceWatchlistIds": [2, 2, 3], "newWatchlistName": "  Merged Queue  "})
+            )
+            .expect("valid")
+            .sources
+            .len(),
+            3
+        );
     }
 }
