@@ -16,7 +16,7 @@ COLD_TOUCH_ROOTS = ("build.rs", "askama.toml")
 MIN_BINARY_BYTES = 1_000_000
 TRACKED_ENV_PREFIXES = (
     "CARGO_INCREMENTAL",
-    "CARGO_PROFILE_RELEASE_",
+    "CARGO_PROFILE",
     "CARGO_BUILD_",
     "RUSTFLAGS",
     "CARGO_ENCODED_RUSTFLAGS",
@@ -118,7 +118,9 @@ def run_build(state_path: Path, binary_path: Path, command: list[str]) -> None:
         print(f"sync-docker-mtimes: sources unchanged, reusing {binary_path}", flush=True)
         return
 
-    touch_now(["build.rs"])
+    added = any(path not in previous_files for path in current_hashes)
+    if deleted or added:
+        touch_now(list(SOURCE_DIRS))
     if deleted:
         touch_now(["src/lib.rs"])
 

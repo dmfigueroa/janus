@@ -20,7 +20,7 @@ sqlite.db
 todos.json
 count.txt
 
-# Tooling / CI / docs not needed to compile
+# Tooling / CI / docs / tests not needed to compile
 .cargo
 .devcontainer
 .github
@@ -28,14 +28,21 @@ count.txt
 .agents
 docs
 deploy
+tests
 *.md
 README.md
+cliff.toml
+oom
 .oxlintrc.json
 .oxfmtrc.json
 opencode.json
 .cta.json
 skills-lock.json
 t3.json
+
+# Keep only sync-docker-mtimes.py from tools/.
+tools/*
+!tools/sync-docker-mtimes.py
 
 # Keep xtask/Cargo.toml for workspace manifest validation, exclude xtask sources.
 xtask/*

@@ -76,5 +76,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - name: Build v2 image
-        run: docker build -f Dockerfile -t janus:ci .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: janus:ci
+          cache-from: type=gha,scope=janus-v2-docker
+          cache-to: type=gha,mode=max,scope=janus-v2-docker
+      - name: Smoke-test container healthcheck
+        run: |
+          id="$(docker run -d --rm -e DATABASE_URL=/app/storage/sqlite.db janus:ci)"
+          trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 20); do
+            if docker exec "$id" /usr/local/bin/janus-v2 --healthcheck; then
+              exit 0
+            fi
+            sleep 0.25
+          done
+          docker logs "$id"
+          exit 1

@@ -22,6 +22,36 @@ fn sigterm_exits_zero() {
 }
 
 #[test]
+fn healthcheck_flag_reports_live_and_unreachable_servers() {
+    let server = start_server();
+    let binary = std::env::var("CARGO_BIN_EXE_janus-v2")
+        .or_else(|_| std::env::var("CARGO_BIN_EXE_janus_v2"))
+        .expect("janus-v2 binary path");
+
+    let live_status = Command::new(&binary)
+        .arg("--healthcheck")
+        .env("JANUS_V2_BIND", format!("0.0.0.0:{}", server.port))
+        .status()
+        .expect("run live healthcheck");
+    assert!(
+        live_status.success(),
+        "--healthcheck should exit 0 against live server\n{}",
+        log_text(&server.log)
+    );
+
+    let closed_port = reserve_port();
+    let down_status = Command::new(&binary)
+        .arg("--healthcheck")
+        .env("JANUS_V2_BIND", format!("127.0.0.1:{closed_port}"))
+        .status()
+        .expect("run unreachable healthcheck");
+    assert!(
+        !down_status.success(),
+        "--healthcheck should exit non-zero when server is unreachable"
+    );
+}
+
+#[test]
 fn sigterm_drains_in_flight_request() {
     let mut server = start_server();
     let port = server.port;

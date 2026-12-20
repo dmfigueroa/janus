@@ -25,12 +25,18 @@ fn main() {
     let (pwa_code, pwa_ver) = render_pwa(&assets, pwa_dir);
     let render_ver = render_version(&pwa_ver, templates_dir, src_dir, askama_config);
     let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    fs::write(
-        output.join("static_assets.rs"),
-        render_manifest(&assets, &render_ver),
-    )
-    .expect("static asset manifest must be writable");
-    fs::write(output.join("pwa_assets.rs"), pwa_code).expect("PWA manifest must be writable");
+    write_if_changed(
+        &output.join("static_assets.rs"),
+        &render_manifest(&assets, &render_ver),
+    );
+    write_if_changed(&output.join("pwa_assets.rs"), &pwa_code);
+}
+
+fn write_if_changed(path: &Path, content: &str) {
+    if fs::read(path).is_ok_and(|existing| existing == content.as_bytes()) {
+        return;
+    }
+    fs::write(path, content).expect("generated asset file must be writable");
 }
 
 struct Asset {
@@ -53,6 +59,7 @@ fn embedded_assets(root: &Path) -> Vec<Asset> {
     sources
         .into_iter()
         .filter_map(|(path, source)| {
+            println!("cargo:rerun-if-changed={}", source.display());
             let content_type = content_type(&path)?;
             let bytes = fs::read(&source).expect("static asset must be readable");
             Some(Asset {
@@ -248,7 +255,9 @@ fn hash_chunk(hasher: &mut Sha256, label: &[u8], bytes: &[u8]) {
 }
 
 fn read_template(directory: &Path, name: &str) -> String {
-    fs::read_to_string(directory.join(name))
+    let path = directory.join(name);
+    println!("cargo:rerun-if-changed={}", path.display());
+    fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
 }
 
@@ -282,7 +291,7 @@ fn push_generated_constant(code: &mut String, name: &str, content: &str) {
     let version = sha256_hex(content.as_bytes());
     let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"))
         .join(format!("{}.{name}", version));
-    fs::write(&path, content).expect("generated PWA file must be writable");
+    write_if_changed(&path, content);
     writeln!(
         code,
         "pub const {name}: &str = include_str!({:?});\npub const {name}_ETAG: &str = {etag:?};",

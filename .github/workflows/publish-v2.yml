@@ -19,6 +19,7 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: dmfigueroa/janus
+  CARGO_BUILD_BUILD_DIR: target
 
 jobs:
   changes:
@@ -44,7 +45,9 @@ jobs:
               - Cargo.toml
               - Cargo.lock
               - build.rs
+              - askama.toml
               - Dockerfile
+              - deploy/Dockerfile.prebuilt
               - tools/sync-docker-mtimes.py
               - rust-toolchain.toml
               - .dockerignore
@@ -69,6 +72,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Install musl build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.94.0
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: v2-musl-dist
+
+      - name: Build static musl binary
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+        run: |
+          cargo build --locked --profile dist --target x86_64-unknown-linux-musl
+          binary="target/x86_64-unknown-linux-musl/dist/janus-v2"
+          ls -lh "$binary"
+          file "$binary" | grep -q "statically linked"
+
+      - name: Stage prebuilt runtime context
+        run: |
+          mkdir -p docker-stage/rootfs/app/storage docker-stage/rootfs/tmp
+          chmod 1777 docker-stage/rootfs/tmp
+          cp target/x86_64-unknown-linux-musl/dist/janus-v2 docker-stage/janus-v2
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -113,10 +145,24 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile
+          context: docker-stage
+          file: deploy/Dockerfile.prebuilt
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=janus-v2
-          cache-to: type=gha,mode=max,scope=janus-v2
+
+      - name: Trigger deploy webhook
+        if: github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_TOKEN: ${{ secrets.DEPLOY_WEBHOOK_TOKEN }}
+        run: |
+          if [ -z "${DEPLOY_WEBHOOK_URL}" ]; then
+            echo "DEPLOY_WEBHOOK_URL not configured; skipping webhook."
+            exit 0
+          fi
+          headers=()
+          if [ -n "${DEPLOY_WEBHOOK_TOKEN}" ]; then
+            headers=(-H "Authorization: Bearer ${DEPLOY_WEBHOOK_TOKEN}")
+          fi
+          curl --fail --silent --show-error -X GET "${headers[@]}" "${DEPLOY_WEBHOOK_URL}"

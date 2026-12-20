@@ -1,15 +1,78 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
-use std::{future::Future, net::SocketAddr, process::ExitCode};
+use std::{
+    future::Future,
+    io::{Read as _, Write as _},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
+    process::ExitCode,
+    time::Duration,
+};
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run().await {
+fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
+        return run_healthcheck();
+    }
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Janus v2 runtime initialization failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(run()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Janus v2 startup failed: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn run_healthcheck() -> ExitCode {
+    let bind: SocketAddr = match std::env::var("JANUS_V2_BIND")
+        .unwrap_or_else(|_| "127.0.0.1:3001".into())
+        .parse()
+    {
+        Ok(address) => address,
+        Err(_) => return ExitCode::FAILURE,
+    };
+    let probe = match bind.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => {
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), bind.port())
+        }
+        IpAddr::V6(ip) if ip.is_unspecified() => {
+            SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), bind.port())
+        }
+        _ => bind,
+    };
+    let timeout = Duration::from_millis(1500);
+    let Ok(mut stream) = TcpStream::connect_timeout(&probe, timeout) else {
+        return ExitCode::FAILURE;
+    };
+    if stream.set_read_timeout(Some(timeout)).is_err()
+        || stream.set_write_timeout(Some(timeout)).is_err()
+    {
+        return ExitCode::FAILURE;
+    }
+    let request = format!(
+        "GET /health/live HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n",
+        probe.port()
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return ExitCode::FAILURE;
+    }
+    let mut header = [0u8; 32];
+    let Ok(read) = stream.read(&mut header) else {
+        return ExitCode::FAILURE;
+    };
+    let status_line = &header[..read];
+    if status_line.starts_with(b"HTTP/1.1 200") || status_line.starts_with(b"HTTP/1.0 200") {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
