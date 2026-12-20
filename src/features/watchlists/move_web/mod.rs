@@ -7,13 +7,13 @@ use super::{
 };
 use crate::http::{
     FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request,
-    see_other_owned,
+    see_other_owned, tpl, vary_response,
 };
 use askama::Template;
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -47,19 +47,13 @@ impl Destination {
     fn total_items_label(&self) -> String {
         format_count(self.total_items)
     }
-
     fn is_selected(&self, selected_id: &Option<i64>) -> bool {
         *selected_id == Some(self.id)
     }
 }
 
-#[derive(Template)]
-#[template(path = "item-move-options.html")]
-struct MoveOptions<'a> {
-    query: &'a str,
-    selected_id: Option<i64>,
-    destinations: &'a [Destination],
-}
+tpl!(MoveOptions<'a>, "item-move-options.html", query: &'a str, selected_id: Option<i64>, destinations: &'a [Destination]);
+tpl!(MoveError<'a>, "item-move-error.html", message: &'a str);
 
 #[derive(Template, Serialize)]
 #[template(path = "item-move-form.html")]
@@ -76,12 +70,6 @@ struct MoveForm {
     query: String,
     #[serde(skip)]
     selected_id: Option<i64>,
-}
-
-#[derive(Template)]
-#[template(path = "item-move-error.html")]
-struct MoveError<'a> {
-    message: &'a str,
 }
 
 pub(super) const fn parent_label(media_type: MediaType) -> &'static str {
@@ -139,7 +127,7 @@ pub(crate) async fn form<const PARENT: bool>(
         .get("hx-target")
         .is_some_and(|value| value == "item-move-options-wrap")
     {
-        return vary(
+        return vary_response(
             format,
             render_status(
                 format,
@@ -183,7 +171,7 @@ pub(crate) async fn form<const PARENT: bool>(
         Representation::Json => Json(form).into_response(),
         _ => render_status(format, StatusCode::OK, form),
     };
-    vary(format, response)
+    vary_response(format, response)
 }
 
 pub(crate) async fn submit<const PARENT: bool>(
@@ -243,7 +231,7 @@ pub(crate) async fn submit<const PARENT: bool>(
             } else {
                 StatusCode::OK
             };
-            return vary(
+            return vary_response(
                 format,
                 render_status(
                     format,
@@ -274,7 +262,7 @@ pub(crate) async fn submit<const PARENT: bool>(
     } else {
         see_other_owned(format!("/watchlists/{watchlist_id}"))
     };
-    vary(format, response)
+    vary_response(format, response)
 }
 
 fn render_status(format: ResponseFormat, status: StatusCode, template: impl Template) -> Response {
@@ -303,12 +291,5 @@ fn error(format: ResponseFormat, status: StatusCode, code: &str, message: &str) 
             .into_response(),
         _ => (status, message.to_owned()).into_response(),
     };
-    vary(format, response)
-}
-
-fn vary(format: ResponseFormat, mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static(format.vary()));
-    response
+    vary_response(format, response)
 }

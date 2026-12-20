@@ -2,11 +2,12 @@ use super::super::timeline::TimelineView;
 use super::super::write::{SetWatched, SetWatchedOutcome};
 use super::super::{WatchedPatchSnapshot, Watchlists};
 use super::{Failure, Filters, failure, load_timeline};
-use crate::http::json_response;
-use crate::http::{FormOrJson, Representation, ResponseFormat, with_api_vary};
+use crate::http::{
+    FormOrJson, Representation, ResponseFormat, json_response, set_header, with_api_vary,
+};
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -23,6 +24,26 @@ pub struct WatchedFields {
 
 fn recency_enabled() -> bool {
     true
+}
+
+fn watched_json(
+    status: StatusCode,
+    success: bool,
+    code: &str,
+    message: &str,
+    watchlist_id: i64,
+    item_id: i64,
+) -> Response {
+    json_response(
+        status,
+        json!({
+            "success": success,
+            "code": code,
+            "message": message,
+            "watchlistId": watchlist_id,
+            "watchlistItemId": item_id,
+        }),
+    )
 }
 
 pub async fn set_item_watched(
@@ -44,15 +65,13 @@ pub async fn set_item_watched(
     match outcome {
         Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => {
             if format.representation() == Representation::Json {
-                return Ok(json_response(
+                return Ok(watched_json(
                     StatusCode::OK,
-                    json!({
-                        "success": true,
-                        "code": "watched_updated",
-                        "message": "Watchlist item watched state updated.",
-                        "watchlistId": watchlist_id,
-                        "watchlistItemId": item_id,
-                    }),
+                    true,
+                    "watched_updated",
+                    "Watchlist item watched state updated.",
+                    watchlist_id,
+                    item_id,
                 ));
             }
             let changed = matches!(outcome, Ok(SetWatchedOutcome::Updated { .. }));
@@ -88,42 +107,32 @@ pub async fn set_item_watched(
                         .render_watched_full_reload("")
                         .map_err(failure)?;
                     let mut response = Html(html).into_response();
-                    response.headers_mut().insert(
-                        HeaderName::from_static("hx-retarget"),
-                        HeaderValue::from_static(".timeline"),
-                    );
-                    response.headers_mut().insert(
-                        HeaderName::from_static("hx-reswap"),
-                        HeaderValue::from_static("innerHTML"),
-                    );
+                    set_header(&mut response, "hx-retarget", ".timeline");
+                    set_header(&mut response, "hx-reswap", "innerHTML");
                     response
                 }
             };
             Ok(with_api_vary(response))
         }
-        Ok(SetWatchedOutcome::NotFound) => Ok(json_response(
+        Ok(SetWatchedOutcome::NotFound) => Ok(watched_json(
             StatusCode::NOT_FOUND,
-            json!({
-                "success": false,
-                "code": "not_found",
-                "message": "Item not found.",
-                "watchlistId": watchlist_id,
-                "watchlistItemId": item_id,
-            }),
+            false,
+            "not_found",
+            "Item not found.",
+            watchlist_id,
+            item_id,
         )),
         Err(error) => {
             eprintln!(
                 "Watched state update failed for watchlist {watchlist_id}, item {item_id}: {error}"
             );
-            Ok(json_response(
+            Ok(watched_json(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                json!({
-                    "success": false,
-                    "code": "internal_error",
-                    "message": "Unable to update watched state.",
-                    "watchlistId": watchlist_id,
-                    "watchlistItemId": item_id,
-                }),
+                false,
+                "internal_error",
+                "Unable to update watched state.",
+                watchlist_id,
+                item_id,
             ))
         }
     }

@@ -2,6 +2,7 @@ use super::super::browse::{BrowseCard, BrowseView};
 use super::super::timeline::{TimelineMode, TimelineView};
 use super::super::{RemovalLabels, WatchlistSurface, Watchlists, move_web};
 use super::{Failure, default_unwatched, detail, failure};
+use crate::http::tpl;
 use askama::Template;
 use axum::{
     extract::{Path, Query, State},
@@ -10,11 +11,9 @@ use axum::{
 };
 use serde::Deserialize;
 
-#[derive(Template)]
-#[template(path = "watchlist-section-cards.html")]
-struct SectionCardsTemplate {
-    cards: Vec<BrowseCard>,
-}
+tpl!(SectionCardsTemplate, "watchlist-section-cards.html", cards: Vec<BrowseCard>);
+tpl!(CardMenuTemplate, "watchlist-card-menu.html", card: CardMenuView);
+tpl!(ItemMenuTemplate, "timeline-item-menu.html", item: ItemMenuView);
 
 pub async fn section_cards(
     State(lists): State<Watchlists>,
@@ -50,12 +49,6 @@ struct CardMenuView {
     cursor: String,
     can_skip: bool,
     paused: bool,
-}
-
-#[derive(Template)]
-#[template(path = "watchlist-card-menu.html")]
-struct CardMenuTemplate {
-    card: CardMenuView,
 }
 
 pub async fn card_menu(
@@ -112,12 +105,6 @@ struct ItemMenuView {
     has_parent: bool,
     remove: RemovalLabels,
     move_parent: &'static str,
-}
-
-#[derive(Template)]
-#[template(path = "timeline-item-menu.html")]
-struct ItemMenuTemplate {
-    item: ItemMenuView,
 }
 
 pub async fn item_menu(

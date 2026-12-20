@@ -4,11 +4,13 @@ use super::super::CountedWatchlist;
 use super::super::ItemOrderMode;
 use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
-use crate::http::json_response;
-use crate::http::{Representation, ResponseFormat, render_notification_oob, with_api_vary};
+use crate::http::{
+    Representation, ResponseFormat, json_response, render_notification_oob, set_header, tpl,
+    with_api_vary,
+};
 use askama::Template;
 use axum::{
-    http::{HeaderName, HeaderValue, StatusCode},
+    http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
 use serde_json::json;
@@ -48,21 +50,13 @@ impl MergeForm {
     fn mode_new(&self) -> bool {
         self.destination == MergeDestinationMode::New
     }
-
     fn mode_existing(&self) -> bool {
         self.destination == MergeDestinationMode::Existing
     }
 }
 
-#[derive(Template)]
-#[template(path = "watchlist-merge-form.html")]
-struct MergeFormTemplate<'a> {
-    form: &'a MergeForm,
-}
-
-#[derive(Template)]
-#[template(path = "watchlist-merge-shell.html")]
-struct MergeShell;
+tpl!(MergeFormTemplate<'a>, "watchlist-merge-form.html", form: &'a MergeForm);
+tpl!(MergeShell, "watchlist-merge-shell.html");
 
 #[derive(Default)]
 pub(super) struct Listed {
@@ -106,18 +100,17 @@ impl Draft {
             MergeDestinationMode::Existing if self.target_id <= 0 => {
                 Some("Please select a target watchlist")
             }
-            MergeDestinationMode::New | MergeDestinationMode::Existing => None,
+            _ => None,
         }
     }
 
     pub(super) fn input(&self) -> MergeInput {
-        let target = match self.destination {
-            MergeDestinationMode::New => MergeInputTarget::New(self.new_name.clone()),
-            MergeDestinationMode::Existing => MergeInputTarget::Existing(self.target_id),
-        };
         MergeInput {
             source_watchlist_ids: self.sources.clone(),
-            target,
+            target: match self.destination {
+                MergeDestinationMode::New => MergeInputTarget::New(self.new_name.clone()),
+                MergeDestinationMode::Existing => MergeInputTarget::Existing(self.target_id),
+            },
         }
     }
 }
@@ -185,7 +178,7 @@ pub(super) fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) 
             }),
         );
     }
-    let Ok(shell) = MergeShell.render() else {
+    let Ok(shell) = MergeShell {}.render() else {
         return internal_html("merge shell");
     };
     let notice = match render_notification_oob("Watchlists merged successfully", None) {
@@ -238,12 +231,8 @@ pub(super) fn internal(format: ResponseFormat, error: impl std::fmt::Display) ->
 
 fn html_response(html: String, trigger: Option<&str>) -> Response {
     let mut response = (StatusCode::OK, Html(html)).into_response();
-    if let Some(trigger) = trigger
-        && let Ok(value) = HeaderValue::from_str(trigger)
-    {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), value);
+    if let Some(trigger) = trigger {
+        set_header(&mut response, "hx-trigger", trigger);
     }
     with_api_vary(response)
 }

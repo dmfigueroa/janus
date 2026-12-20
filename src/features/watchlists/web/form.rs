@@ -5,9 +5,10 @@ use super::super::dialog::{
 };
 use super::super::write::UpdateOutcome;
 use super::failure;
-use crate::http::{FormOrJson, ResponseFormat, htmx_notice_response, see_other, see_other_owned};
-use crate::http::{WebClient, json_response, render_api_template as render_template};
-use askama::Template;
+use crate::http::{
+    FormOrJson, ResponseFormat, WebClient, htmx_notice_response, json_response,
+    render_api_template as render_template, see_other, see_other_owned, tpl,
+};
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -15,11 +16,7 @@ use axum::{
 };
 use serde_json::json;
 
-#[derive(Template)]
-#[template(path = "watchlist-form.html")]
-struct FormFragment<'a> {
-    form: &'a WatchlistForm,
-}
+tpl!(FormFragment<'a>, "watchlist-form.html", form: &'a WatchlistForm);
 
 fn saved_response(title: &'static str, mode: WatchlistDialogMode) -> Response {
     let trigger = json!({

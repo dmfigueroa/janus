@@ -4,7 +4,7 @@ pub use super::item_metadata::WatchlistItemChanges;
 pub use parse::MediaEditSpec;
 
 use super::item_metadata::{PosterPath, format_vote_average};
-use super::{FieldPatch, MediaType, WatchlistItem};
+use super::{FieldPatch, WatchlistItem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {
@@ -41,7 +41,7 @@ impl AuthorsDraft {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditForm {
     pub watchlist_id: i64,
     pub item_id: i64,
@@ -105,31 +105,8 @@ impl ItemEditForm {
             watchlist_id,
             item_id,
             action: format!("/watchlists/{watchlist_id}/items/{item_id}"),
-            spec: MediaEditSpec::for_media_type(MediaType::Movie),
             error: Some(ItemEditFailure::NotFound.message().into()),
-            ..Self::empty()
-        }
-    }
-
-    fn empty() -> Self {
-        Self {
-            watchlist_id: 0,
-            item_id: 0,
-            action: String::new(),
-            spec: MediaEditSpec::for_media_type(MediaType::Movie),
-            item_title: String::new(),
-            title: String::new(),
-            parent_title: String::new(),
-            authors: String::new(),
-            season: String::new(),
-            episode: String::new(),
-            release_date: String::new(),
-            runtime: String::new(),
-            vote_average: String::new(),
-            poster_path: String::new(),
-            poster_preview_url: None,
-            error: None,
-            invalid_field: None,
+            ..Self::default()
         }
     }
 

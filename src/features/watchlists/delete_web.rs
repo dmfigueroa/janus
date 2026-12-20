@@ -1,12 +1,11 @@
 use super::{DeleteOutcome, WatchlistSurface, Watchlists};
-use crate::http::{FormOrJson, ResponseFormat, htmx_notice_response, see_other, with_api_vary};
 use crate::http::{
-    WebClient, htmx_oob_error, json_response, render_api_template as render_template,
+    FormOrJson, ResponseFormat, WebClient, htmx_notice_response, htmx_oob_error, json_response,
+    render_api_template as render_template, see_other, set_header, tpl, with_api_vary,
 };
-use askama::Template;
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -32,20 +31,12 @@ struct DeleteWatchlistForm {
     lineup_id: String,
 }
 
-#[derive(Template)]
-#[template(path = "watchlist-delete-form.html")]
-struct DeleteFormFragment<'a> {
-    form: &'a DeleteWatchlistForm,
-}
+tpl!(DeleteFormFragment<'a>, "watchlist-delete-form.html", form: &'a DeleteWatchlistForm);
 
 fn confirm_pattern(name: &str) -> String {
-    let mut escaped = String::with_capacity(name.len() + 8);
-    escaped.push_str(r"\s*");
+    let mut escaped = String::from(r"\s*");
     for ch in name.trim().chars() {
-        if matches!(
-            ch,
-            '\\' | '^' | '$' | '.' | '|' | '?' | '*' | '+' | '(' | ')' | '[' | ']' | '{' | '}'
-        ) {
+        if r"\^$.|?*+()[]{}".contains(ch) {
             escaped.push('\\');
         }
         escaped.push(ch);
@@ -105,11 +96,10 @@ pub(crate) async fn delete_watchlist_form(
             json!({ "watchlistId": record.id, "name": record.name }),
         );
     }
-    let pattern = confirm_pattern(&record.name);
     let form = DeleteWatchlistForm {
         action: format!("/watchlists/{watchlist_id}/delete"),
+        confirm_pattern: confirm_pattern(&record.name),
         name: record.name,
-        confirm_pattern: pattern,
         surface: WatchlistSurface::from_delete(&fields.surface),
         lineup_id: fields.lineup_id,
     };
@@ -129,32 +119,27 @@ pub(crate) async fn delete_watchlist_submit(
 ) -> Response {
     let client = WebClient::from(&headers, format);
     match lists.delete_watchlist(watchlist_id).await {
-        Ok(DeleteOutcome::Deleted) => {
-            if client.htmx {
-                let surface = WatchlistSurface::from_delete(&fields.surface);
-                if surface == WatchlistSurface::Detail {
-                    let mut response = StatusCode::OK.into_response();
-                    response.headers_mut().insert(
-                        HeaderName::from_static("hx-redirect"),
-                        HeaderValue::from_static("/watchlists"),
-                    );
-                    return with_api_vary(response);
-                }
-                let trigger = if surface == WatchlistSurface::Home {
-                    json!({ "watchlist-deleted": { "message": DELETED_NOTICE }, "watchlist-saved": { "message": DELETED_NOTICE }, "dialog-close": "#watchlist-delete-dialog" })
-                } else {
-                    json!({ "watchlist-deleted": { "message": DELETED_NOTICE }, "dialog-close": "#watchlist-delete-dialog" })
-                };
-                return htmx_notice_response(Some(&trigger.to_string()), DELETED_NOTICE);
+        Ok(DeleteOutcome::Deleted) if client.htmx => {
+            let surface = WatchlistSurface::from_delete(&fields.surface);
+            if surface == WatchlistSurface::Detail {
+                let mut response = StatusCode::OK.into_response();
+                set_header(&mut response, "hx-redirect", "/watchlists");
+                return with_api_vary(response);
             }
-            if client.is_html() {
-                return with_api_vary(see_other("/watchlists"));
+            let mut trigger = json!({
+                "watchlist-deleted": { "message": DELETED_NOTICE },
+                "dialog-close": "#watchlist-delete-dialog"
+            });
+            if surface == WatchlistSurface::Home {
+                trigger["watchlist-saved"] = json!({ "message": DELETED_NOTICE });
             }
-            json_response(
-                StatusCode::OK,
-                json!({ "success": true, "code": "deleted", "message": "Watchlist deleted.", "watchlistId": watchlist_id }),
-            )
+            htmx_notice_response(Some(&trigger.to_string()), DELETED_NOTICE)
         }
+        Ok(DeleteOutcome::Deleted) if client.is_html() => with_api_vary(see_other("/watchlists")),
+        Ok(DeleteOutcome::Deleted) => json_response(
+            StatusCode::OK,
+            json!({ "success": true, "code": "deleted", "message": "Watchlist deleted.", "watchlistId": watchlist_id }),
+        ),
         Ok(DeleteOutcome::NotFound) => failure(
             client,
             StatusCode::NOT_FOUND,

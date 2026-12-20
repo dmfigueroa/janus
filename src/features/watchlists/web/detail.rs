@@ -169,44 +169,27 @@ fn detail_etag(
     filters: &TimelineFilters,
     expand: Option<i64>,
 ) -> String {
-    let mut hasher = Sha256::new();
-    let feed_str = |hasher: &mut Sha256, text: &str| {
-        hasher.update((text.len() as u64).to_le_bytes());
-        hasher.update(text.as_bytes());
-    };
-    let feed_opt = |hasher: &mut Sha256, value: Option<&str>| match value {
-        Some(text) => {
-            hasher.update([1]);
-            feed_str(hasher, text);
-        }
-        None => hasher.update([0]),
-    };
-    let feed_i64 = |hasher: &mut Sha256, value: Option<i64>| match value {
-        Some(number) => {
-            hasher.update([1]);
-            hasher.update(number.to_le_bytes());
-        }
-        None => hasher.update([0]),
-    };
-    hasher.update(b"watchlist-detail-v1");
-    feed_str(&mut hasher, render_version);
-    hasher.update(watchlist.id.to_le_bytes());
-    feed_str(&mut hasher, &watchlist.name);
-    feed_opt(&mut hasher, watchlist.description.as_deref());
-    feed_str(&mut hasher, watchlist.item_order_mode.as_str());
-    feed_opt(&mut hasher, watchlist.paused_at.as_deref());
-    feed_opt(&mut hasher, watchlist.updated_at.as_deref());
-    feed_opt(&mut hasher, watchlist.last_watched_at.as_deref());
-    feed_opt(&mut hasher, watchlist.last_item_added_at.as_deref());
-    hasher.update(counts.total_items.to_le_bytes());
-    hasher.update(counts.watched_items.to_le_bytes());
-    hasher.update(revision.to_le_bytes());
-    feed_str(&mut hasher, &filters.query);
-    hasher.update([u8::from(filters.unwatched)]);
-    feed_i64(&mut hasher, filters.focus);
-    feed_i64(&mut hasher, expand);
-    feed_str(&mut hasher, filters.mode.as_str());
-    format!("\"{:x}\"", hasher.finalize())
+    let payload = serde_json::json!([
+        "watchlist-detail-v1",
+        render_version,
+        watchlist.id,
+        watchlist.name,
+        watchlist.description,
+        watchlist.item_order_mode.as_str(),
+        watchlist.paused_at,
+        watchlist.updated_at,
+        watchlist.last_watched_at,
+        watchlist.last_item_added_at,
+        counts.total_items,
+        counts.watched_items,
+        revision,
+        filters.query,
+        filters.unwatched,
+        filters.focus,
+        expand,
+        filters.mode.as_str(),
+    ]);
+    format!("\"{:x}\"", Sha256::digest(payload.to_string().as_bytes()))
 }
 
 #[cfg(test)]

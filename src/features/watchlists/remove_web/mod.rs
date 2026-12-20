@@ -4,12 +4,9 @@ use super::remove::{
 };
 use super::{WatchlistItem, Watchlists};
 use crate::http::{
-    FormOrJson, ResponseFormat, htmx_notice_response, see_other_owned, with_api_vary,
+    FormOrJson, ResponseFormat, WebClient, htmx_notice_response, htmx_oob_error, json_response,
+    render_api_template as render_template, see_other_owned, tpl, with_api_vary,
 };
-use crate::http::{
-    WebClient, htmx_oob_error, json_response, render_api_template as render_template,
-};
-use askama::Template;
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -23,11 +20,7 @@ const PARENT_UNAVAILABLE_MESSAGE: &str = "Parent removal is unavailable for this
 const NOT_FOUND_TRIGGER: &str =
     r##"{"dialog-close":"#item-remove-dialog","watchlist-item-removed":{}}"##;
 
-#[derive(Template)]
-#[template(path = "item-remove-form.html")]
-struct ItemRemoveFormFragment<'a> {
-    form: &'a ItemRemoveForm,
-}
+tpl!(ItemRemoveFormFragment<'a>, "item-remove-form.html", form: &'a ItemRemoveForm);
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -51,7 +44,6 @@ fn remove_error(
     if let Some(id) = target.1 {
         body["parentId"] = json!(id);
     }
-    let trigger = (status == StatusCode::NOT_FOUND).then_some(NOT_FOUND_TRIGGER);
     htmx_oob_error(
         client,
         status,
@@ -59,7 +51,7 @@ fn remove_error(
         "item-remove-error",
         "data-item-remove-error",
         message,
-        trigger,
+        (status == StatusCode::NOT_FOUND).then_some(NOT_FOUND_TRIGGER),
     )
 }
 
@@ -75,19 +67,13 @@ fn item_error(
 
 fn removed_response(
     client: WebClient,
-    ids: (i64, i64),
+    (watchlist_id, item_id): (i64, i64),
     parent_id: Option<&str>,
     removed_count: u64,
     message: &str,
 ) -> Response {
-    let (watchlist_id, item_id) = ids;
     if client.htmx {
-        let mut event = json!({
-            "watchlistId": watchlist_id,
-            "watchlistItemId": item_id,
-            "removedCount": removed_count,
-            "message": message,
-        });
+        let mut event = json!({ "watchlistId": watchlist_id, "watchlistItemId": item_id, "removedCount": removed_count, "message": message });
         if let Some(id) = parent_id {
             event["parentId"] = json!(id);
         }
@@ -99,13 +85,7 @@ fn removed_response(
     if client.is_html() {
         return with_api_vary(see_other_owned(format!("/watchlists/{watchlist_id}")));
     }
-    let mut body: Value = json!({
-        "success": true,
-        "code": "removed",
-        "message": message,
-        "watchlistId": watchlist_id,
-        "removedCount": removed_count,
-    });
+    let mut body: Value = json!({ "success": true, "code": "removed", "message": message, "watchlistId": watchlist_id, "removedCount": removed_count });
     if let Some(id) = parent_id {
         body["parentId"] = json!(id);
     } else {
@@ -144,6 +124,14 @@ async fn load_item(
         })
 }
 
+fn render_remove(form: &ItemRemoveForm) -> Response {
+    render_template(
+        StatusCode::OK,
+        ItemRemoveFormFragment { form },
+        "Unable to load removal dialog.",
+    )
+}
+
 pub async fn remove_item_form(
     State(lists): State<Watchlists>,
     Path(ids): Path<(i64, i64)>,
@@ -163,12 +151,7 @@ pub async fn remove_item_form(
             }),
         ));
     }
-    let form = ItemRemoveForm::for_item(&item);
-    Ok(render_template(
-        StatusCode::OK,
-        ItemRemoveFormFragment { form: &form },
-        "Unable to load removal dialog.",
-    ))
+    Ok(render_remove(&ItemRemoveForm::for_item(&item)))
 }
 
 pub async fn remove_parent_form(
@@ -222,12 +205,12 @@ pub async fn remove_parent_form(
             }),
         ));
     }
-    let form = ItemRemoveForm::for_parent(&item, parent_id, parent_title, preview);
-    Ok(render_template(
-        StatusCode::OK,
-        ItemRemoveFormFragment { form: &form },
-        "Unable to load removal dialog.",
-    ))
+    Ok(render_remove(&ItemRemoveForm::for_parent(
+        &item,
+        parent_id,
+        parent_title,
+        preview,
+    )))
 }
 
 pub async fn remove_item_submit(

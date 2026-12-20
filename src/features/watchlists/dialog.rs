@@ -10,20 +10,7 @@ const NAME_REQUIRED: &str = "Name is required";
 const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
 const DESCRIPTION_TOO_LONG: &str = "Description must be 2,000 characters or fewer";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WatchlistDialogMode {
-    Create,
-    Edit,
-}
-
-impl WatchlistDialogMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Create => "create",
-            Self::Edit => "edit",
-        }
-    }
-}
+crate::http::str_enum!(pub enum WatchlistDialogMode { Create => "create", Edit => "edit" });
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistForm {

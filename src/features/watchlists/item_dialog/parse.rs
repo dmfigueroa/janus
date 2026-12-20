@@ -23,11 +23,18 @@ pub struct MediaEditSpec {
     pub poster_label: &'static str,
 }
 
+impl Default for MediaEditSpec {
+    fn default() -> Self {
+        Self::for_media_type(MediaType::Movie)
+    }
+}
+
 impl MediaEditSpec {
     pub fn for_media_type(media_type: MediaType) -> Self {
+        use MediaType::*;
         let (media_label, parent, episode, release_date_label, flags, poster_label) =
             match media_type {
-                MediaType::Movie => (
+                Movie => (
                     "Movie",
                     None,
                     None,
@@ -35,7 +42,7 @@ impl MediaEditSpec {
                     (false, false, true, true),
                     "Poster image",
                 ),
-                MediaType::Episode => (
+                Episode => (
                     "Episode",
                     Some(("Show", "e.g. Severance")),
                     Some(("Episode", "e.g. 1")),
@@ -43,7 +50,7 @@ impl MediaEditSpec {
                     (false, true, true, true),
                     "Poster image",
                 ),
-                MediaType::Book => (
+                Book => (
                     "Book",
                     None,
                     None,
@@ -51,7 +58,7 @@ impl MediaEditSpec {
                     (true, false, false, true),
                     "Cover image",
                 ),
-                MediaType::Game => (
+                Game => (
                     "Game",
                     None,
                     None,
@@ -59,7 +66,7 @@ impl MediaEditSpec {
                     (false, false, false, true),
                     "Cover image",
                 ),
-                MediaType::Comic => (
+                Comic => (
                     "Comic",
                     Some(("Series", "e.g. Saga")),
                     Some(("Issue number", "e.g. 1")),
@@ -67,7 +74,7 @@ impl MediaEditSpec {
                     (false, false, false, false),
                     "Cover image",
                 ),
-                MediaType::Anime => (
+                Anime => (
                     "Anime",
                     Some(("Series", "e.g. Cowboy Bebop")),
                     Some(("Episode", "e.g. 1")),
@@ -75,7 +82,7 @@ impl MediaEditSpec {
                     (false, true, true, true),
                     "Poster image",
                 ),
-                MediaType::Manga => (
+                Manga => (
                     "Manga",
                     Some(("Series", "e.g. Berserk")),
                     Some(("Chapter / volume", "e.g. 1")),
@@ -116,48 +123,49 @@ pub(super) fn parse_changes(
             ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Title))
         })?),
     };
+    let enc = input.encoding;
     let updates = ItemFieldUpdates {
         title,
-        parent_title: parse_optional(
+        parent_title: parse_opt(
             &input.parent_title,
-            input.encoding,
+            enc,
             ItemInvalidField::ParentTitle,
             ParentTitle::parse,
         )?,
-        authors: parse_authors(&input.authors, input.encoding)?,
-        season: parse_optional(
+        authors: parse_authors(&input.authors, enc)?,
+        season: parse_opt(
             &input.season,
-            input.encoding,
+            enc,
             ItemInvalidField::Season,
             SeasonNumber::parse_str,
         )?,
-        episode: parse_optional(
+        episode: parse_opt(
             &input.episode,
-            input.encoding,
+            enc,
             ItemInvalidField::Episode,
             EpisodeLabel::parse,
         )?,
-        release_date: parse_optional(
+        release_date: parse_opt(
             &input.release_date,
-            input.encoding,
+            enc,
             ItemInvalidField::ReleaseDate,
             ReleaseDate::parse,
         )?,
-        runtime: parse_optional(
+        runtime: parse_opt(
             &input.runtime,
-            input.encoding,
+            enc,
             ItemInvalidField::Runtime,
             RuntimeMinutes::parse_str,
         )?,
-        vote_average: parse_optional(
+        vote_average: parse_opt(
             &input.vote_average,
-            input.encoding,
+            enc,
             ItemInvalidField::VoteAverage,
             VoteAverage::parse_str,
         )?,
-        poster_path: parse_optional(
+        poster_path: parse_opt(
             &input.poster_path,
-            input.encoding,
+            enc,
             ItemInvalidField::PosterPath,
             PosterPath::parse,
         )?,
@@ -166,7 +174,7 @@ pub(super) fn parse_changes(
         .map_err(|error| ItemEditFailure::Validation(error.message(), None))
 }
 
-fn parse_optional<T>(
+fn parse_opt<T>(
     field: &FieldPatch<String>,
     encoding: ItemEditEncoding,
     invalid_field: ItemInvalidField,

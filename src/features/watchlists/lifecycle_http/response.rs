@@ -3,13 +3,12 @@ use super::super::web::{self, ListFilters};
 use super::super::{WatchlistSurface, Watchlists};
 use super::LifecycleBody;
 use crate::features::lineups;
-use crate::http::json_response;
 use crate::http::{
-    Representation, ResponseFormat, UndoNotice, is_htmx_request, render_notification_oob,
-    see_other, see_other_owned, with_api_vary,
+    Representation, ResponseFormat, UndoNotice, is_htmx_request, json_response, parse_positive_id,
+    render_notification_oob, see_other, see_other_owned, set_header, with_api_vary,
 };
 use axum::{
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use serde_json::{Value, json};
@@ -68,21 +67,15 @@ pub(super) async fn respond(
     if format.representation() == Representation::Html {
         return match WatchlistSurface::from_lifecycle(&body.surface) {
             WatchlistSurface::WatchNow => see_other("/"),
-            WatchlistSurface::Lineup => match parse_lineup_id(&body.lineup_id) {
+            WatchlistSurface::Lineup => match parse_positive_id(&body.lineup_id) {
                 Some(lineup_id) => see_other_owned(format!("/rotations/custom/{lineup_id}")),
                 None => see_other("/"),
             },
-            WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
-                see_other("/watchlists")
-            }
+            _ => see_other("/watchlists"),
         };
     }
-    let mut payload = json!({
-        "success": true,
-        "code": saved.code,
-        "message": saved.message,
-        "watchlistId": id,
-    });
+    let mut payload =
+        json!({ "success": true, "code": saved.code, "message": saved.message, "watchlistId": id });
     if let Some(item_id) = saved.item_id {
         payload["watchlistItemId"] = json!(item_id);
     }
@@ -116,7 +109,7 @@ async fn render_surface(
             )
         }
         WatchlistSurface::Lineup => {
-            let lineup_id = parse_lineup_id(&body.lineup_id)
+            let lineup_id = parse_positive_id(&body.lineup_id)
                 .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
             let custom = lineups::read_custom_lineup_eligible(lists, lineup_id)
                 .await
@@ -131,7 +124,7 @@ async fn render_surface(
                 "#lineup-detail",
             )
         }
-        WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
+        _ => {
             let browse_filters = BrowseFilters {
                 query: if body.query.is_empty() {
                     filters.query.clone()
@@ -188,10 +181,6 @@ async fn render_surface(
     Ok(format!("{markup}{extra}"))
 }
 
-fn parse_lineup_id(raw: &str) -> Option<i64> {
-    raw.trim().parse::<i64>().ok().filter(|id| *id > 0)
-}
-
 pub(super) fn reject(
     rejection: Rejection,
     body: &LifecycleBody,
@@ -210,11 +199,7 @@ pub(super) fn reject(
     };
     if is_htmx_request(headers) || format.representation() == Representation::Html {
         let mut response = (status, message).into_response();
-        if let Ok(value) = HeaderValue::from_str(message) {
-            response
-                .headers_mut()
-                .insert(HeaderName::from_static("x-janus-message"), value);
-        }
+        set_header(&mut response, "x-janus-message", message);
         return with_api_vary(response);
     }
     let mut payload = json!({ "success": false, "code": code, "message": message });
