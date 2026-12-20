@@ -58,6 +58,9 @@ tower = { version = "0.5", features = ["util"] }
 [profile.dev]
 debug = 0
 
+[profile.ci]
+inherits = "dev"
+
 [profile.release]
 opt-level = "z"
 panic = "abort"

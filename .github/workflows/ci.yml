@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_BUILD_BUILD_DIR: target
 
@@ -22,17 +26,32 @@ jobs:
         with:
           components: rustfmt
 
+      - name: Cache xtask binary and oxc tools
+        id: xtask-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/debug/xtask
+            ~/.cache/janus-xtask/tools
+          key: xtask-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('xtask/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+
       - name: Cache Cargo build
+        if: steps.xtask-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          shared-key: xtask-debug
+          prefix-key: v1-rust
+          shared-key: xtask-build
+
+      - name: Build xtask
+        if: steps.xtask-cache.outputs.cache-hit != 'true'
+        run: cargo build -p xtask --locked
 
       - name: Lint
-        run: cargo xtask lint
+        run: target/debug/xtask lint
 
       - name: Format Check
-        run: cargo xtask fmt --check
+        run: target/debug/xtask fmt --check
 
   test:
     name: Tooling Tests
@@ -41,22 +60,39 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      - name: Filter tooling paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            tooling:
+              - xtask/**
+              - Cargo.toml
+              - Cargo.lock
+              - rust-toolchain.toml
+              - .cargo/config.toml
+              - .github/workflows/ci.yml
+
       - name: Setup Rust
+        if: steps.filter.outputs.tooling == 'true'
         uses: dtolnay/rust-toolchain@1.94.0
         with:
           components: clippy
 
       - name: Cache Cargo build
+        if: steps.filter.outputs.tooling == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          shared-key: xtask-debug
-          save-if: "false"
+          prefix-key: v1-rust
+          shared-key: xtask-test
 
       - name: Clippy xtask
+        if: steps.filter.outputs.tooling == 'true'
         run: cargo clippy -p xtask --locked --all-targets -- -D warnings
 
       - name: Run Tooling Tests
+        if: steps.filter.outputs.tooling == 'true'
         run: cargo test -p xtask --locked
 
   dockerfile-lint:
@@ -66,12 +102,25 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      - name: Cache hadolint binary
+        id: hadolint-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/hadolint/v2.12.0
+          key: hadolint-v2.12.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Download pinned hadolint
+        if: steps.hadolint-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/hadolint/v2.12.0
+          curl -fsSL -o ~/.cache/hadolint/v2.12.0/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          echo "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010  $HOME/.cache/hadolint/v2.12.0/hadolint" | sha256sum -c -
+          chmod +x ~/.cache/hadolint/v2.12.0/hadolint
+
       - name: Lint Dockerfiles
-        run: >-
-          docker run --rm
-          -v "$GITHUB_WORKSPACE:/work" -w /work
-          hadolint/hadolint:v2.12.0
-          hadolint Dockerfile deploy/Dockerfile.prebuilt
+        run: ~/.cache/hadolint/v2.12.0/hadolint Dockerfile deploy/Dockerfile.prebuilt
+
       - name: Require incremental release cache and scratch runtime
         run: |
           grep -q 'CARGO_INCREMENTAL=1' Dockerfile
