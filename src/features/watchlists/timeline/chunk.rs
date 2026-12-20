@@ -2,7 +2,7 @@ use super::super::ItemOrderMode;
 use super::super::dialog::WatchlistForm;
 use super::super::format::display_year_str;
 use super::super::timeline_load::TimelineChunkSlice;
-use super::runs::ReleaseSection;
+use super::runs::{self, ReleaseSection};
 use super::{Row, TimelineFilters, TimelineView, WatchlistItem, span};
 use askama::Template;
 
@@ -99,7 +99,7 @@ impl TimelineView {
             default_focus,
             next_after: slice.next_after,
             continues_year: slice.continues_year,
-            sections: span::build_sections(&item_refs, custom, filters.unwatched, &eager_ids),
+            sections: runs::build_sections(&item_refs, custom, filters.unwatched, &eager_ids),
             shared_episode_parent: None,
             focus,
             paused: list.paused_at.is_some(),

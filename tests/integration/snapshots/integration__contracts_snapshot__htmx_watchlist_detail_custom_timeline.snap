@@ -27,7 +27,7 @@ expression: html
     <link rel="stylesheet" href="/static/vendor/open-props.min.css?v=4bc9bec663eb7fef2cb7680d2983e21f0f79778a61a77bee74224030dc981f5c" />
     <link rel="stylesheet" href="/static/app.css?v=d28d963f5db1f0a060c78b6f924f5a1411cbe78380e2015e586e7350277c4742" />
 
-<link rel="stylesheet" href="/static/watchlist-detail.css?v=83c81002015269234dc914a5b9362663d81ff5840dd36e8ad303772a54b5d7f3" />
+<link rel="stylesheet" href="/static/watchlist-detail.css?v=c324256e6b5d6d07c62741d80e9cc69e6ce33e7e9bc9e3482862b2b86e26500b" />
 <link rel="stylesheet" href="/static/watchlist-queue.css?v=a202072681a002c33f3eb77822d8dabd88418394ac7c3dfcc10bff2a82b81b4b" />
 
 <script defer src="/static/vendor/htmx.min.js?v=22283ef68cb7545914f0a88a1bdedc7256a703d1d580c1d255217d0a50d31313"></script>

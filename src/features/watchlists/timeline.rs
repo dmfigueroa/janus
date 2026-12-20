@@ -139,7 +139,7 @@ impl TimelineView {
             default_focus,
             next_after: chunk.next_after,
             continues_year: chunk.continues_year,
-            sections: span::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
+            sections: runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
             shared_episode_parent,
             focus,
             paused: list.paused_at.is_some(),

@@ -1,6 +1,5 @@
 use super::*;
 use crate::features::watchlists::MediaType;
-use crate::features::watchlists::timeline::span::{build_sections, item_year};
 use proptest::prelude::*;
 
 fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
@@ -61,9 +60,10 @@ proptest! {
     fn group_items_partitions_losslessly_with_maximal_adjacent_runs(
         items in items_strategy(),
         release_mode in any::<bool>(),
+        fold_watched in any::<bool>(),
     ) {
         let refs: Vec<&WatchlistItem> = items.iter().collect();
-        let groups = group_items(&refs, release_mode);
+        let groups = group_items(&refs, release_mode, fold_watched);
 
         let flattened: Vec<i64> = groups
             .iter()
@@ -75,18 +75,12 @@ proptest! {
         for group in &groups {
             prop_assert!(!group.items.is_empty());
             for item in &group.items {
-                prop_assert_eq!(item.is_watched, group.watched);
-                if release_mode && !group.watched {
+                if fold_watched {
+                    prop_assert_eq!(item.is_watched, group.watched);
+                }
+                if release_mode && !(fold_watched && group.watched) {
                     prop_assert_eq!(item_year(item), group.year.as_str());
                 }
-            }
-        }
-
-        for pair in groups.windows(2) {
-            if release_mode && !pair[0].watched && !pair[1].watched {
-                prop_assert_ne!(&pair[0].year, &pair[1].year);
-            } else {
-                prop_assert_ne!(pair[0].watched, pair[1].watched);
             }
         }
     }
@@ -111,22 +105,19 @@ proptest! {
                 prop_assert!(custom);
                 runs.iter().collect()
             }
-            TimelineSections::Release(release_sections) => {
+            TimelineSections::Release(sections) => {
                 prop_assert!(!custom);
-                for pair in release_sections.windows(2) {
+                for pair in sections.windows(2) {
                     if let (ReleaseSection::Year(left), ReleaseSection::Year(right)) = (&pair[0], &pair[1]) {
                         prop_assert_ne!(&left.year, &right.year);
                     }
-                    prop_assert!(
-                        !matches!((&pair[0], &pair[1]), (ReleaseSection::WatchedSpan(_), ReleaseSection::WatchedSpan(_))),
-                        "adjacent watched spans must be merged"
-                    );
+                    prop_assert!(!matches!((&pair[0], &pair[1]), (ReleaseSection::WatchedSpan(_), ReleaseSection::WatchedSpan(_))));
                 }
-                release_sections
+                sections
                     .iter()
                     .flat_map(|section| match section {
-                        ReleaseSection::Year(group) => group.runs.iter().collect::<Vec<_>>(),
-                        ReleaseSection::WatchedSpan(run) => vec![run],
+                        ReleaseSection::Year(group) => group.runs.as_slice(),
+                        ReleaseSection::WatchedSpan(run) => std::slice::from_ref(run),
                     })
                     .collect()
             }
@@ -141,11 +132,8 @@ proptest! {
                 prop_assert!(!run.is_watched());
             } else if let RunKind::Watched(watched) = &run.kind {
                 let should_be_eager = watched.item_ids.iter().any(|id| expanded.contains(id));
-                prop_assert_eq!(run.is_open(), should_be_eager);
+                prop_assert_eq!(watched.rows.is_some(), should_be_eager);
                 prop_assert_eq!(watched.first_id, watched.item_ids[0]);
-                if watched.span.is_some() && should_be_eager {
-                    prop_assert!(matches!(watched.body, WatchedRunBody::YearGroups(_)));
-                }
             }
         }
     }

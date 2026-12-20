@@ -77,7 +77,7 @@ impl Watchlists {
         let normalized_query = query.trim().to_ascii_lowercase();
         let stubs =
             storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
-        let Some(bounds) = watched_run_bounds(&stubs, start_item_id) else {
+        let Some((start, end)) = watched_run_bounds(&stubs, start_item_id) else {
             transaction.commit().await?;
             return Ok(Some(WatchedRunSlice {
                 watchlist,
@@ -86,15 +86,11 @@ impl Watchlists {
                 next_year: None,
             }));
         };
-        let run_ids: Vec<i64> = stubs[bounds.start..bounds.end]
-            .iter()
-            .map(|stub| stub.id)
-            .collect();
-        let prev_year = bounds
-            .start
+        let run_ids: Vec<i64> = stubs[start..end].iter().map(|stub| stub.id).collect();
+        let prev_year = start
             .checked_sub(1)
             .map(|index| stub_year(&stubs[index]).to_owned());
-        let next_year = stubs.get(bounds.end).map(|stub| stub_year(stub).to_owned());
+        let next_year = stubs.get(end).map(|stub| stub_year(stub).to_owned());
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &run_ids).await?;
         transaction.commit().await?;
         Ok(Some(WatchedRunSlice {
@@ -226,35 +222,20 @@ fn hydrate_chunk_items(
         .collect()
 }
 
-struct WatchedRunBounds {
-    start: usize,
-    end: usize,
-}
-
-fn watched_run_bounds(stubs: &[ItemStub], start_item_id: i64) -> Option<WatchedRunBounds> {
-    let target_index = stubs.iter().position(|stub| stub.id == start_item_id)?;
-    if !stubs[target_index].is_watched {
+fn watched_run_bounds(stubs: &[ItemStub], start_item_id: i64) -> Option<(usize, usize)> {
+    let target = stubs.iter().position(|stub| stub.id == start_item_id)?;
+    if !stubs[target].is_watched {
         return None;
     }
-    let mut start = target_index;
+    let mut start = target;
     while start > 0 && stubs[start - 1].is_watched {
         start -= 1;
     }
-    let mut end = target_index + 1;
+    let mut end = target + 1;
     while end < stubs.len() && stubs[end].is_watched {
         end += 1;
     }
-    Some(WatchedRunBounds { start, end })
-}
-
-fn watched_run_ids(stubs: &[ItemStub], start_item_id: i64) -> Option<Vec<i64>> {
-    let bounds = watched_run_bounds(stubs, start_item_id)?;
-    Some(
-        stubs[bounds.start..bounds.end]
-            .iter()
-            .map(|stub| stub.id)
-            .collect(),
-    )
+    Some((start, end))
 }
 
 fn eager_ids_for_chunk(slice: &[ItemStub], unwatched: bool, focus: Option<i64>) -> Vec<i64> {
@@ -262,10 +243,9 @@ fn eager_ids_for_chunk(slice: &[ItemStub], unwatched: bool, focus: Option<i64>) 
         return slice.iter().map(|stub| stub.id).collect();
     }
     let focused_run: HashSet<i64> = focus
-        .and_then(|focus_id| watched_run_ids(slice, focus_id))
-        .into_iter()
-        .flatten()
-        .collect();
+        .and_then(|focus_id| watched_run_bounds(slice, focus_id))
+        .map(|(start, end)| slice[start..end].iter().map(|stub| stub.id).collect())
+        .unwrap_or_default();
     slice
         .iter()
         .filter(|stub| !stub.is_watched || focused_run.contains(&stub.id))

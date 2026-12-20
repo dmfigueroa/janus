@@ -1,4 +1,4 @@
-use super::super::format::{format_authors, format_release_date, format_runtime};
+use super::super::format::{display_year, format_authors, format_release_date, format_runtime};
 use super::super::{MediaType, WatchlistItem};
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
@@ -12,6 +12,7 @@ pub(super) struct Row {
     pub(super) authors_full: String,
     pub(super) sequence: String,
     pub(super) date: String,
+    pub(super) year: String,
     pub(super) runtime: String,
     pub(super) watched: bool,
     pub(super) poster: String,
@@ -21,6 +22,10 @@ pub(super) struct Row {
 }
 
 impl Row {
+    pub(super) fn same_year(&self, other: &Self) -> bool {
+        self.year == other.year
+    }
+
     pub(super) fn numeric_sequence(&self) -> bool {
         self.sequence.bytes().all(|byte| byte.is_ascii_digit())
     }
@@ -61,6 +66,7 @@ impl Row {
             authors_full,
             sequence: sequence_label(item),
             date: format_release_date(&raw_date, custom_order),
+            year: display_year(&raw_date),
             runtime: format_runtime(item.runtime),
             watched: item.is_watched,
             poster: poster(item.poster_path.as_deref().unwrap_or("")),

@@ -1,20 +1,8 @@
 use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord};
 use super::runs::{ABOVE_THE_FOLD_ROWS, group_items};
-use super::span::{
-    COLLAPSE_FOOTER_MIN_ITEMS, WatchedSubGroup, build_watched_sub_groups, is_standalone_span,
-    item_year_str, span_metadata,
-};
+use super::span::{WatchedSpan, item_year_str, watched_span_meta};
 use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
-
-enum WatchedRunContent {
-    Rows(Vec<Row>),
-    Span {
-        range_label: String,
-        has_collapse_footer: bool,
-        sub_groups: Vec<WatchedSubGroup>,
-    },
-}
 
 struct WatchedRunView<'a> {
     id: i64,
@@ -22,7 +10,8 @@ struct WatchedRunView<'a> {
     query: &'a str,
     unwatched: bool,
     mode: TimelineMode,
-    content: WatchedRunContent,
+    span: Option<WatchedSpan>,
+    rows: Vec<Row>,
 }
 
 impl WatchedRunView<'_> {
@@ -37,41 +26,6 @@ impl WatchedRunView<'_> {
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
     }
-
-    fn is_span(&self) -> bool {
-        matches!(self.content, WatchedRunContent::Span { .. })
-    }
-
-    fn rows(&self) -> &[Row] {
-        match &self.content {
-            WatchedRunContent::Rows(rows) => rows,
-            WatchedRunContent::Span { .. } => &[],
-        }
-    }
-
-    fn sub_groups(&self) -> &[WatchedSubGroup] {
-        match &self.content {
-            WatchedRunContent::Span { sub_groups, .. } => sub_groups,
-            WatchedRunContent::Rows(_) => &[],
-        }
-    }
-
-    fn range_label(&self) -> &str {
-        match &self.content {
-            WatchedRunContent::Span { range_label, .. } => range_label,
-            WatchedRunContent::Rows(_) => "",
-        }
-    }
-
-    fn has_collapse_footer(&self) -> bool {
-        matches!(
-            self.content,
-            WatchedRunContent::Span {
-                has_collapse_footer: true,
-                ..
-            }
-        )
-    }
 }
 
 #[derive(Template)]
@@ -81,7 +35,7 @@ struct WatchedRunTemplate<'a> {
 }
 
 impl TimelineView {
-    /// Renders only the expanded body for the collapsed watched run containing `start_item_id`.
+    /// Renders only the `<article>` rows for the collapsed watched run containing `start_item_id`.
     ///
     /// # Errors
     ///
@@ -111,19 +65,29 @@ impl TimelineView {
         }
         let custom = slice.watchlist.item_order_mode == ItemOrderMode::Custom;
         let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
-        let content = build_watched_run_content(
-            &item_refs,
-            custom,
-            slice.prev_year.as_deref(),
-            slice.next_year.as_deref(),
-        );
+        let span = (!custom)
+            .then(|| {
+                watched_span_meta(
+                    &item_refs,
+                    slice.prev_year.as_deref(),
+                    slice.next_year.as_deref(),
+                )
+            })
+            .flatten();
+        let rows = slice
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| Row::from_item(item, custom, index >= ABOVE_THE_FOLD_ROWS))
+            .collect();
         let view = WatchedRunView {
             id: slice.watchlist.id,
             custom,
             query,
             unwatched: true,
             mode,
-            content,
+            span,
+            rows,
         };
         WatchedRunTemplate { view }.render().map(Some)
     }
@@ -141,7 +105,7 @@ impl TimelineView {
             .iter()
             .filter(|item| item.matches_text(&normalized_query))
             .collect();
-        let groups = group_items(&filtered, !custom);
+        let groups = group_items(&filtered, !custom, true);
         let Some(index) = groups.iter().position(|group| {
             group.watched && group.items.iter().any(|item| item.id == start_item_id)
         }) else {
@@ -155,45 +119,24 @@ impl TimelineView {
             .get(index + 1)
             .and_then(|next| next.items.first())
             .map(|item| item_year_str(item));
-        let content = build_watched_run_content(&groups[index].items, custom, prev_year, next_year);
+        let span = (!custom)
+            .then(|| watched_span_meta(&groups[index].items, prev_year, next_year))
+            .flatten();
+        let rows = groups[index]
+            .items
+            .iter()
+            .enumerate()
+            .map(|(row_index, item)| Row::from_item(item, custom, row_index >= ABOVE_THE_FOLD_ROWS))
+            .collect();
         let view = WatchedRunView {
             id: list.id,
             custom,
             query,
             unwatched: true,
             mode,
-            content,
+            span,
+            rows,
         };
         WatchedRunTemplate { view }.render().map(Some)
     }
-}
-
-fn build_watched_run_content(
-    items: &[&WatchlistItem],
-    custom: bool,
-    prev_year: Option<&str>,
-    next_year: Option<&str>,
-) -> WatchedRunContent {
-    if !custom {
-        let first_year = items.first().map_or("", |item| item_year_str(item));
-        let last_year = items.last().map_or("", |item| item_year_str(item));
-        if is_standalone_span(first_year, last_year, prev_year, next_year) {
-            let meta = span_metadata(items);
-            let continues_below = next_year == Some(last_year);
-            let mut rendered_rows = 0;
-            let sub_groups =
-                build_watched_sub_groups(items, continues_below, false, &mut rendered_rows);
-            return WatchedRunContent::Span {
-                range_label: meta.range_label,
-                has_collapse_footer: items.len() >= COLLAPSE_FOOTER_MIN_ITEMS,
-                sub_groups,
-            };
-        }
-    }
-    let rows = items
-        .iter()
-        .enumerate()
-        .map(|(index, item)| Row::from_item(item, custom, index >= ABOVE_THE_FOLD_ROWS))
-        .collect();
-    WatchedRunContent::Rows(rows)
 }

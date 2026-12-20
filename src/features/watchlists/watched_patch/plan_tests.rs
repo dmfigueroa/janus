@@ -25,10 +25,6 @@ fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> Watchli
     }
 }
 
-fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool {
-    custom_order || stub_year(left) == stub_year(right)
-}
-
 fn stub_from(item: &WatchlistItem) -> ItemStub {
     ItemStub {
         id: item.id,
@@ -71,7 +67,7 @@ proptest! {
         let filters = TimelineFilters::new("", unwatched);
 
         let maybe_plan = plan_watched_patch(&stubs, target_id, custom_order, &filters, old_focus, true);
-        if !custom_order && unwatched && release_toggle_alters_year_groups(&stubs, target_index) {
+        if !custom_order && unwatched && super::super::release_toggle_alters_year_groups(&stubs, target_index) {
             prop_assert!(maybe_plan.is_none());
             return Ok(());
         }

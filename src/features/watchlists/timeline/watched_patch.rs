@@ -1,6 +1,6 @@
 use super::super::format::format_count;
 use super::super::{SurgicalWatchedSnapshot, TimelineEdit, WatchedRunItems};
-use super::runs::{ReleaseSection, Run, RunKind, WatchedRun, WatchedRunBody};
+use super::runs::{ReleaseSection, Run, RunKind, WatchedRun};
 use super::{Row, TimelineFilters, TimelineMode, TimelineView};
 use askama::Template;
 
@@ -218,21 +218,18 @@ fn build_patch_edit(edit: &TimelineEdit, custom: bool) -> PatchEdit {
 }
 
 fn build_run(first_id: i64, run: &WatchedRunItems, custom: bool) -> Run {
-    let body = match run.eager_items.as_ref() {
-        Some(items) => WatchedRunBody::Rows(
-            items
-                .iter()
-                .map(|item| Row::from_item(item, custom, false))
-                .collect(),
-        ),
-        None => WatchedRunBody::Lazy,
-    };
+    let rows = run.eager_items.as_ref().map(|items| {
+        items
+            .iter()
+            .map(|item| Row::from_item(item, custom, false))
+            .collect()
+    });
     Run {
         kind: RunKind::Watched(WatchedRun {
             first_id,
             item_ids: run.item_ids.clone(),
             span: None,
-            body,
+            rows,
         }),
     }
 }
