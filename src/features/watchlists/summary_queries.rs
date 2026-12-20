@@ -1,5 +1,6 @@
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, Order, QueryFilter, QuerySelect,
+    TransactionTrait,
     sea_query::{CaseStatement, Expr, ExprTrait, Func, Query, SimpleExpr, SubQueryStatement},
 };
 use std::collections::HashMap;
@@ -7,9 +8,91 @@ use std::collections::HashMap;
 use crate::database::entities::{watchlist_items, watchlists};
 
 use super::ItemOrderMode;
+use super::Watchlists;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
 use super::storage::{self, ItemCounts};
 use super::summary::{self, SummarySelection, WatchlistSummary};
+
+pub(crate) struct CountedWatchlist {
+    pub watchlist: WatchlistRecord,
+    pub total_items: i64,
+}
+
+impl Watchlists {
+    pub(crate) async fn records(&self) -> Result<Vec<WatchlistRecord>, DbErr> {
+        storage::all_watchlists(&self.0).await
+    }
+
+    pub(crate) async fn counted_records(&self) -> Result<Vec<CountedWatchlist>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let mut headers = storage::all_watchlists(&transaction).await?;
+        headers.sort_by(WatchlistRecord::compare_recency);
+        let counts = total_counts(&transaction, None).await?;
+        transaction.commit().await?;
+        Ok(attach_counts(headers, &counts))
+    }
+
+    pub(crate) async fn counted_records_by_ids(
+        &self,
+        ids: &[i64],
+    ) -> Result<Vec<CountedWatchlist>, DbErr> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let transaction = self.0.begin().await?;
+        let headers = watchlists::Entity::find()
+            .filter(watchlists::Column::Id.is_in(ids.iter().copied()))
+            .all(&transaction)
+            .await?;
+        let found_ids: Vec<i64> = headers.iter().map(|header| header.id).collect();
+        let counts = total_counts(&transaction, Some(&found_ids)).await?;
+        transaction.commit().await?;
+        Ok(attach_counts(headers, &counts))
+    }
+
+    pub(crate) async fn counted_records_for_move(
+        &self,
+        exclude_id: i64,
+        lowercase_needle: &str,
+    ) -> Result<Vec<CountedWatchlist>, DbErr> {
+        let transaction = self.0.begin().await?;
+        let mut headers: Vec<WatchlistRecord> = storage::all_watchlists(&transaction)
+            .await?
+            .into_iter()
+            .filter(|watchlist| {
+                watchlist.id != exclude_id
+                    && (lowercase_needle.is_empty()
+                        || watchlist.name.to_lowercase().contains(lowercase_needle))
+            })
+            .collect();
+        headers.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| right.id.cmp(&left.id))
+        });
+        let ids: Vec<i64> = headers.iter().map(|header| header.id).collect();
+        let counts = total_counts(&transaction, Some(&ids)).await?;
+        transaction.commit().await?;
+        Ok(attach_counts(headers, &counts))
+    }
+}
+
+fn attach_counts(
+    headers: Vec<WatchlistRecord>,
+    counts: &HashMap<i64, i64>,
+) -> Vec<CountedWatchlist> {
+    headers
+        .into_iter()
+        .map(|watchlist| {
+            let total_items = counts.get(&watchlist.id).copied().unwrap_or(0);
+            CountedWatchlist {
+                watchlist,
+                total_items,
+            }
+        })
+        .collect()
+}
 
 pub(crate) async fn counts_for<C: ConnectionTrait>(
     database: &C,
@@ -43,37 +126,27 @@ pub(crate) async fn counts_for<C: ConnectionTrait>(
         .collect())
 }
 
-pub(crate) async fn total_counts_for<C: ConnectionTrait>(
+async fn total_counts<C: ConnectionTrait>(
     database: &C,
-    watchlist_ids: &[i64],
+    watchlist_ids: Option<&[i64]>,
 ) -> Result<HashMap<i64, i64>, DbErr> {
-    if watchlist_ids.is_empty() {
-        return Ok(HashMap::new());
+    let mut query = watchlist_items::Entity::find()
+        .select_only()
+        .column(watchlist_items::Column::WatchlistId)
+        .column_as(watchlist_items::Column::Id.count(), "total")
+        .group_by(watchlist_items::Column::WatchlistId);
+    if let Some(ids) = watchlist_ids {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        query = query.filter(watchlist_items::Column::WatchlistId.is_in(ids.iter().copied()));
     }
-    let rows: Vec<(i64, i64)> = watchlist_items::Entity::find()
-        .select_only()
-        .column(watchlist_items::Column::WatchlistId)
-        .column_as(watchlist_items::Column::Id.count(), "total")
-        .filter(watchlist_items::Column::WatchlistId.is_in(watchlist_ids.iter().copied()))
-        .group_by(watchlist_items::Column::WatchlistId)
-        .into_tuple()
+    Ok(query
+        .into_tuple::<(i64, i64)>()
         .all(database)
-        .await?;
-    Ok(rows.into_iter().collect())
-}
-
-pub(crate) async fn total_counts_all<C: ConnectionTrait>(
-    database: &C,
-) -> Result<HashMap<i64, i64>, DbErr> {
-    let rows: Vec<(i64, i64)> = watchlist_items::Entity::find()
-        .select_only()
-        .column(watchlist_items::Column::WatchlistId)
-        .column_as(watchlist_items::Column::Id.count(), "total")
-        .group_by(watchlist_items::Column::WatchlistId)
-        .into_tuple()
-        .all(database)
-        .await?;
-    Ok(rows.into_iter().collect())
+        .await?
+        .into_iter()
+        .collect())
 }
 
 pub(crate) async fn has_unwatched_item<C: ConnectionTrait>(
@@ -114,7 +187,7 @@ fn pick_summary_item_id(mode: ItemOrderMode) -> SimpleExpr {
     SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(pick_id)))
 }
 
-pub(crate) async fn summary_selections<C: ConnectionTrait>(
+async fn summary_selections<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],
 ) -> Result<HashMap<i64, WatchlistItem>, DbErr> {
@@ -128,7 +201,6 @@ pub(crate) async fn summary_selections<C: ConnectionTrait>(
             pick_summary_item_id(ItemOrderMode::Custom),
         )
         .finally(pick_summary_item_id(ItemOrderMode::Release));
-
     let selected_ids = Query::select()
         .expr(chosen_id)
         .from(watchlists::Entity)
@@ -137,7 +209,6 @@ pub(crate) async fn summary_selections<C: ConnectionTrait>(
                 .is_in(watchlist_ids.iter().copied()),
         )
         .to_owned();
-
     let rows = watchlist_items::Entity::find()
         .filter(
             Expr::col((watchlist_items::Entity, watchlist_items::Column::Id))
@@ -155,8 +226,22 @@ pub(crate) async fn all_summaries_in<C: ConnectionTrait>(
     database: &C,
 ) -> Result<Vec<WatchlistSummary>, DbErr> {
     let headers = storage::all_watchlists(database).await?;
-    let ids = headers.iter().map(|header| header.id).collect::<Vec<_>>();
+    let ids: Vec<i64> = headers.iter().map(|header| header.id).collect();
     hydrate(database, headers, &ids).await
+}
+
+pub(crate) async fn summaries_by_ids<C: ConnectionTrait>(
+    database: &C,
+    ids: &[i64],
+) -> Result<Vec<WatchlistSummary>, DbErr> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let headers = watchlists::Entity::find()
+        .filter(watchlists::Column::Id.is_in(ids.iter().copied()))
+        .all(database)
+        .await?;
+    hydrate(database, headers, ids).await
 }
 
 pub(crate) async fn hydrate<C: ConnectionTrait>(
@@ -180,10 +265,10 @@ pub(crate) async fn hydrate_with_counts<C: ConnectionTrait>(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut headers_by_id = headers
+    let mut headers_by_id: HashMap<_, _> = headers
         .into_iter()
         .map(|header| (header.id, header))
-        .collect::<HashMap<_, _>>();
+        .collect();
     let non_empty_ids: Vec<i64> = ids
         .iter()
         .copied()
@@ -197,20 +282,14 @@ pub(crate) async fn hydrate_with_counts<C: ConnectionTrait>(
         .iter()
         .filter_map(|id| {
             let header = headers_by_id.remove(id)?;
-            let counts = counts.get(id).copied().unwrap_or(ItemCounts {
-                total_items: 0,
-                watched_items: 0,
-            });
+            let counts = counts.get(id).copied().unwrap_or_default();
             let selection = selections
                 .remove(id)
-                .map(SummarySelection::from_selected_item);
+                .map(SummarySelection::from_selected_item)
+                .unwrap_or_else(|| SummarySelection::new(None, None));
             Some(WatchlistSummary {
                 watchlist: header,
-                stats: summary::build_stats(
-                    counts.total_items,
-                    counts.watched_items,
-                    selection.unwrap_or_else(|| SummarySelection::new(None, None)),
-                ),
+                stats: summary::build_stats(counts.total_items, counts.watched_items, selection),
             })
         })
         .collect())

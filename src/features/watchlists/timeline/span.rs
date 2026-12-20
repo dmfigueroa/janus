@@ -54,9 +54,9 @@ impl WatchedSpan {
     ) -> Option<Self> {
         let first_year = items.first().map_or("", |item| item_year_str(item));
         let last_year = items.last().map_or("", |item| item_year_str(item));
-        let shares_single_year_with_neighbor = first_year == last_year
-            && (prev_year == Some(first_year) || next_year == Some(last_year));
-        if shares_single_year_with_neighbor {
+        if first_year == last_year
+            && (prev_year == Some(first_year) || next_year == Some(last_year))
+        {
             return None;
         }
         let range_label = if first_year == last_year {
@@ -110,21 +110,12 @@ pub(crate) fn previous_chunk_ends_in_year_group<T>(
     if !unwatched || !is_watched(last) {
         return true;
     }
-    trailing_watched_run_belongs_to_year_group(previous, next_year, is_watched, year_of)
-}
-
-fn trailing_watched_run_belongs_to_year_group<T>(
-    previous: &[T],
-    year: &str,
-    is_watched: impl Fn(&T) -> bool,
-    year_of: impl Fn(&T) -> &str,
-) -> bool {
     let mut run_start = previous.len() - 1;
     while run_start > 0 && is_watched(&previous[run_start - 1]) {
-        if year_of(&previous[run_start - 1]) != year {
+        if year_of(&previous[run_start - 1]) != next_year {
             return false;
         }
         run_start -= 1;
     }
-    run_start > 0 && year_of(&previous[run_start - 1]) == year
+    run_start > 0 && year_of(&previous[run_start - 1]) == next_year
 }

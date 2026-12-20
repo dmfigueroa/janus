@@ -3,12 +3,12 @@ use super::parse::Attempt;
 use super::{BatchEntry, CreatedWatchlist, internal_error, render};
 use crate::features::watchlists::{
     DeleteOutcome, SkipOutcome, Watchlists,
-    delete::delete_watchlist_in,
     item_metadata::edit_watchlist_item_in,
     lifecycle::skip_watchlist_in,
     reorder::{ReorderOutcome, reorder_in},
     write::{
-        SetWatchedOutcome, UpdateOutcome, create_watchlist_in, set_watched_in, update_watchlist_in,
+        SetWatchedOutcome, UpdateOutcome, create_watchlist_in, delete_watchlist_in, set_watched_in,
+        update_watchlist_in,
     },
 };
 use sea_orm::ConnectionTrait;

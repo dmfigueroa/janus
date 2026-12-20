@@ -1,27 +1,22 @@
 //! Watchlist discovery: typed summary and item reads with private cursors.
-//!
-//! Web and MCP adapters build an operation-specific discovery request, call the
-//! typed operation owned by the matching submodule, and project the typed
-//! result for their own protocol. Selection, ordering, search, page sizes and
-//! cursor binding live here; neither adapter re-implements them.
 
 mod items;
+mod sql;
 mod summary;
 
 pub use items::{
-    ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, GroupedTitle,
-    ItemPage, ItemQuery, ItemResults, ProviderIdentity,
+    ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, ItemQuery,
+    ProviderIdentity,
 };
+pub use sql::{GroupedTitle, ItemPage, ItemResults};
 pub use summary::SummaryPage;
 
-pub(crate) use summary::folded;
-
 pub(crate) use items::media_type_strings;
+pub(crate) use summary::folded;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 
-/// A discovery operation shared by web and MCP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiscoveryOperation {
     List,
@@ -31,13 +26,11 @@ pub enum DiscoveryOperation {
 }
 
 impl DiscoveryOperation {
-    /// Whether this operation reads watchlist summaries rather than items.
     pub fn is_summary(self) -> bool {
         matches!(self, Self::List | Self::Search)
     }
 }
 
-/// Summary-list / summary-search arguments after transport normalization.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SummaryDiscoveryRequest {
     pub query: Option<String>,
@@ -47,7 +40,6 @@ pub struct SummaryDiscoveryRequest {
     pub cursor: Option<String>,
 }
 
-/// A user-facing discovery failure.
 #[derive(Debug)]
 pub enum DiscoveryError {
     InvalidInput(String),
@@ -78,7 +70,6 @@ impl std::fmt::Display for DiscoveryError {
     }
 }
 
-/// A validated page window, shared by summary and item discovery.
 #[derive(Clone, Debug)]
 pub struct Page {
     size: usize,
@@ -89,7 +80,6 @@ impl Page {
     pub(super) const DEFAULT_SIZE: usize = 50;
     pub(super) const MAX_SIZE: usize = 100;
 
-    /// Validates page size and keeps the opaque cursor for decoding.
     pub(super) fn new(
         page_size: Option<i64>,
         cursor: Option<String>,
@@ -110,8 +100,6 @@ impl Page {
         self.size
     }
 
-    /// Decodes the continuation offset, rejecting a cursor bound to other
-    /// selection rules.
     pub(super) fn offset(&self, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
         match &self.cursor {
             Some(cursor) => cursor_offset(cursor, binding),
@@ -120,7 +108,6 @@ impl Page {
     }
 }
 
-/// The values a cursor is bound to, private to discovery.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CursorBinding {
     Summaries {
@@ -137,7 +124,6 @@ pub(super) enum CursorBinding {
 }
 
 impl CursorBinding {
-    /// The binding's stable JSON shape, kept compatible with v1 cursors.
     fn value(&self) -> Value {
         match self {
             Self::Summaries {
@@ -181,35 +167,30 @@ fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, Discove
         .and_then(Value::as_u64)
         .and_then(|offset| usize::try_from(offset).ok())
         .ok_or_else(|| invalid("Invalid cursor."))?;
-    let object = cursor
+    cursor
         .as_object_mut()
-        .ok_or_else(|| invalid("Invalid cursor."))?;
-    object.remove("offset");
+        .ok_or_else(|| invalid("Invalid cursor."))?
+        .remove("offset");
     if cursor != binding.value() {
         return Err(invalid("Invalid cursor."));
     }
     Ok(offset)
 }
 
-pub(super) fn encode_cursor(
-    binding: &CursorBinding,
-    offset: usize,
-) -> Result<String, DiscoveryError> {
-    encode(binding, offset)
-}
-
-fn encode(binding: &CursorBinding, offset: usize) -> Result<String, DiscoveryError> {
+pub(super) fn encode(binding: &CursorBinding, offset: usize) -> Result<String, DiscoveryError> {
     let mut cursor = binding.value();
     cursor["offset"] = json!(offset);
     let bytes = serde_json::to_vec(&cursor).map_err(|_| invalid("Invalid cursor."))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+#[cfg(test)]
+use encode as encode_cursor;
+
 pub(super) fn invalid(message: impl Into<String>) -> DiscoveryError {
     DiscoveryError::InvalidInput(message.into())
 }
 
-/// Trims required free text and rejects an empty value after trimming.
 pub(super) fn trimmed_text(
     value: Option<String>,
     key: &str,
@@ -226,7 +207,6 @@ pub(super) fn trimmed_text(
         .transpose()
 }
 
-/// Validates a positive stored identifier.
 pub(super) fn positive_id(value: Option<i64>, key: &str) -> Result<Option<i64>, DiscoveryError> {
     value
         .map(|id| {

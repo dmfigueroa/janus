@@ -3,14 +3,13 @@ use super::super::{MediaType, WatchlistItem, WatchlistSummary, WatchlistSurface}
 use super::BrowseCard;
 
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
-const PRIORITY_COVER_LIMIT: usize = 2;
 
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
     for card in cards
         .iter_mut()
         .take(4)
         .filter(|card| !card.cover.is_empty())
-        .take(PRIORITY_COVER_LIMIT)
+        .take(2)
     {
         card.priority_cover = true;
     }
@@ -30,14 +29,14 @@ impl BrowseCard {
         params
             .append_pair("surface", self.surface.as_str())
             .append_pair("menuId", &self.menu_id);
-        if !self.lineup_id.is_empty() {
-            params.append_pair("lineupId", &self.lineup_id);
-        }
-        if !self.query.is_empty() {
-            params.append_pair("query", &self.query);
-        }
-        if !self.cursor.is_empty() {
-            params.append_pair("cursor", &self.cursor);
+        for (key, value) in [
+            ("lineupId", self.lineup_id.as_str()),
+            ("query", self.query.as_str()),
+            ("cursor", self.cursor.as_str()),
+        ] {
+            if !value.is_empty() {
+                params.append_pair(key, value);
+            }
         }
         format!("/watchlists/{}/menu?{}", self.id, params.finish())
     }
@@ -77,9 +76,18 @@ pub(crate) fn lineup_card(
 
 pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> BrowseCard {
     let stats = &summary.stats;
-    let cover = stats.cover_image.as_deref().unwrap_or_default();
     let next_item = stats.next_unwatched.as_ref();
-    let (featured_title, featured_subtitle) = featured(summary);
+    let (featured_title, featured_subtitle) = match next_item {
+        None => (summary.watchlist.name.clone(), None),
+        Some(item) => match item
+            .parent_title
+            .as_deref()
+            .filter(|title| !title.is_empty())
+        {
+            Some(parent) => (parent.to_owned(), Some(next_item_label(item))),
+            None => (item.title.clone(), None),
+        },
+    };
     BrowseCard {
         id: summary.watchlist.id,
         name: summary.watchlist.name.clone(),
@@ -88,10 +96,13 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
         progress: stats.progress,
         complete: summary.is_completed(),
         show_progress: stats.watched_items > 0,
-        cover: poster(cover),
+        cover: super::super::poster_url(
+            stats.cover_image.as_deref().unwrap_or_default(),
+            TMDB_POSTER_PREFIX,
+        ),
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
         priority_cover: false,
-        next_label: next_item.map(next_label),
+        next_label: next_item.map(next_item_label),
         paused_since: summary
             .watchlist
             .paused_at
@@ -115,26 +126,27 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
     }
 }
 
-fn featured(summary: &WatchlistSummary) -> (String, Option<String>) {
-    let Some(item) = summary.stats.next_unwatched.as_ref() else {
-        return (summary.watchlist.name.clone(), None);
-    };
-    match item
-        .parent_title
-        .as_deref()
-        .filter(|title| !title.is_empty())
-    {
-        Some(parent) => (parent.to_owned(), Some(next_label(item))),
-        None => (item.title.clone(), None),
-    }
-}
-
 pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
-    next_label(item)
+    let Some(episode) = item
+        .episode
+        .as_deref()
+        .filter(|episode| !episode.is_empty())
+    else {
+        return item.title.clone();
+    };
+    if !matches!(item.media_type, MediaType::Episode | MediaType::Anime) {
+        return format!("{episode} • {}", item.title);
+    }
+    let marker = match (item.source.as_str(), item.season) {
+        ("custom", _) => episode.to_owned(),
+        (_, Some(season)) => format!("S{season}:E{episode}"),
+        (_, None) => format!("E{episode}"),
+    };
+    format!("{marker} • {}", item.title)
 }
 
 pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
-    let detail = next_label(item);
+    let detail = next_item_label(item);
     let Some(parent_title) = item
         .parent_title
         .as_deref()
@@ -153,27 +165,4 @@ pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
         Some(marker) => format!("{parent_title} • {marker}"),
         None => parent_title.to_owned(),
     }
-}
-
-fn next_label(item: &WatchlistItem) -> String {
-    let episode = item
-        .episode
-        .as_deref()
-        .filter(|episode| !episode.is_empty());
-    let Some(episode) = episode else {
-        return item.title.clone();
-    };
-    if !matches!(item.media_type, MediaType::Episode | MediaType::Anime) {
-        return format!("{episode} • {}", item.title);
-    }
-    let marker = match (item.source.as_str(), item.season) {
-        ("custom", _) => episode.to_owned(),
-        (_, Some(season)) => format!("S{season}:E{episode}"),
-        (_, None) => format!("E{episode}"),
-    };
-    format!("{marker} • {}", item.title)
-}
-
-fn poster(path: &str) -> String {
-    super::super::poster::poster_url(path, TMDB_POSTER_PREFIX)
 }

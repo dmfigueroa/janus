@@ -1,24 +1,15 @@
 //! Feature-owned watchlist detail timeline presentation.
-//!
-//! Transforms one typed [`WatchlistDetail`] snapshot and typed filter inputs into
-//! the page and fragment markup shared by web responses. It has no Axum or
-//! database dependency, so behavior is exercised directly from snapshots.
 
 mod chunk;
 mod details;
-mod focus;
-mod mode;
+mod fragments;
 mod row;
 mod runs;
 mod span;
 mod watched_patch;
-mod watched_run;
 
 pub(super) const INITIAL_ROWS: usize = 25;
-pub(super) use chunk::CHUNK_SIZE;
-pub(super) use span::previous_chunk_ends_in_year_group;
-
-pub use mode::{TimelineFilters, TimelineMode};
+pub(super) use chunk::slice_window;
 
 use super::dialog::WatchlistForm;
 use super::format::format_count;
@@ -28,8 +19,66 @@ use super::{
 use askama::Template;
 use row::{Row, poster};
 use runs::{ReleaseSection, Run, TimelineSections};
+use serde::Deserialize;
 
-/// A detail snapshot rendered as release-year or custom-order timeline runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimelineMode {
+    #[default]
+    Index,
+    Reel,
+}
+
+impl TimelineMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Index => "index",
+            Self::Reel => "reel",
+        }
+    }
+
+    pub const fn is_reel(self) -> bool {
+        matches!(self, Self::Reel)
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "index" => Some(Self::Index),
+            "reel" => Some(Self::Reel),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimelineFilters {
+    pub query: String,
+    pub unwatched: bool,
+    pub focus: Option<i64>,
+    pub mode: TimelineMode,
+}
+
+impl TimelineFilters {
+    pub fn new(query: impl Into<String>, unwatched: bool) -> Self {
+        Self {
+            query: query.into(),
+            unwatched,
+            focus: None,
+            mode: TimelineMode::Index,
+        }
+    }
+
+    pub(crate) fn normalized_query(&self) -> String {
+        self.query.trim().to_ascii_lowercase()
+    }
+}
+
+impl Default for TimelineFilters {
+    fn default() -> Self {
+        Self::new("", true)
+    }
+}
+
 #[derive(Debug)]
 pub struct TimelineView {
     id: i64,
@@ -71,7 +120,6 @@ impl TimelineView {
         format!("{}.{:02}", clamped / 100, clamped % 100)
     }
 
-    /// Applies filters to one typed detail snapshot without reordering items.
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
         Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
@@ -111,9 +159,7 @@ impl TimelineView {
         let focus = filters
             .focus
             .filter(|id| filtered.iter().any(|item| item.id == *id));
-        let mut eager_ids =
-            Vec::with_capacity(expanded_item_ids.len() + usize::from(focus.is_some()));
-        eager_ids.extend_from_slice(expanded_item_ids);
+        let mut eager_ids = expanded_item_ids.to_vec();
         if let Some(focused_id) = focus {
             eager_ids.push(focused_id);
         }
@@ -192,11 +238,6 @@ impl TimelineView {
             .unwrap_or_default()
     }
 
-    /// Renders the full detail page with an empty status message.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`askama::Error`] when a template cannot be rendered.
     pub fn render_page(&self) -> Result<String, askama::Error> {
         Page {
             view: self,
@@ -208,22 +249,22 @@ impl TimelineView {
         .render()
     }
 
-    /// Renders the timeline fragment, such as a reorder response.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`askama::Error`] when the template cannot be rendered.
     pub fn render_fragment(&self, message: &str) -> Result<String, askama::Error> {
-        self.render_timeline(message, false)
+        Fragment {
+            view: self,
+            message,
+            progress_oob: false,
+        }
+        .render()
     }
 
-    /// Renders the timeline fragment and an out-of-band progress replacement.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`askama::Error`] when the template cannot be rendered.
     pub fn render_watched_fragment(&self, message: &str) -> Result<String, askama::Error> {
-        self.render_timeline(message, true)
+        Fragment {
+            view: self,
+            message,
+            progress_oob: true,
+        }
+        .render()
     }
 
     pub fn render_view_switch(&self) -> Result<String, askama::Error> {
@@ -231,15 +272,6 @@ impl TimelineView {
             view: self,
             message: "",
             progress_oob: false,
-        }
-        .render()
-    }
-
-    fn render_timeline(&self, message: &str, progress_oob: bool) -> Result<String, askama::Error> {
-        Fragment {
-            view: self,
-            message,
-            progress_oob,
         }
         .render()
     }

@@ -1,113 +1,193 @@
-mod payloads;
-
-pub use payloads::RemoveParentFields;
-
 use super::remove::{
     ITEM_REMOVE_FAILED_MESSAGE, ItemRemoveForm, PARENT_REMOVE_FAILED_MESSAGE, RemovalLabels,
     RemovalResult,
 };
+use super::web::respond::{WebClient, htmx_oob_error, json_response, render_template};
 use super::{WatchlistItem, Watchlists};
-use crate::http::{FormOrJson, ResponseFormat};
+use crate::http::{
+    FormOrJson, ResponseFormat, htmx_notice_response, see_other_owned, with_api_vary,
+};
+use askama::Template;
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use payloads::{
-    Client, ErrorJson, ItemDialogJson, ParentDialogJson, RemovedEvent, RemovedJson, json_response,
-    render_form,
-};
+use serde::Deserialize;
+use serde_json::{Value, json};
 
 const ITEM_NOT_FOUND_MESSAGE: &str = "Watchlist item not found.";
 const PARENT_UNAVAILABLE_MESSAGE: &str = "Parent removal is unavailable for this item.";
+const NOT_FOUND_TRIGGER: &str =
+    r##"{"dialog-close":"#item-remove-dialog","watchlist-item-removed":{}}"##;
+
+#[derive(Template)]
+#[template(path = "item-remove-form.html")]
+struct ItemRemoveFormFragment<'a> {
+    form: &'a ItemRemoveForm,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoveParentFields {
+    parent_id: Option<String>,
+}
+
+fn remove_error(
+    client: WebClient,
+    status: StatusCode,
+    code: &'static str,
+    message: &'static str,
+    watchlist_id: i64,
+    target: (Option<i64>, Option<&str>),
+) -> Response {
+    let mut body =
+        json!({ "success": false, "code": code, "message": message, "watchlistId": watchlist_id });
+    if let Some(id) = target.0 {
+        body["watchlistItemId"] = json!(id);
+    }
+    if let Some(id) = target.1 {
+        body["parentId"] = json!(id);
+    }
+    let trigger = (status == StatusCode::NOT_FOUND).then_some(NOT_FOUND_TRIGGER);
+    htmx_oob_error(
+        client,
+        status,
+        body,
+        "item-remove-error",
+        "data-item-remove-error",
+        message,
+        trigger,
+    )
+}
+
+fn item_error(
+    client: WebClient,
+    status: StatusCode,
+    code: &'static str,
+    message: &'static str,
+    ids: (i64, i64),
+) -> Response {
+    remove_error(client, status, code, message, ids.0, (Some(ids.1), None))
+}
+
+fn removed_response(
+    client: WebClient,
+    ids: (i64, i64),
+    parent_id: Option<&str>,
+    removed_count: u64,
+    message: &str,
+) -> Response {
+    let (watchlist_id, item_id) = ids;
+    if client.htmx {
+        let mut event = json!({
+            "watchlistId": watchlist_id,
+            "watchlistItemId": item_id,
+            "removedCount": removed_count,
+            "message": message,
+        });
+        if let Some(id) = parent_id {
+            event["parentId"] = json!(id);
+        }
+        let trigger =
+            json!({ "watchlist-item-removed": event, "dialog-close": "#item-remove-dialog" })
+                .to_string();
+        return htmx_notice_response(Some(&trigger), message);
+    }
+    if client.is_html() {
+        return with_api_vary(see_other_owned(format!("/watchlists/{watchlist_id}")));
+    }
+    let mut body: Value = json!({
+        "success": true,
+        "code": "removed",
+        "message": message,
+        "watchlistId": watchlist_id,
+        "removedCount": removed_count,
+    });
+    if let Some(id) = parent_id {
+        body["parentId"] = json!(id);
+    } else {
+        body["watchlistItemId"] = json!(item_id);
+    }
+    json_response(StatusCode::OK, body)
+}
 
 async fn load_item(
     lists: &Watchlists,
-    watchlist_id: i64,
-    item_id: i64,
-    client: &Client,
+    ids: (i64, i64),
+    client: WebClient,
     error_message: &'static str,
 ) -> Result<WatchlistItem, Response> {
     lists
-        .item(watchlist_id, item_id)
+        .item(ids.0, ids.1)
         .await
         .map_err(|error| {
-            eprintln!("Remove dialog read failed for {watchlist_id}/{item_id}: {error}");
-            client.item_error(
+            eprintln!("Remove dialog read failed for {}/{}: {error}", ids.0, ids.1);
+            item_error(
+                client,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
                 error_message,
-                watchlist_id,
-                item_id,
+                ids,
             )
         })?
         .ok_or_else(|| {
-            client.item_error(
+            item_error(
+                client,
                 StatusCode::NOT_FOUND,
                 "not_found",
                 ITEM_NOT_FOUND_MESSAGE,
-                watchlist_id,
-                item_id,
+                ids,
             )
         })
 }
 
 pub async fn remove_item_form(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    let client = Client::from(&headers, format);
-    let item = load_item(
-        &lists,
-        watchlist_id,
-        item_id,
-        &client,
-        ITEM_REMOVE_FAILED_MESSAGE,
-    )
-    .await?;
+    let client = WebClient::from(&headers, format);
+    let item = load_item(&lists, ids, client, ITEM_REMOVE_FAILED_MESSAGE).await?;
     if client.is_json() {
-        let labels = RemovalLabels::for_media_type(item.media_type);
         return Ok(json_response(
             StatusCode::OK,
-            ItemDialogJson {
-                watchlist_id: item.watchlist_id,
-                watchlist_item_id: item.id,
-                title: &item.title,
-                label: labels.item,
-            },
+            json!({
+                "watchlistId": item.watchlist_id,
+                "watchlistItemId": item.id,
+                "title": item.title,
+                "label": RemovalLabels::for_media_type(item.media_type).item,
+            }),
         ));
     }
-    Ok(render_form(&ItemRemoveForm::for_item(&item)))
+    let form = ItemRemoveForm::for_item(&item);
+    Ok(render_template(
+        StatusCode::OK,
+        ItemRemoveFormFragment { form: &form },
+        "Unable to load removal dialog.",
+    ))
 }
 
 pub async fn remove_parent_form(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    let client = Client::from(&headers, format);
-    let item = load_item(
-        &lists,
-        watchlist_id,
-        item_id,
-        &client,
-        PARENT_REMOVE_FAILED_MESSAGE,
-    )
-    .await?;
+    let client = WebClient::from(&headers, format);
+    let item = load_item(&lists, ids, client, PARENT_REMOVE_FAILED_MESSAGE).await?;
     let parent_id = item
         .parent_id
         .as_deref()
         .filter(|id| !id.is_empty())
         .ok_or_else(|| {
-            client.item_error(
+            item_error(
+                client,
                 StatusCode::BAD_REQUEST,
                 "validation_error",
                 PARENT_UNAVAILABLE_MESSAGE,
-                watchlist_id,
-                item_id,
+                ids,
             )
         })?;
     let parent_title = item
@@ -116,131 +196,109 @@ pub async fn remove_parent_form(
         .filter(|title| !title.is_empty())
         .unwrap_or(&item.title);
     let preview = lists
-        .parent_removal_preview(watchlist_id, parent_id)
+        .parent_removal_preview(ids.0, parent_id)
         .await
         .inspect_err(|error| {
-            eprintln!("Parent removal preview failed for {watchlist_id}/{parent_id}: {error}");
+            eprintln!(
+                "Parent removal preview failed for {}/{parent_id}: {error}",
+                ids.0
+            )
         })
         .ok()
         .flatten();
     if client.is_json() {
-        let labels = RemovalLabels::for_media_type(item.media_type);
         return Ok(json_response(
             StatusCode::OK,
-            ParentDialogJson {
-                watchlist_id: item.watchlist_id,
-                watchlist_item_id: item.id,
-                parent_id,
-                parent_title,
-                label: labels.parent,
-                count: preview.map(|value| value.count),
-                watched_count: preview.map(|value| value.watched_count),
-            },
+            json!({
+                "watchlistId": item.watchlist_id,
+                "watchlistItemId": item.id,
+                "parentId": parent_id,
+                "parentTitle": parent_title,
+                "label": RemovalLabels::for_media_type(item.media_type).parent,
+                "count": preview.map(|value| value.count),
+                "watchedCount": preview.map(|value| value.watched_count),
+            }),
         ));
     }
-    Ok(render_form(&ItemRemoveForm::for_parent(
-        &item,
-        parent_id,
-        parent_title,
-        preview,
-    )))
+    let form = ItemRemoveForm::for_parent(&item, parent_id, parent_title, preview);
+    Ok(render_template(
+        StatusCode::OK,
+        ItemRemoveFormFragment { form: &form },
+        "Unable to load removal dialog.",
+    ))
 }
 
 pub async fn remove_item_submit(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    let client = Client::from(&headers, format);
-    let result = lists
-        .remove_item(watchlist_id, item_id)
-        .await
-        .map_err(|error| {
-            eprintln!("Watchlist item removal failed for {watchlist_id}/{item_id}: {error}");
-            client.item_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal_error",
-                ITEM_REMOVE_FAILED_MESSAGE,
-                watchlist_id,
-                item_id,
-            )
-        })?;
-    let message = RemovalResult::item_message();
-    Ok(client.removed(
-        RemovedEvent {
-            watchlist_id,
-            watchlist_item_id: item_id,
-            parent_id: None,
-            removed_count: result.removed_count,
-            message,
-        },
-        RemovedJson {
-            success: true,
-            code: "removed",
-            message,
-            watchlist_id,
-            watchlist_item_id: Some(item_id),
-            parent_id: None,
-            removed_count: result.removed_count,
-        },
+    let client = WebClient::from(&headers, format);
+    let result = lists.remove_item(ids.0, ids.1).await.map_err(|error| {
+        eprintln!(
+            "Watchlist item removal failed for {}/{}: {error}",
+            ids.0, ids.1
+        );
+        item_error(
+            client,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            ITEM_REMOVE_FAILED_MESSAGE,
+            ids,
+        )
+    })?;
+    Ok(removed_response(
+        client,
+        ids,
+        None,
+        result.removed_count,
+        RemovalResult::item_message(),
     ))
 }
 
 pub async fn remove_parent_submit(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
     FormOrJson(fields): FormOrJson<RemoveParentFields>,
 ) -> Result<Response, Response> {
-    let client = Client::from(&headers, format);
+    let client = WebClient::from(&headers, format);
     let parent_id = fields
         .parent_id
         .filter(|id| !id.is_empty())
         .ok_or_else(|| {
-            client.item_error(
+            item_error(
+                client,
                 StatusCode::BAD_REQUEST,
                 "validation_error",
                 PARENT_UNAVAILABLE_MESSAGE,
-                watchlist_id,
-                item_id,
+                ids,
             )
         })?;
     let result = lists
-        .remove_parent(watchlist_id, &parent_id)
+        .remove_parent(ids.0, &parent_id)
         .await
         .map_err(|error| {
-            eprintln!("Watchlist parent removal failed for {watchlist_id}/{parent_id}: {error}");
-            client.error(
+            eprintln!(
+                "Watchlist parent removal failed for {}/{parent_id}: {error}",
+                ids.0
+            );
+            remove_error(
+                client,
                 StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorJson {
-                    success: false,
-                    code: "internal_error",
-                    message: PARENT_REMOVE_FAILED_MESSAGE,
-                    watchlist_id,
-                    watchlist_item_id: None,
-                    parent_id: Some(&parent_id),
-                },
+                "internal_error",
+                PARENT_REMOVE_FAILED_MESSAGE,
+                ids.0,
+                (None, Some(&parent_id)),
             )
         })?;
-    let message = result.parent_message();
-    Ok(client.removed(
-        RemovedEvent {
-            watchlist_id,
-            watchlist_item_id: item_id,
-            parent_id: Some(&parent_id),
-            removed_count: result.removed_count,
-            message: &message,
-        },
-        RemovedJson {
-            success: true,
-            code: "removed",
-            message: &message,
-            watchlist_id,
-            watchlist_item_id: None,
-            parent_id: Some(&parent_id),
-            removed_count: result.removed_count,
-        },
+    Ok(removed_response(
+        client,
+        ids,
+        Some(&parent_id),
+        result.removed_count,
+        &result.parent_message(),
     ))
 }

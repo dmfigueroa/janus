@@ -14,16 +14,21 @@ pub(super) struct Window<'a> {
     pub(super) continues_year: bool,
 }
 
-pub(super) fn window<'a>(
-    items: &'a [&'a WatchlistItem],
+/// Shared chunk-window calculation used by both in-memory `TimelineView` and DB `ItemStub` slicing.
+/// Returns `(start_index, end_index, next_after, continues_year)`.
+pub(crate) fn slice_window<T>(
+    items: &[T],
     unwatched: bool,
     eager_ids: &[i64],
     after: Option<i64>,
-) -> Window<'a> {
+    id_of: impl Fn(&T) -> i64,
+    is_watched: impl Fn(&T) -> bool,
+    year_of: impl Fn(&T) -> &str,
+) -> (usize, usize, Option<i64>, bool) {
     let start = after.map_or(0, |id| {
         items
             .iter()
-            .position(|item| item.id == id)
+            .position(|item| id_of(item) == id)
             .map_or(items.len(), |index| index + 1)
     });
     let remaining = &items[start..];
@@ -31,31 +36,54 @@ pub(super) fn window<'a>(
         && remaining.first().is_some_and(|first| {
             span::previous_chunk_ends_in_year_group(
                 &items[..start],
-                year(first),
+                year_of(first),
                 unwatched,
-                |item| item.is_watched,
-                |item| year(item),
+                &is_watched,
+                &year_of,
             )
         });
     let minimum = remaining
         .iter()
-        .rposition(|item| eager_ids.contains(&item.id))
+        .rposition(|item| eager_ids.contains(&id_of(item)))
         .map_or(0, |index| index + 1);
-    // Keep the next row unwatched so a toggle at the boundary cannot merge into an unloaded run.
+    let page_limit = if after.is_some() {
+        CHUNK_SIZE
+    } else {
+        super::INITIAL_ROWS
+    };
     let boundary = remaining
         .iter()
         .enumerate()
-        .filter(|(_, item)| !unwatched || !item.is_watched)
-        .skip(if after.is_some() {
-            CHUNK_SIZE
-        } else {
-            super::INITIAL_ROWS
-        })
+        .filter(|(_, item)| !unwatched || !is_watched(item))
+        .skip(page_limit)
         .find(|(index, _)| *index >= minimum);
     let count = boundary.map_or(remaining.len(), |(index, _)| index);
+    (
+        start,
+        start + count,
+        boundary.map(|_| id_of(&remaining[count - 1])),
+        continues_year,
+    )
+}
+
+pub(super) fn window<'a>(
+    items: &'a [&'a WatchlistItem],
+    unwatched: bool,
+    eager_ids: &[i64],
+    after: Option<i64>,
+) -> Window<'a> {
+    let (start, end, next_after, continues_year) = slice_window(
+        items,
+        unwatched,
+        eager_ids,
+        after,
+        |item| item.id,
+        |item| item.is_watched,
+        |item| year(item),
+    );
     Window {
-        items: &remaining[..count],
-        next_after: boundary.map(|_| remaining[count - 1].id),
+        items: &items[start..end],
+        next_after,
         continues_year,
     }
 }
@@ -80,10 +108,6 @@ impl TimelineView {
         let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
         let focus = slice.focus_exists.then_some(filters.focus).flatten();
         let eager_ids: Vec<i64> = focus.into_iter().collect();
-        let default_focus = slice
-            .default_focused
-            .as_ref()
-            .map(|item| Row::from_item(item, custom, false));
         let view = Self {
             id: list.id,
             name: list.name.clone(),
@@ -96,7 +120,10 @@ impl TimelineView {
             query: filters.query.clone(),
             unwatched: filters.unwatched,
             mode: filters.mode,
-            default_focus,
+            default_focus: slice
+                .default_focused
+                .as_ref()
+                .map(|item| Row::from_item(item, custom, false)),
             next_after: slice.next_after,
             continues_year: slice.continues_year,
             sections: runs::build_sections(&item_refs, custom, filters.unwatched, &eager_ids),
@@ -171,10 +198,7 @@ mod tests {
                 .and_then(|index| items.get(index % items.len().max(1)))
                 .map(|item| vec![item.id])
                 .unwrap_or_default();
-
-            let mut collected = Vec::new();
-            let mut after = None;
-            let mut first_chunk = true;
+            let (mut collected, mut after, mut first_chunk) = (Vec::new(), None, true);
             loop {
                 let slice = window(&refs, unwatched, &eager_ids, after);
                 if first_chunk {
@@ -184,32 +208,24 @@ mod tests {
                     }
                     first_chunk = false;
                 } else if let Some(first) = slice.items.first() {
-                    let prev_id = after.unwrap();
-                    let prev_pos = items.iter().position(|item| item.id == prev_id).unwrap();
-                    let expected_continues = span::previous_chunk_ends_in_year_group(
-                        &items[..=prev_pos],
-                        year(first),
-                        unwatched,
-                        |item| item.is_watched,
-                        year,
+                    let prev_pos = items.iter().position(|item| item.id == after.unwrap()).unwrap();
+                    prop_assert_eq!(
+                        slice.continues_year,
+                        span::previous_chunk_ends_in_year_group(&items[..=prev_pos], year(first), unwatched, |item| item.is_watched, year)
                     );
-                    prop_assert_eq!(slice.continues_year, expected_continues);
                 }
                 collected.extend(slice.items.iter().map(|item| item.id));
                 match slice.next_after {
                     Some(last_id) => {
                         prop_assert_eq!(slice.items.last().map(|item| item.id), Some(last_id));
                         let next_pos = items.iter().position(|item| item.id == last_id).unwrap() + 1;
-                        if unwatched {
-                            prop_assert!(!items[next_pos].is_watched);
-                        }
+                        if unwatched { prop_assert!(!items[next_pos].is_watched); }
                         after = Some(last_id);
                     }
                     None => break,
                 }
             }
-            let expected: Vec<i64> = items.iter().map(|item| item.id).collect();
-            prop_assert_eq!(collected, expected);
+            prop_assert_eq!(collected, items.iter().map(|item| item.id).collect::<Vec<_>>());
         }
     }
 }

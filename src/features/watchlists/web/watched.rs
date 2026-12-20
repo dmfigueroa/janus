@@ -1,15 +1,16 @@
-use super::super::timeline::{TimelineFilters, TimelineView};
+use super::super::timeline::TimelineView;
 use super::super::write::{SetWatched, SetWatchedOutcome};
 use super::super::{WatchedPatchSnapshot, Watchlists};
-use super::{Failure, Filters, failure, json_response, load_timeline};
+use super::respond::json_response;
+use super::{Failure, Filters, failure, load_timeline};
 use crate::http::{FormOrJson, Representation, ResponseFormat, with_api_vary};
 use axum::{
-    Json,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde_json::json;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,16 +23,6 @@ pub struct WatchedFields {
 
 fn recency_enabled() -> bool {
     true
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WatchedBody {
-    success: bool,
-    code: &'static str,
-    message: &'static str,
-    watchlist_id: i64,
-    watchlist_item_id: i64,
 }
 
 pub async fn set_item_watched(
@@ -52,17 +43,19 @@ pub async fn set_item_watched(
         .await;
     match outcome {
         Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => {
-            let changed = matches!(outcome, Ok(SetWatchedOutcome::Updated { .. }));
-            let body = WatchedBody {
-                success: true,
-                code: "watched_updated",
-                message: "Watchlist item watched state updated.",
-                watchlist_id,
-                watchlist_item_id: item_id,
-            };
             if format.representation() == Representation::Json {
-                return Ok(with_api_vary(Json(body).into_response()));
+                return Ok(json_response(
+                    StatusCode::OK,
+                    json!({
+                        "success": true,
+                        "code": "watched_updated",
+                        "message": "Watchlist item watched state updated.",
+                        "watchlistId": watchlist_id,
+                        "watchlistItemId": item_id,
+                    }),
+                ));
             }
+            let changed = matches!(outcome, Ok(SetWatchedOutcome::Updated { .. }));
             let mut timeline_filters = filters.timeline(&headers);
             let old_focus = fields.focus.or(timeline_filters.focus);
             timeline_filters.focus = old_focus;
@@ -72,20 +65,45 @@ pub async fn set_item_watched(
             {
                 timeline_filters.focus = None;
             }
-            let response = render_watched_html(
-                &lists,
-                watchlist_id,
-                item_id,
-                timeline_filters,
-                old_focus,
-                changed,
-            )
-            .await?;
+            let patch = lists
+                .watched_patch_snapshot(
+                    watchlist_id,
+                    item_id,
+                    &timeline_filters,
+                    old_focus,
+                    changed,
+                )
+                .await
+                .map_err(failure)?
+                .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
+            let response = match patch {
+                WatchedPatchSnapshot::Surgical(snapshot) => Html(
+                    TimelineView::render_watched_patch(&snapshot, &timeline_filters)
+                        .map_err(failure)?,
+                )
+                .into_response(),
+                WatchedPatchSnapshot::FullReload => {
+                    let html = load_timeline(&lists, watchlist_id, timeline_filters, &[])
+                        .await?
+                        .render_watched_full_reload("")
+                        .map_err(failure)?;
+                    let mut response = Html(html).into_response();
+                    response.headers_mut().insert(
+                        HeaderName::from_static("hx-retarget"),
+                        HeaderValue::from_static(".timeline"),
+                    );
+                    response.headers_mut().insert(
+                        HeaderName::from_static("hx-reswap"),
+                        HeaderValue::from_static("innerHTML"),
+                    );
+                    response
+                }
+            };
             Ok(with_api_vary(response))
         }
         Ok(SetWatchedOutcome::NotFound) => Ok(json_response(
             StatusCode::NOT_FOUND,
-            serde_json::json!({
+            json!({
                 "success": false,
                 "code": "not_found",
                 "message": "Item not found.",
@@ -99,7 +117,7 @@ pub async fn set_item_watched(
             );
             Ok(json_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                serde_json::json!({
+                json!({
                     "success": false,
                     "code": "internal_error",
                     "message": "Unable to update watched state.",
@@ -107,43 +125,6 @@ pub async fn set_item_watched(
                     "watchlistItemId": item_id,
                 }),
             ))
-        }
-    }
-}
-
-async fn render_watched_html(
-    lists: &Watchlists,
-    watchlist_id: i64,
-    item_id: i64,
-    filters: TimelineFilters,
-    old_focus: Option<i64>,
-    changed: bool,
-) -> Result<Response, Failure> {
-    let patch = lists
-        .watched_patch_snapshot(watchlist_id, item_id, &filters, old_focus, changed)
-        .await
-        .map_err(failure)?
-        .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    match patch {
-        WatchedPatchSnapshot::Surgical(snapshot) => {
-            let html = TimelineView::render_watched_patch(&snapshot, &filters).map_err(failure)?;
-            Ok(Html(html).into_response())
-        }
-        WatchedPatchSnapshot::FullReload => {
-            let html = load_timeline(lists, watchlist_id, filters, &[])
-                .await?
-                .render_watched_full_reload("")
-                .map_err(failure)?;
-            let mut response = Html(html).into_response();
-            response.headers_mut().insert(
-                HeaderName::from_static("hx-retarget"),
-                HeaderValue::from_static(".timeline"),
-            );
-            response.headers_mut().insert(
-                HeaderName::from_static("hx-reswap"),
-                HeaderValue::from_static("innerHTML"),
-            );
-            Ok(response)
         }
     }
 }

@@ -1,12 +1,104 @@
 use super::{
     AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemInvalidField,
-    MediaEditSpec, WatchlistItemChanges, preview_url_for,
+    WatchlistItemChanges, preview_url_for,
 };
 use crate::features::watchlists::item_metadata::{
     EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle,
-    PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, format_vote_average,
+    PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage,
 };
-use crate::features::watchlists::{FieldPatch, WatchlistItem};
+use crate::features::watchlists::{FieldPatch, MediaType, WatchlistItem};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MediaEditSpec {
+    pub media_label: &'static str,
+    pub parent_title_label: Option<&'static str>,
+    pub parent_title_placeholder: &'static str,
+    pub authors: bool,
+    pub season: bool,
+    pub episode_label: Option<&'static str>,
+    pub episode_placeholder: &'static str,
+    pub release_date_label: &'static str,
+    pub runtime: bool,
+    pub rating: bool,
+    pub poster_label: &'static str,
+}
+
+impl MediaEditSpec {
+    pub fn for_media_type(media_type: MediaType) -> Self {
+        let (media_label, parent, episode, release_date_label, flags, poster_label) =
+            match media_type {
+                MediaType::Movie => (
+                    "Movie",
+                    None,
+                    None,
+                    "Release date",
+                    (false, false, true, true),
+                    "Poster image",
+                ),
+                MediaType::Episode => (
+                    "Episode",
+                    Some(("Show", "e.g. Severance")),
+                    Some(("Episode", "e.g. 1")),
+                    "Air date",
+                    (false, true, true, true),
+                    "Poster image",
+                ),
+                MediaType::Book => (
+                    "Book",
+                    None,
+                    None,
+                    "Published date",
+                    (true, false, false, true),
+                    "Cover image",
+                ),
+                MediaType::Game => (
+                    "Game",
+                    None,
+                    None,
+                    "Release date",
+                    (false, false, false, true),
+                    "Cover image",
+                ),
+                MediaType::Comic => (
+                    "Comic",
+                    Some(("Series", "e.g. Saga")),
+                    Some(("Issue number", "e.g. 1")),
+                    "Cover date",
+                    (false, false, false, false),
+                    "Cover image",
+                ),
+                MediaType::Anime => (
+                    "Anime",
+                    Some(("Series", "e.g. Cowboy Bebop")),
+                    Some(("Episode", "e.g. 1")),
+                    "Release date",
+                    (false, true, true, true),
+                    "Poster image",
+                ),
+                MediaType::Manga => (
+                    "Manga",
+                    Some(("Series", "e.g. Berserk")),
+                    Some(("Chapter / volume", "e.g. 1")),
+                    "Release date",
+                    (true, false, false, true),
+                    "Cover image",
+                ),
+            };
+        Self {
+            media_label,
+            parent_title_label: parent.map(|(label, _)| label),
+            parent_title_placeholder: parent.map_or("", |(_, hint)| hint),
+            authors: flags.0,
+            season: flags.1,
+            episode_label: episode.map(|(label, _)| label),
+            episode_placeholder: episode.map_or("", |(_, hint)| hint),
+            release_date_label,
+            runtime: flags.2,
+            rating: flags.3,
+            poster_label,
+        }
+    }
+}
 
 pub(super) fn parse_changes(
     item: &WatchlistItem,
@@ -24,7 +116,6 @@ pub(super) fn parse_changes(
             ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Title))
         })?),
     };
-
     let updates = ItemFieldUpdates {
         title,
         parent_title: parse_optional(
@@ -71,7 +162,6 @@ pub(super) fn parse_changes(
             PosterPath::parse,
         )?,
     };
-
     WatchlistItemChanges::new(item.watchlist_id, item.id, updates)
         .map_err(|error| ItemEditFailure::Validation(error.message(), None))
 }
@@ -123,58 +213,30 @@ pub(super) fn retained_form(
     input: &ItemEditInput,
     failure: ItemEditFailure,
 ) -> ItemEditForm {
-    let poster_path = retained_value(
-        &input.poster_path,
-        item.poster_path.as_deref().unwrap_or(""),
-    );
-    let poster_preview_url = preview_url_for(&poster_path);
-    let stored_season = item
-        .season
-        .map(|value| value.to_string())
-        .unwrap_or_default();
-    let stored_runtime = item
-        .runtime
-        .filter(|&value| value > 0)
-        .map(|value| value.to_string())
-        .unwrap_or_default();
-    let stored_rating = format_vote_average(item.vote_average);
-    let authors = match &input.authors {
-        FieldPatch::Keep => item.authors.as_deref().unwrap_or(&[]).join("\n"),
-        FieldPatch::Clear => String::new(),
-        FieldPatch::Replace(draft) => draft.display_value(),
-    };
-
-    ItemEditForm {
-        watchlist_id: item.watchlist_id,
-        item_id: item.id,
-        action: format!("/watchlists/{}/items/{}", item.watchlist_id, item.id),
-        spec: MediaEditSpec::for_media_type(item.media_type),
-        item_title: item.title.clone(),
-        title: retained_value(&input.title, &item.title),
-        parent_title: retained_value(
-            &input.parent_title,
-            item.parent_title.as_deref().unwrap_or(""),
-        ),
-        authors,
-        season: retained_value(&input.season, &stored_season),
-        episode: retained_value(&input.episode, item.episode.as_deref().unwrap_or("")),
-        release_date: retained_value(
-            &input.release_date,
-            item.release_date.as_deref().unwrap_or(""),
-        ),
-        runtime: retained_value(&input.runtime, &stored_runtime),
-        vote_average: retained_value(&input.vote_average, &stored_rating),
-        poster_path,
-        poster_preview_url,
-        error: Some(failure.message().into()),
-        invalid_field: failure.invalid_field(),
+    let mut form = ItemEditForm::for_item(item);
+    apply_retained(&input.title, &mut form.title);
+    apply_retained(&input.parent_title, &mut form.parent_title);
+    match &input.authors {
+        FieldPatch::Keep => {}
+        FieldPatch::Clear => form.authors.clear(),
+        FieldPatch::Replace(draft) => form.authors = draft.display_value(),
     }
+    apply_retained(&input.season, &mut form.season);
+    apply_retained(&input.episode, &mut form.episode);
+    apply_retained(&input.release_date, &mut form.release_date);
+    apply_retained(&input.runtime, &mut form.runtime);
+    apply_retained(&input.vote_average, &mut form.vote_average);
+    apply_retained(&input.poster_path, &mut form.poster_path);
+    form.poster_preview_url = preview_url_for(&form.poster_path);
+    form.error = Some(failure.message().into());
+    form.invalid_field = failure.invalid_field();
+    form
 }
 
-fn retained_value(submitted: &FieldPatch<String>, stored: &str) -> String {
+fn apply_retained(submitted: &FieldPatch<String>, slot: &mut String) {
     match submitted {
-        FieldPatch::Keep => stored.to_owned(),
-        FieldPatch::Clear => String::new(),
-        FieldPatch::Replace(value) => value.clone(),
+        FieldPatch::Keep => {}
+        FieldPatch::Clear => slot.clear(),
+        FieldPatch::Replace(value) => *slot = value.clone(),
     }
 }

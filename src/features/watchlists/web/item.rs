@@ -4,19 +4,18 @@ use super::super::item_dialog::{
 };
 use super::super::write::UpdateOutcome;
 use super::super::{FieldPatch, Watchlists};
-use super::{failure, json_response};
-use crate::http::{
-    Representation, ResponseFormat, htmx_notice_response, is_htmx_request, see_other_owned,
-    with_api_vary,
-};
+use super::failure;
+use super::respond::{WebClient, is_json_content_type, json_response, render_template};
+use crate::http::{ResponseFormat, htmx_notice_response, see_other_owned};
 use askama::Template;
 use axum::{
     Form, Json,
     extract::{FromRequest, Path, Query, Request, State},
-    http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use serde::Deserialize;
+use serde_json::json;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -30,23 +29,6 @@ struct ItemEditFormFields {
     runtime: FieldPatch<String>,
     vote_average: FieldPatch<String>,
     poster_path: FieldPatch<String>,
-}
-
-impl From<ItemEditFormFields> for ItemEditInput {
-    fn from(fields: ItemEditFormFields) -> Self {
-        Self {
-            title: fields.title,
-            parent_title: fields.parent_title,
-            authors: fields.authors.map(AuthorsDraft::Text),
-            season: fields.season,
-            episode: fields.episode,
-            release_date: fields.release_date,
-            runtime: fields.runtime,
-            vote_average: fields.vote_average,
-            poster_path: fields.poster_path,
-            encoding: ItemEditEncoding::Form,
-        }
-    }
 }
 
 #[derive(Deserialize, Default)]
@@ -63,23 +45,6 @@ struct ItemEditJsonFields {
     poster_path: FieldPatch<String>,
 }
 
-impl From<ItemEditJsonFields> for ItemEditInput {
-    fn from(fields: ItemEditJsonFields) -> Self {
-        Self {
-            title: fields.title,
-            parent_title: fields.parent_title,
-            authors: fields.authors.map(AuthorsDraft::List),
-            season: fields.season.map(|value| value.to_string()),
-            episode: fields.episode,
-            release_date: fields.release_date,
-            runtime: fields.runtime.map(|value| value.to_string()),
-            vote_average: fields.vote_average.map(|value| value.to_string()),
-            poster_path: fields.poster_path,
-            encoding: ItemEditEncoding::Json,
-        }
-    }
-}
-
 pub struct ItemEditBody(ItemEditInput);
 
 impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
@@ -87,15 +52,37 @@ impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         if is_json_content_type(request.headers()) {
-            Json::<ItemEditJsonFields>::from_request(request, state)
+            let Json(fields) = Json::<ItemEditJsonFields>::from_request(request, state)
                 .await
-                .map(|Json(fields)| Self(fields.into()))
-                .map_err(IntoResponse::into_response)
+                .map_err(IntoResponse::into_response)?;
+            Ok(Self(ItemEditInput {
+                title: fields.title,
+                parent_title: fields.parent_title,
+                authors: fields.authors.map(AuthorsDraft::List),
+                season: fields.season.map(|value| value.to_string()),
+                episode: fields.episode,
+                release_date: fields.release_date,
+                runtime: fields.runtime.map(|value| value.to_string()),
+                vote_average: fields.vote_average.map(|value| value.to_string()),
+                poster_path: fields.poster_path,
+                encoding: ItemEditEncoding::Json,
+            }))
         } else {
-            Form::<ItemEditFormFields>::from_request(request, state)
+            let Form(fields) = Form::<ItemEditFormFields>::from_request(request, state)
                 .await
-                .map(|Form(fields)| Self(fields.into()))
-                .map_err(IntoResponse::into_response)
+                .map_err(IntoResponse::into_response)?;
+            Ok(Self(ItemEditInput {
+                title: fields.title,
+                parent_title: fields.parent_title,
+                authors: fields.authors.map(AuthorsDraft::Text),
+                season: fields.season,
+                episode: fields.episode,
+                release_date: fields.release_date,
+                runtime: fields.runtime,
+                vote_average: fields.vote_average,
+                poster_path: fields.poster_path,
+                encoding: ItemEditEncoding::Form,
+            }))
         }
     }
 }
@@ -119,69 +106,39 @@ struct PosterPreviewFragment {
 }
 
 pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Response {
-    let poster_preview_url = item_dialog::preview_url_for(&query.poster_path);
-    let response = match (PosterPreviewFragment { poster_preview_url }).render() {
-        Ok(html) => Html(html).into_response(),
-        Err(error) => {
-            eprintln!("Poster preview render failed: {error}");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to render poster preview.",
-            )
-                .into_response()
-        }
-    };
-    with_api_vary(response)
-}
-
-fn is_json_content_type(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("application/json"))
-}
-
-fn item_saved_response(watchlist_id: i64, item_id: i64) -> Response {
-    let message = "Changes saved successfully";
-    let trigger = serde_json::json!({
-        "watchlist-item-saved": {
-            "watchlistId": watchlist_id,
-            "watchlistItemId": item_id,
-            "message": message,
+    render_template(
+        StatusCode::OK,
+        PosterPreviewFragment {
+            poster_preview_url: item_dialog::preview_url_for(&query.poster_path),
         },
-        "dialog-close": "#item-edit-dialog"
-    })
-    .to_string();
-    htmx_notice_response(Some(&trigger), message)
+        "Unable to render poster preview.",
+    )
 }
 
-fn item_form_response(form: ItemEditForm, status: StatusCode) -> Response {
-    match (ItemEditFormFragment { form: &form }).render() {
-        Ok(html) => with_api_vary((status, Html(html)).into_response()),
-        Err(error) => with_api_vary(failure(error).into_response()),
-    }
-}
-
-fn item_rejection_response(
-    htmx: bool,
-    format: ResponseFormat,
-    rejection: ItemEditRejection,
-) -> Response {
+fn item_rejection_response(client: WebClient, rejection: ItemEditRejection) -> Response {
     let ItemEditRejection { failure, form } = rejection;
     let status = match failure {
         ItemEditFailure::Validation(_, _) => StatusCode::BAD_REQUEST,
         ItemEditFailure::NotFound => StatusCode::NOT_FOUND,
         ItemEditFailure::Internal => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    if htmx {
-        return item_form_response(*form, StatusCode::OK);
+    if client.htmx {
+        return render_template(
+            StatusCode::OK,
+            ItemEditFormFragment { form: &form },
+            "Unable to load watchlist. Please try again.",
+        );
     }
-    if format.representation() == Representation::Html {
-        return item_form_response(*form, status);
+    if client.is_html() {
+        return render_template(
+            status,
+            ItemEditFormFragment { form: &form },
+            "Unable to load watchlist. Please try again.",
+        );
     }
     json_response(
         status,
-        serde_json::json!({
+        json!({
             "success": false,
             "code": failure.code(),
             "message": form.error,
@@ -197,32 +154,32 @@ pub async fn edit_item_form(
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, super::Failure> {
-    let htmx = is_htmx_request(&headers);
+    let client = WebClient::from(&headers, format);
     let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
-        return Ok(
-            if !htmx && format.representation() == Representation::Json {
-                json_response(
-                    StatusCode::NOT_FOUND,
-                    serde_json::json!({
-                        "success": false,
-                        "code": "not_found",
-                        "message": "Watchlist item not found.",
-                        "watchlistId": watchlist_id,
-                        "watchlistItemId": item_id,
-                    }),
-                )
-            } else {
-                item_form_response(
-                    ItemEditForm::missing(watchlist_id, item_id),
-                    StatusCode::NOT_FOUND,
-                )
-            },
-        );
+        return Ok(if client.is_json() {
+            json_response(
+                StatusCode::NOT_FOUND,
+                json!({
+                    "success": false,
+                    "code": "not_found",
+                    "message": "Watchlist item not found.",
+                    "watchlistId": watchlist_id,
+                    "watchlistItemId": item_id,
+                }),
+            )
+        } else {
+            let form = ItemEditForm::missing(watchlist_id, item_id);
+            render_template(
+                StatusCode::NOT_FOUND,
+                ItemEditFormFragment { form: &form },
+                "Unable to load watchlist. Please try again.",
+            )
+        });
     };
-    if !htmx && format.representation() == Representation::Json {
+    if client.is_json() {
         return Ok(json_response(
             StatusCode::OK,
-            serde_json::json!({
+            json!({
                 "watchlistId": item.watchlist_id,
                 "watchlistItemId": item.id,
                 "mediaType": item.media_type.as_str(),
@@ -238,9 +195,11 @@ pub async fn edit_item_form(
             }),
         ));
     }
-    Ok(item_form_response(
-        ItemEditForm::for_item(&item),
+    let form = ItemEditForm::for_item(&item);
+    Ok(render_template(
         StatusCode::OK,
+        ItemEditFormFragment { form: &form },
+        "Unable to load watchlist. Please try again.",
     ))
 }
 
@@ -251,51 +210,52 @@ pub async fn edit_item(
     headers: HeaderMap,
     ItemEditBody(input): ItemEditBody,
 ) -> Result<Response, super::Failure> {
-    let htmx = is_htmx_request(&headers);
+    let client = WebClient::from(&headers, format);
     let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
         return Ok(item_rejection_response(
-            htmx,
-            format,
+            client,
             ItemEditRejection::missing(watchlist_id, item_id),
         ));
     };
     let changes = match item_dialog::submit(&item, &input) {
         Ok(changes) => changes,
-        Err(rejection) => return Ok(item_rejection_response(htmx, format, rejection)),
+        Err(rejection) => return Ok(item_rejection_response(client, rejection)),
     };
-    match lists.edit_watchlist_item(changes).await {
-        Ok(UpdateOutcome::Updated) => {
-            if htmx {
-                Ok(item_saved_response(watchlist_id, item_id))
-            } else if format.representation() == Representation::Html {
-                Ok(see_other_owned(format!("/watchlists/{watchlist_id}")))
-            } else {
-                Ok(json_response(
-                    StatusCode::OK,
-                    serde_json::json!({
-                        "success": true,
-                        "code": "edited",
-                        "message": "Watchlist item edited.",
-                        "watchlistId": watchlist_id,
-                        "watchlistItemId": item_id,
-                    }),
-                ))
-            }
+    Ok(match lists.edit_watchlist_item(changes).await {
+        Ok(UpdateOutcome::Updated) if client.htmx => {
+            let message = "Changes saved successfully";
+            let trigger = json!({
+                "watchlist-item-saved": { "watchlistId": watchlist_id, "watchlistItemId": item_id, "message": message },
+                "dialog-close": "#item-edit-dialog"
+            })
+            .to_string();
+            htmx_notice_response(Some(&trigger), message)
         }
-        Ok(UpdateOutcome::NotFound) => Ok(item_rejection_response(
-            htmx,
-            format,
+        Ok(UpdateOutcome::Updated) if client.is_html() => {
+            see_other_owned(format!("/watchlists/{watchlist_id}"))
+        }
+        Ok(UpdateOutcome::Updated) => json_response(
+            StatusCode::OK,
+            json!({
+                "success": true,
+                "code": "edited",
+                "message": "Watchlist item edited.",
+                "watchlistId": watchlist_id,
+                "watchlistItemId": item_id,
+            }),
+        ),
+        Ok(UpdateOutcome::NotFound) => item_rejection_response(
+            client,
             item_dialog::rejected(&item, &input, ItemEditFailure::NotFound),
-        )),
+        ),
         Err(error) => {
             eprintln!(
                 "Watchlist item edit failed for watchlist {watchlist_id}, item {item_id}: {error}"
             );
-            Ok(item_rejection_response(
-                htmx,
-                format,
+            item_rejection_response(
+                client,
                 item_dialog::rejected(&item, &input, ItemEditFailure::Internal),
-            ))
+            )
         }
-    }
+    })
 }

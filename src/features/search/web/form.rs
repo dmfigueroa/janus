@@ -142,45 +142,49 @@ pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWr
             .map_err(|_| validation("Provider ID must be a TMDB numeric ID."))
     };
     let valid_id = |res: Result<&str, &'static str>| res.map(str::to_owned).map_err(validation);
+    let watchlist_id = form.watchlist_id;
     match (form.provider.as_str(), form.media_type.as_str()) {
-        ("tmdb", "movie") => Ok(MediaAddition::movie(
-            form.watchlist_id,
-            tmdb_id()?,
-            insertion?,
-        )),
-        ("tmdb", "tv") => Ok(MediaAddition::television(
-            form.watchlist_id,
-            tmdb_id()?,
-            form.title,
-            insertion?,
-        )),
-        ("rawg", "game") => Ok(MediaAddition::game(
-            form.watchlist_id,
-            valid_id(rawg::validate_id(&form.provider_id))?,
-            insertion?,
-        )),
-        ("google_books", "book") => Ok(MediaAddition::book(
-            form.watchlist_id,
-            valid_id(google_books::validate_id(&form.provider_id))?,
-            insertion?,
-        )),
-        ("comicvine", "comic") => Ok(MediaAddition::comic_volume(
-            form.watchlist_id,
-            valid_id(comicvine::validate_id(&form.provider_id))?,
-            form.title,
-            insertion?,
-        )),
-        ("comicvine", "comic_issue") => Ok(MediaAddition::comic_issue(
-            form.watchlist_id,
-            valid_id(comicvine::validate_id(&form.provider_id))?,
-            None,
-            insertion?,
-        )),
+        ("tmdb", "movie") => Ok(MediaAddition::Movie {
+            watchlist_id,
+            tmdb_id: tmdb_id()?,
+            insertion: insertion?,
+        }),
+        ("tmdb", "tv") => Ok(MediaAddition::Television {
+            watchlist_id,
+            show_id: tmdb_id()?,
+            title: form.title,
+            insertion: insertion?,
+        }),
+        ("rawg", "game") => Ok(MediaAddition::Game {
+            watchlist_id,
+            rawg_id: valid_id(rawg::validate_id(&form.provider_id))?,
+            insertion: insertion?,
+        }),
+        ("google_books", "book") => Ok(MediaAddition::Book {
+            watchlist_id,
+            google_books_id: valid_id(google_books::validate_id(&form.provider_id))?,
+            insertion: insertion?,
+        }),
+        ("comicvine", "comic") => Ok(MediaAddition::ComicVolume {
+            watchlist_id,
+            volume_id: valid_id(comicvine::validate_id(&form.provider_id))?,
+            title: form.title,
+            insertion: insertion?,
+        }),
+        ("comicvine", "comic_issue") => Ok(MediaAddition::ComicIssue {
+            watchlist_id,
+            issue_id: valid_id(comicvine::validate_id(&form.provider_id))?,
+            parent: None,
+            insertion: insertion?,
+        }),
         ("anilist", "anime" | "manga") => {
             if form.provider_id.trim().is_empty() {
                 return Err(validation("Provider ID is required."));
             }
-            Ok(MediaAddition::deprecated(form.watchlist_id, insertion?))
+            Ok(MediaAddition::Deprecated {
+                watchlist_id,
+                insertion: insertion?,
+            })
         }
         _ => Err(validation("Invalid media addition.")),
     }

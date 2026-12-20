@@ -1,17 +1,12 @@
 //! Watchlist addition. Destination checks and provider HTTP finish before the
 //! SQLite write transaction opens.
 
-mod book;
-mod comic;
 mod custom;
-mod destination;
-mod failure;
-mod game;
-mod movie;
 pub mod order;
 mod persist;
-mod request;
-mod television;
+mod providers;
+mod series;
+mod types;
 
 use crate::features::search::DEPRECATED_MEDIA_MESSAGE;
 use crate::integrations::Providers;
@@ -19,34 +14,16 @@ use sea_orm::DbErr;
 
 use super::Watchlists;
 
-use failure::{comicvine_failure, google_books_failure, rawg_failure, tmdb_failure};
-
 pub use custom::{
     CustomItemAddition, CustomItemKind, CustomMediaType, UNSUPPORTED_TV_SOURCE_MESSAGE,
     add_custom_item, custom_parent_id, new_custom_id,
 };
-pub use destination::{DestinationFailure, InsertionPosition, validate_addition_destination};
-pub use request::{ComicParent, InsertionIntent, MediaAddition};
+pub use types::{
+    ComicParent, DestinationFailure, INSERTION_CHOICE_MESSAGE, InsertionIntent, InsertionPosition,
+    MediaAddition, NOT_CUSTOM_MODE_MESSAGE, WATCHLIST_NOT_FOUND_MESSAGE,
+    validate_addition_destination,
+};
 
-/// Success codes that still report `success: true` when nothing new was stored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WriteSuccess {
-    Added,
-    Duplicate,
-    NoNewItems,
-}
-
-impl WriteSuccess {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Added => "added",
-            Self::Duplicate => "duplicate",
-            Self::NoNewItems => "no_new_items",
-        }
-    }
-}
-
-/// Failure codes from v1 `AdditionOutcome.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WriteFailure {
     NotFound,
@@ -76,7 +53,6 @@ impl WriteFailure {
     }
 }
 
-/// Authoritative addition result. `affected_count` is 0 unless items were inserted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WatchlistWriteResult {
     Added {
@@ -93,6 +69,11 @@ pub enum WatchlistWriteResult {
         code: WriteFailure,
         message: String,
     },
+}
+
+pub enum Unchanged {
+    Duplicate(String),
+    NoNewItems(String),
 }
 
 impl WatchlistWriteResult {
@@ -132,7 +113,6 @@ impl WatchlistWriteResult {
         }
     }
 
-    /// v1 `addedItemsResult`. A zero count uses `unchanged` instead of `added`.
     pub fn from_count(
         affected_count: u64,
         added_message: impl Into<String>,
@@ -152,17 +132,6 @@ impl WatchlistWriteResult {
     }
 }
 
-/// Which success code a zero insert uses.
-pub enum Unchanged {
-    Duplicate(String),
-    NoNewItems(String),
-}
-
-/// Adds one parsed provider item.
-///
-/// The watchlist mode is checked before any provider call. Provider metadata is
-/// fetched only after that check and the duplicate read, and the write
-/// transaction opens after the fetch returns.
 pub async fn add_provider_media(
     lists: &Watchlists,
     providers: &Providers,
@@ -183,7 +152,7 @@ pub async fn add_provider_media(
             tmdb_id,
             insertion,
         } => {
-            movie::add_movie(
+            providers::add_movie(
                 lists,
                 providers.tmdb.as_ref(),
                 *watchlist_id,
@@ -198,7 +167,7 @@ pub async fn add_provider_media(
             title,
             insertion,
         } => {
-            television::add_show(
+            series::add_show(
                 lists,
                 providers.tmdb.as_ref(),
                 *watchlist_id,
@@ -215,7 +184,7 @@ pub async fn add_provider_media(
             show_title,
             insertion,
         } => {
-            television::add_episode(
+            series::add_episode(
                 lists,
                 providers.tmdb.as_ref(),
                 *watchlist_id,
@@ -231,7 +200,7 @@ pub async fn add_provider_media(
             rawg_id,
             insertion,
         } => {
-            game::add_game(
+            providers::add_game(
                 lists,
                 providers.rawg.as_ref(),
                 *watchlist_id,
@@ -245,7 +214,7 @@ pub async fn add_provider_media(
             google_books_id,
             insertion,
         } => {
-            book::add_book(
+            providers::add_book(
                 lists,
                 providers.google_books.as_ref(),
                 *watchlist_id,
@@ -260,7 +229,7 @@ pub async fn add_provider_media(
             title,
             insertion,
         } => {
-            comic::add_volume(
+            series::add_volume(
                 lists,
                 providers.comicvine.as_ref(),
                 *watchlist_id,
@@ -276,7 +245,7 @@ pub async fn add_provider_media(
             parent,
             insertion,
         } => {
-            comic::add_issue(
+            series::add_issue(
                 lists,
                 providers.comicvine.as_ref(),
                 *watchlist_id,
@@ -295,7 +264,7 @@ pub async fn add_provider_media(
     }
 }
 
-fn from_destination(failure: DestinationFailure) -> WatchlistWriteResult {
+pub(super) fn from_destination(failure: DestinationFailure) -> WatchlistWriteResult {
     let code = match failure {
         DestinationFailure::NotFound => WriteFailure::NotFound,
         DestinationFailure::InsertionChoiceRequired => WriteFailure::InsertionChoiceRequired,
@@ -304,7 +273,7 @@ fn from_destination(failure: DestinationFailure) -> WatchlistWriteResult {
     WatchlistWriteResult::failed(code, failure.message())
 }
 
-fn internal_error(_error: DbErr) -> WatchlistWriteResult {
+pub(super) fn internal_error(_error: DbErr) -> WatchlistWriteResult {
     WatchlistWriteResult::failed(
         WriteFailure::InternalError,
         "The addition failed unexpectedly.",

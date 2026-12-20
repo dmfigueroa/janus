@@ -1,7 +1,7 @@
 use super::super::browse::{BrowseCard, BrowseView};
 use super::super::timeline::{TimelineMode, TimelineView};
 use super::super::{RemovalLabels, WatchlistSurface, Watchlists, move_web};
-use super::{Failure, default_unwatched, failure, view};
+use super::{Failure, default_unwatched, detail, failure};
 use askama::Template;
 use axum::{
     extract::{Path, Query, State},
@@ -30,18 +30,13 @@ pub async fn section_cards(
         .map_err(failure)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct CardMenuQuery {
-    #[serde(default)]
     surface: String,
-    #[serde(default)]
     menu_id: String,
-    #[serde(default)]
     lineup_id: String,
-    #[serde(default)]
     query: String,
-    #[serde(default)]
     cursor: String,
 }
 
@@ -63,17 +58,15 @@ struct CardMenuTemplate {
     card: CardMenuView,
 }
 
-fn surface_target(surface: &str) -> Option<(WatchlistSurface, &'static str)> {
-    let surface = WatchlistSurface::from_card_menu(surface)?;
-    Some((surface, surface.card_target()?))
-}
-
 pub async fn card_menu(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
     Query(params): Query<CardMenuQuery>,
 ) -> Result<Html<String>, Failure> {
-    let (surface, target) = surface_target(params.surface.trim())
+    let surface = WatchlistSurface::from_card_menu(params.surface.trim())
+        .ok_or((StatusCode::BAD_REQUEST, "Unknown card menu surface"))?;
+    let target = surface
+        .card_target()
         .ok_or((StatusCode::BAD_REQUEST, "Unknown card menu surface"))?;
     let (paused, can_skip) = lists
         .card_menu_state(id)
@@ -189,9 +182,9 @@ pub async fn watched_run(
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    let mode = view::resolve_mode(params.view, &headers);
+    let mode = detail::resolve_mode(params.view, &headers);
     let html = TimelineView::render_watched_run_slice(&slice, &params.query, mode)
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
-    Ok(view::cookie_vary_html(html))
+    Ok(detail::cookie_vary_html(html))
 }

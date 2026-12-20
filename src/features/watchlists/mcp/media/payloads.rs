@@ -31,41 +31,41 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
     // Checked after provider ids so a bad id fails before a bad anchor.
     let insertion = parse_insertion(entry, "insertionPosition", true, invalid, false);
     match (provider, media_type) {
-        ("tmdb", "movie") => Ok(MediaAddition::movie(
+        ("tmdb", "movie") => Ok(MediaAddition::Movie {
             watchlist_id,
-            tmdb_numeric_id(provider_id)?,
-            insertion?,
-        )),
-        ("tmdb", "tv") => Ok(MediaAddition::television(
+            tmdb_id: tmdb_numeric_id(provider_id)?,
+            insertion: insertion?,
+        }),
+        ("tmdb", "tv") => Ok(MediaAddition::Television {
             watchlist_id,
-            tmdb_numeric_id(provider_id)?,
-            String::new(),
-            insertion?,
-        )),
+            show_id: tmdb_numeric_id(provider_id)?,
+            title: String::new(),
+            insertion: insertion?,
+        }),
         ("tmdb", "episode") => {
             let (show_id, show_title) = parent_show(entry)?;
-            Ok(MediaAddition::episode(
+            Ok(MediaAddition::Episode {
                 watchlist_id,
-                tmdb_numeric_id(provider_id)?,
+                episode_id: tmdb_numeric_id(provider_id)?,
                 show_id,
                 show_title,
-                insertion?,
-            ))
+                insertion: insertion?,
+            })
         }
-        ("rawg", "game") => Ok(MediaAddition::game(
+        ("rawg", "game") => Ok(MediaAddition::Game {
             watchlist_id,
-            rawg::validate_id(provider_id)
+            rawg_id: rawg::validate_id(provider_id)
                 .map_err(str::to_owned)?
                 .to_owned(),
-            insertion?,
-        )),
-        ("google_books", "book") => Ok(MediaAddition::book(
+            insertion: insertion?,
+        }),
+        ("google_books", "book") => Ok(MediaAddition::Book {
             watchlist_id,
-            google_books::validate_id(provider_id)
+            google_books_id: google_books::validate_id(provider_id)
                 .map_err(str::to_owned)?
                 .to_owned(),
-            insertion?,
-        )),
+            insertion: insertion?,
+        }),
         ("comicvine", "comic" | "comic_issue") => {
             parse_comic(entry, watchlist_id, provider_id, media_type, insertion)
         }
@@ -73,7 +73,10 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
             if provider_id.trim().is_empty() {
                 return Err("Provider ID is required.".into());
             }
-            Ok(MediaAddition::deprecated(watchlist_id, insertion?))
+            Ok(MediaAddition::Deprecated {
+                watchlist_id,
+                insertion: insertion?,
+            })
         }
         _ => Err(invalid.into()),
     }
@@ -102,19 +105,19 @@ fn parse_comic(
             .as_ref()
             .is_none_or(|parent| parent.provider_id.is_none())
     {
-        return Ok(MediaAddition::comic_volume(
+        return Ok(MediaAddition::ComicVolume {
             watchlist_id,
-            id,
-            String::new(),
-            insertion?,
-        ));
+            volume_id: id,
+            title: String::new(),
+            insertion: insertion?,
+        });
     }
-    Ok(MediaAddition::comic_issue(
+    Ok(MediaAddition::ComicIssue {
         watchlist_id,
-        id,
+        issue_id: id,
         parent,
-        insertion?,
-    ))
+        insertion: insertion?,
+    })
 }
 
 fn optional_trimmed_field(map: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {

@@ -9,53 +9,77 @@ const MAX_SEASON: i64 = 9999;
 const MAX_EPISODE_CHARS: usize = 50;
 const MAX_RUNTIME_MINUTES: i64 = 100_000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ItemTitle(String);
+macro_rules! trimmed_text_newtype {
+    ($name:ident, $max:expr, $empty:ident, $too_long:ident) => {
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub struct $name(String);
 
-impl ItemTitle {
-    pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            return Err(ItemMetadataError::TitleRequired);
+        impl $name {
+            pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return Err(ItemMetadataError::$empty);
+                }
+                if trimmed.chars().count() > $max {
+                    return Err(ItemMetadataError::$too_long);
+                }
+                Ok(Self(trimmed.to_owned()))
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+
+            pub fn into_inner(self) -> String {
+                self.0
+            }
         }
-        if trimmed.chars().count() > MAX_ITEM_TITLE_CHARS {
-            return Err(ItemMetadataError::TitleTooLong);
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn into_inner(self) -> String {
-        self.0
-    }
+    };
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParentTitle(String);
+macro_rules! bounded_int_newtype {
+    ($name:ident, $min:expr, $max:expr, $err:ident) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct $name(i64);
 
-impl ParentTitle {
-    pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            return Err(ItemMetadataError::ParentTitleBlank);
+        impl $name {
+            pub fn parse_i64(value: i64) -> Result<Self, ItemMetadataError> {
+                ($min..=$max)
+                    .contains(&value)
+                    .then_some(Self(value))
+                    .ok_or(ItemMetadataError::$err)
+            }
+
+            pub fn parse_str(value: &str) -> Result<Self, ItemMetadataError> {
+                value
+                    .trim()
+                    .parse::<i64>()
+                    .map_err(|_| ItemMetadataError::$err)
+                    .and_then(Self::parse_i64)
+            }
+
+            pub fn into_inner(self) -> i64 {
+                self.0
+            }
         }
-        if trimmed.chars().count() > MAX_ITEM_TITLE_CHARS {
-            return Err(ItemMetadataError::ParentTitleTooLong);
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn into_inner(self) -> String {
-        self.0
-    }
+    };
 }
+
+trimmed_text_newtype!(ItemTitle, MAX_ITEM_TITLE_CHARS, TitleRequired, TitleTooLong);
+trimmed_text_newtype!(
+    ParentTitle,
+    MAX_ITEM_TITLE_CHARS,
+    ParentTitleBlank,
+    ParentTitleTooLong
+);
+trimmed_text_newtype!(
+    EpisodeLabel,
+    MAX_EPISODE_CHARS,
+    EpisodeBlank,
+    EpisodeTooLong
+);
+bounded_int_newtype!(SeasonNumber, 0, MAX_SEASON, SeasonInvalid);
+bounded_int_newtype!(RuntimeMinutes, 1, MAX_RUNTIME_MINUTES, RuntimeInvalid);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemAuthors(Authors);
@@ -93,9 +117,10 @@ impl ItemAuthors {
             .map(str::to_owned)
             .collect();
         if lines.is_empty() {
-            return Ok(None);
+            Ok(None)
+        } else {
+            Self::parse_list(lines).map(Some)
         }
-        Self::parse_list(lines).map(Some)
     }
 
     pub fn as_slice(&self) -> &[String] {
@@ -108,55 +133,6 @@ impl ItemAuthors {
 
     pub(super) fn to_json_string(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(&self.0)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SeasonNumber(i64);
-
-impl SeasonNumber {
-    pub fn parse_i64(value: i64) -> Result<Self, ItemMetadataError> {
-        if (0..=MAX_SEASON).contains(&value) {
-            Ok(Self(value))
-        } else {
-            Err(ItemMetadataError::SeasonInvalid)
-        }
-    }
-
-    pub fn parse_str(value: &str) -> Result<Self, ItemMetadataError> {
-        value
-            .trim()
-            .parse::<i64>()
-            .map_err(|_| ItemMetadataError::SeasonInvalid)
-            .and_then(Self::parse_i64)
-    }
-
-    pub fn into_inner(self) -> i64 {
-        self.0
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EpisodeLabel(String);
-
-impl EpisodeLabel {
-    pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            return Err(ItemMetadataError::EpisodeBlank);
-        }
-        if trimmed.chars().count() > MAX_EPISODE_CHARS {
-            return Err(ItemMetadataError::EpisodeTooLong);
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn into_inner(self) -> String {
-        self.0
     }
 }
 
@@ -176,19 +152,9 @@ impl ReleaseDate {
             && bytes[5..7].iter().all(u8::is_ascii_digit)
             && bytes[8..10].iter().all(u8::is_ascii_digit)
         {
-            let year = value[0..4]
-                .parse::<i32>()
-                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
-            let month = value[5..7]
-                .parse::<u32>()
-                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
-            let day = value[8..10]
-                .parse::<u32>()
-                .map_err(|_| ItemMetadataError::ReleaseDateFormat)?;
-            if NaiveDate::from_ymd_opt(year, month, day).is_some() {
-                return Ok(Self(value.to_owned()));
-            }
-            return Err(ItemMetadataError::ReleaseDateInvalid);
+            return NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .map(|_| Self(value.to_owned()))
+                .map_err(|_| ItemMetadataError::ReleaseDateInvalid);
         }
         Err(ItemMetadataError::ReleaseDateFormat)
     }
@@ -198,31 +164,6 @@ impl ReleaseDate {
     }
 
     pub fn into_inner(self) -> String {
-        self.0
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RuntimeMinutes(i64);
-
-impl RuntimeMinutes {
-    pub fn parse_i64(value: i64) -> Result<Self, ItemMetadataError> {
-        if (1..=MAX_RUNTIME_MINUTES).contains(&value) {
-            Ok(Self(value))
-        } else {
-            Err(ItemMetadataError::RuntimeInvalid)
-        }
-    }
-
-    pub fn parse_str(value: &str) -> Result<Self, ItemMetadataError> {
-        value
-            .trim()
-            .parse::<i64>()
-            .map_err(|_| ItemMetadataError::RuntimeInvalid)
-            .and_then(Self::parse_i64)
-    }
-
-    pub fn into_inner(self) -> i64 {
         self.0
     }
 }
@@ -252,13 +193,52 @@ impl VoteAverage {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PosterPath(String);
+
+impl PosterPath {
+    const PREVIEW_TMDB_PREFIX: &'static str = "https://image.tmdb.org/t/p/w500";
+
+    pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
+        if value.starts_with('/') {
+            return if value.len() > 1 && !value.chars().any(char::is_whitespace) {
+                Ok(Self(value.to_owned()))
+            } else {
+                Err(ItemMetadataError::PosterPathSpaces)
+            };
+        }
+        if let Some(rest) = value.strip_prefix("https://")
+            && !rest.starts_with('/')
+            && !rest
+                .chars()
+                .any(|character| character.is_whitespace() || character.is_control())
+            && reqwest::Url::parse(value).is_ok_and(|url| url.has_host())
+        {
+            return Ok(Self(value.to_owned()));
+        }
+        Err(ItemMetadataError::PosterPathScheme)
+    }
+
+    pub fn preview_url(&self) -> String {
+        if self.0.starts_with("https://") {
+            self.0.clone()
+        } else {
+            format!("{}{}", Self::PREVIEW_TMDB_PREFIX, self.0)
+        }
+    }
+
+    pub fn into_inner(self) -> String {
+        self.0
+    }
+}
+
 pub fn format_vote_average(value: Option<f64>) -> String {
     let Some(rating) = value.filter(|rating| rating.is_finite() && *rating > 0.0) else {
         return String::new();
     };
     let formatted = rating.to_string();
-    match formatted.strip_suffix(".0") {
-        Some(trimmed) => trimmed.to_owned(),
-        None => formatted,
-    }
+    formatted
+        .strip_suffix(".0")
+        .unwrap_or(&formatted)
+        .to_owned()
 }

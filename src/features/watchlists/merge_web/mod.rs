@@ -3,13 +3,13 @@
 mod present;
 
 use super::Watchlists;
-use super::choices::CountedWatchlist;
 use super::merge::{MergeOutcome, MergeRejection, MergeRequest};
+use super::web::respond::is_json_content_type;
 use crate::http::{Representation, ResponseFormat};
 use axum::{
     body::Body,
     extract::{RawQuery, Request, State},
-    http::{StatusCode, header},
+    http::StatusCode,
     response::Response,
 };
 use form_urlencoded::parse;
@@ -34,7 +34,10 @@ pub async fn merge_form(
     format: ResponseFormat,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let ids = repeated_ids(query.as_deref().unwrap_or(""), "ids");
+    let ids: Vec<i64> = parse(query.as_deref().unwrap_or("").as_bytes())
+        .filter(|(name, _)| name == "ids")
+        .filter_map(|(_, value)| value.parse().ok())
+        .collect();
     let listed = match load_listed(&lists, &ids).await {
         Ok(listed) => listed,
         Err(error) => return internal(format, error),
@@ -70,13 +73,8 @@ pub async fn merge_submit(
     format: ResponseFormat,
     request: Request<Body>,
 ) -> Response {
-    let json = request
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("application/json"));
-    let body = request.into_body();
-    let bytes = http_body_util::BodyExt::collect(body)
+    let json = is_json_content_type(request.headers());
+    let bytes = http_body_util::BodyExt::collect(request.into_body())
         .await
         .map(|collected| collected.to_bytes())
         .unwrap_or_default();
@@ -91,10 +89,7 @@ pub async fn merge_submit(
             Err(error) => {
                 return refuse(
                     format,
-                    &Listed {
-                        rows: Vec::new(),
-                        missing: false,
-                    },
+                    &Listed::default(),
                     Draft::default(),
                     StatusCode::BAD_REQUEST,
                     "validation_error",
@@ -119,33 +114,38 @@ pub async fn merge_submit(
     let request = match MergeRequest::try_from(draft.input()) {
         Ok(request) => request,
         Err(rejection) => {
-            let message = rejection.message.clone();
             return refuse_loading(
                 &lists,
                 format,
                 draft,
                 StatusCode::BAD_REQUEST,
                 rejection.code.as_str(),
-                &message,
+                &rejection.message,
             )
             .await;
         }
     };
-    apply_merge(lists, format, draft, request).await
-}
-
-async fn apply_merge(
-    lists: Watchlists,
-    format: ResponseFormat,
-    draft: Draft,
-    request: MergeRequest,
-) -> Response {
     match lists.merge(request).await {
         Ok(MergeOutcome::Merged {
             target_id,
             deleted_source_ids,
         }) => merged(format, target_id, deleted_source_ids),
-        Ok(MergeOutcome::Rejected(rejection)) => rejected(&lists, format, draft, rejection).await,
+        Ok(MergeOutcome::Rejected(rejection)) => {
+            let status = if rejection.code.as_str() == "not_found" {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            refuse_loading(
+                &lists,
+                format,
+                draft,
+                status,
+                rejection.code.as_str(),
+                &rejection.message,
+            )
+            .await
+        }
         Err(error) => {
             eprintln!("Watchlist merge failed: {error}");
             refuse_loading(
@@ -161,28 +161,6 @@ async fn apply_merge(
     }
 }
 
-async fn rejected(
-    lists: &Watchlists,
-    format: ResponseFormat,
-    draft: Draft,
-    rejection: MergeRejection,
-) -> Response {
-    let status = if rejection.code.as_str() == "not_found" {
-        StatusCode::NOT_FOUND
-    } else {
-        StatusCode::BAD_REQUEST
-    };
-    refuse_loading(
-        lists,
-        format,
-        draft,
-        status,
-        rejection.code.as_str(),
-        &rejection.message,
-    )
-    .await
-}
-
 async fn refuse_loading(
     lists: &Watchlists,
     format: ResponseFormat,
@@ -192,17 +170,7 @@ async fn refuse_loading(
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return refuse(
-            format,
-            &Listed {
-                rows: Vec::new(),
-                missing: false,
-            },
-            draft,
-            status,
-            code,
-            message,
-        );
+        return refuse(format, &Listed::default(), draft, status, code, message);
     }
     let listed = match load_listed(lists, &draft.sources).await {
         Ok(listed) => listed,
@@ -213,10 +181,11 @@ async fn refuse_loading(
 
 async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm::DbErr> {
     let counted = lists.counted_records_by_ids(ids).await?;
-    let by_id = counted.iter().map(counted_id).collect::<HashMap<_, _>>();
-    let mut rows = Vec::new();
-    let mut missing = false;
-    let mut seen = HashSet::new();
+    let by_id: HashMap<i64, _> = counted
+        .iter()
+        .map(|entry| (entry.watchlist.id, entry))
+        .collect();
+    let (mut rows, mut missing, mut seen) = (Vec::new(), false, HashSet::new());
     for id in ids {
         if !seen.insert(*id) {
             continue;
@@ -229,19 +198,8 @@ async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm:
     Ok(Listed { rows, missing })
 }
 
-fn counted_id(entry: &CountedWatchlist) -> (i64, &CountedWatchlist) {
-    (entry.watchlist.id, entry)
-}
-
-fn repeated_ids(input: &str, key: &str) -> Vec<i64> {
-    parse(input.as_bytes())
-        .filter(|(name, _)| name == key)
-        .filter_map(|(_, value)| value.parse().ok())
-        .collect()
-}
-
 fn draft_from_form(bytes: &[u8]) -> Draft {
-    let pairs = parse(bytes).collect::<Vec<_>>();
+    let pairs: Vec<_> = parse(bytes).collect();
     let sources = pairs
         .iter()
         .filter(|(name, _)| name == "sourceWatchlistIds")

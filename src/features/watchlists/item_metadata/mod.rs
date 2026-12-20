@@ -1,10 +1,8 @@
-mod poster;
 mod values;
 
-pub use poster::PosterPath;
 pub use values::{
-    EpisodeLabel, ItemAuthors, ItemTitle, ParentTitle, ReleaseDate, RuntimeMinutes, SeasonNumber,
-    VoteAverage, format_vote_average,
+    EpisodeLabel, ItemAuthors, ItemTitle, ParentTitle, PosterPath, ReleaseDate, RuntimeMinutes,
+    SeasonNumber, VoteAverage, format_vote_average,
 };
 
 use super::storage::{bump_revision, immediate};
@@ -149,69 +147,40 @@ impl Watchlists {
     }
 }
 
+macro_rules! apply_patch {
+    ($update:expr, $column:expr, $patch:expr) => {
+        if let Some(value) = $patch.into_sql_value(|inner| Some(inner.into_inner())) {
+            $update = $update.col_expr($column, Expr::val(value));
+        }
+    };
+}
+
 pub(crate) async fn edit_watchlist_item_in<C: sea_orm::ConnectionTrait>(
     transaction: &C,
     changes: WatchlistItemChanges,
 ) -> Result<UpdateOutcome, DbErr> {
+    use watchlist_items::Column;
     let updates = changes.updates;
     let mut update = watchlist_items::Entity::update_many()
-        .filter(watchlist_items::Column::Id.eq(changes.item_id))
-        .filter(watchlist_items::Column::WatchlistId.eq(changes.watchlist_id));
+        .filter(Column::Id.eq(changes.item_id))
+        .filter(Column::WatchlistId.eq(changes.watchlist_id));
     if let Some(title) = updates.title {
-        update = update.col_expr(
-            watchlist_items::Column::Title,
-            Expr::val(title.into_inner()),
-        );
-    }
-    if let Some(value) = updates
-        .parent_title
-        .into_sql_value(|parent| Some(parent.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::ParentTitle, Expr::val(value));
+        update = update.col_expr(Column::Title, Expr::val(title.into_inner()));
     }
     let authors = updates
         .authors
         .try_map(|authors| authors.to_json_string())
         .map_err(|error| DbErr::Custom(error.to_string()))?;
     if let Some(value) = authors.into_sql_value(Some) {
-        update = update.col_expr(watchlist_items::Column::Authors, Expr::val(value));
+        update = update.col_expr(Column::Authors, Expr::val(value));
     }
-    if let Some(value) = updates
-        .season
-        .into_sql_value(|season| Some(season.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::Season, Expr::val(value));
-    }
-    if let Some(value) = updates
-        .episode
-        .into_sql_value(|episode| Some(episode.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::Episode, Expr::val(value));
-    }
-    if let Some(value) = updates
-        .release_date
-        .into_sql_value(|date| Some(date.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::ReleaseDate, Expr::val(value));
-    }
-    if let Some(value) = updates
-        .runtime
-        .into_sql_value(|runtime| Some(runtime.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::Runtime, Expr::val(value));
-    }
-    if let Some(value) = updates
-        .vote_average
-        .into_sql_value(|rating| Some(rating.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::VoteAverage, Expr::val(value));
-    }
-    if let Some(value) = updates
-        .poster_path
-        .into_sql_value(|path| Some(path.into_inner()))
-    {
-        update = update.col_expr(watchlist_items::Column::PosterPath, Expr::val(value));
-    }
+    apply_patch!(update, Column::ParentTitle, updates.parent_title);
+    apply_patch!(update, Column::Season, updates.season);
+    apply_patch!(update, Column::Episode, updates.episode);
+    apply_patch!(update, Column::ReleaseDate, updates.release_date);
+    apply_patch!(update, Column::Runtime, updates.runtime);
+    apply_patch!(update, Column::VoteAverage, updates.vote_average);
+    apply_patch!(update, Column::PosterPath, updates.poster_path);
     let updated = update.exec(transaction).await?;
     Ok(if updated.rows_affected > 0 {
         UpdateOutcome::Updated

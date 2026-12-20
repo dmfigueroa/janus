@@ -1,6 +1,3 @@
-mod home;
-mod search;
-
 use std::collections::HashMap;
 
 use super::super::discovery::folded;
@@ -8,8 +5,8 @@ use super::super::format::format_count;
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::{
-    BrowseCard, BrowseError, BrowseFilters, BrowseKeyset, BrowseSection, BrowseView,
-    MAX_LOADED_WATERMARK, PAGE_SIZE, browse_card, decode, mark_priority_covers,
+    BrowseError, BrowseFilters, BrowseKeyset, BrowseMode, BrowseSection, BrowseView,
+    MAX_LOADED_WATERMARK, PAGE_SIZE, browse_card, decode, encode, mark_priority_covers,
 };
 
 struct BrowseRow<'a> {
@@ -30,95 +27,35 @@ impl BrowseRow<'_> {
 
 pub(super) struct PlannedBrowse {
     pub(super) card_ids: Vec<i64>,
-    query: String,
     cursor: String,
-    heading: &'static str,
-    summary: String,
-    totals: String,
-    sections: Vec<PlannedSection>,
-    next_cursor: Option<String>,
-    empty_message: Option<&'static str>,
-    mode: super::BrowseMode,
     prioritize_covers: bool,
-}
-
-enum PlannedSection {
-    Loaded {
-        title: Option<&'static str>,
-        create_tile: bool,
-        card_count: usize,
-    },
-    Deferred {
-        title: &'static str,
-        key: &'static str,
-        card_count: usize,
-    },
+    pub(super) view: BrowseView,
 }
 
 impl PlannedBrowse {
-    pub(super) fn finish(self, summaries: &[WatchlistSummary]) -> BrowseView {
-        let cards = self.cards_for(summaries);
-        self.into_view(cards)
-    }
-
-    fn cards_for(&self, summaries: &[WatchlistSummary]) -> Vec<BrowseCard> {
-        let by_id = summaries
+    pub(super) fn finish(mut self, summaries: &[WatchlistSummary]) -> BrowseView {
+        let by_id: HashMap<i64, &WatchlistSummary> = summaries
             .iter()
             .map(|summary| (summary.watchlist.id, summary))
-            .collect::<HashMap<_, _>>();
-        self.card_ids
+            .collect();
+        let mut cards: Vec<_> = self
+            .card_ids
             .iter()
             .filter_map(|id| by_id.get(id).copied())
-            .map(|summary| browse_card(summary, &self.query, &self.cursor))
-            .collect()
-    }
-
-    fn into_view(self, mut cards: Vec<BrowseCard>) -> BrowseView {
-        let mut sections = self
+            .map(|summary| browse_card(summary, &self.view.query, &self.cursor))
+            .collect();
+        if self.prioritize_covers {
+            mark_priority_covers(&mut cards);
+        }
+        if let Some(primary) = self
+            .view
             .sections
-            .into_iter()
-            .map(|section| match section {
-                PlannedSection::Loaded {
-                    title,
-                    create_tile,
-                    card_count,
-                } => BrowseSection {
-                    title,
-                    key: "",
-                    collapsible: false,
-                    create_tile,
-                    card_count,
-                    cards: std::mem::take(&mut cards),
-                },
-                PlannedSection::Deferred {
-                    title,
-                    key,
-                    card_count,
-                } => BrowseSection {
-                    title: Some(title),
-                    key,
-                    collapsible: true,
-                    create_tile: false,
-                    card_count,
-                    cards: Vec::new(),
-                },
-            })
-            .collect::<Vec<_>>();
-        if self.prioritize_covers
-            && let Some(primary) = sections.iter_mut().find(|section| !section.collapsible)
+            .iter_mut()
+            .find(|section| !section.collapsible)
         {
-            mark_priority_covers(&mut primary.cards);
+            primary.cards = cards;
         }
-        BrowseView {
-            query: self.query,
-            heading: self.heading,
-            summary: self.summary,
-            totals: self.totals,
-            sections,
-            next_cursor: self.next_cursor,
-            empty_message: self.empty_message,
-            mode: self.mode,
-        }
+        self.view
     }
 }
 
@@ -126,14 +63,14 @@ pub(super) fn from_summaries(
     summaries: &[WatchlistSummary],
     filters: &BrowseFilters,
 ) -> Result<BrowseView, BrowseError> {
-    let rows = summaries
+    let rows: Vec<_> = summaries
         .iter()
         .map(|summary| BrowseRow {
             record: &summary.watchlist,
             total_items: summary.stats.total_items,
             watched_items: summary.stats.watched_items,
         })
-        .collect::<Vec<_>>();
+        .collect();
     Ok(plan(&rows, filters)?.finish(summaries))
 }
 
@@ -142,7 +79,7 @@ pub(super) fn from_records(
     counts: &HashMap<i64, ItemCounts>,
     filters: &BrowseFilters,
 ) -> Result<PlannedBrowse, BrowseError> {
-    let rows = headers
+    let rows: Vec<_> = headers
         .iter()
         .map(|record| {
             let item_counts = counts.get(&record.id).copied().unwrap_or_default();
@@ -152,7 +89,7 @@ pub(super) fn from_records(
                 watched_items: item_counts.watched_items,
             }
         })
-        .collect::<Vec<_>>();
+        .collect();
     plan(&rows, filters)
 }
 
@@ -176,10 +113,117 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
     } else {
         filters.cursor.clone().unwrap_or_default()
     };
-    match search {
-        Some(search) => search::plan(rows, query, cursor, after.as_ref(), limit, search),
-        None => home::plan(rows, cursor, after.as_ref(), limit),
+    let total_items: i64 = rows.iter().map(|row| row.total_items).sum();
+    let totals = format!(
+        "{} watchlist{}, {} item{}",
+        format_count(rows.len()),
+        if rows.len() == 1 { "" } else { "s" },
+        format_count(total_items),
+        if total_items == 1 { "" } else { "s" }
+    );
+    let prioritize_covers = after.is_none();
+
+    if let Some(needle) = search {
+        let mut ordered: Vec<_> = rows
+            .iter()
+            .filter(|row| folded(&row.record.name).contains(&needle))
+            .collect();
+        ordered.sort_by(|left, right| left.record.compare_recency(right.record));
+        let total_matches = ordered.len();
+        let (card_ids, next_keyset) = page_ids(&ordered, after.as_ref(), limit);
+        let search_key = Some(needle);
+        let next_cursor = next_keyset
+            .as_ref()
+            .map(|next| encode(next, &search_key))
+            .transpose()?;
+        let sections = (!card_ids.is_empty())
+            .then_some(BrowseSection {
+                title: None,
+                key: "",
+                collapsible: false,
+                create_tile: true,
+                card_count: total_matches,
+                cards: Vec::new(),
+            })
+            .into_iter()
+            .collect();
+        let summary = format!(
+            "{} of {} watchlist{}",
+            format_count(total_matches),
+            format_count(rows.len()),
+            if rows.len() == 1 { "" } else { "s" }
+        );
+        return Ok(PlannedBrowse {
+            card_ids,
+            cursor,
+            prioritize_covers,
+            view: BrowseView {
+                query,
+                heading: "Search results",
+                summary,
+                totals,
+                sections,
+                next_cursor,
+                empty_message: (total_matches == 0).then_some("No watchlists match your search."),
+                mode: BrowseMode::Search,
+            },
+        });
     }
+
+    let (mut rotation, mut completed, mut empty, mut paused) = (Vec::new(), 0, 0, 0);
+    for row in rows {
+        match row.lifecycle() {
+            WatchlistLifecycle::Rotation => rotation.push(row),
+            WatchlistLifecycle::Completed => completed += 1,
+            WatchlistLifecycle::Empty => empty += 1,
+            WatchlistLifecycle::Paused => paused += 1,
+        }
+    }
+    rotation.sort_by(|left, right| left.record.compare_recency(right.record));
+    let (card_ids, next_keyset) = page_ids(&rotation, after.as_ref(), limit);
+    let next_cursor = next_keyset
+        .as_ref()
+        .map(|next| encode(next, &None))
+        .transpose()?;
+    let mut sections = vec![BrowseSection {
+        title: Some("Watchlists"),
+        key: "",
+        collapsible: false,
+        create_tile: true,
+        card_count: rotation.len(),
+        cards: Vec::new(),
+    }];
+    for (title, key, card_count) in [
+        ("Completed", WatchlistLifecycle::COMPLETED, completed),
+        ("Empty", WatchlistLifecycle::EMPTY, empty),
+        ("Paused", WatchlistLifecycle::PAUSED, paused),
+    ] {
+        if card_count > 0 {
+            sections.push(BrowseSection {
+                title: Some(title),
+                key,
+                collapsible: true,
+                create_tile: false,
+                card_count,
+                cards: Vec::new(),
+            });
+        }
+    }
+    Ok(PlannedBrowse {
+        card_ids,
+        cursor,
+        prioritize_covers,
+        view: BrowseView {
+            query: String::new(),
+            heading: "Watchlists",
+            summary: String::new(),
+            totals,
+            sections,
+            next_cursor,
+            empty_message: rows.is_empty().then_some("No watchlists yet."),
+            mode: BrowseMode::Home,
+        },
+    })
 }
 
 fn page_ids(
@@ -191,21 +235,13 @@ fn page_ids(
         .iter()
         .copied()
         .filter(|row| after.is_none_or(|cursor| cursor.is_before(row.record)));
-    let page = remaining.by_ref().take(limit).collect::<Vec<_>>();
+    let page: Vec<_> = remaining.by_ref().take(limit).collect();
     let next_keyset = remaining
         .next()
         .and_then(|_| page.last().map(|row| BrowseKeyset::from_record(row.record)));
-    let card_ids = page.into_iter().map(|row| row.record.id).collect();
-    (card_ids, next_keyset)
-}
-
-fn totals_text(watchlists: usize, items: i64) -> String {
-    format!(
-        "{} watchlist{}, {} item{}",
-        format_count(watchlists),
-        if watchlists == 1 { "" } else { "s" },
-        format_count(items),
-        if items == 1 { "" } else { "s" }
+    (
+        page.into_iter().map(|row| row.record.id).collect(),
+        next_keyset,
     )
 }
 

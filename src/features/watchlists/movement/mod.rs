@@ -5,9 +5,10 @@ use super::{
     addition::{
         DestinationFailure, InsertionIntent, InsertionPosition, validate_addition_destination,
     },
-    storage::watchlist,
+    storage::{immediate, watchlist},
 };
 use sea_orm::{DbErr, TransactionTrait};
+use std::borrow::Cow;
 
 pub enum MoveSource<'a> {
     Item {
@@ -48,14 +49,42 @@ impl MoveResult {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Moved { .. } => "moved",
-            Self::Rejected(failure) => failure.code(),
+            Self::Rejected(failure) => match failure {
+                MoveFailure::ItemNotFound | MoveFailure::ParentNotFound => "not_found",
+                MoveFailure::Destination(destination) => destination.code(),
+                MoveFailure::NoParentGroup => "no_parent_group",
+                MoveFailure::SameListAnchor | MoveFailure::InvalidReference(_) => {
+                    "invalid_reference"
+                }
+                MoveFailure::Duplicate => "duplicate",
+                MoveFailure::InternalError => "internal_error",
+            },
         }
     }
 
-    pub fn message(&self) -> std::borrow::Cow<'_, str> {
+    pub fn message(&self) -> Cow<'_, str> {
         match self {
             Self::Moved { message, .. } => message.as_str().into(),
-            Self::Rejected(failure) => failure.message(),
+            Self::Rejected(failure) => match failure {
+                MoveFailure::ItemNotFound => "Item not found.".into(),
+                MoveFailure::ParentNotFound => "Parent not found in this watchlist.".into(),
+                MoveFailure::Destination(DestinationFailure::NotFound) => {
+                    "Destination watchlist not found.".into()
+                }
+                MoveFailure::Destination(destination) => destination.message().into(),
+                MoveFailure::NoParentGroup => "Item has no parent group.".into(),
+                MoveFailure::SameListAnchor => "Cannot anchor a move within the same watchlist. Use reorder_watchlist_items for same-list reordering.".into(),
+                MoveFailure::InvalidReference(Some(id)) => {
+                    format!("Reference item {id} is not in this watchlist.").into()
+                }
+                MoveFailure::InvalidReference(None) => {
+                    "Reference item is required for anchored insertion.".into()
+                }
+                MoveFailure::Duplicate => "Item already exists in the destination watchlist.".into(),
+                MoveFailure::InternalError => {
+                    "The operation failed unexpectedly. Verify its state before retrying.".into()
+                }
+            },
         }
     }
 
@@ -64,34 +93,6 @@ impl MoveResult {
             Self::Moved { count, .. } => *count,
             Self::Rejected(_) => 0,
         }
-    }
-}
-
-impl MoveFailure {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::ItemNotFound | Self::ParentNotFound => "not_found",
-            Self::Destination(failure) => failure.code(),
-            Self::NoParentGroup => "no_parent_group",
-            Self::SameListAnchor | Self::InvalidReference(_) => "invalid_reference",
-            Self::Duplicate => "duplicate",
-            Self::InternalError => "internal_error",
-        }
-    }
-
-    fn message(&self) -> std::borrow::Cow<'static, str> {
-        match self {
-            Self::ItemNotFound => "Item not found.",
-            Self::ParentNotFound => "Parent not found in this watchlist.",
-            Self::Destination(DestinationFailure::NotFound) => "Destination watchlist not found.",
-            Self::Destination(failure) => failure.message(),
-            Self::NoParentGroup => "Item has no parent group.",
-            Self::SameListAnchor => "Cannot anchor a move within the same watchlist. Use reorder_watchlist_items for same-list reordering.",
-            Self::InvalidReference(Some(id)) => return format!("Reference item {id} is not in this watchlist.").into(),
-            Self::InvalidReference(None) => "Reference item is required for anchored insertion.",
-            Self::Duplicate => "Item already exists in the destination watchlist.",
-            Self::InternalError => "The operation failed unexpectedly. Verify its state before retrying.",
-        }.into()
     }
 }
 
@@ -118,10 +119,7 @@ async fn move_in_transaction(
     destination_id: i64,
     insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
-    let transaction = lists
-        .0
-        .begin_with_options(super::storage::immediate())
-        .await?;
+    let transaction = lists.0.begin_with_options(immediate()).await?;
     let outcome = apply_move(&transaction, source, destination_id, insertion).await;
     match outcome {
         Ok(MoveResult::Moved { .. }) => transaction.commit().await?,
@@ -136,16 +134,14 @@ async fn apply_move(
     destination_id: i64,
     insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
-    let items = persist::select_source(transaction, &source).await?;
-    let items = match items {
+    let items = match persist::select_source(transaction, &source).await? {
         Ok(items) => items,
-        Err(MoveFailure::NoParentGroup) => {
-            if watchlist(transaction, destination_id).await?.is_none() {
-                return Ok(MoveResult::Rejected(MoveFailure::Destination(
-                    DestinationFailure::NotFound,
-                )));
-            }
-            return Ok(MoveResult::Rejected(MoveFailure::NoParentGroup));
+        Err(MoveFailure::NoParentGroup)
+            if watchlist(transaction, destination_id).await?.is_none() =>
+        {
+            return Ok(MoveResult::Rejected(MoveFailure::Destination(
+                DestinationFailure::NotFound,
+            )));
         }
         Err(failure) => return Ok(MoveResult::Rejected(failure)),
     };

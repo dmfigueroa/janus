@@ -304,17 +304,25 @@ impl Watchlists {
     }
 }
 
-fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {
+pub(crate) fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {
+    order_token_from_ids(id, mode, items.iter().map(|item| item.id))
+}
+
+pub(crate) fn order_token_from_ids(
+    id: i64,
+    mode: ItemOrderMode,
+    ids: impl IntoIterator<Item = i64>,
+) -> String {
     let mut hasher = Sha256::new();
     let mut buffer = String::with_capacity(32);
     let _ = write!(buffer, "{id}:{}:", mode.as_str());
     hasher.update(buffer.as_bytes());
-    for (index, item) in items.iter().enumerate() {
+    for (index, item_id) in ids.into_iter().enumerate() {
         buffer.clear();
         if index > 0 {
             buffer.push(',');
         }
-        let _ = write!(buffer, "{}", item.id);
+        let _ = write!(buffer, "{item_id}");
         hasher.update(buffer.as_bytes());
     }
     format!("sha256:{:x}", hasher.finalize())

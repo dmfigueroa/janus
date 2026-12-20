@@ -1,8 +1,4 @@
-//! Shared watchlist metadata writes.
-//!
-//! Web and MCP validate their own transport values, then call these operations.
-//! Inserts and updates preserve v1's lifecycle defaults and Drizzle's
-//! application-side `updated_at` timestamp, which SeaORM does not emulate.
+//! Shared watchlist metadata writes and deletes.
 
 use super::storage::{
     bump_revision, immediate, next_rotation_position, read_next_rotation_position,
@@ -18,7 +14,6 @@ use sea_orm::{
     },
 };
 
-/// A validated new watchlist. Omitted optional values keep v1's insert defaults.
 #[derive(Debug)]
 pub struct NewWatchlist {
     pub name: String,
@@ -26,7 +21,6 @@ pub struct NewWatchlist {
     pub item_order_mode: Option<ItemOrderMode>,
 }
 
-/// A validated partial update.
 #[derive(Debug)]
 pub struct WatchlistChanges {
     pub watchlist_id: i64,
@@ -35,10 +29,15 @@ pub struct WatchlistChanges {
     pub item_order_mode: Option<ItemOrderMode>,
 }
 
-/// Expected domain rejection of an update against current stored state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateOutcome {
     Updated,
+    NotFound,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteOutcome {
+    Deleted,
     NotFound,
 }
 
@@ -47,7 +46,6 @@ pub struct SetWatched {
     pub item_id: i64,
     pub is_watched: bool,
     pub update_watchlist_recency: bool,
-    /// `Some` rejects an item that belongs to a different watchlist.
     pub expect_watchlist_id: Option<i64>,
 }
 
@@ -59,10 +57,6 @@ pub enum SetWatchedOutcome {
 }
 
 impl Watchlists {
-    /// Inserts one watchlist with v1 creation defaults and returns its stored row.
-    ///
-    /// # Errors
-    /// Returns database failures, including lock contention and failed commits.
     pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let record = create_watchlist_in(&transaction, input).await?;
@@ -70,10 +64,6 @@ impl Watchlists {
         Ok(record)
     }
 
-    /// Applies a partial update inside one transaction.
-    ///
-    /// # Errors
-    /// Returns database failures, including lock contention and failed commits.
     pub async fn update_watchlist(
         &self,
         changes: WatchlistChanges,
@@ -88,14 +78,10 @@ impl Watchlists {
         Ok(outcome)
     }
 
-    /// Sets one item's watched flag to an explicit target.
-    ///
-    /// A rising unwatched-to-watched edge advances `last_watched_at` when
-    /// `update_watchlist_recency` is set. An equal target writes nothing.
-    ///
-    /// # Errors
-    ///
-    /// Returns database failures, including lock contention and a rejected recency write.
+    pub async fn delete_watchlist(&self, watchlist_id: i64) -> Result<DeleteOutcome, DbErr> {
+        delete_watchlist_in(&self.0, watchlist_id).await
+    }
+
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let outcome = set_watched_in(&transaction, command).await?;
@@ -176,6 +162,20 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     Ok(UpdateOutcome::Updated)
 }
 
+pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
+    connection: &C,
+    watchlist_id: i64,
+) -> Result<DeleteOutcome, DbErr> {
+    let deleted = watchlists::Entity::delete_by_id(watchlist_id)
+        .exec(connection)
+        .await?;
+    Ok(if deleted.rows_affected > 0 {
+        DeleteOutcome::Deleted
+    } else {
+        DeleteOutcome::NotFound
+    })
+}
+
 pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     transaction: &C,
     command: SetWatched,
@@ -248,16 +248,17 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
         .unwrap_or(0);
     let mut window = WindowStatement::new();
     ItemOrderMode::Release.apply_window_order(&mut window);
-    let cte_select = Query::select()
-        .column(watchlist_items::Column::Id)
-        .expr_window_as(Func::cust("row_number"), window, Alias::new("rank"))
-        .from(watchlist_items::Entity)
-        .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
-        .and_where(Expr::col(watchlist_items::Column::CustomRank).is_null())
-        .to_owned();
     let cte = CommonTableExpression::new()
         .table_name(Alias::new("release_order"))
-        .query(cte_select)
+        .query(
+            Query::select()
+                .column(watchlist_items::Column::Id)
+                .expr_window_as(Func::cust("row_number"), window, Alias::new("rank"))
+                .from(watchlist_items::Entity)
+                .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
+                .and_where(Expr::col(watchlist_items::Column::CustomRank).is_null())
+                .to_owned(),
+        )
         .to_owned();
     let update = Query::update()
         .table(watchlist_items::Entity)

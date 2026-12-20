@@ -100,33 +100,28 @@ impl Watchlists {
             transaction.commit().await?;
             return Ok(Some(WatchedPatchSnapshot::FullReload));
         };
-        let needed_ids = planned.needed_ids();
-        let fetched = storage::items_by_ids(&transaction, watchlist_id, &needed_ids).await?;
+        let fetched =
+            storage::items_by_ids(&transaction, watchlist_id, &planned.needed_ids()).await?;
         transaction.commit().await?;
-
         let items: HashMap<i64, WatchlistItem> =
             fetched.into_iter().map(|item| (item.id, item)).collect();
         let Some(edit) = plan::build_edit(&planned, &items) else {
             return Ok(Some(WatchedPatchSnapshot::FullReload));
         };
-        let progress = summary::progress(counts.total_items, counts.watched_items);
+        let get = |id: Option<i64>| id.and_then(|item_id| items.get(&item_id).cloned());
         Ok(Some(WatchedPatchSnapshot::Surgical(Box::new(
             SurgicalWatchedSnapshot {
                 watchlist_id,
                 custom_order,
                 total_items: counts.total_items,
                 watched_items: counts.watched_items,
-                progress,
+                progress: summary::progress(counts.total_items, counts.watched_items),
                 edit,
-                other_up_next: planned
-                    .other_up_next_id
-                    .and_then(|id| items.get(&id).cloned()),
+                other_up_next: get(planned.other_up_next_id),
                 new_up_next_id: planned.new_up_next_id,
                 focus_param: planned.focus_param,
-                focused_item: planned.focus_param.and_then(|id| items.get(&id).cloned()),
-                default_focused_item: planned
-                    .default_focused_id
-                    .and_then(|id| items.get(&id).cloned()),
+                focused_item: get(planned.focus_param),
+                default_focused_item: get(planned.default_focused_id),
                 focus_pick_items: planned
                     .focus_pick_ids
                     .into_iter()

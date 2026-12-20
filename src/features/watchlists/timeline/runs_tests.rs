@@ -49,9 +49,9 @@ fn items_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
 }
 
 fn run_item_ids(run: &Run) -> Vec<i64> {
-    match &run.kind {
-        RunKind::Visible(rows) => rows.iter().map(|row| row.id).collect(),
-        RunKind::Watched(watched) => watched.item_ids.clone(),
+    match run {
+        Run::Visible(rows) => rows.iter().map(|row| row.id).collect(),
+        Run::Watched(watched) => watched.item_ids.clone(),
     }
 }
 
@@ -133,7 +133,7 @@ proptest! {
         for run in all_runs {
             if !unwatched {
                 prop_assert!(!run.is_watched());
-            } else if let RunKind::Watched(watched) = &run.kind {
+            } else if let Run::Watched(watched) = run {
                 let should_be_eager = watched.item_ids.iter().any(|id| expanded.contains(id));
                 prop_assert_eq!(watched.rows.is_some(), should_be_eager);
                 prop_assert_eq!(watched.first_id, watched.item_ids[0]);

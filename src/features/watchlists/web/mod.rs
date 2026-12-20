@@ -1,32 +1,28 @@
 mod detail;
-mod focus;
 mod form;
 mod item;
 mod lazy;
 mod reorder;
-mod view;
+pub(crate) mod respond;
 mod watched;
 
-pub use detail::detail;
-pub use focus::select_focus;
+pub use detail::{detail, select_focus, set_view};
 pub use form::{create, update};
 pub use item::{edit_item, edit_item_form, poster_preview};
 pub use lazy::{card_menu, item_details, item_menu, section_cards, watched_run};
 pub use reorder::reorder;
-pub use view::set_view;
 pub use watched::set_item_watched;
 
 use super::Watchlists;
-use super::browse::BrowseView;
+use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
 use super::dialog::WatchlistForm;
 use super::timeline::{TimelineFilters, TimelineMode, TimelineView};
-use crate::http::{Representation, ResponseFormat, with_api_vary};
+use crate::http::{Representation, ResponseFormat};
 use askama::Template;
 use axum::{
-    Json,
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::{Html, Response},
 };
 use serde::Deserialize;
 
@@ -50,7 +46,7 @@ impl Filters {
     fn timeline(self, headers: &HeaderMap) -> TimelineFilters {
         let mut filters = TimelineFilters::new(self.query, self.unwatched);
         filters.focus = self.focus;
-        filters.mode = view::resolve_mode(self.view, headers);
+        filters.mode = detail::resolve_mode(self.view, headers);
         filters
     }
 }
@@ -136,16 +132,15 @@ pub async fn list(
     format: ResponseFormat,
     Query(filters): Query<ListFilters>,
 ) -> Result<Response, Failure> {
-    use super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
     let append = filters.append;
     let loaded = parse_loaded(filters.loaded.as_deref());
-    let filters = BrowseFilters {
+    let browse_filters = BrowseFilters {
         query: filters.query,
         cursor: filters.cursor,
         loaded,
         append,
     };
-    let view = BrowseView::load(&lists, &filters)
+    let view = BrowseView::load(&lists, &browse_filters)
         .await
         .map_err(|error| match error {
             BrowseLoadError::InvalidCursor => (
@@ -176,10 +171,4 @@ pub async fn list(
             .map_err(failure)
         })
         .await
-}
-
-fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
-    let mut response = Json(body).into_response();
-    *response.status_mut() = status;
-    with_api_vary(response)
 }

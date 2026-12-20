@@ -1,8 +1,7 @@
 mod parse;
-mod spec;
 
 pub use super::item_metadata::WatchlistItemChanges;
-pub use spec::MediaEditSpec;
+pub use parse::MediaEditSpec;
 
 use super::item_metadata::{PosterPath, format_vote_average};
 use super::{FieldPatch, MediaType, WatchlistItem};
@@ -20,8 +19,9 @@ pub enum ItemInvalidField {
     PosterPath,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ItemEditEncoding {
+    #[default]
     Form,
     Json,
 }
@@ -62,6 +62,12 @@ pub struct ItemEditForm {
     pub invalid_field: Option<ItemInvalidField>,
 }
 
+macro_rules! invalid_check {
+    ($($method:ident => $variant:ident),+ $(,)?) => {
+        $(pub fn $method(&self) -> bool { self.invalid_field == Some(ItemInvalidField::$variant) })+
+    };
+}
+
 impl ItemEditForm {
     pub fn for_item(item: &WatchlistItem) -> Self {
         let poster_path = item.poster_path.clone().unwrap_or_default();
@@ -100,6 +106,17 @@ impl ItemEditForm {
             item_id,
             action: format!("/watchlists/{watchlist_id}/items/{item_id}"),
             spec: MediaEditSpec::for_media_type(MediaType::Movie),
+            error: Some(ItemEditFailure::NotFound.message().into()),
+            ..Self::empty()
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            watchlist_id: 0,
+            item_id: 0,
+            action: String::new(),
+            spec: MediaEditSpec::for_media_type(MediaType::Movie),
             item_title: String::new(),
             title: String::new(),
             parent_title: String::new(),
@@ -111,46 +128,22 @@ impl ItemEditForm {
             vote_average: String::new(),
             poster_path: String::new(),
             poster_preview_url: None,
-            error: Some(ItemEditFailure::NotFound.message().into()),
+            error: None,
             invalid_field: None,
         }
     }
 
-    pub fn title_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::Title)
-    }
-
-    pub fn parent_title_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::ParentTitle)
-    }
-
-    pub fn authors_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::Authors)
-    }
-
-    pub fn season_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::Season)
-    }
-
-    pub fn episode_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::Episode)
-    }
-
-    pub fn release_date_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::ReleaseDate)
-    }
-
-    pub fn runtime_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::Runtime)
-    }
-
-    pub fn vote_average_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::VoteAverage)
-    }
-
-    pub fn poster_invalid(&self) -> bool {
-        self.invalid_field == Some(ItemInvalidField::PosterPath)
-    }
+    invalid_check!(
+        title_invalid => Title,
+        parent_title_invalid => ParentTitle,
+        authors_invalid => Authors,
+        season_invalid => Season,
+        episode_invalid => Episode,
+        release_date_invalid => ReleaseDate,
+        runtime_invalid => Runtime,
+        vote_average_invalid => VoteAverage,
+        poster_invalid => PosterPath,
+    );
 
     pub fn show_sequence_row(&self) -> bool {
         self.spec.season && self.spec.episode_label.is_some()
@@ -161,7 +154,7 @@ impl ItemEditForm {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditInput {
     pub title: FieldPatch<String>,
     pub parent_title: FieldPatch<String>,
@@ -177,33 +170,13 @@ pub struct ItemEditInput {
 
 impl ItemEditInput {
     pub fn form() -> Self {
-        Self {
-            encoding: ItemEditEncoding::Form,
-            ..Self::default()
-        }
+        Self::default()
     }
 
     pub fn json() -> Self {
         Self {
             encoding: ItemEditEncoding::Json,
             ..Self::default()
-        }
-    }
-}
-
-impl Default for ItemEditInput {
-    fn default() -> Self {
-        Self {
-            title: FieldPatch::Keep,
-            parent_title: FieldPatch::Keep,
-            authors: FieldPatch::Keep,
-            season: FieldPatch::Keep,
-            episode: FieldPatch::Keep,
-            release_date: FieldPatch::Keep,
-            runtime: FieldPatch::Keep,
-            vote_average: FieldPatch::Keep,
-            poster_path: FieldPatch::Keep,
-            encoding: ItemEditEncoding::Form,
         }
     }
 }

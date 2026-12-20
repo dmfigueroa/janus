@@ -13,25 +13,37 @@ pub(crate) fn is_dense(ranks: impl IntoIterator<Item = Option<i64>>) -> bool {
         .all(|(index, rank)| rank == Some(index as i64 + 1))
 }
 
+async fn shift<C: ConnectionTrait>(
+    connection: &C,
+    watchlist_id: i64,
+    low: i64,
+    high: Option<i64>,
+    delta: i64,
+) -> Result<(), DbErr> {
+    if delta == 0 || high.is_some_and(|high| low > high) {
+        return Ok(());
+    }
+    let mut update = watchlist_items::Entity::update_many()
+        .col_expr(
+            watchlist_items::Column::CustomRank,
+            Expr::col(watchlist_items::Column::CustomRank).add(delta),
+        )
+        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(watchlist_items::Column::CustomRank.gte(low));
+    if let Some(high) = high {
+        update = update.filter(watchlist_items::Column::CustomRank.lte(high));
+    }
+    update.exec(connection).await?;
+    Ok(())
+}
+
 pub(crate) async fn shift_from<C: ConnectionTrait>(
     connection: &C,
     watchlist_id: i64,
     start_rank: i64,
     delta: i64,
 ) -> Result<(), DbErr> {
-    if delta == 0 {
-        return Ok(());
-    }
-    watchlist_items::Entity::update_many()
-        .col_expr(
-            watchlist_items::Column::CustomRank,
-            Expr::col(watchlist_items::Column::CustomRank).add(delta),
-        )
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::CustomRank.gte(start_rank))
-        .exec(connection)
-        .await?;
-    Ok(())
+    shift(connection, watchlist_id, start_rank, None, delta).await
 }
 
 pub(crate) async fn shift_range<C: ConnectionTrait>(
@@ -41,20 +53,7 @@ pub(crate) async fn shift_range<C: ConnectionTrait>(
     high: i64,
     delta: i64,
 ) -> Result<(), DbErr> {
-    if delta == 0 || low > high {
-        return Ok(());
-    }
-    watchlist_items::Entity::update_many()
-        .col_expr(
-            watchlist_items::Column::CustomRank,
-            Expr::col(watchlist_items::Column::CustomRank).add(delta),
-        )
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::CustomRank.gte(low))
-        .filter(watchlist_items::Column::CustomRank.lte(high))
-        .exec(connection)
-        .await?;
-    Ok(())
+    shift(connection, watchlist_id, low, Some(high), delta).await
 }
 
 pub(crate) async fn set_single<C: ConnectionTrait>(

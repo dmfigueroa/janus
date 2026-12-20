@@ -1,6 +1,6 @@
 use super::super::format::format_count;
 use super::super::{SurgicalWatchedSnapshot, TimelineEdit, WatchedRunItems};
-use super::runs::{ReleaseSection, Run, RunKind, WatchedRun};
+use super::runs::{ReleaseSection, Run, WatchedRun};
 use super::{Row, TimelineFilters, TimelineMode, TimelineView};
 use askama::Template;
 
@@ -117,6 +117,7 @@ impl TimelineView {
         filters: &TimelineFilters,
     ) -> Result<String, askama::Error> {
         let custom = snapshot.custom_order;
+        let to_row = |item| Row::from_item(item, custom, false);
         let view = WatchedPatchView {
             id: snapshot.watchlist_id,
             custom,
@@ -128,24 +129,11 @@ impl TimelineView {
             mode: filters.mode,
             focus: snapshot.focus_param,
             up_next_id: snapshot.new_up_next_id,
-            focused: snapshot
-                .focused_item
-                .as_ref()
-                .map(|item| Row::from_item(item, custom, false)),
-            default_focused: snapshot
-                .default_focused_item
-                .as_ref()
-                .map(|item| Row::from_item(item, custom, false)),
+            focused: snapshot.focused_item.as_ref().map(to_row),
+            default_focused: snapshot.default_focused_item.as_ref().map(to_row),
             edit: build_patch_edit(&snapshot.edit, custom),
-            other_up_next: snapshot
-                .other_up_next
-                .as_ref()
-                .map(|item| Row::from_item(item, custom, false)),
-            focus_picks: snapshot
-                .focus_pick_items
-                .iter()
-                .map(|item| Row::from_item(item, custom, false))
-                .collect(),
+            other_up_next: snapshot.other_up_next.as_ref().map(to_row),
+            focus_picks: snapshot.focus_pick_items.iter().map(to_row).collect(),
         };
         WatchedPatchTemplate { view: &view }.render()
     }
@@ -163,41 +151,54 @@ impl TimelineView {
 }
 
 fn build_patch_edit(edit: &TimelineEdit, custom: bool) -> PatchEdit {
+    let run = |first_id: i64, items: &WatchedRunItems| {
+        let rows = items.eager_items.as_ref().map(|list| {
+            list.iter()
+                .map(|item| Row::from_item(item, custom, false))
+                .collect()
+        });
+        Run::Watched(WatchedRun {
+            first_id,
+            item_ids: items.item_ids.clone(),
+            span: None,
+            rows,
+        })
+    };
     match edit {
         TimelineEdit::None => PatchEdit::None,
         TimelineEdit::ReplaceRow(item) => {
             PatchEdit::ReplaceRow(Row::from_item(item, custom, false))
         }
-        TimelineEdit::CollapseItemIntoRun { item_id, run } => PatchEdit::CollapseItemIntoRun {
+        TimelineEdit::CollapseItemIntoRun { item_id, run: r } => PatchEdit::CollapseItemIntoRun {
             item_id: *item_id,
-            run: build_run(run.first_id, run, custom),
+            run: run(r.first_id, r),
         },
         TimelineEdit::MergeIntoPreviousRun {
             prev_first_id,
             item_id,
-            run,
+            run: r,
         } => PatchEdit::MergeIntoPreviousRun {
             item_id: *item_id,
-            run: build_run(*prev_first_id, run, custom),
+            run: run(*prev_first_id, r),
         },
         TimelineEdit::MergeIntoNextRun {
             item_id,
             next_first_id,
-            run,
+            run: r,
         } => PatchEdit::MergeIntoNextRun {
             item_id: *item_id,
             next_first_id: *next_first_id,
-            run: build_run(run.first_id, run, custom),
+            run: run(r.first_id, r),
         },
         TimelineEdit::BridgeRuns {
             prev_first_id,
             item_id,
             next_first_id,
-            run,
+            run: r,
         } => PatchEdit::BridgeRuns {
             item_id: *item_id,
             next_first_id: *next_first_id,
-            run: build_run(*prev_first_id, run, custom),
+            run: run(*prev_first_id, r),
         },
         TimelineEdit::SplitRun {
             old_first_id,
@@ -206,30 +207,9 @@ fn build_patch_edit(edit: &TimelineEdit, custom: bool) -> PatchEdit {
             right,
         } => PatchEdit::SplitRun {
             old_first_id: *old_first_id,
-            left: left
-                .as_ref()
-                .map(|run| build_run(run.first_id, run, custom)),
+            left: left.as_ref().map(|r| run(r.first_id, r)),
             item: Box::new(Row::from_item(item, custom, false)),
-            right: right
-                .as_ref()
-                .map(|run| build_run(run.first_id, run, custom)),
+            right: right.as_ref().map(|r| run(r.first_id, r)),
         },
-    }
-}
-
-fn build_run(first_id: i64, run: &WatchedRunItems, custom: bool) -> Run {
-    let rows = run.eager_items.as_ref().map(|items| {
-        items
-            .iter()
-            .map(|item| Row::from_item(item, custom, false))
-            .collect()
-    });
-    Run {
-        kind: RunKind::Watched(WatchedRun {
-            first_id,
-            item_ids: run.item_ids.clone(),
-            span: None,
-            rows,
-        }),
     }
 }

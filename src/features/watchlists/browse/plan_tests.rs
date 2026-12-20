@@ -151,7 +151,7 @@ proptest! {
             )
             .unwrap();
             walked.extend(planned.card_ids.iter().copied());
-            match planned.next_cursor {
+            match planned.view.next_cursor {
                 Some(next) => cursor = Some(next),
                 None => break,
             }

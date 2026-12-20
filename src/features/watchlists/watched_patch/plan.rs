@@ -56,10 +56,9 @@ pub(super) fn plan_watched_patch(
     {
         return None;
     }
-    let was_watched = |stub: &ItemStub| (changed && stub.id == item_id) ^ stub.is_watched;
     let old_up_next_id = stubs
         .iter()
-        .find(|stub| !was_watched(stub))
+        .find(|stub| !((changed && stub.id == item_id) ^ stub.is_watched))
         .map(|stub| stub.id);
     let new_up_next_id = stubs
         .iter()
@@ -76,19 +75,18 @@ pub(super) fn plan_watched_patch(
     };
 
     let has_id = |target_id: i64| stubs.iter().any(|stub| stub.id == target_id);
-    let effective_old_focus = old_focus.filter(|&id| has_id(id));
     let target_watched = position.is_some_and(|index| stubs[index].is_watched);
-    let focus_param = if filters.unwatched && target_watched && old_focus == Some(item_id) {
-        None
-    } else {
-        old_focus
-    }
-    .filter(|&id| has_id(id));
-
+    let focus_param = (!(filters.unwatched && target_watched && old_focus == Some(item_id)))
+        .then_some(old_focus)
+        .flatten()
+        .filter(|&id| has_id(id));
     let first_id = (!filters.unwatched)
         .then(|| stubs.first().map(|stub| stub.id))
         .flatten();
-    let old_active_focus = effective_old_focus.or(old_up_next_id).or(first_id);
+    let old_active_focus = old_focus
+        .filter(|&id| has_id(id))
+        .or(old_up_next_id)
+        .or(first_id);
     let default_focused_id = new_up_next_id.or(first_id);
     let new_active_focus = focus_param.or(default_focused_id);
 
@@ -141,11 +139,13 @@ pub(super) fn build_edit(
     }
     let neighbors = plan.neighbors.as_ref()?;
     if neighbors.target_watched {
-        let mut combined =
-            Vec::with_capacity(neighbors.left_ids.len() + 1 + neighbors.right_ids.len());
-        combined.extend(neighbors.left_ids.iter().copied());
-        combined.push(plan.item_id);
-        combined.extend(neighbors.right_ids.iter().copied());
+        let combined: Vec<i64> = neighbors
+            .left_ids
+            .iter()
+            .copied()
+            .chain(std::iter::once(plan.item_id))
+            .chain(neighbors.right_ids.iter().copied())
+            .collect();
         let run = build_run(combined, plan.focus_param, items)?;
         return Some(
             match (
@@ -175,30 +175,18 @@ pub(super) fn build_edit(
             },
         );
     }
-    let old_first_id = neighbors.left_ids.first().copied().unwrap_or(plan.item_id);
-    let left = if neighbors.left_ids.is_empty() {
-        None
-    } else {
-        Some(build_run(
-            neighbors.left_ids.clone(),
-            plan.focus_param,
-            items,
-        )?)
-    };
-    let right = if neighbors.right_ids.is_empty() {
-        None
-    } else {
-        Some(build_run(
-            neighbors.right_ids.clone(),
-            plan.focus_param,
-            items,
-        )?)
+    let side_run = |ids: &Vec<i64>| -> Option<Option<WatchedRunItems>> {
+        if ids.is_empty() {
+            Ok::<_, ()>(None).ok()
+        } else {
+            build_run(ids.clone(), plan.focus_param, items).map(Some)
+        }
     };
     Some(TimelineEdit::SplitRun {
-        old_first_id,
-        left,
+        old_first_id: neighbors.left_ids.first().copied().unwrap_or(plan.item_id),
+        left: side_run(&neighbors.left_ids)?,
         item: items.get(&plan.item_id)?.clone(),
-        right,
+        right: side_run(&neighbors.right_ids)?,
     })
 }
 
@@ -246,10 +234,9 @@ fn rendered_ids(
         return ids;
     };
     if neighbors.target_watched {
-        let eager = focus_param.is_some_and(|id| {
+        if focus_param.is_some_and(|id| {
             id == item_id || neighbors.left_ids.contains(&id) || neighbors.right_ids.contains(&id)
-        });
-        if eager {
+        }) {
             ids.extend(neighbors.left_ids.iter().copied());
             ids.insert(item_id);
             ids.extend(neighbors.right_ids.iter().copied());

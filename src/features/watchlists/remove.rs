@@ -85,11 +85,7 @@ impl RemovalLabels {
                 item: "Remove issue",
                 parent: "Remove volume",
             },
-            MediaType::Movie
-            | MediaType::Game
-            | MediaType::Book
-            | MediaType::Anime
-            | MediaType::Manga => Self {
+            _ => Self {
                 item: "Remove item",
                 parent: "Remove group",
             },
@@ -135,7 +131,6 @@ impl Watchlists {
         Ok(result)
     }
 
-    /// Deletes by `(watchlist_id, parent_id)` with no `media_type` or `source` filter, matching v1.
     pub async fn remove_parent(
         &self,
         watchlist_id: i64,
@@ -205,19 +200,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn removal_labels_match_v1_media_types() {
+    fn removal_labels_and_messages_match_v1() {
         assert_eq!(
             RemovalLabels::for_media_type(MediaType::Episode),
             RemovalLabels {
                 item: "Remove episode",
-                parent: "Remove show",
+                parent: "Remove show"
             }
         );
         assert_eq!(
             RemovalLabels::for_media_type(MediaType::Comic),
             RemovalLabels {
                 item: "Remove issue",
-                parent: "Remove volume",
+                parent: "Remove volume"
             }
         );
         for media_type in [
@@ -231,29 +226,26 @@ mod tests {
                 RemovalLabels::for_media_type(media_type),
                 RemovalLabels {
                     item: "Remove item",
-                    parent: "Remove group",
+                    parent: "Remove group"
                 }
             );
         }
-    }
-
-    #[test]
-    fn removal_messages_preserve_v1_pluralization() {
         assert_eq!(
             RemovalResult::item_message(),
             "Removed item from watchlist."
         );
-        assert_eq!(
-            RemovalResult { removed_count: 0 }.parent_message(),
-            "Removed 0 items from watchlist."
-        );
-        assert_eq!(
-            RemovalResult { removed_count: 1 }.parent_message(),
-            "Removed 1 items from watchlist."
-        );
-        assert_eq!(
-            RemovalResult { removed_count: 3 }.parent_message(),
-            "Removed 3 items from watchlist."
-        );
+        for (count, expected) in [
+            (0, "Removed 0 items from watchlist."),
+            (1, "Removed 1 items from watchlist."),
+            (3, "Removed 3 items from watchlist."),
+        ] {
+            assert_eq!(
+                RemovalResult {
+                    removed_count: count
+                }
+                .parent_message(),
+                expected
+            );
+        }
     }
 }

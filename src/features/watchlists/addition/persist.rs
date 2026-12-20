@@ -1,20 +1,17 @@
 //! SQLite writes for added watchlist items.
-//!
-//! Callers finish provider HTTP before [`persist_items`]. The write transaction
-//! re-reads the destination and does not span a network call.
 
 use crate::database::entities::watchlist_items;
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
     QuerySelect, Set, TransactionTrait, TryInsertResult,
 };
+use std::collections::HashSet;
 
 use super::super::custom_ranks;
 use super::super::storage::{bump_revision, immediate, item_order_mode, stamp_last_added};
 use super::super::{ItemOrderMode, MediaType, Watchlists};
-use super::destination::{DestinationFailure, validate_addition_destination};
 use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_order};
-use super::request::InsertionIntent;
+use super::{DestinationFailure, InsertionIntent, validate_addition_destination};
 
 const INSERT_CHUNK_SIZE: usize = 500;
 
@@ -38,31 +35,24 @@ pub(super) async fn order_mode(
     item_order_mode(&lists.0, watchlist_id).await
 }
 
-pub(super) async fn existing_episode_ids(
+pub(super) async fn existing_parent_item_ids(
     lists: &Watchlists,
     watchlist_id: i64,
-    show_id: u64,
-) -> Result<std::collections::HashSet<String>, DbErr> {
-    let parent_id = format!("tmdb:{show_id}");
+    media_type: MediaType,
+    source: &str,
+    parent_id: &str,
+) -> Result<HashSet<String>, DbErr> {
     let ids: Vec<String> = watchlist_items::Entity::find()
         .select_only()
         .column(watchlist_items::Column::TmdbId)
         .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::MediaType.eq(MediaType::Episode))
-        .filter(watchlist_items::Column::Source.eq("tmdb"))
+        .filter(watchlist_items::Column::MediaType.eq(media_type))
+        .filter(watchlist_items::Column::Source.eq(source))
         .filter(watchlist_items::Column::ParentId.eq(parent_id))
         .into_tuple()
         .all(&lists.0)
         .await?;
     Ok(ids.into_iter().collect())
-}
-
-pub(super) async fn movie_exists(
-    lists: &Watchlists,
-    watchlist_id: i64,
-    tmdb_id: &str,
-) -> Result<bool, DbErr> {
-    media_exists(lists, watchlist_id, tmdb_id, MediaType::Movie).await
 }
 
 pub(super) async fn media_exists(
@@ -83,12 +73,6 @@ pub(super) async fn media_exists(
     Ok(found.is_some())
 }
 
-/// Inserts `items` and, when at least one row lands, stamps `last_item_added_at`.
-///
-/// # Errors
-///
-/// Returns [`DbErr`] when SQLite rejects the transaction. Destination and
-/// reference failures are [`PersistResult`] values with no rows written.
 pub(super) async fn persist_items(
     lists: &Watchlists,
     watchlist_id: i64,
@@ -99,8 +83,7 @@ pub(super) async fn persist_items(
         return Ok(PersistResult::Inserted(0));
     }
     let transaction = lists.0.begin_with_options(immediate()).await?;
-    let outcome = write_items(&transaction, watchlist_id, items, insertion).await;
-    match outcome {
+    match write_items(&transaction, watchlist_id, items, insertion).await {
         Ok(result) => {
             transaction.commit().await?;
             Ok(result)
@@ -124,19 +107,17 @@ async fn write_items(
     {
         return Ok(PersistResult::Destination(failure));
     }
-    let Some(mode) = mode else {
-        return Ok(PersistResult::Destination(DestinationFailure::NotFound));
-    };
     let inserted = match mode {
-        ItemOrderMode::Custom => {
-            let Some(insertion) = insertion else {
+        None => return Ok(PersistResult::Destination(DestinationFailure::NotFound)),
+        Some(ItemOrderMode::Custom) => match insertion {
+            Some(insertion) => insert_custom(transaction, watchlist_id, items, insertion).await?,
+            None => {
                 return Ok(PersistResult::Destination(
                     DestinationFailure::InsertionChoiceRequired,
                 ));
-            };
-            insert_custom(transaction, watchlist_id, items, insertion).await?
-        }
-        ItemOrderMode::Release => insert_release(transaction, watchlist_id, items).await?,
+            }
+        },
+        Some(ItemOrderMode::Release) => insert_release(transaction, watchlist_id, items).await?,
     };
     if let PersistResult::Inserted(count) = inserted
         && count > 0
@@ -157,15 +138,15 @@ async fn insert_release(
         let models = chunk
             .iter()
             .map(|item| prepare_insert(watchlist_id, item, None));
-        let result = watchlist_items::Entity::insert_many(models)
+        if let TryInsertResult::Inserted(count) = watchlist_items::Entity::insert_many(models)
             .on_conflict_do_nothing_on([
                 watchlist_items::Column::WatchlistId,
                 watchlist_items::Column::TmdbId,
                 watchlist_items::Column::MediaType,
             ])
             .exec_without_returning(transaction)
-            .await?;
-        if let TryInsertResult::Inserted(count) = result {
+            .await?
+        {
             inserted += count;
         }
     }
@@ -178,7 +159,14 @@ async fn insert_custom(
     items: &[watchlist_items::ActiveModel],
     insertion: InsertionIntent,
 ) -> Result<PersistResult, DbErr> {
-    let existing = load_custom_items(transaction, watchlist_id).await?;
+    let existing: Vec<StoredOrderItem> = ItemOrderMode::Custom
+        .apply_order(
+            watchlist_items::Entity::find()
+                .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id)),
+        )
+        .into_partial_model()
+        .all(transaction)
+        .await?;
     let pending: Vec<_> = items
         .iter()
         .map(|item| {
@@ -189,8 +177,7 @@ async fn insert_custom(
             )
         })
         .collect();
-    let plan = plan_custom_order(&existing, &pending, insertion);
-    match plan {
+    match plan_custom_order(&existing, &pending, insertion) {
         CustomOrderPlan::Unchanged => Ok(PersistResult::Inserted(0)),
         CustomOrderPlan::InvalidReference { reference_item_id } => {
             Ok(PersistResult::InvalidReference { reference_item_id })
@@ -243,32 +230,17 @@ fn contiguous_suffix_shift(
     }
     let first_old = updates.first()?.old_rank?;
     let delta = updates.first()?.rank - first_old;
-    if delta <= 0 {
+    if delta <= 0 || updates.len() != existing.len().checked_sub(first_old as usize - 1)? {
         return None;
     }
-    let expected_len = existing.len().checked_sub(first_old as usize - 1)?;
-    if updates.len() != expected_len {
-        return None;
-    }
-    let uniform = updates.iter().enumerate().all(|(offset, update)| {
-        let expected_old = first_old + offset as i64;
-        update.old_rank == Some(expected_old) && update.rank == expected_old + delta
-    });
-    uniform.then_some((first_old, delta))
-}
-
-async fn load_custom_items(
-    transaction: &impl ConnectionTrait,
-    watchlist_id: i64,
-) -> Result<Vec<StoredOrderItem>, DbErr> {
-    ItemOrderMode::Custom
-        .apply_order(
-            watchlist_items::Entity::find()
-                .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id)),
-        )
-        .into_partial_model()
-        .all(transaction)
-        .await
+    updates
+        .iter()
+        .enumerate()
+        .all(|(offset, update)| {
+            let expected_old = first_old + offset as i64;
+            update.old_rank == Some(expected_old) && update.rank == expected_old + delta
+        })
+        .then_some((first_old, delta))
 }
 
 fn prepare_insert(

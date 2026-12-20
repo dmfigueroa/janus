@@ -1,15 +1,16 @@
 //! Destination order-mode checks run before the `tv` unsupported rejection so
 //! missing watchlists, custom-order missing positions, and release-mode anchors
-//! keep v1's precedence (`AddCustomItem.server.ts` -> `Mutation.server.ts`).
+//! keep v1's precedence.
 
 use crate::database::entities::watchlist_items;
 use sea_orm::Set;
 use std::fmt::Write as _;
 
 use super::super::{ItemTitle, MediaType, ReleaseDate, Watchlists};
-use super::persist::{self, PersistResult};
-use super::request::InsertionIntent;
-use super::{Unchanged, WatchlistWriteResult, WriteFailure, from_destination, internal_error};
+use super::{
+    InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure, from_destination,
+    internal_error, persist, providers,
+};
 
 pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str =
     "TV shows must come from TMDB so Janus can expand them into episodes.";
@@ -116,19 +117,15 @@ pub async fn add_custom_item(
             UNSUPPORTED_TV_SOURCE_MESSAGE,
         );
     };
-    match persist::persist_items(lists, addition.watchlist_id, &[item], addition.insertion).await {
-        Ok(PersistResult::Inserted(count)) => WatchlistWriteResult::from_count(
-            count,
-            "Added to watchlist",
-            Unchanged::Duplicate("Already in watchlist".into()),
-        ),
-        Ok(PersistResult::Destination(failure)) => from_destination(failure),
-        Ok(PersistResult::InvalidReference { reference_item_id }) => WatchlistWriteResult::failed(
-            WriteFailure::InvalidReference,
-            persist::invalid_reference_message(reference_item_id),
-        ),
-        Err(error) => internal_error(error),
-    }
+    providers::persist_and_map(
+        lists,
+        addition.watchlist_id,
+        &[item],
+        addition.insertion,
+        |_| "Added to watchlist".into(),
+        Unchanged::Duplicate("Already in watchlist".into()),
+    )
+    .await
 }
 
 fn build_item(addition: &CustomItemAddition) -> Option<watchlist_items::ActiveModel> {

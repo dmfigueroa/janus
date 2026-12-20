@@ -10,9 +10,7 @@ use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists
 
 use super::ItemOrderMode;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
-pub(super) use super::summary_queries::{
-    counts_for, has_unwatched_item, total_counts_all, total_counts_for,
-};
+pub(super) use super::summary_queries::{counts_for, has_unwatched_item};
 
 pub(crate) async fn bump_revision<C: ConnectionTrait>(
     database: &C,

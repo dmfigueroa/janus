@@ -1,17 +1,54 @@
 use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
+use super::super::web::respond::json_response;
 use super::super::web::{self, ListFilters};
 use super::super::{WatchlistSurface, Watchlists};
-use super::{LifecycleBody, Rejection, Saved};
+use super::LifecycleBody;
 use crate::features::lineups;
 use crate::http::{
     Representation, ResponseFormat, UndoNotice, is_htmx_request, render_notification_oob,
     see_other, see_other_owned, with_api_vary,
 };
 use axum::{
-    Json,
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
+use serde_json::{Value, json};
+
+pub(super) struct Saved {
+    pub(super) code: &'static str,
+    pub(super) message: String,
+    pub(super) item_id: Option<i64>,
+    pub(super) receipt: Option<(i64, Value)>,
+    pub(super) notice: String,
+    pub(super) undo: Option<StoredUndo>,
+}
+
+pub(super) struct StoredUndo {
+    pub(super) item_id: i64,
+    pub(super) action_name: &'static str,
+    pub(super) previous_position: String,
+    pub(super) applied_position: String,
+}
+
+pub(super) enum Rejection {
+    NotFound,
+    Conflict(&'static str, &'static str),
+    BadRequest(&'static str),
+    Internal,
+}
+
+impl Saved {
+    pub(super) fn plain(code: &'static str, message: &'static str, notice: &'static str) -> Self {
+        Self {
+            code,
+            message: message.to_owned(),
+            item_id: None,
+            receipt: None,
+            notice: notice.to_owned(),
+            undo: None,
+        }
+    }
+}
 
 pub(super) async fn respond(
     lists: Watchlists,
@@ -40,7 +77,19 @@ pub(super) async fn respond(
             }
         };
     }
-    json_outcome(StatusCode::OK, id, &saved)
+    let mut payload = json!({
+        "success": true,
+        "code": saved.code,
+        "message": saved.message,
+        "watchlistId": id,
+    });
+    if let Some(item_id) = saved.item_id {
+        payload["watchlistItemId"] = json!(item_id);
+    }
+    if let Some((_, receipt)) = saved.receipt {
+        payload["receipt"] = receipt;
+    }
+    json_response(StatusCode::OK, payload)
 }
 
 async fn render_surface(
@@ -60,9 +109,11 @@ async fn render_surface(
                     eprintln!("Watch Now lifecycle refresh failed: {error}");
                     Rejection::Internal
                 })?;
-            let html = lineups::web::render_watch_now_fragment(&watch_now)
-                .map_err(|_| Rejection::Internal)?;
-            (html, "#watch-now")
+            (
+                lineups::web::render_watch_now_fragment(&watch_now)
+                    .map_err(|_| Rejection::Internal)?,
+                "#watch-now",
+            )
         }
         WatchlistSurface::Lineup => {
             let lineup_id = parse_lineup_id(&body.lineup_id)
@@ -74,30 +125,53 @@ async fn render_surface(
                     Rejection::Internal
                 })?
                 .ok_or(Rejection::NotFound)?;
-            let html = lineups::web::render_custom_lineup_fragment(&custom)
-                .map_err(|_| Rejection::Internal)?;
-            (html, "#lineup-detail")
+            (
+                lineups::web::render_custom_lineup_fragment(&custom)
+                    .map_err(|_| Rejection::Internal)?,
+                "#lineup-detail",
+            )
         }
         WatchlistSurface::Home | WatchlistSurface::Browse | WatchlistSurface::Detail => {
-            let view = BrowseView::load(lists, &refresh_filters(filters, body))
-                .await
-                .map_err(|error| match error {
-                    BrowseLoadError::InvalidCursor => {
-                        Rejection::BadRequest("Invalid watchlist cursor.")
-                    }
-                    BrowseLoadError::Database(error) => {
-                        eprintln!("Lifecycle refresh failed: {error}");
-                        Rejection::Internal
-                    }
-                })?;
-            let html = web::render_browse(&view).map_err(|_| Rejection::Internal)?;
-            (html, "#watchlist-browse")
+            let browse_filters = BrowseFilters {
+                query: if body.query.is_empty() {
+                    filters.query.clone()
+                } else {
+                    body.query.clone()
+                },
+                cursor: if body.cursor.is_empty() {
+                    filters.cursor.clone()
+                } else {
+                    Some(body.cursor.clone())
+                },
+                loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
+                append: false,
+            };
+            let view =
+                BrowseView::load(lists, &browse_filters)
+                    .await
+                    .map_err(|error| match error {
+                        BrowseLoadError::InvalidCursor => {
+                            Rejection::BadRequest("Invalid watchlist cursor.")
+                        }
+                        BrowseLoadError::Database(error) => {
+                            eprintln!("Lifecycle refresh failed: {error}");
+                            Rejection::Internal
+                        }
+                    })?;
+            (
+                web::render_browse(&view).map_err(|_| Rejection::Internal)?,
+                "#watchlist-browse",
+            )
         }
     };
     if saved.notice.is_empty() {
         return Ok(markup);
     }
-    let href = undo_href(saved);
+    let href = saved
+        .receipt
+        .as_ref()
+        .map(|(watchlist_id, _)| format!("/watchlists/{watchlist_id}/undo"))
+        .unwrap_or_default();
     let undo = saved.undo.as_ref().map(|undo| UndoNotice {
         href: &href,
         target,
@@ -116,31 +190,6 @@ async fn render_surface(
 
 fn parse_lineup_id(raw: &str) -> Option<i64> {
     raw.trim().parse::<i64>().ok().filter(|id| *id > 0)
-}
-
-fn refresh_filters(filters: &ListFilters, body: &LifecycleBody) -> BrowseFilters {
-    BrowseFilters {
-        query: if body.query.is_empty() {
-            filters.query.clone()
-        } else {
-            body.query.clone()
-        },
-        cursor: if body.cursor.is_empty() {
-            filters.cursor.clone()
-        } else {
-            Some(body.cursor.clone())
-        },
-        loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
-        append: false,
-    }
-}
-
-fn undo_href(saved: &Saved) -> String {
-    saved
-        .receipt
-        .as_ref()
-        .map(|receipt| format!("/watchlists/{}/undo", receipt.watchlist_id))
-        .unwrap_or_default()
 }
 
 pub(super) fn reject(
@@ -168,45 +217,9 @@ pub(super) fn reject(
         }
         return with_api_vary(response);
     }
-    json_message(status, false, code, message, body.item_id)
-}
-
-fn json_outcome(status: StatusCode, watchlist_id: i64, saved: &Saved) -> Response {
-    let mut body = serde_json::json!({
-        "success": true,
-        "code": saved.code,
-        "message": saved.message,
-        "watchlistId": watchlist_id,
-    });
-    if let Some(item_id) = saved.item_id {
-        body["watchlistItemId"] = serde_json::json!(item_id);
+    let mut payload = json!({ "success": false, "code": code, "message": message });
+    if let Some(item_id) = body.item_id {
+        payload["watchlistItemId"] = json!(item_id);
     }
-    if let Some(receipt) = &saved.receipt {
-        body["receipt"] = serde_json::to_value(receipt).unwrap_or(serde_json::Value::Null);
-    }
-    json_response(status, body)
-}
-
-fn json_message(
-    status: StatusCode,
-    success: bool,
-    code: &str,
-    message: &str,
-    item_id: Option<i64>,
-) -> Response {
-    let mut body = serde_json::json!({
-        "success": success,
-        "code": code,
-        "message": message,
-    });
-    if let Some(item_id) = item_id {
-        body["watchlistItemId"] = serde_json::json!(item_id);
-    }
-    json_response(status, body)
-}
-
-fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
-    let mut response = Json(body).into_response();
-    *response.status_mut() = status;
-    with_api_vary(response)
+    json_response(status, payload)
 }

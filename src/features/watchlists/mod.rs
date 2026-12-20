@@ -5,8 +5,8 @@ pub struct Watchlists(pub DatabaseConnection);
 
 pub use crate::database::entities::media_type::MediaType;
 pub(crate) use cooldown::CooldownCutoff;
-pub use delete::DeleteOutcome;
 pub use field_patch::FieldPatch;
+pub(crate) use format::poster_url;
 pub use item_metadata::{
     EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle,
     PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges,
@@ -25,16 +25,14 @@ pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
     compare_recency, progress, stats_from_items,
 };
-pub(crate) use summary_ids::summaries_by_ids;
+pub(crate) use summary_queries::{CountedWatchlist, summaries_by_ids};
 pub(crate) use watched_patch::{
     SurgicalWatchedSnapshot, TimelineEdit, WatchedPatchSnapshot, WatchedRunItems,
 };
-pub use write::{SetWatched, SetWatchedOutcome};
+pub use write::{DeleteOutcome, SetWatched, SetWatchedOutcome};
 
-mod choices;
 mod cooldown;
 mod custom_ranks;
-mod delete;
 mod field_patch;
 mod item_order;
 pub mod merge;
@@ -43,7 +41,6 @@ mod remove;
 mod snapshot;
 pub(crate) mod storage;
 mod summary;
-mod summary_ids;
 mod summary_queries;
 
 pub mod addition;
@@ -63,7 +60,6 @@ pub mod discovery;
 pub mod browse;
 
 pub(crate) mod format;
-mod poster;
 mod surface;
 pub(crate) use surface::WatchlistSurface;
 
