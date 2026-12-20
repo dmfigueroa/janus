@@ -1,9 +1,7 @@
 use super::super::WatchlistItem;
 use super::super::format::{display_year, display_year_str, format_count};
 use super::Row;
-
 pub(super) const ABOVE_THE_FOLD_ROWS: usize = 15;
-
 #[derive(Clone, Copy, Debug)]
 pub(super) enum GroupingMode {
     CustomAll,
@@ -31,7 +29,6 @@ impl GroupingMode {
         }
     }
 }
-
 #[derive(Debug)]
 pub(super) struct WatchedSpan {
     pub(super) range_label: String,
@@ -54,21 +51,19 @@ impl WatchedSpan {
         let range_label =
             if first_year == last_year { first_year.to_owned() } else { format!("{first_year}\u{2013}{last_year}") };
         let mut years = Vec::new();
-        for item in items {
-            let year = item_year_str(item);
+        for year in items.iter().map(|item| item_year_str(item)) {
             if !years.contains(&year) {
                 years.push(year);
             }
         }
         let first_title = items.first().map_or("", |item| item.title.trim());
         let last_title = items.last().map_or("", |item| item.title.trim());
-        let bookends = if items.len() <= 1 || last_title.is_empty() || first_title == last_title {
-            first_title.to_owned()
-        } else if first_title.is_empty() {
-            last_title.to_owned()
-        } else {
-            format!("{first_title} \u{2192} {last_title}")
-        };
+        let bookends =
+            match (items.len() <= 1 || first_title == last_title, first_title.is_empty(), last_title.is_empty()) {
+                (true, _, _) | (_, false, true) => first_title.to_owned(),
+                (_, true, _) => last_title.to_owned(),
+                _ => format!("{first_title} \u{2192} {last_title}"),
+            };
         Some(Self {
             range_label,
             year_count: years.len(),
@@ -78,11 +73,9 @@ impl WatchedSpan {
         })
     }
 }
-
 pub(super) fn item_year_str(item: &WatchlistItem) -> &str {
     display_year_str(item.release_date.as_deref().unwrap_or(""))
 }
-
 pub(super) fn previous_chunk_ends_in_year_group<T>(
     previous: &[T],
     next_year: &str,
@@ -108,7 +101,6 @@ pub(super) fn previous_chunk_ends_in_year_group<T>(
     }
     run_start > 0 && year_of(&previous[run_start - 1]) == next_year
 }
-
 #[derive(Debug)]
 pub(super) enum ReleaseSection {
     Year(YearGroup),
@@ -159,7 +151,6 @@ impl TimelineSections {
         }
     }
 }
-
 #[derive(Debug)]
 pub(super) enum Run {
     Visible(Vec<Row>),
@@ -216,13 +207,11 @@ impl Run {
         }
     }
 }
-
 pub(super) struct ItemGroup<'a> {
     pub(super) year: String,
     pub(super) watched: bool,
     pub(super) items: Vec<&'a WatchlistItem>,
 }
-
 pub(super) fn group_items<'a>(items: &[&'a WatchlistItem], mode: GroupingMode) -> Vec<ItemGroup<'a>> {
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
@@ -236,7 +225,6 @@ pub(super) fn group_items<'a>(items: &[&'a WatchlistItem], mode: GroupingMode) -
     }
     groups
 }
-
 fn map_rows(items: &[&WatchlistItem], custom: bool, group_deferred: bool, rendered_rows: &mut usize) -> Vec<Row> {
     items
         .iter()
@@ -247,7 +235,6 @@ fn map_rows(items: &[&WatchlistItem], custom: bool, group_deferred: bool, render
         })
         .collect()
 }
-
 fn build_run(
     items: &[&WatchlistItem],
     collapsed: bool,
@@ -274,7 +261,6 @@ fn build_run(
     }
     (Run::Watched(WatchedRun { first_id, item_ids, span: span.map(Box::new), rows }), estimated)
 }
-
 pub(super) fn build_sections(
     items: &[&WatchlistItem],
     custom: bool,
@@ -341,13 +327,11 @@ pub(super) fn build_sections(
     }
     TimelineSections::Release(sections)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_item;
     use proptest::prelude::*;
-
     fn items_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
         let dates = prop_oneof![
             Just(None),
@@ -365,7 +349,6 @@ mod tests {
                 .collect()
         })
     }
-
     proptest! {
         #[test]
         fn group_items_partitions_losslessly_with_maximal_adjacent_runs(items in items_strategy(), custom in any::<bool>(), unwatched in any::<bool>()) {

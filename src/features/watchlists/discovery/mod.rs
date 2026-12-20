@@ -1,16 +1,13 @@
 mod items;
-
+use crate::features::watchlists::{WatchlistRecord, WatchlistSummary, Watchlists};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 pub(crate) use items::media_type_strings;
 pub use items::{
     ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery,
     ItemResults, ProviderIdentity,
 };
-
-use crate::features::watchlists::{WatchlistRecord, WatchlistSummary, Watchlists};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use unicode_normalization::UnicodeNormalization;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiscoveryOperation {
     List,
@@ -23,7 +20,6 @@ impl DiscoveryOperation {
         matches!(self, Self::List | Self::Search)
     }
 }
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SummaryDiscoveryRequest {
     pub query: Option<String>,
@@ -68,7 +64,6 @@ impl std::fmt::Display for DiscoveryError {
         }
     }
 }
-
 #[derive(Clone, Debug)]
 pub struct Page {
     size: usize,
@@ -96,7 +91,6 @@ impl Page {
         self.cursor.as_deref().map_or(Ok(0), |cursor| cursor_offset(cursor, binding))
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CursorBinding {
     Summaries { order_by: &'static str, order: &'static str, search: Option<String> },
@@ -125,7 +119,6 @@ impl CursorBinding {
         }
     }
 }
-
 fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
     let decoded = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| invalid("Invalid cursor."))?;
     let mut cursor: Value = serde_json::from_slice(&decoded).map_err(|_| invalid("Invalid cursor."))?;
@@ -162,7 +155,6 @@ pub(super) fn positive_id(value: Option<i64>, key: &str) -> Result<Option<i64>, 
 pub(crate) fn folded(value: &str) -> String {
     value.nfc().collect::<String>().to_lowercase()
 }
-
 impl Watchlists {
     pub async fn summaries(
         &self,
@@ -212,7 +204,6 @@ impl Watchlists {
         Ok(SummaryPage { watchlists, next_cursor })
     }
 }
-
 fn sort_key<'a>(watchlist: &'a WatchlistRecord, order_by: &str) -> Option<&'a str> {
     match order_by {
         "lastWatched" => watchlist.last_watched_at.as_deref(),
@@ -220,12 +211,10 @@ fn sort_key<'a>(watchlist: &'a WatchlistRecord, order_by: &str) -> Option<&'a st
         _ => Some(watchlist.created_at.as_str()),
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
-
     fn binding_strategy() -> impl Strategy<Value = CursorBinding> {
         let summary = (
             prop::sample::select(vec!["createdAt", "lastWatched", "lastAdded"]),

@@ -3,27 +3,23 @@ mod model;
 mod rules;
 pub mod view;
 pub(crate) mod web;
-
-pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupPreview, LineupReference, StagedLineup,
-    SystemLineup, SystemLineupKey, WatchNow,
-};
-pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
-
 use crate::database::entities::{lineup_kind::LineupKind, lineup_watchlists, lineups, watchlists};
 use crate::features::watchlists::storage::{has_unwatched_subquery, immediate};
 use crate::features::watchlists::{
     CooldownCutoff, WatchlistRank, WatchlistRecord, Watchlists, all_summaries_in, compare_recency, hydrate,
 };
 use model::RankedLineup;
+pub use model::{
+    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupPreview, LineupReference, StagedLineup,
+    SystemLineup, SystemLineupKey, WatchNow,
+};
+pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 use rules::{find_target, resolve_complete_order, valid_watchlists, validate_custom_name};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
-    sea_query::{Alias, Asterisk, CaseStatement, Condition, Expr, ExprTrait, Func, Query},
+    ActiveModelTrait, DatabaseTransaction, PaginatorTrait, QueryOrder, QuerySelect, Set, TransactionTrait, prelude::*,
+    sea_query::*,
 };
 use std::collections::{HashMap, HashSet};
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveCustomLineup {
     pub id: Option<i64>,
@@ -41,7 +37,6 @@ pub(crate) enum LineupMoveDirection {
     Up,
     Down,
 }
-
 pub(crate) enum StoredLineup {
     System { identity: lineups::Model, system_key: SystemLineupKey },
     Custom { identity: lineups::Model },
@@ -62,7 +57,6 @@ impl StoredLineup {
         }
     }
 }
-
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
     let (transaction, configured) = begin_seeded_read(&lists.0).await?;
     let mut summaries = all_summaries_in(&transaction).await?;
@@ -84,7 +78,6 @@ pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManageme
 pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
     Ok(read_lineup_management(lists).await?.lineups)
 }
-
 pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
     let (transaction, configured) = begin_seeded_read(&lists.0).await?;
     let custom_counts = custom_lineup_overview_counts(&transaction, &CooldownCutoff::current()).await?;
@@ -100,7 +93,6 @@ pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverv
         })
         .collect())
 }
-
 pub async fn read_lineup(lists: &Watchlists, reference: LineupReference) -> Result<Option<Lineup>, DbErr> {
     if let LineupReference::Custom(id) = reference {
         return read_custom_lineup(lists, id, false).await.map(|lineup| lineup.map(Lineup::Custom));
@@ -121,7 +113,6 @@ pub async fn read_lineup(lists: &Watchlists, reference: LineupReference) -> Resu
     let by_id: HashMap<_, _> = summaries.iter().map(|summary| (summary.watchlist.id, summary)).collect();
     Ok(Some(ranked.into_lineup(&by_id)))
 }
-
 pub(crate) async fn read_custom_lineup_eligible(lists: &Watchlists, id: i64) -> Result<Option<CustomLineup>, DbErr> {
     read_custom_lineup(lists, id, true).await
 }
@@ -147,7 +138,6 @@ pub(crate) async fn read_custom_lineup_edit_state(
     transaction.commit().await?;
     Ok(Some((identity, member_ids)))
 }
-
 async fn read_custom_lineup(lists: &Watchlists, id: i64, eligible_only: bool) -> Result<Option<CustomLineup>, DbErr> {
     if id <= 0 {
         return Ok(None);
@@ -185,7 +175,6 @@ async fn read_custom_lineup(lists: &Watchlists, id: i64, eligible_only: bool) ->
     };
     Ok(Some(CustomLineup { identity, configured_watchlists, eligible_watchlists }))
 }
-
 async fn with_seeded_lineups<T>(
     lists: &Watchlists,
     operation: impl AsyncFnOnce(&DatabaseTransaction, Vec<StoredLineup>) -> Result<T, LineupError>,
@@ -212,7 +201,6 @@ async fn with_seeded_lineups<T>(
         Err(error) => Err(error),
     }
 }
-
 pub async fn create_custom_lineup(lists: &Watchlists, name: &str) -> Result<i64, LineupError> {
     save_custom_lineup(lists, SaveCustomLineup { id: None, name: name.to_owned(), watchlist_ids: Vec::new() }).await
 }
@@ -335,7 +323,6 @@ pub(crate) async fn move_lineup(
     })
     .await
 }
-
 fn has_all_system_lineups(configured: &[StoredLineup]) -> bool {
     configured.iter().filter(|entry| entry.is_system()).count() == SystemLineupKey::ALL.len()
 }

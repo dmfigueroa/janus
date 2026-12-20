@@ -1,10 +1,4 @@
 mod mutations;
-
-pub use mutations::{
-    create, delete_watchlist_form, delete_watchlist_submit, edit_item, edit_item_form, poster_preview,
-    set_item_watched, update,
-};
-
 use super::browse::{BrowseCard, BrowseFilters, BrowseLoadError, BrowseView};
 use super::dialog::WatchlistForm;
 use super::reorder::{Reorder, ReorderFailure, ReorderOutcome, ReorderPosition};
@@ -14,24 +8,25 @@ use super::{ConditionalSnapshot, RemovalLabels, WatchlistRecord, WatchlistSurfac
 use crate::http::{FormOrJson, Representation, ResponseFormat, not_modified_with_vary, tpl, with_html_etag};
 use askama::Template;
 use axum::{
-    extract::{Path, Query, State},
+    extract::*,
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    response::*,
+};
+pub use mutations::{
+    create, delete_watchlist_form, delete_watchlist_submit, edit_item, edit_item_form, poster_preview,
+    set_item_watched, update,
 };
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-
 const INDEX_COOKIE: &str = "janus_watchlist_view=index; Path=/; Max-Age=31536000; SameSite=Lax";
 const REEL_COOKIE: &str = "janus_watchlist_view=reel; Path=/; Max-Age=31536000; SameSite=Lax";
-
 tpl!(ListPage<'a>, "watchlists.html", view: &'a BrowseView, form: &'a WatchlistForm, nav: crate::features::PrimaryNav);
 tpl!(BrowseFragment<'a>, "watchlist-browse.html", view: &'a BrowseView);
 tpl!(BrowseChunkFragment<'a>, "watchlist-browse-chunk.html", view: &'a BrowseView, loaded_count: usize);
 tpl!(SectionCardsTemplate, "watchlist-section-cards.html", cards: Vec<BrowseCard>);
 tpl!(CardMenuTemplate, "watchlist-card-menu.html", card: CardMenuView);
 tpl!(ItemMenuTemplate, "timeline-item-menu.html", item: ItemMenuView);
-
 #[derive(Deserialize)]
 pub struct Filters {
     #[serde(default)]
@@ -54,13 +49,11 @@ impl Filters {
         filters
     }
 }
-
 pub(super) type Failure = (StatusCode, &'static str);
 pub(super) fn failure(error: impl std::fmt::Display) -> Failure {
     eprintln!("Watchlist read failed: {error}");
     (StatusCode::INTERNAL_SERVER_ERROR, "Unable to load watchlist. Please try again.")
 }
-
 pub(super) async fn load_timeline(
     lists: &Watchlists,
     id: i64,
@@ -78,14 +71,12 @@ pub(super) async fn load_timeline(
     .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     Ok(TimelineView::with_expanded(&snapshot, &filters, expanded))
 }
-
 pub(crate) fn parse_loaded(raw: Option<&str>) -> Option<usize> {
     raw.and_then(|value| value.trim().parse().ok())
 }
 pub(crate) fn render_browse(view: &BrowseView) -> Result<String, askama::Error> {
     BrowseFragment { view }.render()
 }
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ListFilters {
@@ -96,7 +87,6 @@ pub struct ListFilters {
     pub(crate) append: bool,
     pub(crate) loaded: Option<String>,
 }
-
 pub async fn list(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -130,7 +120,6 @@ pub async fn list(
         })
         .await
 }
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReorderRequest {
@@ -139,7 +128,6 @@ pub struct ReorderRequest {
     position: String,
     focus: Option<i64>,
 }
-
 pub async fn reorder(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
@@ -153,24 +141,21 @@ pub async fn reorder(
     let moved_item_id = req.moved_item_id;
     let outcome = if req.moved_item_id == req.reference_item_id {
         Err((ReorderFailure::InvalidReorder.code(), ReorderFailure::InvalidReorder.message()))
-    } else {
-        match req.position.as_str() {
-            "before" | "after" => {
-                let position = if req.position == "before" { ReorderPosition::Before } else { ReorderPosition::After };
-                match lists
-                    .reorder(id, Reorder { moved_item_id, reference_item_id: req.reference_item_id, position })
-                    .await
-                {
-                    Ok(ReorderOutcome::Reordered) => Ok(()),
-                    Ok(ReorderOutcome::Rejected(failure)) => Err((failure.code(), failure.message())),
-                    Err(error) => {
-                        eprintln!("Reorder failed for watchlist {id}: {error}");
-                        Err(("internal_error", "Unable to reorder watchlist items."))
-                    }
-                }
+    } else if let Some(position) = match req.position.as_str() {
+        "before" => Some(ReorderPosition::Before),
+        "after" => Some(ReorderPosition::After),
+        _ => None,
+    } {
+        match lists.reorder(id, Reorder { moved_item_id, reference_item_id: req.reference_item_id, position }).await {
+            Ok(ReorderOutcome::Reordered) => Ok(()),
+            Ok(ReorderOutcome::Rejected(failure)) => Err((failure.code(), failure.message())),
+            Err(error) => {
+                eprintln!("Reorder failed for watchlist {id}: {error}");
+                Err(("internal_error", "Unable to reorder watchlist items."))
             }
-            _ => Err(("validation_error", "Invalid position")),
         }
+    } else {
+        Err(("validation_error", "Invalid position"))
     };
     let (body, message) = match outcome {
         Ok(()) => (json!({ "success": true }), "Order saved."),
@@ -186,7 +171,6 @@ pub async fn reorder(
         })
         .await
 }
-
 fn resolve_mode(explicit: Option<TimelineMode>, headers: &HeaderMap) -> TimelineMode {
     explicit
         .or_else(|| {
@@ -205,7 +189,6 @@ fn resolve_mode(explicit: Option<TimelineMode>, headers: &HeaderMap) -> Timeline
 fn cookie_vary_html(html: String) -> Response {
     ([(header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response()
 }
-
 pub async fn detail(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
@@ -247,7 +230,6 @@ pub async fn detail(
         }
     }
 }
-
 pub async fn select_focus(
     State(lists): State<Watchlists>,
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
@@ -270,7 +252,6 @@ pub async fn select_focus(
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     TimelineView::render_focus_snapshot(&snapshot, &filters, previous_focus).map(Html).map_err(failure)
 }
-
 #[derive(Deserialize)]
 pub struct ViewSwitchFields {
     view: TimelineMode,
@@ -280,7 +261,6 @@ pub struct ViewSwitchFields {
     unwatched: bool,
     focus: Option<i64>,
 }
-
 pub async fn set_view(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
@@ -293,7 +273,6 @@ pub async fn set_view(
     let cookie = HeaderValue::from_static(if fields.view == TimelineMode::Index { INDEX_COOKIE } else { REEL_COOKIE });
     Ok(([(header::SET_COOKIE, cookie), (header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response())
 }
-
 pub async fn section_cards(
     State(lists): State<Watchlists>,
     Path(section): Path<String>,
@@ -304,7 +283,6 @@ pub async fn section_cards(
         .ok_or((StatusCode::NOT_FOUND, "Watchlist section not found"))?;
     SectionCardsTemplate { cards }.render().map(Html).map_err(failure)
 }
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CardMenuQuery {
@@ -325,7 +303,6 @@ struct CardMenuView {
     can_skip: bool,
     paused: bool,
 }
-
 pub async fn card_menu(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
@@ -351,7 +328,6 @@ pub async fn card_menu(
     };
     CardMenuTemplate { card }.render().map(Html).map_err(failure)
 }
-
 #[derive(Deserialize)]
 pub struct ItemMenuQuery {
     #[serde(default)]
@@ -369,7 +345,6 @@ struct ItemMenuView {
     remove: RemovalLabels,
     move_parent: &'static str,
 }
-
 pub async fn item_menu(
     State(lists): State<Watchlists>,
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
@@ -392,7 +367,6 @@ pub async fn item_menu(
     };
     ItemMenuTemplate { item }.render().map(Html).map_err(failure)
 }
-
 pub async fn item_details(
     State(lists): State<Watchlists>,
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
@@ -404,7 +378,6 @@ pub async fn item_details(
         .ok_or((StatusCode::NOT_FOUND, "Watchlist item not found"))?;
     TimelineView::render_item_details(&stored).map(Html).map_err(failure)
 }
-
 #[derive(Deserialize)]
 pub struct WatchedRunQuery {
     start: i64,
@@ -412,7 +385,6 @@ pub struct WatchedRunQuery {
     query: String,
     view: Option<TimelineMode>,
 }
-
 pub async fn watched_run(
     State(lists): State<Watchlists>,
     Path(watchlist_id): Path<i64>,
@@ -429,7 +401,6 @@ pub async fn watched_run(
         .ok_or((StatusCode::NOT_FOUND, "Watched run not found"))?;
     Ok(cookie_vary_html(html))
 }
-
 fn detail_etag(
     render_version: &str,
     record: &WatchlistRecord,
@@ -460,12 +431,10 @@ fn detail_etag(
     ]);
     format!("\"{:x}\"", Sha256::digest(payload.to_string().as_bytes()))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
-
     #[test]
     fn detail_etag_changes_when_render_version_changes() {
         let mut watchlist = test_record(41, "Sample");

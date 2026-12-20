@@ -1,6 +1,5 @@
 const ARROW_OFFSETS = { ArrowUp: -1, ArrowDown: 1 };
 const LINEUP_REORDER_PHASE = { idle: "idle", grabbed: "grabbed", saving: "saving" };
-
 function dispatchReorder(source, values, signal) {
   source.setAttribute("hx-vals", JSON.stringify(values));
   return new Promise((resolve) => {
@@ -15,24 +14,6 @@ function dispatchReorder(source, values, signal) {
     source.dispatchEvent(new CustomEvent("reorder", { bubbles: true }));
   });
 }
-
-function createSortable(list, onDrop) {
-  if (!list || typeof window.Sortable !== "function") return null;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  return window.Sortable.create(list, {
-    animation: reduced ? 0 : 150,
-    easing: "cubic-bezier(0.23, 1, 0.32, 1)",
-    handle: ".lineup-drag-handle",
-    draggable: "li[data-lineup-ref]",
-    delay: 180,
-    delayOnTouchOnly: true,
-    touchStartThreshold: 5,
-    onEnd: ({ oldIndex, newIndex, item }) => {
-      if (oldIndex !== newIndex && newIndex != null) onDrop(item);
-    },
-  });
-}
-
 class LineupReorder extends HTMLElement {
   #events = null;
   #phase = LINEUP_REORDER_PHASE.idle;
@@ -40,7 +21,6 @@ class LineupReorder extends HTMLElement {
   #grabbed = null;
   #grabOrigin = [];
   #pendingFocusKey = null;
-
   connectedCallback() {
     this.#events = new AbortController();
     const { signal } = this.#events;
@@ -58,12 +38,23 @@ class LineupReorder extends HTMLElement {
   }
   initSortable() {
     this.#sortable?.destroy();
-    this.#sortable = createSortable(this.querySelector("#lineups-list"), (item) => this.saveOrder(item));
+    const list = this.querySelector("#lineups-list");
+    if (!list || typeof window.Sortable !== "function") return void (this.#sortable = null);
+    this.#sortable = window.Sortable.create(list, {
+      animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 150,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+      handle: ".lineup-drag-handle",
+      draggable: "li[data-lineup-ref]",
+      delay: 180,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 5,
+      onEnd: ({ oldIndex, newIndex, item }) => oldIndex !== newIndex && newIndex != null && this.saveOrder(item),
+    });
   }
   handleAfterSwap({ detail }) {
     const target = detail?.target;
-    if (!(target instanceof Element)) return;
-    if (target !== this && target.id !== "lineups-list" && !this.contains(target)) return;
+    if (!(target instanceof Element) || (target !== this && target.id !== "lineups-list" && !this.contains(target)))
+      return;
     this.initSortable();
     this.restoreFocus();
   }
@@ -71,24 +62,22 @@ class LineupReorder extends HTMLElement {
     if (this.#phase === LINEUP_REORDER_PHASE.saving || !(event.target instanceof Element)) return;
     const handle = event.target.closest("[data-lineup-drag-handle]");
     const item = handle?.closest("li[data-lineup-ref]");
-    if (handle && item) this.dispatchHandleKey(event, item, handle);
-  }
-  dispatchHandleKey(event, item, handle) {
-    const arrowOffset = ARROW_OFFSETS[event.key];
-    if (event.altKey && arrowOffset) {
+    if (!handle || !item) return;
+    const offset = ARROW_OFFSETS[event.key];
+    if (event.altKey && offset) {
       event.preventDefault();
-      this.stepItem(item, arrowOffset, true);
+      this.stepItem(item, offset, true);
     } else if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
       this.toggleGrab(item, handle);
     } else if (this.#grabbed === item) {
-      this.handleGrabbedKey(event, item, handle, arrowOffset);
+      this.handleGrabbedKey(event, item, handle, offset);
     }
   }
-  handleGrabbedKey(event, item, handle, arrowOffset) {
-    if (arrowOffset) {
+  handleGrabbedKey(event, item, handle, offset) {
+    if (offset) {
       event.preventDefault();
-      return this.stepItem(item, arrowOffset, false);
+      return this.stepItem(item, offset, false);
     }
     if (event.key !== "Escape") return;
     event.preventDefault();
@@ -146,14 +135,11 @@ class LineupReorder extends HTMLElement {
     if (!this.#pendingFocusKey) return;
     const key = this.#pendingFocusKey;
     this.#pendingFocusKey = null;
-    this.querySelector(`li[data-lineup-key="${key}"] [data-lineup-drag-handle]`)?.focus({
-      preventScroll: true,
-    });
+    this.querySelector(`li[data-lineup-key="${key}"] [data-lineup-drag-handle]`)?.focus({ preventScroll: true });
   }
   announce(message) {
     const el = document.getElementById("lineup-reorder-status");
     if (el) el.textContent = message;
   }
 }
-
 if (!customElements.get("lineup-reorder")) customElements.define("lineup-reorder", LineupReorder);

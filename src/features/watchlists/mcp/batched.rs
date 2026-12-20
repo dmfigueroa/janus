@@ -1,23 +1,12 @@
-use super::{McpCallError, common::*};
+use super::*;
 use crate::features::watchlists::{
-    DeleteOutcome, FieldPatch, SkipOutcome, Watchlists,
-    item_metadata::{
-        EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemTitle, ParentTitle, PosterPath, ReleaseDate, RuntimeMinutes,
-        SeasonNumber, VoteAverage, WatchlistItemChanges, edit_watchlist_item_in,
-    },
-    lifecycle::skip_watchlist_in,
-    reorder::{Reorder, ReorderOutcome, ReorderPosition, reorder_in},
-    write::{
-        NewWatchlist, SetWatched, SetWatchedOutcome, UpdateOutcome, WatchlistChanges, create_watchlist_in,
-        delete_watchlist_in, set_watched_in, update_watchlist_in,
-    },
+    DeleteOutcome, SkipOutcome, Watchlists, item_metadata::*, lifecycle::skip_watchlist_in, reorder::*, write::*,
 };
 use rmcp::model::Tool;
 use sea_orm::ConnectionTrait;
 use serde::Serialize;
 use serde_json::{Map, Number, Value, json};
-use std::{collections::HashSet, sync::LazyLock};
-
+use std::collections::HashSet;
 #[derive(Clone, Copy)]
 enum BatchTool {
     Create,
@@ -47,21 +36,7 @@ impl BatchTool {
         }
     }
 }
-
-pub struct Contract {
-    pub name: &'static str,
-    pub tool: Tool,
-    pub accepted: &'static [&'static str],
-    kind: BatchTool,
-}
-static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(build_contracts);
-pub fn contract(name: &str) -> Option<&'static Contract> {
-    CONTRACTS.iter().find(|contract| contract.name == name)
-}
-pub fn contracts() -> &'static [Contract] {
-    &CONTRACTS
-}
-
+contract_registry!(kind: BatchTool);
 fn build_contracts() -> Vec<Contract> {
     let order = enm(&["release", "custom"]);
     let write_out = batch_out(&[
@@ -120,7 +95,6 @@ fn build_contracts() -> Vec<Contract> {
         name, tool: build_tool(name, title, description, input, out, annotations), accepted, kind,
     }).collect()
 }
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedWatchlist {
@@ -129,7 +103,6 @@ pub struct CreatedWatchlist {
     pub description: Option<String>,
     pub item_order_mode: &'static str,
 }
-
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchEntry {
@@ -147,6 +120,11 @@ pub struct BatchEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     watchlist: Option<Box<CreatedWatchlist>>,
 }
+macro_rules! entry_setters {
+    ($($method:ident => $field:ident),+ $(,)?) => {
+        $(pub fn $method(mut self, value: impl Into<Option<i64>>) -> Self { self.$field = value.into(); self })+
+    };
+}
 impl BatchEntry {
     pub fn done(code: &'static str, message: impl Into<String>) -> Self {
         Self { success: true, code, message: message.into(), ..Self::default() }
@@ -157,39 +135,31 @@ impl BatchEntry {
     pub fn is_success(&self) -> bool {
         self.success
     }
-    pub fn with_watchlist_id(self, watchlist_id: impl Into<Option<i64>>) -> Self {
-        self.with_raw_watchlist_id(watchlist_id.into().map(Number::from))
-    }
-    fn with_raw_watchlist_id(mut self, watchlist_id: Option<Number>) -> Self {
-        self.watchlist_id = watchlist_id;
-        self
-    }
-    pub fn with_watchlist_item_id(mut self, value: impl Into<Option<i64>>) -> Self {
-        self.watchlist_item_id = value.into();
-        self
-    }
-    pub fn with_moved_item_id(mut self, value: impl Into<Option<i64>>) -> Self {
-        self.moved_item_id = value.into();
-        self
-    }
-    pub fn with_reference_item_id(mut self, value: impl Into<Option<i64>>) -> Self {
-        self.reference_item_id = value.into();
+    pub fn with_watchlist_id(mut self, id: impl Into<Option<i64>>) -> Self {
+        self.watchlist_id = id.into().map(Number::from);
         self
     }
     pub fn with_watchlist(mut self, watchlist: CreatedWatchlist) -> Self {
         self.watchlist = Some(Box::new(watchlist));
         self
     }
+    entry_setters!(with_watchlist_item_id => watchlist_item_id, with_moved_item_id => moved_item_id, with_reference_item_id => reference_item_id);
 }
-
 pub fn render(entries: Vec<BatchEntry>) -> Value {
-    let results = entries.into_iter().enumerate().map(|(index, outcome)| IndexedResult { index, outcome }).collect();
-    serde_json::to_value(BatchEnvelope { results }).expect("batch response serializes")
+    let results: Vec<Value> = entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, outcome)| {
+            let mut row = serde_json::to_value(outcome).expect("batch entry serializes");
+            row["index"] = json!(index);
+            row
+        })
+        .collect();
+    json!({ "results": results })
 }
 pub fn internal_error() -> BatchEntry {
     BatchEntry::failed("internal_error", INTERNAL_ERROR_MESSAGE)
 }
-
 enum Attempt {
     Create(NewWatchlist),
     Update(WatchlistChanges),
@@ -199,21 +169,17 @@ enum Attempt {
     Skip(i64),
     Delete(i64),
 }
-
 pub(super) async fn call(
     lists: &Watchlists,
     contract: &Contract,
     mut arguments: Map<String, Value>,
-) -> Result<Value, McpCallError> {
+) -> Result<Value, String> {
     arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
     let (key, empty_message) = contract.kind.entries();
     let entries = non_empty_array(&arguments, key, empty_message)?;
     let attempts = entries
         .iter()
-        .map(|entry| {
-            parse_one(contract.kind, entry)
-                .map_err(|ShapeError| McpCallError::InvalidRequest(contract.kind.invalid_message().into()))
-        })
+        .map(|entry| parse_one(contract.kind, entry).map_err(|ShapeError| contract.kind.invalid_message().to_string()))
         .collect::<Result<Vec<_>, _>>()?;
     let results = run_transactional_batch(
         lists,
@@ -230,7 +196,6 @@ pub(super) async fn call(
     .await;
     Ok(render(results))
 }
-
 fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
     match kind {
         BatchTool::Create => {
@@ -268,12 +233,12 @@ fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntr
                 Some(value) if value.trim().is_empty() => return Ok(invalid("Name is required")),
                 Some(value) => Some(value.trim().to_owned()),
             };
-            let description = match description {
-                FieldPatch::Keep => FieldPatch::Keep,
-                FieldPatch::Clear => FieldPatch::Clear,
-                FieldPatch::Replace(text) => FieldPatch::Replace(text.to_owned()),
-            };
-            Ok(Ok(Attempt::Update(WatchlistChanges { watchlist_id, name, description, item_order_mode })))
+            Ok(Ok(Attempt::Update(WatchlistChanges {
+                watchlist_id,
+                name,
+                description: description.map(str::to_owned),
+                item_order_mode,
+            })))
         }
         BatchTool::Reorder => {
             let object = entry.as_object().ok_or(ShapeError)?;
@@ -329,13 +294,13 @@ fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntr
         BatchTool::Skip => entry.as_i64().filter(|id| *id > 0).map(|id| Ok(Attempt::Skip(id))).ok_or(ShapeError),
         BatchTool::Delete => Ok(match zod_positive_int(entry) {
             Ok(watchlist_id) => Ok(Attempt::Delete(watchlist_id)),
-            Err(message) => {
-                Err(BatchEntry::failed("validation_error", message).with_raw_watchlist_id(entry.as_number().cloned()))
-            }
+            Err(message) => Err(BatchEntry {
+                watchlist_id: entry.as_number().cloned(),
+                ..BatchEntry::failed("validation_error", message)
+            }),
         }),
     }
 }
-
 fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
     let object = entry.as_object().ok_or(ShapeError)?;
     let (watchlist_field, item_field) =
@@ -345,12 +310,16 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
     let authors = field_patch(object, "authors", |value| {
         value.as_array()?.iter().map(|item| item.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>()
     })?;
-    let season = field_patch(object, "season", Value::as_i64)?;
-    let episode = field_patch(object, "episode", Value::as_str)?;
-    let release_date = field_patch(object, "releaseDate", Value::as_str)?;
-    let runtime = field_patch(object, "runtime", Value::as_i64)?;
-    let vote_average = field_patch(object, "voteAverage", Value::as_f64)?;
-    let poster_path = field_patch(object, "posterImage", Value::as_str)?;
+    let (season, episode, release_date) = (
+        field_patch(object, "season", Value::as_i64)?,
+        field_patch(object, "episode", Value::as_str)?,
+        field_patch(object, "releaseDate", Value::as_str)?,
+    );
+    let (runtime, vote_average, poster_path) = (
+        field_patch(object, "runtime", Value::as_i64)?,
+        field_patch(object, "voteAverage", Value::as_f64)?,
+        field_patch(object, "posterImage", Value::as_str)?,
+    );
     let invalid = |message| {
         Err(BatchEntry::failed("validation_error", message)
             .with_watchlist_id(watchlist_field.required().ok())
@@ -381,12 +350,10 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
         Err(error) => invalid(error.message()),
     })
 }
-
 fn log_internal(context: &str, index: usize, error: impl std::fmt::Display) -> BatchEntry {
     eprintln!("MCP {context} failed for batch entry {index}: {error}");
     internal_error()
 }
-
 async fn run_attempt<C: ConnectionTrait>(
     connection: &C,
     attempt: Attempt,

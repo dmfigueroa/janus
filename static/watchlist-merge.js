@@ -1,27 +1,20 @@
 const MERGE_PHASE = { browsing: "browsing", selecting: "selecting" };
-const elementOf = (target) => (target instanceof Element ? target : null);
-
 function moveRow(button) {
   const row = button.closest("[data-merge-row]");
   const list = row?.parentElement;
-  if (!row || !list) return;
   const up = button.dataset.mergeMove === "up";
-  const sibling = up ? row.previousElementSibling : row.nextElementSibling;
-  if (!sibling) return;
+  const sibling = up ? row?.previousElementSibling : row?.nextElementSibling;
+  if (!list || !sibling) return;
   list.insertBefore(up ? row : sibling, up ? sibling : row);
   const rows = [...list.querySelectorAll("[data-merge-row]")];
   rows.forEach((entry, index) => {
-    const upBtn = entry.querySelector("[data-merge-move='up']");
-    const downBtn = entry.querySelector("[data-merge-move='down']");
-    if (upBtn) upBtn.disabled = index === 0;
-    if (downBtn) downBtn.disabled = index === rows.length - 1;
+    entry.querySelector("[data-merge-move='up']").disabled = index === 0;
+    entry.querySelector("[data-merge-move='down']").disabled = index === rows.length - 1;
   });
 }
-
 class WatchlistMerge extends HTMLElement {
   #phase = MERGE_PHASE.browsing;
   selectedIds = [];
-
   connectedCallback() {
     this.events = new AbortController();
     const { signal } = this.events;
@@ -35,21 +28,25 @@ class WatchlistMerge extends HTMLElement {
     this.events?.abort();
   }
   onClick = ({ target }) => {
-    const el = elementOf(target);
-    if (!el) return;
-    const move = el.closest("[data-merge-move]");
-    if (move) return moveRow(move);
-    if (el.closest("[data-merge-enter]")) return this.enter();
-    if (el.closest("[data-merge-cancel]")) return this.exit();
-    if (el.closest("[data-merge-open]")) this.open();
+    if (!(target instanceof Element)) return;
+    const move = target.closest("[data-merge-move]");
+    if (move) moveRow(move);
+    else if (target.closest("[data-merge-enter]")) this.enter();
+    else if (target.closest("[data-merge-cancel]")) this.exit();
+    else if (target.closest("[data-merge-open]")) this.open();
   };
   onChange = ({ target }) => {
-    const box = elementOf(target)?.closest(".merge-toggle-input");
-    if (box instanceof HTMLInputElement) this.toggle(box);
+    const box = target instanceof Element ? target.closest(".merge-toggle-input") : null;
+    if (box instanceof HTMLInputElement && this.#phase === MERGE_PHASE.selecting) {
+      const id = box.value;
+      this.selectedIds = box.checked
+        ? [...new Set([...this.selectedIds, id])]
+        : this.selectedIds.filter((selected) => selected !== id);
+      this.renderCount();
+    }
   };
   onAfterSwap = ({ detail }) => {
-    const target = detail?.target;
-    if (target?.id === "watchlist-browse" || target?.closest?.("#watchlist-browse")) {
+    if (detail?.target?.id === "watchlist-browse" || detail?.target?.closest?.("#watchlist-browse")) {
       this.querySelectorAll(".merge-toggle-input").forEach((box) => {
         box.checked = this.selectedIds.includes(box.value);
       });
@@ -65,16 +62,9 @@ class WatchlistMerge extends HTMLElement {
     this.#phase = MERGE_PHASE.browsing;
     this.selectedIds = [];
     this.removeAttribute("data-selecting");
-    for (const box of this.querySelectorAll(".merge-toggle-input")) box.checked = false;
+    this.querySelectorAll(".merge-toggle-input").forEach((box) => (box.checked = false));
     const title = this.querySelector("[data-merge-title]");
     if (title) title.textContent = "My Lists";
-  }
-  toggle(box) {
-    if (this.#phase !== MERGE_PHASE.selecting) return;
-    const id = box.value;
-    if (box.checked && !this.selectedIds.includes(id)) this.selectedIds.push(id);
-    if (!box.checked) this.selectedIds = this.selectedIds.filter((selected) => selected !== id);
-    this.renderCount();
   }
   renderCount() {
     const title = this.querySelector("[data-merge-title]");
@@ -83,16 +73,14 @@ class WatchlistMerge extends HTMLElement {
     if (merge) merge.disabled = this.selectedIds.length < 2;
   }
   open() {
-    if (this.#phase !== MERGE_PHASE.selecting || this.selectedIds.length < 2) return;
     const loader = document.getElementById("watchlist-merge-loader");
-    if (!loader) return;
+    if (this.#phase !== MERGE_PHASE.selecting || this.selectedIds.length < 2 || !loader) return;
     loader.replaceChildren(
-      ...this.selectedIds.map((id) =>
-        Object.assign(document.createElement("input"), { type: "hidden", name: "ids", value: id }),
+      ...this.selectedIds.map((value) =>
+        Object.assign(document.createElement("input"), { type: "hidden", name: "ids", value }),
       ),
     );
     loader.requestSubmit();
   }
 }
-
 customElements.define("watchlist-merge", WatchlistMerge);

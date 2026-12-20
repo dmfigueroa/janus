@@ -1,20 +1,31 @@
 //! Feature-owned watchlist detail timeline presentation.
-
 mod fragments;
 mod runs;
-
 pub(super) const INITIAL_ROWS: usize = 25;
-pub(super) use fragments::slice_window;
-
 use super::dialog::WatchlistForm;
-use super::format::{
-    display_year, format_authors, format_count, format_release_date, format_runtime, format_timestamp_date,
-};
+use super::format::*;
 use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary};
 use askama::Template;
+pub(super) use fragments::slice_window;
 use runs::{ReleaseSection, Run, TimelineSections};
 use serde::Deserialize;
-
+macro_rules! progress_helpers {
+    () => {
+        pub fn watched_label(&self) -> String {
+            format_count(self.watched)
+        }
+        pub fn total_label(&self) -> String {
+            format_count(self.total)
+        }
+        pub fn complete(&self) -> bool {
+            self.total > 0 && self.watched == self.total
+        }
+        pub fn progress_ratio(&self) -> String {
+            progress_ratio(self.progress)
+        }
+    };
+}
+pub(super) use progress_helpers;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TimelineMode {
@@ -24,10 +35,7 @@ pub enum TimelineMode {
 }
 impl TimelineMode {
     pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Index => "index",
-            Self::Reel => "reel",
-        }
+        if self.is_reel() { "reel" } else { "index" }
     }
     pub const fn is_reel(self) -> bool {
         matches!(self, Self::Reel)
@@ -40,7 +48,6 @@ impl TimelineMode {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimelineFilters {
     pub query: String,
@@ -61,7 +68,6 @@ impl Default for TimelineFilters {
         Self::new("", true)
     }
 }
-
 #[derive(Clone, Debug)]
 pub(super) struct Row {
     pub(super) id: i64,
@@ -93,20 +99,16 @@ impl Row {
         !self.watched && next_row.is_some_and(|next| next.id == self.id)
     }
     pub(super) fn article_classes(&self, reel: bool, next_row: &Option<&Self>) -> String {
-        let mut classes = Vec::with_capacity(4);
-        if self.watched {
-            classes.push("is-watched");
-        }
-        if self.is_up_next(next_row) {
-            classes.push("is-up-next");
-        }
-        if reel && self.media != "episode" && !self.poster.is_empty() {
-            classes.push("has-poster");
-        }
-        if self.deferred {
-            classes.push("is-deferred");
-        }
-        classes.join(" ")
+        [
+            self.watched.then_some("is-watched"),
+            self.is_up_next(next_row).then_some("is-up-next"),
+            (reel && self.media != "episode" && !self.poster.is_empty()).then_some("has-poster"),
+            self.deferred.then_some("is-deferred"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
     }
     pub(super) fn from_item(item: &WatchlistItem, custom_order: bool, deferred: bool) -> Self {
         let raw_date = item.release_date.as_deref().unwrap_or("");
@@ -150,11 +152,9 @@ impl Row {
         }
     }
 }
-
 fn poster(path: &str) -> String {
     super::poster_url(path, "https://image.tmdb.org/t/p/w200/")
 }
-
 #[derive(Debug)]
 pub struct TimelineView {
     id: i64,
@@ -177,20 +177,8 @@ pub struct TimelineView {
     paused: bool,
     form: WatchlistForm,
 }
-
 impl TimelineView {
-    pub fn watched_label(&self) -> String {
-        format_count(self.watched)
-    }
-    pub fn total_label(&self) -> String {
-        format_count(self.total)
-    }
-    pub fn complete(&self) -> bool {
-        self.total > 0 && self.watched == self.total
-    }
-    pub fn progress_ratio(&self) -> String {
-        progress_ratio(self.progress)
-    }
+    progress_helpers!();
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
         Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
@@ -209,8 +197,7 @@ impl TimelineView {
         after: Option<i64>,
     ) -> Self {
         let (list, stats) = (&summary.watchlist, &summary.stats);
-        let query = filters.normalized_query();
-        let custom = list.item_order_mode == ItemOrderMode::Custom;
+        let (query, custom) = (filters.normalized_query(), list.item_order_mode == ItemOrderMode::Custom);
         let description = list.description.clone().unwrap_or_default();
         let description_expandable = description.chars().count() > 220 || description.lines().count() > 3;
         let filtered: Vec<&WatchlistItem> = items.iter().filter(|item| item.matches_text(&query)).collect();
@@ -219,7 +206,6 @@ impl TimelineView {
         if let Some(focused_id) = focus {
             eager_ids.push(focused_id);
         }
-        let shared_episode_parent = shared_episode_parent(&filtered);
         let default_focus = filtered
             .iter()
             .find(|item| !item.is_watched)
@@ -242,7 +228,7 @@ impl TimelineView {
             next_after: chunk.next_after,
             continues_year: chunk.continues_year,
             sections: runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
-            shared_episode_parent,
+            shared_episode_parent: shared_episode_parent(&filtered),
             focus,
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
@@ -308,7 +294,6 @@ impl TimelineView {
         .render()
     }
 }
-
 fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
     let parent = items.get(1)?.parent_title.as_deref().unwrap_or("");
     (!parent.is_empty()
@@ -324,7 +309,6 @@ fn progress_ratio(progress: u64) -> String {
 fn focus_query(focus: Option<i64>) -> String {
     focus.map(|id| format!("&focus={id}")).unwrap_or_default()
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct DetailField {
     label: &'static str,
@@ -336,7 +320,6 @@ struct ItemDetailsView {
     poster: String,
     details: Vec<DetailField>,
 }
-
 fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {
     use MediaType::*;
     let (type_label, parent_label, release_label) = match item.media_type {
@@ -406,7 +389,6 @@ fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {
     }
     fields
 }
-
 crate::http::tpl!(Page<'a>, "watchlist.html", view: &'a TimelineView, form: &'a WatchlistForm, message: &'a str, nav: crate::features::PrimaryNav, progress_oob: bool);
 crate::http::tpl!(Fragment<'a>, "watchlist-queue-fragment.html", view: &'a TimelineView, message: &'a str, progress_oob: bool);
 crate::http::tpl!(ViewSwitchFragment<'a>, "watchlist-view-switch.html", view: &'a TimelineView, message: &'a str, progress_oob: bool);

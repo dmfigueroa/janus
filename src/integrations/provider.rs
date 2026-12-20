@@ -1,5 +1,4 @@
 //! Shared provider transport, retry policy, fixtures, and parsing helpers.
-
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
@@ -8,9 +7,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderFailure {
     NotConfigured,
@@ -25,15 +22,12 @@ impl std::fmt::Display for ProviderFailure {
     }
 }
 impl std::error::Error for ProviderFailure {}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Attempt {
     Transient,
     Permanent,
 }
-
 const RETRY_STATUS: &[u16] = &[408, 429, 500, 502, 503, 504];
-
 pub async fn with_retries<T, F, Fut>(mut attempt_fn: F) -> Result<T, ProviderFailure>
 where
     F: FnMut() -> Fut,
@@ -52,7 +46,6 @@ where
     }
     Err(ProviderFailure::Unavailable)
 }
-
 pub fn encode_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -64,13 +57,11 @@ pub fn encode_component(value: &str) -> String {
     }
     encoded
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Auth {
     Bearer,
     Query(&'static str),
 }
-
 #[derive(Clone)]
 pub struct LiveTransport {
     client: reqwest::Client,
@@ -124,7 +115,6 @@ impl Default for LiveTransport {
         Self::bearer()
     }
 }
-
 pub trait JsonTransport: Send + Sync {
     fn get_json<'a>(&'a self, url: &'a str, api_key: &'a str) -> BoxFuture<'a, Result<Value, ProviderFailure>>;
 }
@@ -133,7 +123,6 @@ impl JsonTransport for LiveTransport {
         Box::pin(with_retries(|| self.once(url, api_key)))
     }
 }
-
 #[derive(Clone)]
 pub enum ApiKey {
     Environment(&'static str),
@@ -149,7 +138,6 @@ impl ApiKey {
         .ok_or(ProviderFailure::NotConfigured)
     }
 }
-
 #[derive(Clone)]
 pub struct FixtureRoute {
     pub path_contains: String,
@@ -192,7 +180,6 @@ impl JsonTransport for FixtureTransport {
         })
     }
 }
-
 pub(super) fn blank(value: Option<String>) -> Option<String> {
     value.filter(|text| !text.is_empty())
 }
@@ -224,7 +211,6 @@ pub(super) fn validate_positive_decimal<'a>(
     }
     value.parse::<u64>().ok().filter(|number| *number <= 9_007_199_254_740_991).map(|_| value).ok_or(safe_msg)
 }
-
 macro_rules! define_provider_client {
     ($client:ident, $failure:ident, $transport:expr, $api_key:expr) => {
         pub use crate::integrations::provider::ProviderFailure as $failure;

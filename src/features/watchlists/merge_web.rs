@@ -1,28 +1,18 @@
 use super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
-use super::merge::{MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRequest};
+use super::merge::*;
 use super::{CountedWatchlist, ItemOrderMode, Watchlists};
-use crate::http::{
-    Representation, ResponseFormat, is_json_content_type, json_response, render_notification_oob, set_header, tpl,
-    with_api_vary,
-};
+use crate::http::*;
 use askama::Template;
-use axum::{
-    body::Body,
-    extract::{RawQuery, Request, State},
-    http::StatusCode,
-    response::{Html, IntoResponse, Response},
-};
+use axum::{body::Body, extract::*, http::StatusCode, response::*};
 use form_urlencoded::parse;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-
 const SOURCES_MESSAGE: &str = "At least one source watchlist must be selected";
 const FAILED_MESSAGE: &str = "Failed to merge watchlists";
 const REFRESH_TRIGGER: &str = r#"{"watchlist-saved":{"mode":"merge"}}"#;
 const FINISHED_TRIGGER: &str =
     r##"{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}"##;
-
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct MergeFields {
@@ -31,7 +21,6 @@ struct MergeFields {
     new_watchlist_name: String,
     target_watchlist_id: Option<i64>,
 }
-
 #[derive(Clone)]
 struct MergeRow {
     id: i64,
@@ -40,14 +29,12 @@ struct MergeRow {
     order_label: &'static str,
     item_count_label: String,
 }
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum MergeDestinationMode {
     #[default]
     New,
     Existing,
 }
-
 struct MergeForm {
     rows: Vec<MergeRow>,
     count: usize,
@@ -67,13 +54,11 @@ impl MergeForm {
 }
 tpl!(MergeFormTemplate<'a>, "watchlist-merge-form.html", form: &'a MergeForm);
 tpl!(MergeShell, "watchlist-merge-shell.html");
-
 #[derive(Default)]
 struct Listed {
     rows: Vec<MergeRow>,
     missing: bool,
 }
-
 #[derive(Clone, Default)]
 struct Draft {
     sources: Vec<i64>,
@@ -104,11 +89,9 @@ impl Draft {
         }
     }
 }
-
 fn destination_from_mode(mode: &str) -> MergeDestinationMode {
     if mode == "existing" { MergeDestinationMode::Existing } else { MergeDestinationMode::New }
 }
-
 pub async fn merge_form(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -145,7 +128,6 @@ pub async fn merge_form(
     }
     form_html(&listed, &Draft::default(), None, None)
 }
-
 pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseFormat, request: Request<Body>) -> Response {
     let json = is_json_content_type(request.headers());
     let bytes = http_body_util::BodyExt::collect(request.into_body())
@@ -173,16 +155,15 @@ pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseForma
         }
     } else {
         let pairs: Vec<_> = parse(&bytes).collect();
-        let sources = pairs
-            .iter()
-            .filter(|(key, _)| key == "sourceWatchlistIds")
-            .filter_map(|(_, value)| value.parse().ok())
-            .collect();
         let value = |key: &str| {
             pairs.iter().find(|(name, _)| name == key).map(|(_, value)| value.to_string()).unwrap_or_default()
         };
         Draft {
-            sources,
+            sources: pairs
+                .iter()
+                .filter(|(key, _)| key == "sourceWatchlistIds")
+                .filter_map(|(_, v)| v.parse().ok())
+                .collect(),
             destination: destination_from_mode(&value("targetMode")),
             new_name: value("newWatchlistName"),
             target_id: value("targetWatchlistId").parse().unwrap_or(0),
@@ -219,7 +200,6 @@ pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseForma
         }
     }
 }
-
 async fn refuse_loading(
     lists: &Watchlists,
     format: ResponseFormat,
@@ -229,14 +209,13 @@ async fn refuse_loading(
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return refuse(format, &Listed::default(), draft, status, code, message);
+        return json_error(status, code, message);
     }
     match load_listed(lists, &draft.sources).await {
         Ok(listed) => refuse(format, &listed, draft, status, code, message),
         Err(error) => internal(format, error),
     }
 }
-
 async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm::DbErr> {
     let counted = lists.counted_records_by_ids(ids).await?;
     let by_id: HashMap<i64, &CountedWatchlist> = counted.iter().map(|entry| (entry.watchlist.id, entry)).collect();
@@ -246,26 +225,26 @@ async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm:
             continue;
         }
         match by_id.get(&id) {
-            Some(entry) => {
-                let custom = entry.watchlist.item_order_mode == ItemOrderMode::Custom;
-                rows.push(MergeRow {
-                    id: entry.watchlist.id,
-                    name: entry.watchlist.name.clone(),
-                    order_mode: entry.watchlist.item_order_mode.as_str(),
-                    order_label: if custom { "Custom order" } else { "Release order" },
-                    item_count_label: format!(
-                        "{} item{}",
-                        format_count(entry.total_items),
-                        if entry.total_items == 1 { "" } else { "s" }
-                    ),
-                });
-            }
+            Some(entry) => rows.push(MergeRow {
+                id: entry.watchlist.id,
+                name: entry.watchlist.name.clone(),
+                order_mode: entry.watchlist.item_order_mode.as_str(),
+                order_label: if entry.watchlist.item_order_mode == ItemOrderMode::Custom {
+                    "Custom order"
+                } else {
+                    "Release order"
+                },
+                item_count_label: format!(
+                    "{} item{}",
+                    format_count(entry.total_items),
+                    if entry.total_items == 1 { "" } else { "s" }
+                ),
+            }),
             None => missing = true,
         }
     }
     Ok(Listed { rows, missing })
 }
-
 fn refuse(
     format: ResponseFormat,
     listed: &Listed,
@@ -275,7 +254,7 @@ fn refuse(
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return json_response(status, json!({ "success": false, "code": code, "message": message }));
+        return json_error(status, code, message);
     }
     form_html(listed, &draft, Some(message.to_owned()), (code == "not_found").then_some(REFRESH_TRIGGER))
 }
@@ -289,11 +268,11 @@ fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) -> Response
             }),
         );
     }
-    let Ok(shell) = (MergeShell {}).render() else {
-        return internal_html("merge shell");
-    };
-    match render_notification_oob("Watchlists merged successfully", None) {
-        Ok(notice) => html_response(shell + &notice, Some(FINISHED_TRIGGER)),
+    match (MergeShell {})
+        .render()
+        .and_then(|shell| render_notification_oob("Watchlists merged successfully", None).map(|notice| shell + &notice))
+    {
+        Ok(html) => html_with_trigger(html, Some(FINISHED_TRIGGER)),
         Err(error) => internal(format, error),
     }
 }
@@ -308,28 +287,17 @@ fn form_html(listed: &Listed, draft: &Draft, error: Option<String>, trigger: Opt
         error,
     };
     match (MergeFormTemplate { form: &form }).render() {
-        Ok(html) => html_response(html, trigger),
-        Err(error) => internal_html(error),
+        Ok(html) => html_with_trigger(html, trigger),
+        Err(error) => {
+            eprintln!("Watchlist merge render failed: {error}");
+            with_api_vary((StatusCode::INTERNAL_SERVER_ERROR, FAILED_MESSAGE).into_response())
+        }
     }
 }
 fn internal(format: ResponseFormat, error: impl std::fmt::Display) -> Response {
     eprintln!("Watchlist merge dialog failed: {error}");
     if format.representation() == Representation::Json {
-        return json_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            json!({ "success": false, "code": "internal_error", "message": FAILED_MESSAGE }),
-        );
+        return json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", FAILED_MESSAGE);
     }
-    internal_html(error)
-}
-fn html_response(html: String, trigger: Option<&str>) -> Response {
-    let mut response = (StatusCode::OK, Html(html)).into_response();
-    if let Some(trigger) = trigger {
-        set_header(&mut response, "hx-trigger", trigger);
-    }
-    with_api_vary(response)
-}
-fn internal_html(error: impl std::fmt::Display) -> Response {
-    eprintln!("Watchlist merge render failed: {error}");
     with_api_vary((StatusCode::INTERNAL_SERVER_ERROR, FAILED_MESSAGE).into_response())
 }

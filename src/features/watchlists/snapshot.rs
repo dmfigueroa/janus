@@ -1,3 +1,10 @@
+use super::format::display_year_str;
+use super::storage::{self, ItemCounts, ItemStub};
+use super::summary::{self, SummarySelection, WatchlistSummary};
+pub(crate) use super::summary::{all_summaries_in, hydrate, hydrate_with_counts};
+use super::timeline::{TimelineFilters, slice_window};
+use super::{ItemOrderMode, MediaType, Watchlists};
+pub use crate::database::entities::{watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord};
 use axum::http::HeaderValue;
 use sea_orm::{DbErr, TransactionTrait};
 use sha2::{Digest, Sha256};
@@ -5,16 +12,6 @@ use std::{
     collections::{HashMap, HashSet},
     fmt::Write as _,
 };
-
-use super::format::display_year_str;
-use super::storage::{self, ItemCounts, ItemStub};
-use super::summary::{self, SummarySelection, WatchlistSummary};
-pub(crate) use super::summary::{all_summaries_in, hydrate, hydrate_with_counts};
-use super::timeline::{TimelineFilters, slice_window};
-use super::{ItemOrderMode, MediaType, Watchlists};
-
-pub use crate::database::entities::{watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord};
-
 impl WatchlistRecord {
     pub(crate) fn compare_recency(&self, other: &Self) -> std::cmp::Ordering {
         self.last_watched_at
@@ -26,7 +23,6 @@ impl WatchlistRecord {
         self.paused_at.is_some()
     }
 }
-
 impl WatchlistItem {
     pub fn is_unwatched(&self) -> bool {
         !self.is_watched
@@ -42,7 +38,6 @@ impl WatchlistItem {
         (self.parent_id.as_deref().unwrap_or(&self.tmdb_id), self.parent_title.as_deref().unwrap_or(&self.title))
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistSnapshot {
     pub watchlist: WatchlistSummary,
@@ -79,7 +74,6 @@ pub(crate) struct TimelineChunkSlice {
     pub continues_year: bool,
     pub next_after: Option<i64>,
 }
-
 impl Watchlists {
     pub async fn snapshot(&self, id: i64) -> Result<Option<WatchlistSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -112,20 +106,10 @@ impl Watchlists {
         id: i64,
         initial_rows: u64,
     ) -> Result<Option<WatchlistSnapshot>, DbErr> {
-        let transaction = self.0.begin().await?;
-        let Some(watchlist) = storage::watchlist(&transaction, id).await? else {
-            return Ok(None);
-        };
-        let counts = storage::counts_for(&transaction, &[id]).await?.remove(&id).unwrap_or_default();
-        let items = storage::items(
-            &transaction,
-            id,
-            watchlist.item_order_mode,
-            Some(initial_rows + counts.watched_items as u64 + 1),
-        )
-        .await?;
-        transaction.commit().await?;
-        Ok(Some(snapshot_from_limited_items(watchlist, counts, items)))
+        Ok(match self.detail_if_modified(id, None, Some(initial_rows), |_, _, _| String::new()).await? {
+            Some(ConditionalSnapshot::Snapshot { snapshot, .. }) => Some(*snapshot),
+            _ => None,
+        })
     }
     pub(crate) async fn detail_if_modified(
         &self,
@@ -304,7 +288,6 @@ impl Watchlists {
         Ok((summaries, selected))
     }
 }
-
 fn snapshot_from_limited_items(
     watchlist: WatchlistRecord,
     counts: ItemCounts,
@@ -365,7 +348,6 @@ fn collapsed_stub_item(watchlist_id: i64, stub: &ItemStub) -> WatchlistItem {
         added_at: String::new(),
     }
 }
-
 pub(crate) fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {
     order_token_from_ids(id, mode, items.iter().map(|item| item.id))
 }

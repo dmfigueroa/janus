@@ -1,11 +1,9 @@
 pub use super::item_metadata::WatchlistItemChanges;
-
 use super::item_metadata::{
     EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle, PosterPath, ReleaseDate,
     RuntimeMinutes, SeasonNumber, VoteAverage, format_vote_average,
 };
 use super::{FieldPatch, MediaType, WatchlistItem};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {
     Title,
@@ -18,14 +16,12 @@ pub enum ItemInvalidField {
     VoteAverage,
     PosterPath,
 }
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ItemEditEncoding {
     #[default]
     Form,
     Json,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthorsDraft {
     Text(String),
@@ -39,7 +35,6 @@ impl AuthorsDraft {
         }
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MediaEditSpec {
     pub media_label: &'static str,
@@ -115,7 +110,6 @@ impl MediaEditSpec {
         }
     }
 }
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditForm {
     pub watchlist_id: i64,
@@ -184,7 +178,6 @@ impl ItemEditForm {
         self.spec.runtime && self.spec.rating
     }
 }
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditInput {
     pub title: FieldPatch<String>,
@@ -206,7 +199,6 @@ impl ItemEditInput {
         Self { encoding: ItemEditEncoding::Json, ..Self::default() }
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemEditFailure {
     Validation(&'static str, Option<ItemInvalidField>),
@@ -235,7 +227,6 @@ impl ItemEditFailure {
         }
     }
 }
-
 #[derive(Debug)]
 pub struct ItemEditRejection {
     pub failure: ItemEditFailure,
@@ -246,7 +237,6 @@ impl ItemEditRejection {
         Self { failure: ItemEditFailure::NotFound, form: Box::new(ItemEditForm::missing(watchlist_id, item_id)) }
     }
 }
-
 pub fn submit(item: &WatchlistItem, input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditRejection> {
     parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
 }
@@ -281,7 +271,6 @@ pub fn rejected(item: &WatchlistItem, input: &ItemEditInput, failure: ItemEditFa
 pub fn preview_url_for(poster_path: &str) -> Option<String> {
     PosterPath::parse(poster_path).ok().map(|poster| poster.preview_url())
 }
-
 fn parse_changes(item: &WatchlistItem, input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditFailure> {
     let title = match &input.title {
         FieldPatch::Keep => None,
@@ -311,7 +300,6 @@ fn parse_changes(item: &WatchlistItem, input: &ItemEditInput) -> Result<Watchlis
     WatchlistItemChanges::new(item.watchlist_id, item.id, updates)
         .map_err(|error| ItemEditFailure::Validation(error.message(), None))
 }
-
 fn parse_opt<T>(
     field: &FieldPatch<String>,
     encoding: ItemEditEncoding,

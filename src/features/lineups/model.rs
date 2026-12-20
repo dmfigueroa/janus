@@ -1,34 +1,21 @@
 use super::{StoredLineup, begin_seeded_read};
+pub use crate::database::entities::system_lineup_key::SystemLineupKey;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
-use crate::features::watchlists::{
-    CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, WatchlistRank, WatchlistSummary, Watchlists,
-    select_rotating_watchlists, summaries_by_ids,
-};
-use sea_orm::{
-    ConnectionTrait, DbErr,
-    sea_query::{
-        Alias, Asterisk, CaseStatement, CommonTableExpression, Condition, Expr, ExprTrait, Func, Order, Query,
-        WindowStatement,
-    },
-};
+use crate::features::watchlists::*;
+use sea_orm::{ConnectionTrait, DbErr, sea_query::*};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
     str::FromStr,
 };
-
-pub use crate::database::entities::system_lineup_key::SystemLineupKey;
-
 pub(crate) const FEATURED_LIMIT: usize = 3;
 pub(crate) const UPCOMING_LIMIT: usize = 6;
-
 pub(crate) fn watch_now_key(reference: LineupReference) -> String {
     match reference {
         LineupReference::System(key) => format!("system-{}", key.as_str()),
         LineupReference::Custom(id) => format!("custom-{id}"),
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {
     System(SystemLineupKey),
@@ -58,7 +45,6 @@ impl FromStr for LineupReference {
             .ok_or("Invalid lineup reference.")
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct SystemLineup {
     pub identity: lineups::Model,
@@ -99,7 +85,6 @@ impl Lineup {
         self.identity().enabled && !self.eligible_watchlists().is_empty()
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupManagementData {
     pub lineups: Vec<Lineup>,
@@ -123,7 +108,6 @@ impl LineupOverview {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatchNow {
     Empty,
@@ -145,7 +129,6 @@ pub struct LineupPreview {
     pub eligible_count: usize,
     pub next_up: Vec<WatchlistSummary>,
 }
-
 #[derive(Default, Debug)]
 struct RotationQueue {
     eligible_count: usize,
@@ -216,7 +199,6 @@ impl RotationQueue {
         Ok(queues)
     }
 }
-
 impl WatchNow {
     pub async fn load(lists: &Watchlists, selected_key: Option<&str>) -> Result<Self, DbErr> {
         let (transaction, configured) = begin_seeded_read(&lists.0).await?;
@@ -227,12 +209,13 @@ impl WatchNow {
             .filter(|entry| entry.identity().enabled)
             .filter_map(|entry| queues.remove(&entry.identity().id).map(|queue| (entry, queue)))
             .collect();
-        let watch_now = if visible.is_empty() {
-            Self::Empty
-        } else if let Some(index) = selected_key
+        let stage_index = selected_key
             .map(str::trim)
             .and_then(|key| visible.iter().position(|(entry, _)| watch_now_key(entry.reference()) == key))
-        {
+            .or_else(|| (visible.len() == 1).then_some(0));
+        let watch_now = if visible.is_empty() {
+            Self::Empty
+        } else if let Some(index) = stage_index {
             let other_lineups_visible = visible.len() > 1;
             let (entry, queue) = visible.swap_remove(index);
             Self::Stage(StagedLineup {
@@ -241,14 +224,6 @@ impl WatchNow {
                 next_up: summaries_by_ids(&transaction, &queue.watchlist_ids).await?,
                 has_more: queue.eligible_count > UPCOMING_LIMIT,
                 other_lineups_visible,
-            })
-        } else if let [(entry, queue)] = visible.as_slice() {
-            Self::Stage(StagedLineup {
-                identity: entry.identity().clone(),
-                reference: entry.reference(),
-                next_up: summaries_by_ids(&transaction, &queue.watchlist_ids).await?,
-                has_more: queue.eligible_count > UPCOMING_LIMIT,
-                other_lineups_visible: false,
             })
         } else {
             for (_, queue) in &mut visible {
@@ -283,7 +258,6 @@ impl WatchNow {
         Ok(watch_now)
     }
 }
-
 pub(super) struct RankedLineup {
     entry: StoredLineup,
     pub configured: Vec<i64>,
@@ -340,16 +314,13 @@ impl RankedLineup {
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::database::entities::lineup_kind::LineupKind;
     use crate::features::watchlists::{WatchlistRecord, test_record};
     use proptest::prelude::*;
-
     const CUTOFF: &str = "2026-06-15 12:00:00.000";
-
     #[derive(Clone, Debug)]
     struct Spec {
         media_type: Option<MediaType>,
@@ -377,7 +348,7 @@ mod tests {
     fn build_ranks(specs: &[Spec]) -> (Vec<WatchlistRank>, HashMap<i64, HashSet<i64>>) {
         let (mut ranks, mut members) = (Vec::with_capacity(specs.len()), HashSet::new());
         for (index, spec) in specs.iter().enumerate() {
-            let id = i64::try_from(index + 1).unwrap();
+            let id = TryFrom::try_from(index + 1).unwrap();
             let last_watched_at =
                 Some(if spec.cooling { "2026-06-15 12:30:00.000" } else { "2026-06-15 11:00:00.000" }.to_owned());
             if spec.in_custom {
@@ -400,7 +371,6 @@ mod tests {
         let mut cursor = whole.iter();
         sub.iter().all(|id| cursor.any(|candidate| candidate == id))
     }
-
     proptest! {
         #[test]
         fn system_lineups_partition_all_rotating_watchlists_without_overlap_and_preserve_order(specs in prop::collection::vec(spec_strategy(), 0..40)) {
@@ -410,7 +380,7 @@ mod tests {
             let expected: HashSet<i64> = ranks.iter().filter(|rank| rank.next_media_type.is_some() && !rank.watchlist.is_paused() && !rank.watchlist.is_cooling_down(&cutoff)).map(|rank| rank.watchlist.id).collect();
             let mut seen = HashSet::new();
             for (index, key) in SystemLineupKey::ALL.into_iter().enumerate() {
-                let id = i64::try_from(index + 1).unwrap();
+                let id = TryFrom::try_from(index + 1).unwrap();
                 let entry = StoredLineup::System { identity: lineups::Model { id, kind: LineupKind::System, system_key: Some(key), name: key.as_str().to_owned(), enabled: true, rank: id }, system_key: key };
                 let ranked = RankedLineup::build(entry, &ranks, &memberships, &cutoff);
                 prop_assert!(ranked.configured.is_empty() && is_subsequence(&ranked.eligible, &all_ids));

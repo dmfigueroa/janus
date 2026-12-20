@@ -1,5 +1,4 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
-
 mod assets;
 mod database;
 mod features;
@@ -7,33 +6,29 @@ pub mod http;
 pub mod integrations;
 mod seed;
 mod sync;
-
+use assets::with_legacy_v2_redirects;
 pub use assets::{
     EmbeddedAsset, MANIFEST_PATH, PWA_VERSION, RENDER_VERSION, SERVICE_WORKER_PATH, asset_url, static_assets,
 };
-pub use database::{
-    entities::{authors::Authors, lineup_kind::LineupKind, lineups::Model as LineupModel},
-    open_database, open_in_memory_database,
-};
-pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
-
-use assets::with_legacy_v2_redirects;
 use axum::{
     Router,
     extract::FromRef,
     http::StatusCode,
     routing::{get, post},
 };
+pub use database::{
+    entities::{authors::Authors, lineup_kind::LineupKind, lineups::Model as LineupModel},
+    open_database, open_in_memory_database,
+};
 use integrations::{Providers, tmdb::TmdbCatalog};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
+pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
 use std::{sync::Arc, time::Duration};
-
 #[derive(Clone)]
 struct SetupMcp;
 impl rmcp::ServerHandler for SetupMcp {}
-
 fn mcp_service<S, F>(factory: F) -> StreamableHttpService<S, LocalSessionManager>
 where
     S: rmcp::ServerHandler,
@@ -45,13 +40,11 @@ where
     let config = StreamableHttpServerConfig::default().with_json_response(true).disable_allowed_hosts();
     StreamableHttpService::new(factory, Arc::new(sessions), config)
 }
-
 pub fn router() -> Router {
     with_legacy_v2_redirects(base_router(false).nest_service("/mcp", mcp_service(|| Ok(SetupMcp))))
         .layer(axum::middleware::from_fn(http::revalidate_html))
         .layer(http::compression_layer())
 }
-
 fn base_router(ready: bool) -> Router {
     let router = Router::new()
         .route("/health/live", get(|| async { "live" }))
@@ -71,34 +64,28 @@ fn base_router(ready: bool) -> Router {
         .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
     if ready { router } else { router.route("/", get(features::smoke::page)) }
 }
-
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) lists: features::watchlists::Watchlists,
     pub(crate) providers: Providers,
     pub(crate) sync: sync::InvalidationHub,
 }
-
 impl FromRef<AppState> for features::watchlists::Watchlists {
     fn from_ref(state: &AppState) -> Self {
         state.lists.clone()
     }
 }
-
 impl FromRef<AppState> for sync::InvalidationHub {
     fn from_ref(state: &AppState) -> Self {
         state.sync.clone()
     }
 }
-
 pub fn database_router(database: sea_orm::DatabaseConnection) -> Router {
     database_router_with_providers(database, Providers::from_env())
 }
-
 pub fn database_router_with(database: sea_orm::DatabaseConnection, catalog: Arc<dyn TmdbCatalog>) -> Router {
     database_router_with_providers(database, Providers::tmdb_only(catalog))
 }
-
 pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, providers: Providers) -> Router {
     use features::lineups::web as lw;
     use features::search::web as sw;
@@ -131,22 +118,25 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
         .route("/{id}/items/{item_id}/edit", get(ww::edit_item_form))
         .route("/{id}/items/{item_id}", post(ww::edit_item))
         .route("/{id}/items/{item_id}/watched", post(ww::set_item_watched))
-        .route("/{id}/items/{item_id}/remove", get(item_web::remove_item_form).post(item_web::remove_item_submit))
+        .route(
+            "/{id}/items/{item_id}/remove",
+            get(item_web::remove_form::<false>).post(item_web::remove_submit::<false>),
+        )
         .route(
             "/{id}/items/{item_id}/remove-parent",
-            get(item_web::remove_parent_form).post(item_web::remove_parent_submit),
+            get(item_web::remove_form::<true>).post(item_web::remove_submit::<true>),
         )
         .route("/{id}/items/{item_id}/move", get(item_web::move_form::<false>).post(item_web::move_submit::<false>))
         .route(
             "/{id}/items/{item_id}/move-parent",
             get(item_web::move_form::<true>).post(item_web::move_submit::<true>),
         )
-        .route("/{id}/pause", post(lh::pause))
-        .route("/{id}/resume", post(lh::resume))
-        .route("/{id}/skip", post(lh::skip))
+        .route("/{id}/pause", post(lh::handle::<{ lh::PAUSE }>))
+        .route("/{id}/resume", post(lh::handle::<{ lh::RESUME }>))
+        .route("/{id}/skip", post(lh::handle::<{ lh::SKIP }>))
         .route("/{id}/delete", get(ww::delete_watchlist_form).post(ww::delete_watchlist_submit))
-        .route("/{id}/rotate", post(lh::rotate))
-        .route("/{id}/undo", post(lh::undo));
+        .route("/{id}/rotate", post(lh::handle::<{ lh::ROTATE }>))
+        .route("/{id}/undo", post(lh::handle::<{ lh::UNDO }>));
     let search = Router::new()
         .route("/", get(sw::search))
         .route("/detail", get(sw::detail))
@@ -179,29 +169,9 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
     .layer(axum::middleware::from_fn(http::revalidate_html))
     .layer(http::compression_layer())
 }
-
-pub use features::lineups::{
-    self, CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData, LineupOverview, LineupReference,
-    LineupRejection, LineupRejectionCode, SaveCustomLineup, SystemLineup, SystemLineupKey, create_custom_lineup,
-    delete_lineup, read_lineup, read_lineup_management, read_lineup_overviews, read_lineups, reorder_lineups,
-    save_custom_lineup, set_lineup_watchlists, update_lineup,
-};
+pub use features::lineups::{self, *};
 pub use features::search;
+pub use features::watchlists::discovery::*;
 pub use features::watchlists::mcp::{self, legacy_json_response};
-pub use features::watchlists::merge::{
-    MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest, MergeTarget,
-};
-pub use features::watchlists::{
-    CardAction, CardReceipt, DeleteOutcome, EpisodeLabel, FieldPatch, ItemAuthors, ItemFieldUpdates, ItemMetadataError,
-    ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate,
-    RemovalLabels, RemovalResult, RotateCard, RotateOutcome, RotatedCard, RuntimeMinutes, SeasonNumber, SetWatched,
-    SetWatchedOutcome, SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView, UndoOutcome,
-    VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, Watchlists, addition, browse, build_stats, dialog,
-    discovery::{
-        DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest,
-        GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults, ProviderIdentity, SummaryDiscoveryRequest,
-        SummaryPage,
-    },
-    format_vote_average, item_dialog, progress, stats_from_items,
-};
+pub use features::watchlists::merge::*;
+pub use features::watchlists::{self as watchlists_api, *};

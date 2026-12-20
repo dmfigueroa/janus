@@ -3,31 +3,20 @@ pub(crate) use super::editor::{
 };
 use super::rules::parse_json_reference;
 use super::view::{CustomLineupView, LineupDeleteView, ManageLineupsView, WatchNowView};
-use super::{
-    CustomLineup, LineupChanges, LineupError, LineupMoveDirection, LineupReference, LineupRejection,
-    LineupRejectionCode, WatchNow, delete_lineup, move_lineup, read_custom_lineup_eligible,
-    read_custom_lineup_identity, read_lineup_overviews, read_lineups, reorder_lineups, update_lineup,
-};
-use crate::features::{
-    PrimaryNav,
-    watchlists::{Watchlists, mcp::lineups::list_envelope},
-};
-use crate::http::{
-    FormOrJson, ResponseFormat, WebClient, htmx_error_response, htmx_trigger_no_content, is_htmx_request,
-    is_json_content_type, json_response, parse_form_bool, parse_positive_id, see_other, set_header, tpl, with_api_vary,
-};
+use super::*;
+use crate::features::PrimaryNav;
+use crate::features::watchlists::{Watchlists, mcp::lineups::list_envelope};
+use crate::http::*;
 use askama::Template;
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::*,
 };
 use serde::Deserialize;
 use serde_json::json;
-
 pub(super) const GENERIC_SAVE_ERROR: &str = "Could not save lineup changes. Please try again.";
-
 pub(crate) struct WebFailure(StatusCode, &'static str);
 impl WebFailure {
     pub(super) const fn not_found() -> Self {
@@ -43,7 +32,6 @@ impl IntoResponse for WebFailure {
         (self.0, self.1).into_response()
     }
 }
-
 pub(super) fn render_html<T: Template>(
     template: &T,
     context: &str,
@@ -78,7 +66,7 @@ fn respond_error(client: WebClient, status: StatusCode, code: &str, message: &st
     if client.htmx {
         htmx_error_response(status, message)
     } else if client.is_json() {
-        json_response(status, json!({"success": false, "code": code, "message": message}))
+        json_error(status, code, message)
     } else {
         with_api_vary((status, message.to_owned()).into_response())
     }
@@ -104,7 +92,6 @@ pub(super) fn not_found_rejection(client: WebClient) -> Response {
         LineupRejection { code: LineupRejectionCode::NotFound, field: None, message: "Lineup not found.".into() },
     )
 }
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct WatchNowQuery {
@@ -115,7 +102,6 @@ pub(crate) struct MoveLineupFields {
     reference: String,
     direction: LineupMoveDirection,
 }
-
 tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav);
 tpl!(WatchNowFragment<'a>, "watch-now-list.html", view: &'a WatchNowView);
 tpl!(CustomLineupPage<'a>, "lineup-detail.html", view: &'a CustomLineupView, nav: PrimaryNav);
@@ -125,7 +111,6 @@ tpl!(LineupDeleteFormFragment<'a>, "lineup-delete-form.html", form: &'a LineupDe
 tpl!(ManageLineupsPage<'a>, "rotations.html", view: &'a ManageLineupsView, nav: PrimaryNav);
 tpl!(ManageLineupsFragment<'a>, "rotations-list.html", view: &'a ManageLineupsView);
 tpl!(ReorderLineupsFragment<'a>, "rotations-reorder-response.html", view: &'a ManageLineupsView, status_message: Option<String>, reorder_error: Option<&'a str>);
-
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
     Query(query): Query<WatchNowQuery>,
@@ -147,7 +132,6 @@ pub(crate) async fn watch_now_page(
     };
     Ok(with_api_vary(html.into_response()))
 }
-
 pub(crate) async fn custom_lineup_page(
     State(lists): State<Watchlists>,
     Path(raw_id): Path<String>,
@@ -167,7 +151,6 @@ pub(crate) async fn custom_lineup_page(
     };
     Ok(with_api_vary(html.into_response()))
 }
-
 pub(crate) async fn delete_lineup_form(
     State(lists): State<Watchlists>,
     Path(raw_id): Path<String>,
@@ -189,7 +172,6 @@ pub(crate) async fn delete_lineup_form(
         "Unable to load delete confirmation.",
     )
 }
-
 pub(crate) async fn delete_lineup_submit(
     State(lists): State<Watchlists>,
     Path(raw_id): Path<String>,
@@ -238,7 +220,6 @@ pub(crate) async fn delete_lineup_submit(
         }
     }
 }
-
 pub(crate) async fn manage_lineups_page(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -270,7 +251,6 @@ pub(crate) async fn manage_lineups_page(
         |html| with_api_vary(Html(html).into_response()),
     )
 }
-
 pub(crate) async fn enable_lineup_submit(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -295,7 +275,6 @@ pub(crate) async fn enable_lineup_submit(
     })
     .await
 }
-
 pub(crate) async fn reorder_lineups_submit(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -310,7 +289,6 @@ pub(crate) async fn reorder_lineups_submit(
         Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
     }
 }
-
 pub(crate) async fn move_lineup_submit(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -331,7 +309,6 @@ pub(crate) async fn move_lineup_submit(
         Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
     }
 }
-
 async fn reorder_response(
     lists: &Watchlists,
     client: WebClient,
@@ -355,7 +332,6 @@ async fn reorder_response(
     })
     .await
 }
-
 async fn htmx_overviews(
     lists: &Watchlists,
     context: &str,
@@ -380,7 +356,6 @@ async fn htmx_overviews(
     }
     response
 }
-
 fn non_htmx_outcome(client: WebClient, context: &str, outcome: Result<(), LineupError>) -> Response {
     match outcome {
         Ok(()) if client.is_json() => json_response(StatusCode::OK, json!({"success": true})),
@@ -392,7 +367,6 @@ fn non_htmx_outcome(client: WebClient, context: &str, outcome: Result<(), Lineup
         }
     }
 }
-
 fn parse_json_object(body: &Bytes) -> Result<serde_json::Map<String, serde_json::Value>, &'static str> {
     serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")
 }
@@ -437,7 +411,6 @@ fn parse_reorder(headers: &HeaderMap, body: &Bytes) -> Result<(Vec<LineupReferen
     }
     Ok((refs, moved))
 }
-
 pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, askama::Error> {
     WatchNowFragment { view: &WatchNowView::new(watch_now) }.render()
 }

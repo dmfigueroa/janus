@@ -1,5 +1,4 @@
 //! One immediate watchlist merge.
-
 use super::item_order::ItemOrderMode;
 use super::storage::{
     bump_revision, immediate, items, read_next_rotation_position, stamp_last_added, update_watchlists,
@@ -7,15 +6,10 @@ use super::storage::{
 use super::{MediaType, Watchlists};
 use crate::database::entities::{lineup_watchlists, watchlist_items, watchlists};
 use sea_orm::{
-    ActiveModelTrait,
-    ActiveValue::NotSet,
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter, Set, TransactionTrait,
-    sea_query::{Alias, Expr, ExprTrait, Func, OnConflict, Query},
+    ActiveModelTrait, ActiveValue::NotSet, IntoActiveModel, Set, TransactionTrait, prelude::*, sea_query::*,
 };
 use std::collections::{HashMap, HashSet};
-
 const MERGE_INSERT_CHUNK_SIZE: usize = 500;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WatchlistId(i64);
 impl WatchlistId {
@@ -23,7 +17,6 @@ impl WatchlistId {
         self.0
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewWatchlistName(String);
 impl NewWatchlistName {
@@ -31,7 +24,6 @@ impl NewWatchlistName {
         &self.0
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MergeTarget {
     Existing(WatchlistId),
@@ -53,7 +45,6 @@ pub enum MergeInputTarget {
     New(String),
 }
 crate::http::str_enum!(pub enum MergeRejectionCode { ValidationError => "validation_error", NotFound => "not_found" });
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergeRejection {
     pub code: MergeRejectionCode,
@@ -68,13 +59,11 @@ impl MergeRejection {
         Self { code: MergeRejectionCode::NotFound, message: Self::NOT_FOUND_MESSAGE.to_owned() }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MergeOutcome {
     Merged { target_id: i64, deleted_source_ids: Vec<i64> },
     Rejected(MergeRejection),
 }
-
 impl TryFrom<MergeInput> for MergeRequest {
     type Error = MergeRejection;
     fn try_from(input: MergeInput) -> Result<Self, Self::Error> {
@@ -100,7 +89,6 @@ impl TryFrom<MergeInput> for MergeRequest {
         Ok(Self { sources, target })
     }
 }
-
 impl Watchlists {
     pub async fn merge(&self, request: MergeRequest) -> Result<MergeOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
@@ -121,19 +109,16 @@ impl Watchlists {
         }
     }
 }
-
 fn unique_ids(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
     let mut seen = HashSet::new();
     ids.into_iter().filter(|id| seen.insert(*id)).collect()
 }
-
 #[derive(Clone, Copy, sea_orm::DerivePartialModel)]
 #[sea_orm(entity = "watchlists::Entity", from_query_result)]
 struct Participant {
     id: i64,
     item_order_mode: ItemOrderMode,
 }
-
 async fn apply(connection: &impl ConnectionTrait, request: &MergeRequest) -> Result<MergeOutcome, DbErr> {
     let source_list = unique_ids(request.sources.iter().copied().map(WatchlistId::get));
     let ids: Vec<i64> = match request.target {
@@ -205,7 +190,6 @@ async fn apply(connection: &impl ConnectionTrait, request: &MergeRequest) -> Res
     }
     Ok(MergeOutcome::Merged { target_id, deleted_source_ids: source_ids })
 }
-
 async fn merge_release(connection: &impl ConnectionTrait, source_ids: &[i64], target_id: i64) -> Result<bool, DbErr> {
     use watchlist_items::{Column as C, Entity};
     if source_ids.is_empty() {
@@ -253,7 +237,6 @@ async fn merge_release(connection: &impl ConnectionTrait, source_ids: &[i64], ta
         );
     Ok(connection.execute(&insert).await?.rows_affected() > 0)
 }
-
 async fn merge_custom(
     connection: &impl ConnectionTrait,
     participants: &[Participant],

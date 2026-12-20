@@ -3,7 +3,6 @@ macro_rules! active_enum {
         pub mod $mod_name {
             use sea_orm::{ActiveEnum, DeriveActiveEnum, EnumIter};
             use serde::{Deserialize, Serialize};
-
             #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, EnumIter, DeriveActiveEnum)]
             #[sea_orm(rs_type = "String", db_type = "Text")]
             #[serde(rename_all = "lowercase")]
@@ -22,11 +21,9 @@ macro_rules! active_enum {
         }
     };
 }
-
 pub mod authors {
     use sea_orm::FromJsonQueryResult;
     use serde::{Deserialize, Serialize};
-
     #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FromJsonQueryResult)]
     #[serde(transparent)]
     pub struct Authors(pub Vec<String>);
@@ -42,7 +39,6 @@ pub mod authors {
         }
     }
 }
-
 active_enum!(item_order_mode, ItemOrderMode { Release => "release", Custom => "custom" });
 active_enum!(lineup_kind, LineupKind { System => "system", Custom => "custom" });
 active_enum!(media_type, MediaType {
@@ -94,7 +90,6 @@ active_enum!(system_lineup_key, SystemLineupKey {
         }
     }
 );
-
 macro_rules! leaf_relation {
     () => {
         #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -102,11 +97,9 @@ macro_rules! leaf_relation {
         impl ActiveModelBehavior for ActiveModel {}
     };
 }
-
 pub mod watchlists {
     use sea_orm::entity::prelude::*;
     use serde::Serialize;
-
     #[derive(Clone, Debug, PartialEq, Eq, Serialize, DeriveEntityModel)]
     #[sea_orm(table_name = "watchlists")]
     #[serde(rename_all = "camelCase")]
@@ -126,11 +119,9 @@ pub mod watchlists {
     }
     leaf_relation!();
 }
-
 pub mod watchlist_items {
     use sea_orm::entity::prelude::*;
     use serde::Serialize;
-
     #[derive(Clone, Debug, PartialEq, Serialize, DeriveEntityModel)]
     #[sea_orm(table_name = "watchlist_items")]
     #[serde(rename_all = "camelCase")]
@@ -157,7 +148,6 @@ pub mod watchlist_items {
     }
     leaf_relation!();
 }
-
 pub mod watchlist_revisions {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
@@ -169,7 +159,6 @@ pub mod watchlist_revisions {
     }
     leaf_relation!();
 }
-
 pub mod lineups {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
@@ -185,7 +174,6 @@ pub mod lineups {
     }
     leaf_relation!();
 }
-
 pub mod lineup_watchlists {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]

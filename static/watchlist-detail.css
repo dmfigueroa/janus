@@ -14,90 +14,47 @@
     transform: scale(var(--press-scale));
   }
 }
-.watchlist-title {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--size-2);
-  min-width: 0;
-  .badge {
-    margin-top: var(--size-1);
-  }
-}
-.watchlist-description-toggle {
-  display: inline-block;
+.watchlist-title .badge {
   margin-top: var(--size-1);
-  color: var(--accent-fg);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
 }
 .watchlist-description {
-  margin-top: var(--size-2);
-  font-size: var(--font-size-sm);
   line-height: var(--font-lineheight-3);
-  color: var(--fg-muted);
-  overflow-wrap: anywhere;
   white-space: pre-line;
   &.is-clamped {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
   }
 }
-.watchlist-description-disclosure {
-  margin-top: var(--size-2);
-  &[open] .watchlist-description-toggle.is-less {
-    display: inline-block;
-  }
+.watchlist-description-disclosure[open] .watchlist-description-toggle.is-less {
+  display: inline-block;
 }
 .watchlist-description-summary {
-  display: block;
   transition: var(--t-op-fast);
   &:active {
     opacity: var(--opacity-muted);
   }
 }
-.watchlist-description-summary .watchlist-description,
-.watchlist-description.is-expanded {
+:is(.watchlist-description-summary .watchlist-description, .watchlist-description.is-expanded) {
   margin-top: 0;
 }
 :is(
   .watchlist-description-toggle.is-less,
-  .watchlist-description-disclosure[open] .watchlist-description.is-clamped,
-  .watchlist-description-disclosure[open] .watchlist-description-toggle.is-more
+  .watchlist-description-disclosure[open] :is(.watchlist-description.is-clamped, .watchlist-description-toggle.is-more),
+  .watched-run.is-span[open] > summary .watched-run-bookends,
+  details.watched-run[open] > summary .watched-run-label.is-collapsed,
+  .watched-run-label.is-expanded
 ) {
   display: none;
 }
-
-.watchlist-progress {
-  margin-top: var(--size-3);
-}
 .watchlist-progress-labels {
-  flex-wrap: wrap;
   align-items: flex-end;
   gap: calc(var(--size-2) + var(--size-1));
-  font-weight: var(--font-weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-.watchlist-progress-count {
-  color: var(--accent-fg);
-  font-weight: var(--font-weight-bold);
-}
-.watchlist-progress-percent {
-  color: var(--fg-muted);
 }
 .progress-track {
   height: var(--size-2);
-  margin-top: var(--size-2);
-  overflow: hidden;
-  border-radius: var(--radius-round);
-  background: var(--bg-subtle);
 }
 .progress-fill {
-  width: 100%;
   height: 100%;
-  border-radius: var(--radius-round);
   background: var(--accent);
   transform: scaleX(var(--progress, 0));
   transform-origin: left;
@@ -111,7 +68,6 @@
 [dir="rtl"] .progress-fill {
   transform-origin: right;
 }
-
 .watchlist-toolbar {
   position: sticky;
   top: 0;
@@ -126,11 +82,6 @@
   backdrop-filter: blur(0.75rem);
 }
 .item-search {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  min-width: 0;
   max-width: var(--measure-search);
   .search-icon {
     inset-inline-start: 0.625rem;
@@ -139,8 +90,7 @@
     width: 100%;
     min-width: 0;
     min-height: var(--control-size-input);
-    padding-block: 0;
-    padding-inline: var(--control-size-input) calc(var(--size-2) + var(--size-1));
+    padding: 0 calc(var(--size-2) + var(--size-1)) 0 var(--control-size-input);
     border: var(--b);
     border-radius: var(--radius-control);
     background: transparent;
@@ -150,23 +100,13 @@
   }
 }
 .filter-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--size-1);
-  align-self: flex-start;
   padding: var(--size-1);
-  border: var(--b);
   border-radius: var(--radius-field);
   background: color-mix(in srgb, var(--bg-subtle) 30%, transparent);
 }
 .filter-button {
-  position: relative;
   padding-inline: 0.875rem;
   border-color: transparent;
-  background: transparent;
-  color: var(--accent-fg);
-  line-height: var(--size-4);
-  cursor: pointer;
   &:has(input:focus-visible) {
     outline: var(--border-size-2) solid var(--accent);
     outline-offset: var(--border-size-2);
@@ -176,33 +116,9 @@
     color: var(--fg-on-accent);
   }
 }
-.timeline-empty-action {
-  padding-inline: var(--size-4);
-  background: var(--accent-strong);
-}
-.watchlist-actions {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--size-1);
-  margin-inline-start: auto;
-  flex-shrink: 0;
-}
-.watchlist-add-link {
-  gap: var(--size-1);
-  min-height: var(--control-size);
-}
 .timeline-empty {
-  display: grid;
   justify-items: center;
-  gap: var(--size-3);
   padding: var(--size-7) var(--size-4);
-  color: var(--fg-muted);
-  text-align: center;
-}
-button.watchlist-actions-trigger {
-  border-radius: var(--radius-control);
-  color: var(--fg-default);
 }
 .watchlist-actions-menu {
   min-width: var(--measure-header-menu);
@@ -216,7 +132,6 @@ button.watchlist-actions-trigger {
   position: relative;
   min-inline-size: 0;
 }
-
 @scope (.timeline, .queue-focus) {
   #reorder-status {
     position: absolute;
@@ -257,10 +172,7 @@ button.watchlist-actions-trigger {
     content-visibility: auto;
     contain-intrinsic-block-size: auto calc(var(--size-9) * var(--group-rows, 6));
   }
-  h2,
-  .watched-run-range,
-  .watched-run-subyear,
-  .timeline-endcap-pill {
+  :is(h2, .watched-run-range, .watched-run-subyear, .timeline-endcap-pill) {
     display: inline-flex;
     align-items: center;
     border: var(--b);
@@ -270,20 +182,16 @@ button.watchlist-actions-trigger {
     font-weight: var(--font-weight-bold);
     font-variant-numeric: tabular-nums;
   }
-  h2,
-  .timeline-endcap-pill {
+  :is(h2, .timeline-endcap-pill) {
     min-height: var(--size-7);
     padding: var(--size-1) var(--size-3);
   }
-  .watched-run-range,
-  .watched-run-subyear {
+  :is(.watched-run-range, .watched-run-subyear) {
     padding: calc(var(--size-1) / 2) var(--size-2);
     color: var(--fg-muted);
   }
   .timeline-endcap-pill {
     gap: var(--size-2);
-    color: var(--fg-muted);
-    font-weight: var(--font-weight-medium);
   }
   h3 {
     font-size: var(--font-size-1);
@@ -294,9 +202,6 @@ button.watchlist-actions-trigger {
     font-weight: var(--font-weight-medium);
   }
   .item-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: var(--size-1) var(--size-2);
   }
   .item-content {
@@ -304,14 +209,7 @@ button.watchlist-actions-trigger {
     justify-content: center;
     gap: var(--size-1);
   }
-  .watched-run-body {
-    flex: 1 1 auto;
-    gap: var(--size-1);
-  }
-
   .watched-run > summary {
-    display: inline-flex;
-    align-items: center;
     gap: var(--size-2);
     min-height: var(--control-size-lg);
     padding: 0 0.875rem;
@@ -348,18 +246,7 @@ button.watchlist-actions-trigger {
         border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
         color: var(--accent-fg);
       }
-      .watched-run-bookends {
-        display: none;
-      }
     }
-  }
-  .watched-run-header,
-  .watched-run-subyear-row {
-    flex-wrap: wrap;
-  }
-  .watched-run-count {
-    color: var(--fg-default);
-    font-variant-numeric: tabular-nums;
   }
   .watched-run-rail {
     gap: var(--size-1);
@@ -372,42 +259,26 @@ button.watchlist-actions-trigger {
     margin-block-start: var(--size-2);
   }
   .watched-run-collapse {
-    align-self: flex-start;
-    min-height: var(--control-size);
     margin-block-start: var(--size-2);
     padding: 0 var(--size-3);
-    border: var(--b);
-    border-radius: var(--radius-round);
-    background: var(--bg-surface);
-    color: var(--accent-fg);
     font-size: var(--font-size-0);
-    font-weight: var(--font-weight-medium);
   }
   .watched-run-chevron {
-    flex-shrink: 0;
     transition: transform var(--motion-duration) var(--ease-out);
   }
   details.watched-run[open] > summary {
     .watched-run-chevron {
       transform: rotate(90deg);
     }
-    .watched-run-label.is-collapsed {
-      display: none;
-    }
     .watched-run-label.is-expanded {
       display: inline;
     }
-  }
-  .watched-run-label.is-expanded {
-    display: none;
   }
   .watched-run-loading {
     grid-column: 1 / -1;
     padding: var(--size-3) 0;
   }
-
   .reorder-handle {
-    flex: none;
     width: var(--size-7);
     height: var(--size-7);
     min-width: 0;
@@ -425,22 +296,12 @@ button.watchlist-actions-trigger {
       outline-offset: calc(var(--size-1) - var(--border-size-1) / 2);
     }
   }
-  .item-controls {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    margin-inline-start: auto;
-  }
   .item-status {
-    position: relative;
     display: inline-grid;
-    place-items: center;
     width: var(--status-control-size);
     height: var(--status-control-size);
     margin-inline: 0.625rem;
-    padding: 0;
     border: var(--border-size-2) solid var(--fg-muted);
-    border-radius: var(--radius-control);
     color: transparent;
     background: transparent;
     transition: var(--t-press), var(--t-field), var(--t-color);
@@ -465,22 +326,6 @@ button.watchlist-actions-trigger {
     cursor: not-allowed;
     opacity: var(--opacity-disabled);
   }
-  button.item-action-button {
-    display: flex;
-    align-items: center;
-    gap: var(--size-2);
-    width: 100%;
-    min-height: var(--control-size);
-    padding: var(--size-2) var(--size-3);
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--fg-default);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    text-align: start;
-    transition: var(--t-press-bg);
-  }
   #timeline-more {
     margin-block-start: -75svh;
     padding-block-start: 75svh;
@@ -490,20 +335,15 @@ button.watchlist-actions-trigger {
     }
   }
   .timeline-endcap {
-    position: relative;
     z-index: 1;
-    display: flex;
-    align-items: center;
     margin-top: var(--size-8);
     padding-bottom: var(--size-8);
   }
   .sortable-ghost {
     opacity: var(--opacity-ghost);
   }
-
   @media (hover: hover) and (pointer: fine) {
-    .watched-run > summary:hover,
-    .watched-run-collapse:hover {
+    :is(.watched-run > summary, .watched-run-collapse):hover {
       background: var(--bg-subtle);
     }
     .watched-run.is-span > summary:hover {
@@ -551,15 +391,9 @@ button.watchlist-actions-trigger {
     }
   }
 }
-
 .badge {
-  display: inline-block;
-  flex-shrink: 0;
   padding: var(--size-1) var(--size-2);
   border-radius: calc(var(--size-3) - var(--size-1) / 2);
-  background: var(--bg-subtle);
-  font-size: var(--font-size-0);
-  font-weight: var(--font-weight-semibold);
 }
 watchlist-reorder {
   display: block;
@@ -577,7 +411,6 @@ watchlist-reorder {
     opacity: var(--opacity-disabled);
   }
 }
-
 @media (hover: hover) and (pointer: fine) {
   .filter-button:hover {
     background: color-mix(in srgb, var(--accent) 10%, transparent);

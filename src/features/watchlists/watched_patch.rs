@@ -1,15 +1,12 @@
-use sea_orm::{DbErr, TransactionTrait};
-use std::collections::{HashMap, HashSet};
-
 use super::format::display_year_str;
 use super::storage::{self, ItemStub};
 use super::{ItemOrderMode, TimelineFilters, WatchlistItem, Watchlists, summary};
-
+use sea_orm::{DbErr, TransactionTrait};
+use std::collections::{HashMap, HashSet};
 pub(crate) enum WatchedPatchSnapshot {
     FullReload,
     Surgical(Box<SurgicalWatchedSnapshot>),
 }
-
 pub(crate) struct SurgicalWatchedSnapshot {
     pub watchlist_id: i64,
     pub custom_order: bool,
@@ -24,13 +21,11 @@ pub(crate) struct SurgicalWatchedSnapshot {
     pub default_focused_item: Option<WatchlistItem>,
     pub focus_pick_items: Vec<WatchlistItem>,
 }
-
 pub(crate) struct WatchedRunItems {
     pub first_id: i64,
     pub item_ids: Vec<i64>,
     pub eager_items: Option<Vec<WatchlistItem>>,
 }
-
 pub(crate) enum PatchEdit<I, R> {
     None,
     ReplaceRow(I),
@@ -40,7 +35,6 @@ pub(crate) enum PatchEdit<I, R> {
     BridgeRuns { item_id: i64, next_first_id: i64, run: R },
     SplitRun { old_first_id: i64, left: Option<R>, item: Box<I>, right: Option<R> },
 }
-
 impl<I, R> PatchEdit<I, R> {
     pub(crate) fn map_ref<I2, R2>(
         &self,
@@ -71,7 +65,6 @@ impl<I, R> PatchEdit<I, R> {
         }
     }
 }
-
 impl Watchlists {
     pub(crate) async fn watched_patch_snapshot(
         &self,
@@ -126,13 +119,11 @@ impl Watchlists {
         }))))
     }
 }
-
 struct WatchedNeighbors {
     target_watched: bool,
     left_ids: Vec<i64>,
     right_ids: Vec<i64>,
 }
-
 struct PatchPlan {
     item_id: i64,
     unwatched: bool,
@@ -145,7 +136,6 @@ struct PatchPlan {
     focus_pick_ids: Vec<i64>,
     rendered_article_ids: HashSet<i64>,
 }
-
 impl PatchPlan {
     fn needed_ids(&self) -> Vec<i64> {
         let mut seen = self.rendered_article_ids.clone();
@@ -154,7 +144,6 @@ impl PatchPlan {
         seen.into_iter().collect()
     }
 }
-
 fn release_toggle_alters_year_groups(stubs: &[ItemStub], index: usize) -> bool {
     let target_year = stub_year(&stubs[index]);
     let left = (0..index).rev().take_while(|&cursor| stubs[cursor].is_watched).last().unwrap_or(index);
@@ -168,7 +157,6 @@ fn release_toggle_alters_year_groups(stubs: &[ItemStub], index: usize) -> bool {
         || !(left > 0 && stub_year(&stubs[left - 1]) == target_year
             || right < stubs.len() && stub_year(&stubs[right]) == target_year)
 }
-
 fn plan_watched_patch(
     stubs: &[ItemStub],
     item_id: i64,
@@ -232,7 +220,6 @@ fn plan_watched_patch(
         rendered_article_ids,
     })
 }
-
 fn build_edit(
     plan: &PatchPlan,
     items: &HashMap<i64, WatchlistItem>,
@@ -270,30 +257,18 @@ fn build_edit(
         right: side_run(&neighbors.right_ids)?,
     })
 }
-
 fn find_neighbors(stubs: &[ItemStub], index: usize, custom_order: bool) -> WatchedNeighbors {
     let target = &stubs[index];
-    let mut left_start = index;
-    while left_start > 0
-        && stubs[left_start - 1].is_watched
-        && same_container(&stubs[left_start - 1], target, custom_order)
-    {
-        left_start -= 1;
-    }
-    let mut right_end = index + 1;
-    while right_end < stubs.len()
-        && stubs[right_end].is_watched
-        && same_container(&stubs[right_end], target, custom_order)
-    {
-        right_end += 1;
-    }
+    let matches = |cursor: usize| stubs[cursor].is_watched && same_container(&stubs[cursor], target, custom_order);
+    let left_start = (0..index).rev().take_while(|&cursor| matches(cursor)).last().unwrap_or(index);
+    let right_end =
+        (index + 1..stubs.len()).take_while(|&cursor| matches(cursor)).last().map_or(index + 1, |cursor| cursor + 1);
     WatchedNeighbors {
         target_watched: target.is_watched,
         left_ids: stubs[left_start..index].iter().map(|stub| stub.id).collect(),
         right_ids: stubs[index + 1..right_end].iter().map(|stub| stub.id).collect(),
     }
 }
-
 fn rendered_ids(
     matched: bool,
     item_id: i64,
@@ -308,25 +283,28 @@ fn rendered_ids(
         ids.insert(item_id);
         return ids;
     };
+    let focused = |list: &[i64]| focus_param.is_some_and(|id| list.contains(&id));
     if neighbors.target_watched {
-        if focus_param
-            .is_some_and(|id| id == item_id || neighbors.left_ids.contains(&id) || neighbors.right_ids.contains(&id))
-        {
-            ids.extend(neighbors.left_ids.iter().copied());
-            ids.insert(item_id);
-            ids.extend(neighbors.right_ids.iter().copied());
+        if focus_param == Some(item_id) || focused(&neighbors.left_ids) || focused(&neighbors.right_ids) {
+            ids.extend(
+                neighbors
+                    .left_ids
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once(item_id))
+                    .chain(neighbors.right_ids.iter().copied()),
+            );
         }
     } else {
         ids.insert(item_id);
         for side in [&neighbors.left_ids, &neighbors.right_ids] {
-            if focus_param.is_some_and(|id| side.contains(&id)) {
+            if focused(side) {
                 ids.extend(side.iter().copied());
             }
         }
     }
     ids
 }
-
 fn build_run(
     item_ids: Vec<i64>,
     focus_param: Option<i64>,
@@ -340,20 +318,17 @@ fn build_run(
     };
     Some(WatchedRunItems { first_id, item_ids, eager_items })
 }
-
 fn stub_year(stub: &ItemStub) -> &str {
     display_year_str(stub.release_date.as_deref().unwrap_or(""))
 }
 fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool {
     custom_order || stub_year(left) == stub_year(right)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::{TimelineFilters, test_item};
     use proptest::prelude::*;
-
     fn specs_strategy() -> impl Strategy<Value = Vec<(bool, Option<String>)>> {
         let dates = prop_oneof![
             Just(None),
@@ -363,7 +338,6 @@ mod tests {
         ];
         prop::collection::vec((any::<bool>(), dates), 1..25)
     }
-
     proptest! {
         #[test]
         fn watched_patch_plan_matches_adjacent_run_topology_and_fetches_all_required_items(

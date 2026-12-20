@@ -1,26 +1,20 @@
 //! Watchlist addition. Destination checks and provider HTTP finish before the SQLite write transaction opens.
-
 pub mod order;
 mod providers;
-
 use super::{ItemOrderMode, ItemTitle, ReleaseDate, Watchlists};
 use crate::features::search::DEPRECATED_MEDIA_MESSAGE;
 use crate::integrations::Providers;
-use sea_orm::DbErr;
-
 pub use providers::{UNSUPPORTED_TV_SOURCE_MESSAGE, add_custom_item, custom_parent_id, new_custom_id};
-
+use sea_orm::DbErr;
 pub const INSERTION_CHOICE_MESSAGE: &str = "Choose where to insert this item in the custom order.";
 pub const NOT_CUSTOM_MODE_MESSAGE: &str = "Anchored insertion is only available in custom mode.";
 pub const WATCHLIST_NOT_FOUND_MESSAGE: &str = "Watchlist not found.";
-
 crate::http::str_enum!(pub enum InsertionPosition { Beginning => "beginning", End => "end", Before => "before", After => "after" });
 impl InsertionPosition {
     pub fn is_anchor(self) -> bool {
         matches!(self, Self::Before | Self::After)
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InsertionIntent {
     Beginning,
@@ -57,7 +51,6 @@ impl InsertionIntent {
         }
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DestinationFailure {
     NotFound,
@@ -80,7 +73,6 @@ impl DestinationFailure {
         }
     }
 }
-
 /// `order_mode: None` means the watchlist row does not exist.
 pub fn validate_addition_destination(
     order_mode: Option<ItemOrderMode>,
@@ -95,13 +87,11 @@ pub fn validate_addition_destination(
         Some(_) => Ok(()),
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComicParent {
     pub provider_id: Option<String>,
     pub title: Option<String>,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MediaAddition {
     Movie {
@@ -163,9 +153,7 @@ impl MediaAddition {
         }
     }
 }
-
 crate::http::str_enum!(pub enum CustomMediaType { Movie => "movie", Tv => "tv", Episode => "episode", Book => "book", Game => "game", Comic => "comic" });
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CustomItemKind {
     Movie,
@@ -187,7 +175,6 @@ impl CustomItemKind {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CustomItemAddition {
     pub watchlist_id: i64,
@@ -197,13 +184,11 @@ pub struct CustomItemAddition {
     pub draft_id: Option<String>,
     pub insertion: Option<InsertionIntent>,
 }
-
 crate::http::str_enum!(pub enum WriteFailure {
     NotFound => "not_found", InsertionChoiceRequired => "insertion_choice_required", NotCustomMode => "not_custom_mode",
     InvalidReference => "invalid_reference", ValidationError => "validation_error", Unsupported => "unsupported",
     ProviderUnavailable => "provider_unavailable", ProviderNotConfigured => "provider_not_configured", InternalError => "internal_error",
 });
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WatchlistWriteResult {
     Added { message: String, affected_count: u64 },
@@ -215,7 +200,6 @@ pub enum Unchanged {
     Duplicate(String),
     NoNewItems(String),
 }
-
 impl WatchlistWriteResult {
     pub fn success(&self) -> bool {
         !matches!(self, Self::Failed { .. })
@@ -256,7 +240,6 @@ impl WatchlistWriteResult {
         }
     }
 }
-
 pub(super) async fn check_destination(
     lists: &Watchlists,
     watchlist_id: i64,
@@ -265,7 +248,6 @@ pub(super) async fn check_destination(
     let mode = order::order_mode(lists, watchlist_id).await.map_err(internal_error)?;
     validate_addition_destination(mode, insertion.map(InsertionIntent::position)).map_err(from_destination)
 }
-
 pub async fn add_provider_media(
     lists: &Watchlists,
     providers: &Providers,
@@ -312,7 +294,6 @@ pub async fn add_provider_media(
         ),
     }
 }
-
 pub(super) fn from_destination(failure: DestinationFailure) -> WatchlistWriteResult {
     let code = match failure {
         DestinationFailure::NotFound => WriteFailure::NotFound,

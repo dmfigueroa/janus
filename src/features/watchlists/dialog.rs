@@ -3,13 +3,10 @@ use super::format::{MAX_WATCHLIST_DESCRIPTION_CHARS, MAX_WATCHLIST_NAME_CHARS};
 pub use super::write::{NewWatchlist, WatchlistChanges};
 use super::{ItemOrderMode, WatchlistRecord};
 use serde::Deserialize;
-
 const NAME_REQUIRED: &str = "Name is required";
 const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
 const DESCRIPTION_TOO_LONG: &str = "Description must be 2,000 characters or fewer";
-
 crate::http::str_enum!(pub enum WatchlistDialogMode { Create => "create", Edit => "edit" });
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistForm {
     pub mode: WatchlistDialogMode,
@@ -23,7 +20,6 @@ pub struct WatchlistForm {
     pub item_order_mode: String,
     pub failure: Option<DialogFailure>,
 }
-
 impl WatchlistForm {
     pub fn create() -> Self {
         Self {
@@ -73,13 +69,11 @@ impl WatchlistForm {
         self.item_order_mode == "custom"
     }
 }
-
 #[derive(Clone, Copy)]
 pub enum DialogTarget<'a> {
     Create,
     Edit(&'a WatchlistRecord),
 }
-
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WatchlistDialogInput {
@@ -87,14 +81,12 @@ pub struct WatchlistDialogInput {
     pub description: FieldPatch<String>,
     pub item_order_mode: FieldPatch<String>,
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogFailure {
     Validation(&'static str),
     NotFound,
     Internal,
 }
-
 impl DialogFailure {
     pub fn code(self) -> &'static str {
         match self {
@@ -112,7 +104,6 @@ impl DialogFailure {
         }
     }
 }
-
 pub struct DialogRejection {
     pub failure: DialogFailure,
     pub form: Box<WatchlistForm>,
@@ -122,13 +113,16 @@ impl DialogRejection {
         Self { failure: DialogFailure::NotFound, form: Box::new(WatchlistForm::missing(watchlist_id)) }
     }
 }
-
+fn parse_name(field: &FieldPatch<String>, required: bool) -> Result<Option<String>, DialogFailure> {
+    match field {
+        FieldPatch::Keep if !required => Ok(None),
+        FieldPatch::Replace(name) if !name.trim().is_empty() => validate_len(name, true).map(Some),
+        _ => Err(DialogFailure::Validation(NAME_REQUIRED)),
+    }
+}
 pub fn submit_create(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogRejection> {
     (|| -> Result<NewWatchlist, DialogFailure> {
-        let name = match &input.name {
-            FieldPatch::Replace(name) if !name.trim().is_empty() => validate_len(name, true)?,
-            _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
-        };
+        let name = parse_name(&input.name, true)?.ok_or(DialogFailure::Validation(NAME_REQUIRED))?;
         let description = match &input.description {
             FieldPatch::Keep => None,
             FieldPatch::Replace(desc) => Some(validate_len(desc, false)?),
@@ -142,7 +136,6 @@ pub fn submit_create(input: &WatchlistDialogInput) -> Result<NewWatchlist, Dialo
     })()
     .map_err(|failure| rejected(DialogTarget::Create, input, failure))
 }
-
 pub fn submit_edit(
     record: &WatchlistRecord,
     input: &WatchlistDialogInput,
@@ -151,25 +144,18 @@ pub fn submit_edit(
         if input.name.is_keep() && input.description.is_keep() && input.item_order_mode.is_keep() {
             return Err(DialogFailure::Validation("No fields to update."));
         }
-        let name = match &input.name {
-            FieldPatch::Keep => None,
-            FieldPatch::Replace(name) if !name.trim().is_empty() => Some(validate_len(name, true)?),
-            _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
-        };
-        let description = input.description.as_ref().try_map(|v| validate_len(v, false))?;
         if matches!(input.item_order_mode, FieldPatch::Clear) {
             return Err(DialogFailure::Validation("Invalid order mode."));
         }
         Ok(WatchlistChanges {
             watchlist_id: record.id,
-            name,
-            description,
+            name: parse_name(&input.name, false)?,
+            description: input.description.as_ref().try_map(|v| validate_len(v, false))?,
             item_order_mode: parse_mode(input.item_order_mode.value().map(String::as_str))?,
         })
     })()
     .map_err(|failure| rejected(DialogTarget::Edit(record), input, failure))
 }
-
 pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure: DialogFailure) -> DialogRejection {
     let mut form = match target {
         DialogTarget::Create => WatchlistForm::create(),
@@ -181,7 +167,6 @@ pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure:
     form.failure = Some(failure);
     DialogRejection { failure, form: Box::new(form) }
 }
-
 fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
     let (limit, msg, check) = if is_name {
         (MAX_WATCHLIST_NAME_CHARS, NAME_TOO_LONG, value.trim())
@@ -193,7 +178,6 @@ fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
     }
     Ok(value.to_owned())
 }
-
 fn parse_mode(value: Option<&str>) -> Result<Option<ItemOrderMode>, DialogFailure> {
     value.map(|m| ItemOrderMode::parse(m).ok_or(DialogFailure::Validation("Invalid order mode."))).transpose()
 }

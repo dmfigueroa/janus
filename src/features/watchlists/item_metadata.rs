@@ -1,17 +1,14 @@
 use super::format::MAX_ITEM_TITLE_CHARS;
-use super::storage::{bump_revision, immediate};
 use super::write::UpdateOutcome;
 use super::{FieldPatch, Watchlists};
 use crate::database::entities::{authors::Authors, watchlist_items};
 use chrono::NaiveDate;
-use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, TransactionTrait, sea_query::Expr};
-
+use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, sea_query::Expr};
 const MAX_AUTHORS: usize = 50;
 const MAX_AUTHOR_CHARS: usize = 120;
 const MAX_SEASON: i64 = 9999;
 const MAX_EPISODE_CHARS: usize = 50;
 const MAX_RUNTIME_MINUTES: i64 = 100_000;
-
 macro_rules! error_enum {
     ($name:ident { $($variant:ident => $message:literal),+ $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +22,6 @@ macro_rules! error_enum {
         impl std::error::Error for $name {}
     };
 }
-
 error_enum!(ItemMetadataError {
     TitleRequired => "Title is required.",
     TitleTooLong => "Title must be 250 characters or fewer.",
@@ -47,7 +43,6 @@ error_enum!(ItemMetadataError {
     PosterPathSpaces => "Poster image path must start with / and contain no spaces.",
     NoFieldsToUpdate => "No fields to update.",
 });
-
 macro_rules! trimmed_text_newtype {
     ($name:ident, $max:expr, $empty:ident, $too_long:ident) => {
         #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,13 +84,11 @@ macro_rules! bounded_int_newtype {
         }
     };
 }
-
 trimmed_text_newtype!(ItemTitle, MAX_ITEM_TITLE_CHARS, TitleRequired, TitleTooLong);
 trimmed_text_newtype!(ParentTitle, MAX_ITEM_TITLE_CHARS, ParentTitleBlank, ParentTitleTooLong);
 trimmed_text_newtype!(EpisodeLabel, MAX_EPISODE_CHARS, EpisodeBlank, EpisodeTooLong);
 bounded_int_newtype!(SeasonNumber, 0, MAX_SEASON, SeasonInvalid);
 bounded_int_newtype!(RuntimeMinutes, 1, MAX_RUNTIME_MINUTES, RuntimeInvalid);
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemAuthors(Authors);
 impl ItemAuthors {
@@ -134,7 +127,6 @@ impl ItemAuthors {
         self.0
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseDate(String);
 impl ReleaseDate {
@@ -161,7 +153,6 @@ impl ReleaseDate {
         self.0
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VoteAverage(f64);
 impl VoteAverage {
@@ -179,7 +170,6 @@ impl VoteAverage {
         self.0
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PosterPath(String);
 impl PosterPath {
@@ -211,7 +201,6 @@ impl PosterPath {
         self.0
     }
 }
-
 pub fn format_vote_average(value: Option<f64>) -> String {
     let Some(rating) = value.filter(|rating| rating.is_finite() && *rating > 0.0) else {
         return String::new();
@@ -219,7 +208,6 @@ pub fn format_vote_average(value: Option<f64>) -> String {
     let formatted = rating.to_string();
     formatted.strip_suffix(".0").unwrap_or(&formatted).to_owned()
 }
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFieldUpdates {
     pub title: Option<ItemTitle>,
@@ -245,7 +233,6 @@ impl ItemFieldUpdates {
             && self.poster_path.is_keep()
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistItemChanges {
     watchlist_id: i64,
@@ -266,22 +253,16 @@ impl WatchlistItemChanges {
         self.item_id
     }
 }
-
 impl Watchlists {
     pub async fn edit_watchlist_item(&self, changes: WatchlistItemChanges) -> Result<UpdateOutcome, DbErr> {
         let watchlist_id = changes.watchlist_id;
-        let transaction = self.0.begin_with_options(immediate()).await?;
-        let outcome = edit_watchlist_item_in(&transaction, changes).await?;
-        if outcome == UpdateOutcome::Updated {
-            bump_revision(&transaction, watchlist_id).await?;
-            transaction.commit().await?;
-        } else {
-            transaction.rollback().await?;
-        }
-        Ok(outcome)
+        self.write_transaction(async move |transaction| {
+            let outcome = edit_watchlist_item_in(transaction, changes).await?;
+            Ok((outcome, (outcome == UpdateOutcome::Updated).then_some(watchlist_id)))
+        })
+        .await
     }
 }
-
 pub(crate) async fn edit_watchlist_item_in<C: sea_orm::ConnectionTrait>(
     transaction: &C,
     changes: WatchlistItemChanges,

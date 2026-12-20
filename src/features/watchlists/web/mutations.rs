@@ -1,35 +1,25 @@
-use super::super::dialog::{
-    self, DialogFailure, DialogRejection, DialogTarget, WatchlistDialogInput, WatchlistDialogMode, WatchlistForm,
-};
-use super::super::item_dialog::{
-    self, AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
-};
+use super::super::dialog::{self, *};
+use super::super::item_dialog::{self, *};
 use super::super::timeline::TimelineView;
 use super::super::write::{SetWatched, SetWatchedOutcome, UpdateOutcome};
 use super::super::{DeleteOutcome, FieldPatch, WatchedPatchSnapshot, WatchlistSurface, Watchlists};
 use super::{Failure, Filters, failure, load_timeline};
-use crate::http::{
-    FormOrJson, Representation, ResponseFormat, WebClient, htmx_notice_response, htmx_oob_error, is_json_content_type,
-    json_response, render_api_template as render_template, see_other, see_other_owned, set_header, tpl, with_api_vary,
-};
+use crate::http::{render_api_template as render_template, *};
 use axum::{
     Form, Json,
     extract::{FromRequest, Path, Query, Request, State},
     http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::*,
 };
 use serde::Deserialize;
 use serde_json::json;
-
 const DELETED_NOTICE: &str = "Watchlist deleted";
 const NOT_FOUND_MESSAGE: &str = "Watchlist not found.";
 const DELETE_FAILED_MESSAGE: &str = "Failed to delete watchlist. Please try again.";
-
 tpl!(FormFragment<'a>, "watchlist-form.html", form: &'a WatchlistForm);
 tpl!(DeleteFormFragment<'a>, "watchlist-delete-form.html", form: &'a DeleteWatchlistForm);
 tpl!(ItemEditFormFragment<'a>, "item-edit-form.html", form: &'a ItemEditForm);
 tpl!(PosterPreviewFragment, "item-poster-preview.html", poster_preview_url: Option<String>);
-
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct DeleteFields {
@@ -44,7 +34,6 @@ struct DeleteWatchlistForm {
     surface: WatchlistSurface,
     lineup_id: String,
 }
-
 fn saved_response(title: &'static str, mode: WatchlistDialogMode) -> Response {
     let trigger =
         json!({ "watchlist-saved": { "mode": mode.as_str(), "message": title }, "dialog-close": "#watchlist-dialog" })
@@ -70,7 +59,6 @@ fn rejection_response(client: WebClient, DialogRejection { failure, form }: Dial
     }
     json_response(status, body)
 }
-
 pub async fn create(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -98,7 +86,6 @@ pub async fn create(
         }
     }
 }
-
 pub async fn update(
     State(lists): State<Watchlists>,
     Path(id): Path<i64>,
@@ -133,7 +120,6 @@ pub async fn update(
         }
     })
 }
-
 fn delete_failure(client: WebClient, status: StatusCode, code: &'static str, message: &'static str) -> Response {
     htmx_oob_error(
         client,
@@ -145,7 +131,6 @@ fn delete_failure(client: WebClient, status: StatusCode, code: &'static str, mes
         None,
     )
 }
-
 pub async fn delete_watchlist_form(
     State(lists): State<Watchlists>,
     Path(watchlist_id): Path<i64>,
@@ -165,24 +150,24 @@ pub async fn delete_watchlist_form(
     if client.is_json() {
         return json_response(StatusCode::OK, json!({ "watchlistId": record.id, "name": record.name }));
     }
-    let mut confirm_pattern = String::from(r"\s*");
-    for ch in record.name.trim().chars() {
-        if r"\^$.|?*+()[]{}".contains(ch) {
-            confirm_pattern.push('\\');
-        }
-        confirm_pattern.push(ch);
-    }
-    confirm_pattern.push_str(r"\s*");
+    let escaped: String = record
+        .name
+        .trim()
+        .chars()
+        .flat_map(|ch| {
+            let prefix = r"\^$.|?*+()[]{}".contains(ch).then_some('\\');
+            prefix.into_iter().chain(std::iter::once(ch))
+        })
+        .collect();
     let form = DeleteWatchlistForm {
         action: format!("/watchlists/{watchlist_id}/delete"),
-        confirm_pattern,
+        confirm_pattern: format!(r"\s*{escaped}\s*"),
         name: record.name,
         surface: WatchlistSurface::from_delete(&fields.surface),
         lineup_id: fields.lineup_id,
     };
     render_template(StatusCode::OK, DeleteFormFragment { form: &form }, "Unable to load delete dialog.")
 }
-
 pub async fn delete_watchlist_submit(
     State(lists): State<Watchlists>,
     Path(watchlist_id): Path<i64>,
@@ -217,7 +202,6 @@ pub async fn delete_watchlist_submit(
         }
     }
 }
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct RawFields<A, S, R, V> {
@@ -247,7 +231,6 @@ impl<A, S: ToString, R: ToString, V: ToString> RawFields<A, S, R, V> {
         }
     }
 }
-
 pub struct ItemEditBody(ItemEditInput);
 impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
     type Rejection = Response;
@@ -265,13 +248,11 @@ impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
         }
     }
 }
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PosterPreviewQuery {
     poster_path: String,
 }
-
 pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Response {
     render_template(
         StatusCode::OK,
@@ -279,18 +260,16 @@ pub async fn poster_preview(Query(query): Query<PosterPreviewQuery>) -> Response
         "Unable to render poster preview.",
     )
 }
-
 fn item_json(
     status: StatusCode,
     success: bool,
     code: &str,
     message: impl serde::Serialize,
-    watchlist_id: i64,
-    item_id: i64,
+    ids: (i64, i64),
 ) -> Response {
     json_response(
         status,
-        json!({ "success": success, "code": code, "message": message, "watchlistId": watchlist_id, "watchlistItemId": item_id }),
+        json!({ "success": success, "code": code, "message": message, "watchlistId": ids.0, "watchlistItemId": ids.1 }),
     )
 }
 fn render_item_form(status: StatusCode, form: &ItemEditForm) -> Response {
@@ -305,21 +284,20 @@ fn item_rejection_response(client: WebClient, ItemEditRejection { failure, form 
     if client.htmx || client.is_html() {
         return render_item_form(if client.htmx { StatusCode::OK } else { status }, &form);
     }
-    item_json(status, false, failure.code(), &form.error, form.watchlist_id, form.item_id)
+    item_json(status, false, failure.code(), &form.error, (form.watchlist_id, form.item_id))
 }
-
 pub async fn edit_item_form(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Result<Response, Failure> {
     let client = WebClient::from(&headers, format);
-    let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
+    let Some(item) = lists.item(ids.0, ids.1).await.map_err(failure)? else {
         return Ok(if client.is_json() {
-            item_json(StatusCode::NOT_FOUND, false, "not_found", "Watchlist item not found.", watchlist_id, item_id)
+            item_json(StatusCode::NOT_FOUND, false, "not_found", "Watchlist item not found.", ids)
         } else {
-            render_item_form(StatusCode::NOT_FOUND, &ItemEditForm::missing(watchlist_id, item_id))
+            render_item_form(StatusCode::NOT_FOUND, &ItemEditForm::missing(ids.0, ids.1))
         });
     };
     if client.is_json() {
@@ -334,17 +312,16 @@ pub async fn edit_item_form(
     }
     Ok(render_item_form(StatusCode::OK, &ItemEditForm::for_item(&item)))
 }
-
 pub async fn edit_item(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     format: ResponseFormat,
     headers: HeaderMap,
     ItemEditBody(input): ItemEditBody,
 ) -> Result<Response, Failure> {
     let client = WebClient::from(&headers, format);
-    let Some(item) = lists.item(watchlist_id, item_id).await.map_err(failure)? else {
-        return Ok(item_rejection_response(client, ItemEditRejection::missing(watchlist_id, item_id)));
+    let Some(item) = lists.item(ids.0, ids.1).await.map_err(failure)? else {
+        return Ok(item_rejection_response(client, ItemEditRejection::missing(ids.0, ids.1)));
     };
     let changes = match item_dialog::submit(&item, &input) {
         Ok(changes) => changes,
@@ -353,23 +330,20 @@ pub async fn edit_item(
     Ok(match lists.edit_watchlist_item(changes).await {
         Ok(UpdateOutcome::Updated) if client.htmx => {
             let message = "Changes saved successfully";
-            let trigger = json!({ "watchlist-item-saved": { "watchlistId": watchlist_id, "watchlistItemId": item_id, "message": message }, "dialog-close": "#item-edit-dialog" }).to_string();
+            let trigger = json!({ "watchlist-item-saved": { "watchlistId": ids.0, "watchlistItemId": ids.1, "message": message }, "dialog-close": "#item-edit-dialog" }).to_string();
             htmx_notice_response(Some(&trigger), message)
         }
-        Ok(UpdateOutcome::Updated) if client.is_html() => see_other_owned(format!("/watchlists/{watchlist_id}")),
-        Ok(UpdateOutcome::Updated) => {
-            item_json(StatusCode::OK, true, "edited", "Watchlist item edited.", watchlist_id, item_id)
-        }
+        Ok(UpdateOutcome::Updated) if client.is_html() => see_other_owned(format!("/watchlists/{}", ids.0)),
+        Ok(UpdateOutcome::Updated) => item_json(StatusCode::OK, true, "edited", "Watchlist item edited.", ids),
         Ok(UpdateOutcome::NotFound) => {
             item_rejection_response(client, item_dialog::rejected(&item, &input, ItemEditFailure::NotFound))
         }
         Err(error) => {
-            eprintln!("Watchlist item edit failed for watchlist {watchlist_id}, item {item_id}: {error}");
+            eprintln!("Watchlist item edit failed for watchlist {}, item {}: {error}", ids.0, ids.1);
             item_rejection_response(client, item_dialog::rejected(&item, &input, ItemEditFailure::Internal))
         }
     })
 }
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchedFields {
@@ -381,15 +355,15 @@ pub struct WatchedFields {
 fn recency_enabled() -> bool {
     true
 }
-
 pub async fn set_item_watched(
     State(lists): State<Watchlists>,
-    Path((watchlist_id, item_id)): Path<(i64, i64)>,
+    Path(ids): Path<(i64, i64)>,
     headers: HeaderMap,
     Query(filters): Query<Filters>,
     format: ResponseFormat,
     FormOrJson(fields): FormOrJson<WatchedFields>,
 ) -> Result<Response, Failure> {
+    let (watchlist_id, item_id) = ids;
     let outcome = lists
         .set_watched(SetWatched {
             item_id,
@@ -406,8 +380,7 @@ pub async fn set_item_watched(
                     true,
                     "watched_updated",
                     "Watchlist item watched state updated.",
-                    watchlist_id,
-                    item_id,
+                    ids,
                 ));
             }
             let changed = matches!(outcome, Ok(SetWatchedOutcome::Updated { .. }));
@@ -441,7 +414,7 @@ pub async fn set_item_watched(
             Ok(with_api_vary(response))
         }
         Ok(SetWatchedOutcome::NotFound) => {
-            Ok(item_json(StatusCode::NOT_FOUND, false, "not_found", "Item not found.", watchlist_id, item_id))
+            Ok(item_json(StatusCode::NOT_FOUND, false, "not_found", "Item not found.", ids))
         }
         Err(error) => {
             eprintln!("Watched state update failed for watchlist {watchlist_id}, item {item_id}: {error}");
@@ -450,8 +423,7 @@ pub async fn set_item_watched(
                 false,
                 "internal_error",
                 "Unable to update watched state.",
-                watchlist_id,
-                item_id,
+                ids,
             ))
         }
     }

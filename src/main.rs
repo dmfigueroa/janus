@@ -1,12 +1,10 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
-
 use std::{
     io::{Read as _, Write as _},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
+    net::*,
     process::ExitCode,
     time::Duration,
 };
-
 fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
         return if healthcheck().is_some() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
@@ -24,7 +22,6 @@ fn main() -> ExitCode {
         }
     }
 }
-
 fn healthcheck() -> Option<()> {
     let bind: SocketAddr = std::env::var("JANUS_V2_BIND").unwrap_or_else(|_| "127.0.0.1:3001".into()).parse().ok()?;
     let probe = match bind.ip() {
@@ -43,7 +40,6 @@ fn healthcheck() -> Option<()> {
     let status = &header[..read];
     (status.starts_with(b"HTTP/1.1 200") || status.starts_with(b"HTTP/1.0 200")).then_some(())
 }
-
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let address: SocketAddr = std::env::var("JANUS_V2_BIND").unwrap_or_else(|_| "127.0.0.1:3001".into()).parse()?;
     let path = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is required")?;
@@ -67,7 +63,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Janus v2 shutdown complete");
     Ok(())
 }
-
 async fn shutdown_signal() {
     let interrupt = async {
         if let Err(error) = tokio::signal::ctrl_c().await {

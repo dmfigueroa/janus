@@ -1,14 +1,9 @@
-use std::collections::HashMap;
-
 use super::super::discovery::folded;
 use super::super::format::format_count;
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
-use super::{
-    BrowseError, BrowseFilters, BrowseKeyset, BrowseMode, BrowseSection, BrowseView, MAX_LOADED_WATERMARK, PAGE_SIZE,
-    browse_card, decode, encode, mark_priority_covers,
-};
-
+use super::*;
+use std::collections::HashMap;
 struct BrowseRow<'a> {
     record: &'a WatchlistRecord,
     total_items: i64,
@@ -19,7 +14,6 @@ impl BrowseRow<'_> {
         WatchlistLifecycle::classify(self.total_items, self.watched_items, self.record.is_paused())
     }
 }
-
 pub(super) struct PlannedBrowse {
     pub(super) card_ids: Vec<i64>,
     cursor: String,
@@ -45,7 +39,6 @@ impl PlannedBrowse {
         self.view
     }
 }
-
 pub(super) fn from_summaries(
     summaries: &[WatchlistSummary],
     filters: &BrowseFilters,
@@ -74,7 +67,6 @@ pub(super) fn from_records(
         .collect();
     plan(&rows, filters)
 }
-
 fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse, BrowseError> {
     let query = filters.query.trim().to_owned();
     let search = (!query.is_empty()).then(|| folded(&query));
@@ -94,7 +86,14 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
         if total_items == 1 { "" } else { "s" }
     );
     let prioritize_covers = after.is_none();
-
+    let make_section = |title, key, collapsible, create_tile, card_count| BrowseSection {
+        title,
+        key,
+        collapsible,
+        create_tile,
+        card_count,
+        cards: Vec::new(),
+    };
     if let Some(needle) = search {
         let mut ordered: Vec<_> = rows.iter().filter(|row| folded(&row.record.name).contains(&needle)).collect();
         ordered.sort_by(|left, right| left.record.compare_recency(right.record));
@@ -102,17 +101,8 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
         let (card_ids, next_keyset) = page_ids(&ordered, after.as_ref(), limit);
         let search_key = Some(needle);
         let next_cursor = next_keyset.as_ref().map(|next| encode(next, &search_key)).transpose()?;
-        let sections = (!card_ids.is_empty())
-            .then_some(BrowseSection {
-                title: None,
-                key: "",
-                collapsible: false,
-                create_tile: true,
-                card_count: total_matches,
-                cards: Vec::new(),
-            })
-            .into_iter()
-            .collect();
+        let sections =
+            (!card_ids.is_empty()).then(|| make_section(None, "", false, true, total_matches)).into_iter().collect();
         let summary = format!(
             "{} of {} watchlist{}",
             format_count(total_matches),
@@ -135,7 +125,6 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
             },
         });
     }
-
     let (mut rotation, mut completed, mut empty, mut paused) = (Vec::new(), 0, 0, 0);
     for row in rows {
         match row.lifecycle() {
@@ -148,28 +137,14 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
     rotation.sort_by(|left, right| left.record.compare_recency(right.record));
     let (card_ids, next_keyset) = page_ids(&rotation, after.as_ref(), limit);
     let next_cursor = next_keyset.as_ref().map(|next| encode(next, &None)).transpose()?;
-    let mut sections = vec![BrowseSection {
-        title: Some("Watchlists"),
-        key: "",
-        collapsible: false,
-        create_tile: true,
-        card_count: rotation.len(),
-        cards: Vec::new(),
-    }];
+    let mut sections = vec![make_section(Some("Watchlists"), "", false, true, rotation.len())];
     for (title, key, card_count) in [
         ("Completed", WatchlistLifecycle::COMPLETED, completed),
         ("Empty", WatchlistLifecycle::EMPTY, empty),
         ("Paused", WatchlistLifecycle::PAUSED, paused),
     ] {
         if card_count > 0 {
-            sections.push(BrowseSection {
-                title: Some(title),
-                key,
-                collapsible: true,
-                create_tile: false,
-                card_count,
-                cards: Vec::new(),
-            });
+            sections.push(make_section(Some(title), key, true, false, card_count));
         }
     }
     Ok(PlannedBrowse {
@@ -188,7 +163,6 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
         },
     })
 }
-
 fn page_ids(
     ordered: &[&BrowseRow<'_>],
     after: Option<&BrowseKeyset>,
@@ -199,13 +173,11 @@ fn page_ids(
     let next_keyset = remaining.next().and_then(|_| page.last().map(|row| BrowseKeyset::from_record(row.record)));
     (page.into_iter().map(|row| row.record.id).collect(), next_keyset)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
     use proptest::prelude::*;
-
     #[derive(Clone, Debug)]
     struct ListSpec {
         last_watched_at: Option<String>,
@@ -215,7 +187,6 @@ mod tests {
         paused: bool,
         tag: &'static str,
     }
-
     fn stamp_strategy() -> impl Strategy<Value = String> {
         (1_u32..=28, 0_u32..=23, 0_u32..=59)
             .prop_map(|(day, hour, min)| format!("2025-01-{day:02} {hour:02}:{min:02}:00.000"))
@@ -252,7 +223,6 @@ mod tests {
         }
         (records, counts)
     }
-
     #[test]
     fn cursor_rejects_mismatched_search_and_corrupted_payloads() {
         let mut record = test_record(7, "Sci-Fi");
@@ -268,7 +238,6 @@ mod tests {
                 && decode("not-valid-base64!!!", None).is_err()
         );
     }
-
     proptest! {
         #[test]
         fn keyset_pagination_walks_every_ordered_row_exactly_once(specs in prop::collection::vec(list_spec_strategy(), 0..65), page_limit in 1_usize..=15) {
@@ -290,7 +259,6 @@ mod tests {
             }
             prop_assert_eq!(walked, ordered.iter().map(|row| row.record.id).collect::<Vec<_>>());
         }
-
         #[test]
         fn home_and_search_plans_partition_lifecycles_and_paginate_completely(
             specs in prop::collection::vec(list_spec_strategy(), 0..65),

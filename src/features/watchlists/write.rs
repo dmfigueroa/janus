@@ -3,14 +3,9 @@ use super::storage::{
 };
 use super::{FieldPatch, ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect, TransactionTrait,
-    sea_query::{Alias, CommonTableExpression, Expr, ExprTrait, Func, Query, SimpleExpr, WindowStatement},
-};
-
+use sea_orm::{FromQueryResult, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 pub const ITEM_REMOVE_FAILED_MESSAGE: &str = "Failed to remove item";
 pub const PARENT_REMOVE_FAILED_MESSAGE: &str = "Failed to remove group";
-
 #[derive(Debug)]
 pub struct NewWatchlist {
     pub name: String,
@@ -132,37 +127,44 @@ impl RemovalResult {
         format!("Removed {} items from watchlist.", self.removed_count)
     }
 }
-
 impl Watchlists {
-    pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
+    pub(crate) async fn write_transaction<T>(
+        &self,
+        operation: impl AsyncFnOnce(&sea_orm::DatabaseTransaction) -> Result<(T, Option<i64>), DbErr>,
+    ) -> Result<T, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let record = create_watchlist_in(&transaction, input).await?;
+        let (outcome, bump_id) = operation(&transaction).await?;
+        if let Some(watchlist_id) = bump_id {
+            bump_revision(&transaction, watchlist_id).await?;
+        }
         transaction.commit().await?;
-        Ok(record)
+        Ok(outcome)
+    }
+    pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
+        self.write_transaction(async move |transaction| Ok((create_watchlist_in(transaction, input).await?, None)))
+            .await
     }
     pub async fn update_watchlist(&self, changes: WatchlistChanges) -> Result<UpdateOutcome, DbErr> {
-        let transaction = self.0.begin_with_options(immediate()).await?;
-        let watchlist_id = changes.watchlist_id;
-        let outcome = update_watchlist_in(&transaction, changes).await?;
-        if outcome == UpdateOutcome::Updated {
-            bump_revision(&transaction, watchlist_id).await?;
-            transaction.commit().await?;
-        }
-        Ok(outcome)
+        let id = changes.watchlist_id;
+        self.write_transaction(async move |transaction| {
+            let outcome = update_watchlist_in(transaction, changes).await?;
+            Ok((outcome, (outcome == UpdateOutcome::Updated).then_some(id)))
+        })
+        .await
     }
     pub async fn delete_watchlist(&self, watchlist_id: i64) -> Result<DeleteOutcome, DbErr> {
         delete_watchlist_in(&self.0, watchlist_id).await
     }
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
-        let transaction = self.0.begin_with_options(immediate()).await?;
-        let outcome = set_watched_in(&transaction, command).await?;
-        if let SetWatchedOutcome::Updated { watchlist_id } = outcome {
-            bump_revision(&transaction, watchlist_id).await?;
-            transaction.commit().await?;
-        } else {
-            transaction.rollback().await?;
-        }
-        Ok(outcome)
+        self.write_transaction(async move |transaction| {
+            let outcome = set_watched_in(transaction, command).await?;
+            let bump = match outcome {
+                SetWatchedOutcome::Updated { watchlist_id } => Some(watchlist_id),
+                _ => None,
+            };
+            Ok((outcome, bump))
+        })
+        .await
     }
     /// Leaves watchlist timestamps and `custom_rank` gaps untouched to match v1's SQLite state.
     pub async fn remove_item(&self, watchlist_id: i64, item_id: i64) -> Result<RemovalResult, DbErr> {
@@ -172,13 +174,11 @@ impl Watchlists {
         self.delete_and_bump(watchlist_id, watchlist_items::Column::ParentId.eq(parent_id)).await
     }
     async fn delete_and_bump(&self, watchlist_id: i64, filter: SimpleExpr) -> Result<RemovalResult, DbErr> {
-        let transaction = self.0.begin_with_options(immediate()).await?;
-        let result = delete_matching(&transaction, watchlist_id, filter).await?;
-        if result.removed_count > 0 {
-            bump_revision(&transaction, watchlist_id).await?;
-        }
-        transaction.commit().await?;
-        Ok(result)
+        self.write_transaction(async move |transaction| {
+            let result = delete_matching(transaction, watchlist_id, filter).await?;
+            Ok((result, (result.removed_count > 0).then_some(watchlist_id)))
+        })
+        .await
     }
     pub async fn parent_removal_preview(
         &self,
@@ -198,7 +198,6 @@ impl Watchlists {
             .await
     }
 }
-
 pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
     input: NewWatchlist,
@@ -236,7 +235,6 @@ pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
         .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
     watchlists::Model::from_query_result(&row, "")
 }
-
 pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
     changes: WatchlistChanges,
@@ -261,7 +259,6 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     update.exec(transaction).await?;
     Ok(UpdateOutcome::Updated)
 }
-
 pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
     connection: &C,
     watchlist_id: i64,
@@ -269,7 +266,6 @@ pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
     let deleted = watchlists::Entity::delete_by_id(watchlist_id).exec(connection).await?;
     Ok(if deleted.rows_affected > 0 { DeleteOutcome::Deleted } else { DeleteOutcome::NotFound })
 }
-
 pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     transaction: &C,
     command: SetWatched,
@@ -304,7 +300,6 @@ pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     }
     Ok(SetWatchedOutcome::Updated { watchlist_id })
 }
-
 async fn delete_matching<C: ConnectionTrait>(
     transaction: &C,
     watchlist_id: i64,
@@ -331,7 +326,6 @@ pub(crate) async fn remove_parent_in<C: ConnectionTrait>(
 ) -> Result<RemovalResult, DbErr> {
     delete_matching(transaction, watchlist_id, watchlist_items::Column::ParentId.eq(parent_id)).await
 }
-
 async fn backfill_custom_ranks<C: ConnectionTrait>(transaction: &C, watchlist_id: i64) -> Result<(), DbErr> {
     use watchlist_items::{Column, Entity};
     let has_unranked = Entity::find()
@@ -378,11 +372,9 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(transaction: &C, watchlist_id
     transaction.execute(&update).await?;
     Ok(())
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn removal_labels_and_messages_match_v1() {
         assert_eq!(

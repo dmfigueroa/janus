@@ -2,12 +2,8 @@ use super::{CursorBinding, DiscoveryError, Page, encode, invalid, positive_id, t
 use crate::database::entities::watchlist_items;
 use crate::features::watchlists::snapshot::{hydrate, order_token_from_ids};
 use crate::features::watchlists::{ItemOrderMode, MediaType, WatchlistItem, WatchlistSummary, Watchlists, storage};
-use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, Order, QueryFilter, QuerySelect, TransactionTrait,
-    sea_query::{Alias, Asterisk, Expr, ExprTrait, Func, Query},
-};
+use sea_orm::{Condition, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 use std::collections::BTreeMap;
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GetDiscoveryRequest {
     pub watchlist_id: Option<i64>,
@@ -65,7 +61,6 @@ impl ResultView {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemPage {
     Get {
@@ -116,7 +111,6 @@ pub struct GroupedTitle {
     pub title: String,
     pub matching_item_count: usize,
 }
-
 impl ItemQuery {
     pub fn validate_get(request: GetDiscoveryRequest) -> Result<Self, DiscoveryError> {
         Ok(Self::Get(GetQuery {
@@ -161,11 +155,9 @@ impl ItemQuery {
         Ok(Self::Find(find))
     }
 }
-
 pub(crate) fn media_type_strings() -> [&'static str; 7] {
     MediaType::all_as_str()
 }
-
 impl Watchlists {
     pub async fn get_page(&self, request: GetDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
         let ItemQuery::Get(query) = ItemQuery::validate_get(request)? else {
@@ -179,14 +171,17 @@ impl Watchlists {
         };
         let offset = query.page.offset(&binding)?;
         let transaction = self.0.begin().await?;
-        let Some(header) = storage::watchlist(&transaction, query.watchlist_id).await? else {
-            return Err(invalid(format!("Watchlist {} was not found.", query.watchlist_id)));
+        let (watchlist, mode) = match storage::watchlist(&transaction, query.watchlist_id).await? {
+            Some(header) => {
+                let mode = header.item_order_mode;
+                let Some(wl) = hydrate(&transaction, vec![header], &[query.watchlist_id]).await?.into_iter().next()
+                else {
+                    return Err(invalid(format!("Watchlist {} was not found.", query.watchlist_id)));
+                };
+                (wl, mode)
+            }
+            None => return Err(invalid(format!("Watchlist {} was not found.", query.watchlist_id))),
         };
-        let Some(watchlist) = hydrate(&transaction, vec![header], &[query.watchlist_id]).await?.into_iter().next()
-        else {
-            return Err(invalid(format!("Watchlist {} was not found.", query.watchlist_id)));
-        };
-        let mode = watchlist.watchlist.item_order_mode;
         let (results, has_more) =
             load_results_page(&transaction, query.watchlist_id, mode, "", query.view, offset, query.page.size())
                 .await?;
@@ -209,7 +204,6 @@ impl Watchlists {
         let next_cursor = has_more.then(|| encode(&binding, offset.saturating_add(query.page.size()))).transpose()?;
         Ok(ItemPage::Get { watchlist: Box::new(watchlist), results, next_cursor, order_token })
     }
-
     pub async fn find_page(&self, request: FindDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
         let ItemQuery::Find(query) = ItemQuery::validate_find(request)? else {
             return Err(invalid("Invalid discovery operation."));
@@ -252,7 +246,6 @@ impl Watchlists {
         }
     }
 }
-
 fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
     let mut grouped = BTreeMap::<(&str, &str, &str, &str), (MediaType, usize)>::new();
     for item in items {
@@ -271,7 +264,6 @@ fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
         })
         .collect()
 }
-
 async fn load_results_page<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
@@ -281,6 +273,11 @@ async fn load_results_page<C: ConnectionTrait>(
     offset: usize,
     page_size: usize,
 ) -> Result<(ItemResults, bool), DiscoveryError> {
+    let page_vec = |len: usize, truncate: &mut dyn FnMut(usize)| {
+        let has_more = len > page_size;
+        truncate(page_size);
+        has_more
+    };
     let limit = page_size + 1;
     match view {
         ResultView::Items => {
@@ -288,23 +285,17 @@ async fn load_results_page<C: ConnectionTrait>(
                 .offset(offset as u64)
                 .limit(limit as u64)
                 .all(database)
-                .await
-                .map_err(DiscoveryError::Database)?;
-            let has_more = rows.len() > page_size;
-            rows.truncate(page_size);
+                .await?;
+            let has_more = page_vec(rows.len(), &mut |n| rows.truncate(n));
             Ok((ItemResults::Items(rows), has_more))
         }
         ResultView::Titles => {
-            let mut titles = grouped_titles_page(database, watchlist_id, normalized_query, offset, limit)
-                .await
-                .map_err(DiscoveryError::Database)?;
-            let has_more = titles.len() > page_size;
-            titles.truncate(page_size);
+            let mut titles = grouped_titles_page(database, watchlist_id, normalized_query, offset, limit).await?;
+            let has_more = page_vec(titles.len(), &mut |n| titles.truncate(n));
             Ok((ItemResults::Titles(titles), has_more))
         }
     }
 }
-
 async fn exact_items<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
@@ -333,7 +324,6 @@ async fn exact_items<C: ConnectionTrait>(
         }
     }
 }
-
 async fn grouped_titles_page<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
@@ -380,12 +370,10 @@ async fn grouped_titles_page<C: ConnectionTrait>(
         })
         .collect()
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_item;
-
     #[test]
     fn grouped_titles_sort_media_types_by_stored_spelling() {
         let make = |media_type| WatchlistItem {

@@ -6,7 +6,6 @@ use sea_orm::{
     sea_query::{Expr, ExprTrait, Func, SimpleExpr},
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 pub(crate) struct CooldownCutoff(String);
 impl CooldownCutoff {
     #[cfg(test)]
@@ -43,7 +42,6 @@ impl WatchlistRecord {
         })
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleOutcome {
     Updated,
@@ -91,7 +89,6 @@ pub enum UndoOutcome {
     Restored,
     Unavailable,
 }
-
 impl Watchlists {
     async fn update_paused(&self, watchlist_id: i64, paused_at: SimpleExpr) -> Result<LifecycleOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
@@ -219,7 +216,6 @@ impl Watchlists {
         Ok(UndoOutcome::Restored)
     }
 }
-
 async fn set_item_watched(
     transaction: &impl sea_orm::ConnectionTrait,
     watchlist_id: i64,
@@ -235,7 +231,6 @@ async fn set_item_watched(
         .await?;
     Ok(())
 }
-
 pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
     transaction: &C,
     watchlist_id: i64,
@@ -261,13 +256,11 @@ pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
         .await?;
     Ok(SkipOutcome::Skipped)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
     use proptest::prelude::*;
-
     fn record_with_positions(
         last_watched_at: Option<String>,
         rotation_entry_position: Option<String>,

@@ -1,23 +1,10 @@
-use super::{McpCallError, common::*};
+use super::*;
 use crate::features::search::{MediaSearchOutcome, SearchableMediaType, UnifiedMedia, search_media};
-use crate::features::watchlists::{
-    ItemTitle, ReleaseDate, Watchlists,
-    addition::{
-        ComicParent, CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, MediaAddition,
-        WatchlistWriteResult, WriteFailure, add_custom_item, add_provider_media,
-    },
-};
-use crate::integrations::{
-    Providers,
-    comicvine::{
-        self, ComicIssue, ComicvineCatalog, ComicvineFailure, ComicvineIssueDetail, ComicvineSearchPage,
-        ComicvineVolume,
-    },
-    google_books,
-    provider::BoxFuture,
-    rawg,
-    tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure, TmdbKind, TmdbMovie, TmdbSearchPage, TmdbShow},
-};
+use crate::features::watchlists::addition::*;
+use crate::features::watchlists::{ItemTitle, ReleaseDate, Watchlists};
+use crate::integrations::comicvine::{self, *};
+use crate::integrations::tmdb::*;
+use crate::integrations::{Providers, google_books, provider::BoxFuture, rawg};
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::{
@@ -27,22 +14,21 @@ use std::{
     sync::{Arc, LazyLock},
 };
 use tokio::sync::Mutex;
-
 const PROVIDERS: &[&str] = &["tmdb", "rawg", "google_books", "comicvine", "anilist"];
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-
 #[derive(Clone, Copy)]
 pub(super) enum MediaTool {
     Search,
     Add,
     AddCustom,
 }
-
 static TOOLS: LazyLock<[(MediaTool, Tool); 3]> = LazyLock::new(|| {
-    let provider = enm(PROVIDERS);
-    let search_media_t = enm(&["movie", "tv", "game", "book", "comic", "anime", "manga"]);
-    let custom_media_t = enm(&["movie", "tv", "episode", "book", "game", "comic"]);
-    let pos_enum = enm(&["beginning", "end", "before", "after"]);
+    let (provider, search_media_t, custom_media_t, pos_enum) = (
+        enm(PROVIDERS),
+        enm(&["movie", "tv", "game", "book", "comic", "anime", "manga"]),
+        enm(&["movie", "tv", "episode", "book", "game", "comic"]),
+        enm(&["beginning", "end", "before", "after"]),
+    );
     let hit = json!({"type": "object", "properties": {"provider": provider, "providerId": s(), "mediaType": search_media_t, "title": s(), "releaseDate": s(), "year": s(), "overview": s(), "posterImage": ns()}, "required": ["provider", "providerId", "mediaType", "title", "posterImage"]});
     let search = build_tool(
         "search_media",
@@ -97,28 +83,22 @@ static TOOLS: LazyLock<[(MediaTool, Tool); 3]> = LazyLock::new(|| {
     );
     [(MediaTool::Search, search), (MediaTool::Add, add), (MediaTool::AddCustom, custom)]
 });
-
 pub(super) fn tools() -> &'static [(MediaTool, Tool)] {
     &*TOOLS
 }
 pub fn tool(name: &str) -> Option<Tool> {
     tools().iter().find(|(_, tool)| tool.name == name).map(|(_, tool)| tool.clone())
 }
-
-pub(super) async fn call_search(providers: &Providers, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
-    let query =
-        arguments.get("query").and_then(Value::as_str).ok_or_else(|| McpCallError::Failure("Invalid query.".into()))?;
+pub(super) async fn call_search(providers: &Providers, arguments: Map<String, Value>) -> Result<Value, String> {
+    let query = arguments.get("query").and_then(Value::as_str).ok_or("Invalid query.")?;
     let media_type = arguments
         .get("mediaType")
         .and_then(Value::as_str)
         .and_then(SearchableMediaType::parse)
-        .ok_or_else(|| McpCallError::Failure("Invalid mediaType.".into()))?;
+        .ok_or("Invalid mediaType.")?;
     let page = match arguments.get("page") {
         None => 1,
-        Some(value) => value
-            .as_i64()
-            .filter(|page| (1..=100).contains(page))
-            .ok_or_else(|| McpCallError::Failure("Invalid page.".into()))?,
+        Some(value) => value.as_i64().filter(|page| (1..=100).contains(page)).ok_or("Invalid page.")?,
     };
     Ok(match search_media(providers, query, media_type, page).await {
         MediaSearchOutcome::Results { results, page, total_pages, total_results } => json!({
@@ -128,7 +108,6 @@ pub(super) async fn call_search(providers: &Providers, arguments: Map<String, Va
         rejected => json!({"success": false, "code": rejected.status(), "message": rejected.message().unwrap_or("")}),
     })
 }
-
 fn hit_json(hit: UnifiedMedia) -> Value {
     let mut value = json!({"provider": hit.provider.as_str(), "providerId": hit.id, "mediaType": hit.media_type.as_str(), "title": hit.title, "posterImage": hit.poster});
     for (key, field) in [("releaseDate", hit.release_date), ("year", hit.year), ("overview", hit.overview)] {
@@ -138,15 +117,14 @@ fn hit_json(hit: UnifiedMedia) -> Value {
     }
     value
 }
-
 pub(super) async fn call_add(
     lists: &Watchlists,
     providers: &Providers,
     arguments: Map<String, Value>,
-) -> Result<Value, McpCallError> {
+) -> Result<Value, String> {
     let additions = non_empty_array(&arguments, "additions", "additions must be a non-empty array")?;
     if additions.iter().any(|entry| !entry.is_object()) {
-        return Err(McpCallError::InvalidRequest("Invalid media addition input".into()));
+        return Err("Invalid media addition input".into());
     }
     let cached = (additions.len() > 1).then(|| wrap_providers_for_batch(providers));
     let active = cached.as_ref().unwrap_or(providers);
@@ -175,8 +153,7 @@ pub(super) async fn call_add(
     }
     Ok(json!({"results": results}))
 }
-
-pub(super) async fn call_add_custom(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+pub(super) async fn call_add_custom(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, String> {
     let items = non_empty_array(&arguments, "items", "items must be a non-empty array")?;
     let mut results = Vec::with_capacity(items.len());
     for (index, entry) in items.iter().enumerate() {
@@ -202,13 +179,11 @@ pub(super) async fn call_add_custom(lists: &Watchlists, arguments: Map<String, V
     }
     Ok(json!({"results": results}))
 }
-
 fn write_row(index: usize, outcome: &WatchlistWriteResult) -> Value {
     let mut row = batch_row(index, outcome.success(), outcome.code(), outcome.message());
     row["affectedCount"] = json!(outcome.affected_count());
     row
 }
-
 pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, String> {
     let invalid = "Invalid media addition.";
     let watchlist_id = entry.get("watchlistId").and_then(Value::as_i64).filter(|id| *id > 0).ok_or(invalid)?;
@@ -257,7 +232,6 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
         _ => Err(invalid.into()),
     }
 }
-
 fn parse_comic(
     entry: &Map<String, Value>,
     watchlist_id: i64,
@@ -286,21 +260,19 @@ fn parse_comic(
         Ok(MediaAddition::ComicIssue { watchlist_id, issue_id: id, parent, insertion: insertion? })
     }
 }
-
 fn tmdb_numeric_id(provider_id: &str) -> Result<u64, String> {
-    if provider_id.is_empty() || !provider_id.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("Provider ID must be a TMDB numeric ID.".into());
-    }
-    provider_id.parse().map_err(|_| "Provider ID must be a TMDB numeric ID.".to_owned())
+    (!provider_id.is_empty() && provider_id.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| provider_id.parse().ok())
+        .flatten()
+        .ok_or_else(|| "Provider ID must be a TMDB numeric ID.".to_owned())
 }
-
 fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), String> {
     let parent = entry.get("parent").and_then(Value::as_object);
-    let provider_id = parent
+    let trimmed = parent
         .and_then(|parent| parent.get("providerId"))
         .and_then(Value::as_str)
-        .ok_or("Parent provider ID must be a TMDB numeric ID.")?;
-    let trimmed = provider_id.trim();
+        .ok_or("Parent provider ID must be a TMDB numeric ID.")?
+        .trim();
     let numeric = trimmed.strip_prefix("tmdb:").unwrap_or(trimmed);
     if numeric.is_empty() || !numeric.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("Parent provider ID must be a TMDB numeric ID.".into());
@@ -318,7 +290,6 @@ fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), Stri
         .map(str::to_owned);
     Ok((show_id, title))
 }
-
 pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAddition, String> {
     let invalid = "Invalid custom item addition.";
     let watchlist_id = entry.get("watchlistId").and_then(Value::as_i64).filter(|id| *id > 0).ok_or(invalid)?;
@@ -357,7 +328,6 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
     };
     Ok(CustomItemAddition { watchlist_id, title, kind, release_date: release_date.or(year), draft_id: None, insertion })
 }
-
 type Cache<K, V> = Mutex<HashMap<K, V>>;
 fn wrap_providers_for_batch(providers: &Providers) -> Providers {
     Providers {
@@ -389,7 +359,6 @@ async fn cached<K: Eq + Hash, V: Clone, E, F: Future<Output = Result<V, E>>>(
     cache.lock().await.insert(key, value.clone());
     Ok(value)
 }
-
 struct BatchTmdb {
     inner: Arc<dyn TmdbCatalog>,
     movies: Cache<u64, TmdbMovie>,

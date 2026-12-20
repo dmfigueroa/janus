@@ -1,12 +1,5 @@
-use axum::{
-    extract::{RawQuery, Request, State},
-    http::{HeaderMap, HeaderName, HeaderValue, Method},
-    middleware::Next,
-    response::{
-        IntoResponse, Response,
-        sse::{Event, KeepAlive, Sse},
-    },
-};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
+use axum::{extract::*, middleware::Next, response::sse::*, response::*};
 use futures::{Stream, StreamExt};
 use serde::Serialize;
 use std::{
@@ -16,9 +9,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::broadcast;
-
 const RING_CAPACITY: usize = 256;
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum Scope {
@@ -28,13 +19,11 @@ pub(crate) enum Scope {
     LineupCustom { id: i64 },
     WatchNow,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Invalidation {
     pub(crate) id: u64,
     pub(crate) scopes: Vec<Scope>,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LiveFrame {
     Invalidate(Invalidation),
@@ -48,17 +37,15 @@ impl LiveFrame {
         }
     }
 }
-
+type HubState = (u64, VecDeque<Invalidation>);
 #[derive(Clone)]
-pub(crate) struct InvalidationHub(Arc<(broadcast::Sender<Invalidation>, Mutex<(u64, VecDeque<Invalidation>)>)>);
-
+pub(crate) struct InvalidationHub(Arc<(broadcast::Sender<Invalidation>, Mutex<HubState>)>);
 struct Cursor {
     prelude: std::vec::IntoIter<LiveFrame>,
     receiver: broadcast::Receiver<Invalidation>,
     skip_through: u64,
     hub: InvalidationHub,
 }
-
 impl InvalidationHub {
     pub(crate) fn new() -> Self {
         let (live, _) = broadcast::channel(64);
@@ -102,11 +89,10 @@ impl InvalidationHub {
             }
         })
     }
-    fn lock(&self) -> MutexGuard<'_, (u64, VecDeque<Invalidation>)> {
+    fn lock(&self) -> MutexGuard<'_, HubState> {
         self.0.1.lock().unwrap_or_else(|error| error.into_inner())
     }
 }
-
 fn replay(recent: &VecDeque<Invalidation>, latest: u64, last_event_id: Option<u64>) -> (Vec<LiveFrame>, u64) {
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
@@ -121,7 +107,6 @@ fn replay(recent: &VecDeque<Invalidation>, latest: u64, last_event_id: Option<u6
     let skip_through = prelude.iter().map(LiveFrame::id).max().unwrap_or(last);
     (prelude, skip_through)
 }
-
 pub(crate) async fn events(
     State(hub): State<InvalidationHub>,
     RawQuery(query): RawQuery,
@@ -150,7 +135,6 @@ pub(crate) async fn events(
     response.headers_mut().insert(HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no"));
     response
 }
-
 pub(crate) async fn publish_mutations(State(hub): State<InvalidationHub>, request: Request, next: Next) -> Response {
     let scopes = scopes_for_mutation(request.method(), request.uri().path());
     let response = next.run(request).await;
@@ -161,7 +145,6 @@ pub(crate) async fn publish_mutations(State(hub): State<InvalidationHub>, reques
     }
     response
 }
-
 pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Scope>> {
     if *method != Method::POST {
         return None;
@@ -191,29 +174,33 @@ pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Sco
         _ => None,
     }
 }
-
 pub(crate) fn scopes_for_tool(name: &str) -> Option<Vec<Scope>> {
-    match name {
-        "create_lineups" | "update_lineups" | "delete_lineups" | "set_lineup_watchlists" | "reorder_lineups" => {
-            Some(vec![Scope::Lineups, Scope::WatchNow])
-        }
-        "delete_watchlists" | "merge_watchlists" => Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups]),
-        "create_watchlists"
-        | "update_watchlists"
-        | "reorder_watchlist_items"
-        | "edit_watchlist_items"
-        | "set_watchlist_items_watched"
-        | "skip_watchlists"
-        | "remove_watchlist_items"
-        | "remove_watchlist_parents"
-        | "move_watchlist_items"
-        | "move_watchlist_parents"
-        | "add_media_to_watchlists"
-        | "add_custom_items_to_watchlists" => Some(vec![Scope::Watchlists, Scope::WatchNow]),
-        _ => None,
+    const LINEUP_TOOLS: &[&str] =
+        &["create_lineups", "update_lineups", "delete_lineups", "set_lineup_watchlists", "reorder_lineups"];
+    const LIST_TOOLS: &[&str] = &[
+        "create_watchlists",
+        "update_watchlists",
+        "reorder_watchlist_items",
+        "edit_watchlist_items",
+        "set_watchlist_items_watched",
+        "skip_watchlists",
+        "remove_watchlist_items",
+        "remove_watchlist_parents",
+        "move_watchlist_items",
+        "move_watchlist_parents",
+        "add_media_to_watchlists",
+        "add_custom_items_to_watchlists",
+    ];
+    if LINEUP_TOOLS.contains(&name) {
+        Some(vec![Scope::Lineups, Scope::WatchNow])
+    } else if matches!(name, "delete_watchlists" | "merge_watchlists") {
+        Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups])
+    } else if LIST_TOOLS.contains(&name) {
+        Some(vec![Scope::Watchlists, Scope::WatchNow])
+    } else {
+        None
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,7 +212,6 @@ mod tests {
     };
     use http_body_util::BodyExt;
     use tower::ServiceExt;
-
     fn invalidation(id: u64, scope: Scope) -> Option<LiveFrame> {
         Some(LiveFrame::Invalidate(Invalidation { id, scopes: vec![scope] }))
     }
@@ -260,7 +246,6 @@ mod tests {
         }
         out
     }
-
     #[test]
     fn mutation_and_tool_scope_routing() {
         for path in [
@@ -309,7 +294,6 @@ mod tests {
         assert_eq!(scopes_for_tool("merge_watchlists"), Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups]));
         assert_eq!(scopes_for_tool("reorder_lineups"), Some(vec![Scope::Lineups, Scope::WatchNow]));
     }
-
     #[tokio::test]
     async fn rejected_post_does_not_publish() {
         let hub = InvalidationHub::new();
@@ -327,7 +311,6 @@ mod tests {
                 .is_err()
         );
     }
-
     #[tokio::test]
     async fn hub_publish_replay_and_refresh() {
         let hub = InvalidationHub::new();
@@ -337,16 +320,13 @@ mod tests {
         let mut live = std::pin::pin!(hub.subscribe(None));
         let id = hub.publish(&[Scope::WatchNow]).unwrap();
         assert_eq!(live.next().await, invalidation(id, Scope::WatchNow));
-
         let mut replayed = std::pin::pin!(hub.subscribe(Some(1)));
         assert_eq!(replayed.next().await, invalidation(2, Scope::Lineups));
         assert_eq!(replayed.next().await, invalidation(3, Scope::WatchNow));
-
         let mut ahead = std::pin::pin!(hub.subscribe(Some(40)));
         assert_eq!(ahead.next().await, Some(LiveFrame::Refresh { id: 3 }));
         hub.publish(&[Scope::WatchNow]);
         assert_eq!(ahead.next().await, invalidation(4, Scope::WatchNow));
-
         let full = InvalidationHub::new();
         let published = RING_CAPACITY + 10;
         for _ in 0..published {
@@ -355,7 +335,6 @@ mod tests {
         let mut stale = std::pin::pin!(full.subscribe(Some(1)));
         assert_eq!(stale.next().await, Some(LiveFrame::Refresh { id: published as u64 }));
     }
-
     #[tokio::test]
     async fn sse_replay_query_header_and_refresh() {
         let hub = InvalidationHub::new();
@@ -367,29 +346,24 @@ mod tests {
                 && body.contains("id: 1\n")
                 && body.contains(r#"{"id":1,"scopes":[{"kind":"watch-now"}]}"#)
         );
-
         hub.publish(&[Scope::LineupCustom { id: 9 }]);
         let body = next_event(&mut open(hub.clone(), "/sync", Some("1")).await.into_body()).await;
         assert!(body.contains("id: 2\n") && body.contains(r#"{"id":2,"scopes":[{"kind":"lineup-custom","id":9}]}"#));
-
         let q = next_event(&mut open(hub.clone(), "/sync?last=1", None).await.into_body()).await;
         assert!(q.contains("id: 2\n"));
         hub.publish(&[Scope::Watchlists]);
         let h = next_event(&mut open(hub.clone(), "/sync?last=0", Some("2")).await.into_body()).await;
         assert!(h.contains("id: 3\n") && h.contains("watchlists"));
-
         let res = open(hub.clone(), "/sync?last=later", None).await;
         hub.publish(&[Scope::WatchNow]);
         let tail = next_event(&mut res.into_body()).await;
         assert!(tail.contains("id: 4\n") && !tail.contains("event: refresh"));
-
         let ahead = next_event(&mut open(hub, "/sync", Some("40")).await.into_body()).await;
         assert!(
             ahead.contains("event: refresh\n")
                 && ahead.contains("id: 4\n")
                 && ahead.contains("data: {\"full\":true}\n")
         );
-
         let ring = InvalidationHub::new();
         let published = RING_CAPACITY + 10;
         for _ in 0..published {

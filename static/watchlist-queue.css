@@ -6,16 +6,14 @@
     opacity: 1;
   }
   .queue-pick {
-    position: absolute;
-    inset: 0;
     display: block;
     padding: 0;
     border: 0;
     border-radius: inherit;
     background: transparent;
-    &:focus-visible {
-      outline-offset: calc(var(--border-size-2) * -1);
-    }
+  }
+  :is(.queue-pick, .index-pick):focus-visible {
+    outline-offset: calc(var(--border-size-2) * -1);
   }
   .timeline :is(.item-controls, .reorder-handle) {
     position: relative;
@@ -25,10 +23,7 @@
     display: grid;
   }
 }
-
 .queue-focus {
-  align-self: start;
-  gap: var(--size-3);
   padding: var(--size-4);
   background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
   h3 {
@@ -37,16 +32,14 @@
     overflow-wrap: anywhere;
   }
   .poster-slot {
-    flex-shrink: 0;
+    flex: none;
     inline-size: min(100%, var(--size-12));
   }
   .poster-frame {
     position: relative;
     aspect-ratio: 5 / 8;
     overflow: hidden;
-    border: var(--b);
     border-radius: var(--size-2);
-    background: var(--bg-subtle);
     &.episode {
       aspect-ratio: 16 / 9;
     }
@@ -58,10 +51,6 @@
     object-fit: cover;
   }
   .placeholder {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
     color: var(--fg-muted);
   }
   .poster-label {
@@ -69,29 +58,16 @@
     inset: auto 0 0;
     padding-inline: var(--size-1);
     background: var(--poster-label-scrim);
-    color: var(--fg-on-accent);
     font-size: var(--font-size-badge);
-    font-weight: var(--font-weight-bold);
-    text-align: center;
     text-transform: uppercase;
   }
 }
-
-.queue-focus-label,
 .up-next {
   color: var(--accent-fg);
-  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
-}
-.queue-focus-item {
-  align-items: start;
-  gap: var(--size-3);
 }
 .queue-watch {
   justify-self: start;
-  padding-inline: var(--size-4);
-  border: 0;
-  background: var(--accent-strong);
 }
 .timeline:is(.htmx-request, [aria-busy="true"]) ~ #queue-focus .queue-watch {
   opacity: var(--opacity-disabled);
@@ -104,8 +80,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
 .timeline-art {
   pointer-events: none;
   position: relative;
-  display: grid;
-  place-items: center;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
@@ -113,14 +87,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
   font-size: var(--font-size-badge);
   text-transform: uppercase;
   img {
-    position: absolute;
-    inset: 0;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
   }
 }
-
 @media (width < 38rem) {
   .watchlist-toolbar {
     flex-direction: column;
@@ -136,7 +107,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     max-width: none;
   }
 }
-
 .watchlist-queue .timeline[data-view="index"] {
   --index-handle-space: calc(var(--size-7) + var(--size-2));
   --index-controls-space: calc(var(--control-size-lg) + var(--status-control-size) + 1.25rem);
@@ -164,8 +134,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
     min-block-size: var(--control-size-lg);
   }
   .index-accordion {
-    grid-column: 1 / -1;
-    grid-row: 1 / -1;
+    grid-area: 1 / 1 / -1 / -1;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
@@ -190,9 +159,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     padding: var(--size-2);
     border-radius: inherit;
     transition: var(--t-bg);
-    &:focus-visible {
-      outline-offset: calc(var(--border-size-2) * -1);
-    }
   }
   &:is(watchlist-reorder) .index-pick {
     padding-inline-start: calc(var(--size-2) + var(--index-handle-space));
@@ -200,10 +166,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .index-chevron {
     inline-size: var(--size-4);
     block-size: var(--size-4);
-    flex-shrink: 0;
     margin-inline: calc((var(--control-size-lg) - var(--size-4)) / 2);
-    color: var(--accent-fg);
-    pointer-events: none;
   }
   .item-content {
     gap: 0;
@@ -228,7 +191,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .index-details {
     flex: 1 1 0;
     min-inline-size: 0;
-    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
     gap: var(--size-2) var(--size-3);
   }
@@ -284,13 +246,11 @@ watchlist-view .filter-button[aria-pressed="true"] {
       }
     }
     .item-meta {
-      grid-column: 2;
-      grid-row: 1 / span 4;
+      grid-area: 1 / 2 / span 4 / auto;
       max-inline-size: var(--size-13);
     }
   }
 }
-
 .watchlist-queue .timeline[data-view="reel"] {
   --reel-columns: repeat(auto-fill, minmax(min(100%, max(42%, 8rem)), 1fr));
   display: grid;

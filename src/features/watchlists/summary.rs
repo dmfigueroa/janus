@@ -2,13 +2,9 @@ use super::snapshot::{WatchlistItem, WatchlistRecord};
 use super::storage::{self, ItemCounts};
 use super::{ItemOrderMode, MediaType, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, Order, QueryFilter, QuerySelect, TransactionTrait,
-    sea_query::{CaseStatement, Expr, ExprTrait, Func, Query, SimpleExpr, SubQueryStatement},
-};
+use sea_orm::{QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 use serde::Serialize;
 use std::collections::HashMap;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WatchlistLifecycle {
     Rotation,
@@ -20,7 +16,6 @@ impl WatchlistLifecycle {
     pub(crate) const EMPTY: &'static str = "empty";
     pub(crate) const COMPLETED: &'static str = "completed";
     pub(crate) const PAUSED: &'static str = "paused";
-
     pub(crate) fn classify(total: i64, watched: i64, paused: bool) -> Self {
         if total == 0 {
             Self::Empty
@@ -41,7 +36,6 @@ impl WatchlistLifecycle {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchlistStats {
@@ -52,7 +46,6 @@ pub struct WatchlistStats {
     pub cover_image: Option<String>,
     pub cover_media_type: Option<MediaType>,
 }
-
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchlistSummary {
@@ -77,7 +70,6 @@ impl WatchlistSummary {
         self.lifecycle() == WatchlistLifecycle::Rotation
     }
 }
-
 pub struct SummarySelection {
     next_unwatched: Option<WatchlistItem>,
     cover_image: Option<String>,
@@ -100,7 +92,6 @@ impl SummarySelection {
         }
     }
 }
-
 pub fn build_stats(total_items: i64, watched_items: i64, selection: SummarySelection) -> WatchlistStats {
     WatchlistStats {
         total_items,
@@ -128,12 +119,10 @@ pub fn progress(total_items: i64, watched_items: i64) -> u64 {
 pub fn compare_recency(left: &WatchlistSummary, right: &WatchlistSummary) -> std::cmp::Ordering {
     left.watchlist.compare_recency(&right.watchlist)
 }
-
 pub(crate) struct CountedWatchlist {
     pub watchlist: WatchlistRecord,
     pub total_items: i64,
 }
-
 impl Watchlists {
     pub(crate) async fn records(&self) -> Result<Vec<WatchlistRecord>, DbErr> {
         storage::all_watchlists(&self.0).await
@@ -197,7 +186,6 @@ impl Watchlists {
         .await
     }
 }
-
 pub(crate) async fn counts_for<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],
@@ -222,7 +210,6 @@ pub(crate) async fn counts_for<C: ConnectionTrait>(
         .map(|(id, total_items, watched_items)| (id, ItemCounts { total_items, watched_items }))
         .collect())
 }
-
 pub(crate) async fn has_unwatched_item<C: ConnectionTrait>(database: &C, watchlist_id: i64) -> Result<bool, DbErr> {
     use watchlist_items::Column;
     Ok(watchlist_items::Entity::find()
@@ -235,7 +222,6 @@ pub(crate) async fn has_unwatched_item<C: ConnectionTrait>(database: &C, watchli
         .await?
         .is_some())
 }
-
 fn pick_summary_item_id(mode: ItemOrderMode) -> SimpleExpr {
     use watchlist_items::{Column, Entity};
     let mut pick_id = Query::select();
@@ -250,7 +236,6 @@ fn pick_summary_item_id(mode: ItemOrderMode) -> SimpleExpr {
     }
     SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(pick_id)))
 }
-
 async fn summary_selections<C: ConnectionTrait>(
     database: &C,
     watchlist_ids: &[i64],
@@ -275,13 +260,11 @@ async fn summary_selections<C: ConnectionTrait>(
         .await?;
     Ok(rows.into_iter().map(|item| (item.watchlist_id, item)).collect())
 }
-
 pub(crate) async fn all_summaries_in<C: ConnectionTrait>(database: &C) -> Result<Vec<WatchlistSummary>, DbErr> {
     let headers = storage::all_watchlists(database).await?;
     let ids: Vec<i64> = headers.iter().map(|header| header.id).collect();
     hydrate(database, headers, &ids).await
 }
-
 pub(crate) async fn summaries_by_ids<C: ConnectionTrait>(
     database: &C,
     ids: &[i64],
@@ -293,7 +276,6 @@ pub(crate) async fn summaries_by_ids<C: ConnectionTrait>(
         watchlists::Entity::find().filter(watchlists::Column::Id.is_in(ids.iter().copied())).all(database).await?;
     hydrate(database, headers, ids).await
 }
-
 pub(crate) async fn hydrate<C: ConnectionTrait>(
     database: &C,
     headers: Vec<WatchlistRecord>,
@@ -305,7 +287,6 @@ pub(crate) async fn hydrate<C: ConnectionTrait>(
     let counts = counts_for(database, ids).await?;
     hydrate_with_counts(database, headers, &counts, ids).await
 }
-
 pub(crate) async fn hydrate_with_counts<C: ConnectionTrait>(
     database: &C,
     headers: Vec<WatchlistRecord>,

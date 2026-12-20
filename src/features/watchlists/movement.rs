@@ -1,18 +1,10 @@
-use super::{
-    ItemOrderMode, MediaType, WatchlistRecord, Watchlists,
-    addition::{DestinationFailure, InsertionIntent, InsertionPosition, validate_addition_destination},
-    item_order,
-    storage::{bump_revision, immediate, stamp_last_added, watchlist},
-};
+use super::addition::{DestinationFailure, InsertionIntent, InsertionPosition, validate_addition_destination};
+use super::storage::{bump_revision, immediate, stamp_last_added, watchlist};
+use super::{ItemOrderMode, MediaType, WatchlistRecord, Watchlists, item_order};
 use crate::database::entities::watchlist_items::{self, Column, Entity};
-use sea_orm::{
-    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect,
-    Set, TransactionTrait,
-};
+use sea_orm::{ActiveValue::NotSet, IntoActiveModel, QuerySelect, Set, TransactionTrait, prelude::*};
 use std::{borrow::Cow, collections::HashSet};
-
 const TRANSFER_CHUNK_SIZE: usize = 500;
-
 pub enum MoveSource<'a> {
     Item { watchlist_id: Option<i64>, item_id: i64 },
     ParentFromItem { watchlist_id: i64, item_id: i64 },
@@ -32,7 +24,6 @@ pub enum MoveFailure {
     Duplicate,
     InternalError,
 }
-
 impl MoveResult {
     pub fn success(&self) -> bool {
         matches!(self, Self::Moved { .. })
@@ -74,7 +65,6 @@ impl MoveResult {
         }
     }
 }
-
 impl Watchlists {
     pub async fn move_items(
         &self,
@@ -91,7 +81,6 @@ impl Watchlists {
         }
     }
 }
-
 async fn move_in_transaction(
     lists: &Watchlists,
     source: MoveSource<'_>,
@@ -105,7 +94,6 @@ async fn move_in_transaction(
     }
     outcome
 }
-
 async fn apply_move(
     transaction: &sea_orm::DatabaseTransaction,
     source: MoveSource<'_>,
@@ -143,7 +131,6 @@ async fn apply_move(
     };
     Ok(MoveResult::Moved { message: format!("Moved {label} to {}.", destination.name), count })
 }
-
 #[derive(sea_orm::DerivePartialModel)]
 #[sea_orm(entity = "watchlist_items::Entity", from_query_result)]
 struct DestinationRow {
@@ -152,7 +139,6 @@ struct DestinationRow {
     tmdb_id: String,
     media_type: MediaType,
 }
-
 async fn select_source(
     transaction: &impl ConnectionTrait,
     source: &MoveSource<'_>,
@@ -179,7 +165,6 @@ async fn select_source(
     }
     Ok(Ok(vec![item]))
 }
-
 async fn select_parent(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
@@ -193,7 +178,6 @@ async fn select_parent(
     let rows = query.all(transaction).await?;
     Ok(if rows.is_empty() { Err(MoveFailure::ParentNotFound) } else { Ok(rows) })
 }
-
 async fn move_rows(
     transaction: &impl ConnectionTrait,
     destination: &WatchlistRecord,
@@ -231,7 +215,6 @@ async fn move_rows(
     }
     Ok(Ok(()))
 }
-
 async fn prepare_custom_insertion(
     transaction: &impl ConnectionTrait,
     destination_id: i64,
@@ -274,7 +257,6 @@ async fn prepare_custom_insertion(
     }
     Ok(Ok(index as i64 + 1))
 }
-
 async fn has_destination_duplicate(
     transaction: &impl ConnectionTrait,
     destination_id: i64,

@@ -1,19 +1,17 @@
 //! Shared browser/API transport policy, ETag revalidation, and HTMX helpers.
-
 use askama::Template;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header, request::Parts};
 use axum::{
     Form, Json,
     body::Body,
     extract::{FromRequest, FromRequestParts, Request},
-    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
-    response::{Html, IntoResponse, Response},
+    response::*,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{convert::Infallible, fmt::Write as _, future::Future};
-
 macro_rules! tpl {
     ($vis:vis $name:ident $(<$lt:lifetime>)?, $path:literal $(, $field:ident : $ty:ty)* $(,)?) => {
         #[derive(askama::Template)]
@@ -22,7 +20,6 @@ macro_rules! tpl {
     };
 }
 pub(crate) use tpl;
-
 macro_rules! str_enum {
     ($vis:vis enum $name:ident { $($variant:ident => $str:literal),+ $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,11 +31,9 @@ macro_rules! str_enum {
     };
 }
 pub(crate) use str_enum;
-
 pub const API_VARY: &str = "HX-Request, Accept";
 const PAGE_VARY: &str = "HX-Request, HX-History-Restore-Request, Accept";
 const HTML_CACHE: &str = "no-cache";
-
 pub struct FormOrJson<T>(pub T);
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for FormOrJson<T> {
     type Rejection = Response;
@@ -50,7 +45,6 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for FormOrJson<T> {
         }
     }
 }
-
 pub fn is_htmx_request(headers: &HeaderMap) -> bool {
     headers.get("hx-request").is_some_and(|v| v == "true")
 }
@@ -115,6 +109,16 @@ pub(crate) fn render_api_template(status: StatusCode, template: impl Template, f
 pub(crate) fn json_response(status: StatusCode, body: impl Serialize) -> Response {
     with_api_vary((status, Json(body)).into_response())
 }
+pub(crate) fn json_error(status: StatusCode, code: &str, message: &str) -> Response {
+    json_response(status, serde_json::json!({ "success": false, "code": code, "message": message }))
+}
+pub(crate) fn html_with_trigger(html: String, trigger: Option<&str>) -> Response {
+    let mut response = (StatusCode::OK, Html(html)).into_response();
+    if let Some(trigger) = trigger {
+        set_header(&mut response, "hx-trigger", trigger);
+    }
+    with_api_vary(response)
+}
 pub(crate) fn htmx_error_response(status: StatusCode, message: &str) -> Response {
     let mut response = (status, message.to_owned()).into_response();
     set_header(&mut response, "x-janus-message", message);
@@ -157,7 +161,6 @@ pub(crate) fn parse_form_bool(value: &str) -> Option<bool> {
         _ => None,
     }
 }
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WebClient {
     pub(crate) htmx: bool,
@@ -174,14 +177,12 @@ impl WebClient {
         self.format.representation() == Representation::Html
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Representation {
     Page,
     Html,
     Json,
 }
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ResponseFormat {
     representation: Representation,
@@ -212,7 +213,6 @@ impl<S: Send + Sync> FromRequestParts<S> for ResponseFormat {
         Ok(select_representation(&parts.method, &parts.headers))
     }
 }
-
 pub fn select_representation(method: &Method, headers: &HeaderMap) -> ResponseFormat {
     let enabled = |name: &str| headers.get(name).is_some_and(|v| v == "true");
     let accepts =
@@ -235,7 +235,6 @@ pub fn select_representation(method: &Method, headers: &HeaderMap) -> ResponseFo
     };
     ResponseFormat { representation, vary: if navigation { PAGE_VARY } else { API_VARY } }
 }
-
 pub async fn revalidate_html(request: Request, next: Next) -> Response {
     let revalidating = matches!(*request.method(), Method::GET | Method::HEAD);
     let if_none_match = request.headers().get(header::IF_NONE_MATCH).cloned();
@@ -263,7 +262,6 @@ pub async fn revalidate_html(request: Request, next: Next) -> Response {
     }
     Response::from_parts(parts, Body::from(bytes))
 }
-
 pub(crate) fn cached_response(
     headers: &HeaderMap,
     body: &'static [u8],
@@ -282,7 +280,6 @@ pub(crate) fn cached_response(
     h.insert(header::ETAG, HeaderValue::from_static(etag));
     response
 }
-
 pub(crate) fn compression_layer() -> tower_http::compression::CompressionLayer {
     tower_http::compression::CompressionLayer::new().br(true).gzip(true).quality(tower_http::CompressionLevel::Fastest)
 }
@@ -308,7 +305,6 @@ pub(crate) fn if_none_match_matches(value: Option<&HeaderValue>, etag: &str) -> 
         v.split(',').map(str::trim).any(|c| c == "*" || c == etag || c.strip_prefix("W/").is_some_and(|s| s == etag))
     })
 }
-
 pub struct UndoNotice<'a> {
     pub href: &'a str,
     pub target: &'a str,
@@ -321,17 +317,14 @@ pub struct UndoNotice<'a> {
     pub previous_position: &'a str,
     pub applied_position: &'a str,
 }
-
 struct Notice<'a> {
     message: &'a str,
     undo: Option<UndoNotice<'a>>,
 }
 tpl!(NoticeFragment<'a>, "notification-oob.html", notice: &'a Notice<'a>);
-
 pub fn render_notification_oob(message: &str, undo: Option<UndoNotice<'_>>) -> Result<String, askama::Error> {
     NoticeFragment { notice: &Notice { message, undo } }.render()
 }
-
 pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
     let Ok(html) = render_notification_oob(message, None) else {
         return with_api_vary((StatusCode::INTERNAL_SERVER_ERROR, "Unable to render notification.").into_response());

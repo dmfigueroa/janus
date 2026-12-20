@@ -1,18 +1,16 @@
-use super::{McpCallError, common::*};
+use super::*;
 use crate::features::watchlists::{
     RemovalResult, Watchlists,
     addition::InsertionIntent,
-    merge::{MergeInput, MergeInputTarget, MergeOutcome, MergeRequest},
-    movement::{MoveFailure, MoveResult, MoveSource},
+    merge::*,
+    movement::*,
     write::{remove_item_in, remove_parent_in},
 };
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
-
 const TARGET_REQUIRED: &str = "Provide either an existing target watchlist ID or a new target name.";
 const MERGE_INTERNAL_ERROR: &str = "The merge failed. No changes were made for this operation.";
-
 #[derive(Clone, Copy)]
 pub(super) enum Op {
     RemoveItem,
@@ -21,7 +19,6 @@ pub(super) enum Op {
     MoveItem,
     MoveParent,
 }
-
 static TOOLS: LazyLock<[(Op, Tool); 5]> = LazyLock::new(|| {
     let destructive = ann(false, true, Some(false));
     let move_tool = |parent: bool| {
@@ -105,12 +102,10 @@ static TOOLS: LazyLock<[(Op, Tool); 5]> = LazyLock::new(|| {
         (Op::MoveParent, move_tool(true)),
     ]
 });
-
 pub(super) fn tools() -> &'static [(Op, Tool)] {
     &*TOOLS
 }
-
-pub(super) async fn call(lists: &Watchlists, op: Op, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+pub(super) async fn call(lists: &Watchlists, op: Op, arguments: Map<String, Value>) -> Result<Value, String> {
     match op {
         Op::RemoveItem => call_remove(lists, false, arguments).await,
         Op::RemoveParent => call_remove(lists, true, arguments).await,
@@ -119,8 +114,7 @@ pub(super) async fn call(lists: &Watchlists, op: Op, arguments: Map<String, Valu
         Op::MoveParent => call_move(lists, true, arguments).await,
     }
 }
-
-async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, String> {
     enum Cmd {
         Item(i64, i64),
         Parent(i64, String),
@@ -137,14 +131,18 @@ async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Va
             let object = entry.as_object();
             let raw_wl = object.and_then(|map| map.get("watchlistId"));
             let wl = raw_wl.and_then(json_integer);
+            let fail = |msg: &str| {
+                let mut row = batch_row(index, false, "validation_error", msg);
+                row["affectedCount"] = json!(0);
+                echo_number(&mut row, "watchlistId", raw_wl);
+                row
+            };
             if parent {
                 let pid = object.and_then(|map| map.get("parentId")).and_then(Value::as_str);
                 if let (Some(watchlist_id), Some(parent_id)) = (wl, pid) {
                     return Ok(Cmd::Parent(watchlist_id, parent_id.to_owned()));
                 }
-                let mut row = batch_row(index, false, "validation_error", "watchlistId and parentId are required.");
-                row["affectedCount"] = json!(0);
-                echo_number(&mut row, "watchlistId", raw_wl);
+                let mut row = fail("watchlistId and parentId are required.");
                 if let Some(parent_id) = pid {
                     row["parentId"] = json!(parent_id);
                 }
@@ -154,10 +152,7 @@ async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Va
                 if let (Some(watchlist_id), Some(item_id)) = (wl, raw_item.and_then(json_integer)) {
                     return Ok(Cmd::Item(watchlist_id, item_id));
                 }
-                let mut row =
-                    batch_row(index, false, "validation_error", "watchlistId and watchlistItemId are required.");
-                row["affectedCount"] = json!(0);
-                echo_number(&mut row, "watchlistId", raw_wl);
+                let mut row = fail("watchlistId and watchlistItemId are required.");
                 echo_number(&mut row, "watchlistItemId", raw_item);
                 Err(row)
             }
@@ -210,14 +205,12 @@ async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Va
     .await;
     Ok(json!({"results": results}))
 }
-
 fn echo_number(row: &mut Value, key: &str, raw: Option<&Value>) {
     if let Some(value) = raw.filter(|value| value.is_number()) {
         row[key] = json_integer(value).map_or_else(|| value.clone(), |int| json!(int));
     }
 }
-
-async fn call_merge(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+async fn call_merge(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, String> {
     let merges = non_empty_array(&arguments, "merges", "Array must contain at least 1 element(s)")?;
     let mut results = Vec::with_capacity(merges.len());
     for (index, entry) in merges.iter().enumerate() {
@@ -245,7 +238,6 @@ async fn call_merge(lists: &Watchlists, arguments: Map<String, Value>) -> Result
     }
     Ok(json!({"results": results}))
 }
-
 fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
     let object = value.as_object().ok_or_else(|| expected("object", value))?;
     let sources: Vec<&Value> = match object.get("sourceWatchlistIds") {
@@ -282,13 +274,19 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
     };
     MergeRequest::try_from(MergeInput { source_watchlist_ids, target }).map_err(|rejection| rejection.message)
 }
-
-async fn call_move(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+async fn call_move(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, String> {
     let entries = non_empty_array(&arguments, "moves", "moves must be a non-empty array.")?;
-    let echo: &[(&str, &str)] = if parent {
-        &[("watchlistId", "number"), ("parentId", "string"), ("destinationWatchlistId", "number")]
+    let echo: &[(&str, bool)] = if parent {
+        &[("watchlistId", true), ("parentId", false), ("destinationWatchlistId", true)]
     } else {
-        &[("watchlistItemId", "number"), ("destinationWatchlistId", "number")]
+        &[("watchlistItemId", true), ("destinationWatchlistId", true)]
+    };
+    let echo_val = |row: &mut Value, entry: &Value| {
+        for &(key, is_num) in echo {
+            if let Some(value) = entry.get(key).filter(|v| if is_num { v.is_number() } else { v.is_string() }) {
+                row[key] = value.clone();
+            }
+        }
     };
     let mut results = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
@@ -296,35 +294,25 @@ async fn call_move(lists: &Watchlists, parent: bool, arguments: Map<String, Valu
             results.push(internal_row(index));
             continue;
         }
-        let mut result = match parse_move(entry, parent) {
-            Ok((source, destination, insertion)) => {
-                let outcome = lists.move_items(source, destination, insertion).await;
-                if matches!(outcome, MoveResult::Rejected(MoveFailure::InternalError)) {
+        let (success, code, message, count) = match parse_move(entry, parent) {
+            Ok((source, destination, insertion)) => match lists.move_items(source, destination, insertion).await {
+                MoveResult::Rejected(MoveFailure::InternalError) => {
                     results.push(internal_row(index));
                     continue;
                 }
-                let mut row = batch_row(index, outcome.success(), outcome.code(), outcome.message());
-                row["affectedCount"] = json!(outcome.affected_count());
-                row
-            }
-            Err(message) => {
-                let mut row = batch_row(index, false, "validation_error", message);
-                row["affectedCount"] = json!(0);
-                row
-            }
+                outcome => {
+                    (outcome.success(), outcome.code(), outcome.message().into_owned(), outcome.affected_count())
+                }
+            },
+            Err(message) => (false, "validation_error", message, 0),
         };
-        for &(key, kind) in echo {
-            if let Some(value) =
-                entry.get(key).filter(|value| if kind == "number" { value.is_number() } else { value.is_string() })
-            {
-                result[key] = value.clone();
-            }
-        }
-        results.push(result);
+        let mut row = batch_row(index, success, code, message);
+        row["affectedCount"] = json!(count);
+        echo_val(&mut row, entry);
+        results.push(row);
     }
     Ok(json!({"results": results}))
 }
-
 fn parse_move(entry: &Value, parent: bool) -> Result<(MoveSource<'_>, i64, Option<InsertionIntent>), String> {
     let required = if parent {
         "watchlistId, parentId, and destinationWatchlistId are required."
@@ -349,12 +337,10 @@ fn parse_move(entry: &Value, parent: bool) -> Result<(MoveSource<'_>, i64, Optio
     };
     Ok((source, destination, parse_insertion(object, "position", false, required, true)?))
 }
-
 #[cfg(test)]
 mod tests {
     use super::parse_merge_entry;
     use serde_json::json;
-
     #[test]
     fn first_issue_matches_zod() {
         for (input, message) in [

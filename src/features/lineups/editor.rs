@@ -1,32 +1,23 @@
 use super::view::{LineupEditorDraft, LineupEditorSurface, LineupEditorView};
-use super::web::{
-    GENERIC_SAVE_ERROR, WebFailure, failure_response, not_found_rejection, rejection_json_response, render_html,
-    render_htmx_fragment,
-};
+use super::web::*;
 use super::{LineupError, LineupErrorField, SaveCustomLineup, read_custom_lineup_edit_state, save_custom_lineup};
 use crate::features::watchlists::Watchlists;
-use crate::http::{
-    ResponseFormat, WebClient, htmx_trigger_no_content, is_json_content_type, json_response, parse_form_bool,
-    parse_positive_id, see_other_owned, tpl,
-};
+use crate::http::*;
 use axum::{
     body::Bytes,
-    extract::{Path, Query, RawQuery, State},
+    extract::*,
     http::{HeaderMap, StatusCode},
-    response::{Html, Response},
+    response::*,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashSet;
-
 tpl!(LineupEditorFormFragment<'a>, "lineup-editor-form.html", form: &'a LineupEditorView);
 tpl!(LineupEditorWatchlistsFragment<'a>, "lineup-editor-watchlists-response.html", form: &'a LineupEditorView, reset_filters: bool);
-
 #[derive(Deserialize, Default)]
 pub(crate) struct SurfaceQuery {
     surface: Option<String>,
 }
-
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct EditorJson {
@@ -36,7 +27,6 @@ struct EditorJson {
     selected_only: bool,
     surface: Option<String>,
 }
-
 pub(crate) async fn new_lineup_form(State(lists): State<Watchlists>) -> Result<Html<String>, WebFailure> {
     let entries = load_entries(&lists)
         .await
@@ -48,7 +38,6 @@ pub(crate) async fn new_lineup_form(State(lists): State<Watchlists>) -> Result<H
         "Unable to load lineup form.",
     )
 }
-
 pub(crate) async fn edit_lineup_form(
     State(lists): State<Watchlists>,
     Path(raw_id): Path<String>,
@@ -75,27 +64,11 @@ pub(crate) async fn edit_lineup_form(
         "Unable to load lineup form.",
     )
 }
-
 pub(crate) async fn editor_watchlists(
     State(lists): State<Watchlists>,
     RawQuery(raw): RawQuery,
 ) -> Result<Html<String>, WebFailure> {
-    let (mut draft, mut clear, mut seen) = (LineupEditorDraft::default(), false, HashSet::new());
-    for (key, value) in form_urlencoded::parse(raw.as_deref().unwrap_or("").as_bytes()) {
-        match key.as_ref() {
-            "search" => draft.search = value.into_owned(),
-            "selectedOnly" => draft.selected_only = matches!(value.as_ref(), "true" | "1" | "on"),
-            "clear" => clear = matches!(value.as_ref(), "true" | "1"),
-            "watchlistIds" => {
-                if let Ok(id) = value.parse::<i64>()
-                    && seen.insert(id)
-                {
-                    draft.selected_ids.push(id);
-                }
-            }
-            _ => {}
-        }
-    }
+    let (mut draft, clear) = parse_editor_form(raw.as_deref().unwrap_or("").as_bytes(), false).unwrap_or_default();
     if clear {
         draft.search.clear();
         draft.selected_only = false;
@@ -110,7 +83,6 @@ pub(crate) async fn editor_watchlists(
         "Unable to filter watchlists.",
     )
 }
-
 pub(crate) async fn create_lineup_submit(
     State(lists): State<Watchlists>,
     format: ResponseFormat,
@@ -126,13 +98,11 @@ pub(crate) async fn edit_lineup_submit(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let client = WebClient::from(&headers, format);
     match parse_positive_id(&raw_id) {
         Some(id) => save_submit(lists, Some(id), format, headers, body).await,
-        None => not_found_rejection(client),
+        None => not_found_rejection(WebClient::from(&headers, format)),
     }
 }
-
 async fn save_submit(
     lists: Watchlists,
     lineup_id: Option<i64>,
@@ -178,8 +148,13 @@ async fn save_submit(
                     (None, Some(GENERIC_SAVE_ERROR.into()))
                 }
             };
-            let entries = load_entries(&lists).await.unwrap_or_default();
-            let form = LineupEditorView::from_entries(lineup_id, draft, entries, name_error, general_error);
+            let form = LineupEditorView::from_entries(
+                lineup_id,
+                draft,
+                load_entries(&lists).await.unwrap_or_default(),
+                name_error,
+                general_error,
+            );
             render_htmx_fragment(
                 &LineupEditorFormFragment { form: &form },
                 StatusCode::OK,
@@ -188,7 +163,6 @@ async fn save_submit(
         }
     }
 }
-
 fn parse_editor_payload(headers: &HeaderMap, body: &Bytes) -> Result<LineupEditorDraft, &'static str> {
     if is_json_content_type(headers) {
         let parsed: EditorJson = serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
@@ -200,25 +174,28 @@ fn parse_editor_payload(headers: &HeaderMap, body: &Bytes) -> Result<LineupEdito
             surface: LineupEditorSurface::parse(parsed.surface.as_deref()),
         });
     }
-    let (mut draft, mut seen) = (LineupEditorDraft::default(), HashSet::new());
-    for (key, value) in form_urlencoded::parse(body) {
+    parse_editor_form(body, true).map(|(draft, _)| draft)
+}
+fn parse_editor_form(raw: &[u8], strict_ids: bool) -> Result<(LineupEditorDraft, bool), &'static str> {
+    let (mut draft, mut clear, mut seen) = (LineupEditorDraft::default(), false, HashSet::new());
+    for (key, value) in form_urlencoded::parse(raw) {
         match key.as_ref() {
             "name" => draft.name = value.into_owned(),
-            "watchlistIds" if !value.is_empty() => {
-                let id = value.parse::<i64>().map_err(|_| "Invalid watchlist identifier.")?;
-                if seen.insert(id) {
-                    draft.selected_ids.push(id);
-                }
-            }
+            "watchlistIds" if !value.is_empty() => match value.parse::<i64>() {
+                Ok(id) if seen.insert(id) => draft.selected_ids.push(id),
+                Ok(_) => {}
+                Err(_) if strict_ids => return Err("Invalid watchlist identifier."),
+                Err(_) => {}
+            },
             "search" => draft.search = value.into_owned(),
             "selectedOnly" => draft.selected_only = parse_form_bool(&value).unwrap_or(false),
+            "clear" => clear = matches!(value.as_ref(), "true" | "1"),
             "surface" => draft.surface = LineupEditorSurface::parse(Some(&value)),
             _ => {}
         }
     }
-    Ok(draft)
+    Ok((draft, clear))
 }
-
 async fn load_entries(lists: &Watchlists) -> Result<Vec<(i64, String, i64)>, sea_orm::DbErr> {
     Ok(lists
         .counted_records()

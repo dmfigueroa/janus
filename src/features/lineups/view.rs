@@ -6,7 +6,6 @@ use crate::features::watchlists::{
     format::format_count,
 };
 use std::collections::HashSet;
-
 #[derive(Debug)]
 pub struct UpcomingChip {
     pub watchlist_id: i64,
@@ -35,7 +34,6 @@ impl WatchNowPick {
         format_count(self.eligible_count)
     }
 }
-
 #[derive(Debug)]
 pub enum WatchNowView {
     Empty,
@@ -66,7 +64,6 @@ impl WatchNowView {
         }
     }
 }
-
 #[derive(Debug)]
 pub struct CustomLineupView {
     pub id: i64,
@@ -87,7 +84,6 @@ impl CustomLineupView {
         Self { id: lineup.identity.id, name: lineup.identity.name.clone(), cards, empty }
     }
 }
-
 impl From<&StagedLineup> for WatchNowStage {
     fn from(staged: &StagedLineup) -> Self {
         let key = watch_now_key(staged.reference);
@@ -140,7 +136,6 @@ fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
         .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &scope, None))
         .collect()
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManageLineupRowView {
     pub key: String,
@@ -209,7 +204,6 @@ impl ManageLineupsView {
         })
     }
 }
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineupEditorSurface {
     #[default]
@@ -227,7 +221,6 @@ impl LineupEditorSurface {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupWatchlistChoice {
     pub id: i64,
@@ -310,7 +303,6 @@ impl LineupEditorView {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupDeleteView {
     pub lineup_id: i64,

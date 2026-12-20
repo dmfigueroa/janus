@@ -14,11 +14,9 @@ use crate::integrations::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 use sea_orm::Set;
 use std::{fmt::Write as _, future::Future};
-
 const ALREADY_IN_WATCHLIST: &str = "Already in watchlist";
 const SEASON_CONCURRENCY: usize = 5;
 pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str = "TV shows must come from TMDB so Janus can expand them into episodes.";
-
 pub fn new_custom_id() -> String {
     format!("custom-{}", uuid::Uuid::new_v4())
 }
@@ -34,7 +32,6 @@ pub fn custom_parent_id(parent_title: &str) -> String {
     }
     encoded
 }
-
 fn provider_error(not_configured: bool, label: &str, subject: &str) -> WatchlistWriteResult {
     if not_configured {
         WatchlistWriteResult::failed(
@@ -61,7 +58,6 @@ fn comicvine_error(failure: ComicvineFailure) -> WatchlistWriteResult {
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.filter(|text| !text.is_empty())
 }
-
 async fn persist_and_map(
     lists: &Watchlists,
     watchlist_id: i64,
@@ -80,7 +76,6 @@ async fn persist_and_map(
         Err(error) => internal_error(error),
     }
 }
-
 async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>>(
     lists: &Watchlists,
     watchlist_id: i64,
@@ -91,9 +86,7 @@ async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, Watc
     fetch: F,
 ) -> WatchlistWriteResult {
     match order::media_exists(lists, watchlist_id, provider_id, media_type).await {
-        Ok(true) => {
-            return WatchlistWriteResult::Duplicate { message: ALREADY_IN_WATCHLIST.into() };
-        }
+        Ok(true) => return WatchlistWriteResult::Duplicate { message: ALREADY_IN_WATCHLIST.into() },
         Ok(false) => {}
         Err(error) => return internal_error(error),
     }
@@ -112,7 +105,6 @@ async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, Watc
         Err(failure) => failure,
     }
 }
-
 fn base_item(
     tmdb_id: String,
     source: &str,
@@ -138,7 +130,6 @@ fn base_item(
         ..Default::default()
     }
 }
-
 pub(super) async fn add_movie(
     lists: &Watchlists,
     catalog: &dyn TmdbCatalog,
@@ -207,7 +198,6 @@ pub(super) async fn add_book(
     })
     .await
 }
-
 pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) -> WatchlistWriteResult {
     if let Err(failure) = check_destination(lists, addition.watchlist_id, addition.insertion).await {
         return failure;
@@ -232,8 +222,7 @@ pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) 
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(new_custom_id);
+        .map_or_else(new_custom_id, str::to_owned);
     let mut item = base_item(
         tmdb_id,
         "custom",
@@ -255,7 +244,6 @@ pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) 
     )
     .await
 }
-
 pub(super) async fn add_volume(
     lists: &Watchlists,
     catalog: &dyn ComicvineCatalog,
@@ -298,7 +286,6 @@ pub(super) async fn add_volume(
     };
     persist_and_map(lists, watchlist_id, &items, insertion, added, Unchanged::NoNewItems(unchanged.into())).await
 }
-
 pub(super) async fn add_issue(
     lists: &Watchlists,
     catalog: &dyn ComicvineCatalog,
@@ -320,7 +307,6 @@ pub(super) async fn add_issue(
     })
     .await
 }
-
 fn comic_item(issue: ComicIssue, parent_id: String, parent_title: String) -> watchlist_items::ActiveModel {
     let mut item = base_item(issue.id, "comicvine", MediaType::Comic, issue.title, issue.poster, issue.cover_date);
     item.parent_id = Set(Some(parent_id));
@@ -329,7 +315,6 @@ fn comic_item(issue: ComicIssue, parent_id: String, parent_title: String) -> wat
     item.vote_average = Set(Some(0.0));
     item
 }
-
 pub(super) async fn add_show(
     lists: &Watchlists,
     catalog: &dyn TmdbCatalog,
@@ -356,7 +341,6 @@ pub(super) async fn add_show(
     )
     .await
 }
-
 pub(super) async fn add_episode(
     lists: &Watchlists,
     catalog: &dyn TmdbCatalog,
@@ -368,9 +352,7 @@ pub(super) async fn add_episode(
 ) -> WatchlistWriteResult {
     let episode_id_text = episode_id.to_string();
     match order::media_exists(lists, watchlist_id, &episode_id_text, MediaType::Episode).await {
-        Ok(true) => {
-            return WatchlistWriteResult::Duplicate { message: ALREADY_IN_WATCHLIST.into() };
-        }
+        Ok(true) => return WatchlistWriteResult::Duplicate { message: ALREADY_IN_WATCHLIST.into() },
         Ok(false) => {}
         Err(error) => return internal_error(error),
     }
@@ -392,7 +374,6 @@ pub(super) async fn add_episode(
     )
     .await
 }
-
 async fn load_show(
     catalog: &dyn TmdbCatalog,
     show_id: u64,
@@ -406,7 +387,6 @@ async fn load_show(
         .await?;
     Ok((show.name, show.poster_path, lists.into_iter().flatten().collect()))
 }
-
 fn map_episodes(
     episodes: &[TmdbEpisode],
     show_id: u64,
@@ -436,7 +416,6 @@ fn map_episodes(
         })
         .collect()
 }
-
 async fn persist_episodes(
     lists: &Watchlists,
     watchlist_id: i64,

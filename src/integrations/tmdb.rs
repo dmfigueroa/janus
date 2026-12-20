@@ -2,9 +2,7 @@ use crate::integrations::provider::{
     ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, first_text, parse_value, year_of,
 };
 use serde::Deserialize;
-
 crate::http::str_enum!(pub enum TmdbKind { Movie => "movie", Tv => "tv" });
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmdbSearchHit {
     pub id: String,
@@ -17,14 +15,12 @@ pub struct TmdbSearchHit {
     pub rating: Option<f64>,
     pub overview: Option<String>,
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmdbSearchPage {
     pub hits: Vec<TmdbSearchHit>,
     pub total_pages: u32,
     pub total_results: u32,
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmdbMovie {
     pub title: String,
@@ -33,14 +29,12 @@ pub struct TmdbMovie {
     pub vote_average: Option<f64>,
     pub runtime: i64,
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmdbShow {
     pub name: Option<String>,
     pub poster_path: Option<String>,
     pub seasons: Vec<i64>,
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmdbEpisode {
     pub id: String,
@@ -52,7 +46,6 @@ pub struct TmdbEpisode {
     pub vote_average: f64,
     pub runtime: i64,
 }
-
 pub trait TmdbCatalog: Send + Sync {
     fn search<'a>(
         &'a self,
@@ -64,9 +57,7 @@ pub trait TmdbCatalog: Send + Sync {
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>>;
     fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>>;
 }
-
 define_provider_client!(TmdbClient, TmdbFailure, LiveTransport::bearer(), ApiKey::Environment("TMDB_API_KEY"));
-
 impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
     fn search<'a>(
         &'a self,
@@ -88,7 +79,6 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
             })
         })
     }
-
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>> {
         Box::pin(async move {
             let raw = self.get(&format!("https://api.themoviedb.org/3/movie/{id}")).await?;
@@ -105,7 +95,6 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
             })
         })
     }
-
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>> {
         Box::pin(async move {
             let body: ShowBody = self.get_typed(&format!("https://api.themoviedb.org/3/tv/{id}")).await?;
@@ -116,7 +105,6 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
             })
         })
     }
-
     fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
         Box::pin(async move {
             let body: SeasonBody =
@@ -138,7 +126,6 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
         })
     }
 }
-
 fn map_hit(hit: SearchHit, requested: TmdbKind) -> TmdbSearchHit {
     let release_date = blank(hit.release_date.or(hit.first_air_date));
     let image = |path, size| blank(path).map(|path| format!("https://image.tmdb.org/t/p/{size}{path}"));
@@ -154,7 +141,6 @@ fn map_hit(hit: SearchHit, requested: TmdbKind) -> TmdbSearchHit {
         overview: hit.overview,
     }
 }
-
 #[derive(Deserialize)]
 struct SearchBody {
     results: Vec<SearchHit>,

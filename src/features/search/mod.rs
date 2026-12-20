@@ -1,17 +1,14 @@
 pub mod web;
-
 use crate::features::watchlists::{ItemOrderMode, WatchlistRecord};
 use crate::http::str_enum;
 use crate::integrations::{Providers, tmdb::TmdbKind};
 use std::borrow::Cow;
-
 pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
 pub const PROVIDER_UNAVAILABLE_MESSAGE: &str =
     "Search is temporarily unavailable for this media type. Please try again later.";
 pub const DEPRECATED_MEDIA_MESSAGE: &str =
     "Anime and manga categories are deprecated while we revisit provider data quality.";
 const PAGE_SIZE: u32 = 20;
-
 str_enum!(pub enum SearchableMediaType {
     Movie => "movie", Tv => "tv", Game => "game", Book => "book", Comic => "comic", Anime => "anime", Manga => "manga",
 });
@@ -34,11 +31,9 @@ impl SearchableMediaType {
         &[Self::Movie, Self::Tv, Self::Game, Self::Book, Self::Comic]
     }
 }
-
 str_enum!(pub enum MediaProvider {
     Tmdb => "tmdb", Rawg => "rawg", GoogleBooks => "google_books", Comicvine => "comicvine", Anilist => "anilist",
 });
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnifiedMedia {
     pub provider: MediaProvider,
@@ -53,7 +48,6 @@ pub struct UnifiedMedia {
     pub rating: Option<f64>,
     pub authors: Option<Vec<String>>,
 }
-
 impl UnifiedMedia {
     fn base(provider: MediaProvider, id: String, media_type: SearchableMediaType, title: String) -> Self {
         Self {
@@ -71,7 +65,6 @@ impl UnifiedMedia {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum MediaSearchOutcome {
     Results { results: Vec<UnifiedMedia>, page: u32, total_pages: u32, total_results: u32 },
@@ -79,7 +72,6 @@ pub enum MediaSearchOutcome {
     DeprecatedMediaType { page: u32 },
     ProviderUnavailable { page: u32 },
 }
-
 impl MediaSearchOutcome {
     pub fn status(&self) -> &'static str {
         match self {
@@ -106,11 +98,9 @@ impl MediaSearchOutcome {
         }
     }
 }
-
 pub fn normalize_page(page: i64) -> u32 {
     if page < 1 { 1 } else { u32::try_from(page).unwrap_or(u32::MAX) }
 }
-
 pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) -> Option<MediaSearchOutcome> {
     if query.is_empty() {
         Some(MediaSearchOutcome::EmptyQuery { page })
@@ -120,7 +110,6 @@ pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) 
         None
     }
 }
-
 pub async fn search_media(
     providers: &Providers,
     query: &str,
@@ -135,91 +124,56 @@ pub async fn search_media(
     let ok =
         |results, total_pages, total_results| MediaSearchOutcome::Results { results, page, total_pages, total_results };
     let unavail = MediaSearchOutcome::ProviderUnavailable { page };
+    macro_rules! map_hits {
+        ($hits:expr, $prov:expr, $mt:expr, $item:ident => { $($field:ident : $val:expr),* $(,)? }) => {
+            $hits.into_iter().map(|$item| UnifiedMedia { $($field: $val,)* ..UnifiedMedia::base($prov, $item.id, $mt, $item.title) }).collect()
+        };
+    }
     match media_type {
         SearchableMediaType::Movie | SearchableMediaType::Tv => {
             let kind = if media_type == SearchableMediaType::Movie { TmdbKind::Movie } else { TmdbKind::Tv };
-            let Ok(r) = providers.tmdb.search(kind, query, page).await else {
-                return unavail;
-            };
-            let hits = r
-                .hits
-                .into_iter()
-                .map(|h| {
-                    let mt = if h.media_type == TmdbKind::Movie {
-                        SearchableMediaType::Movie
-                    } else {
-                        SearchableMediaType::Tv
-                    };
-                    UnifiedMedia {
-                        release_date: h.release_date,
-                        year: h.year,
-                        overview: h.overview,
-                        poster: h.poster,
-                        backdrop: h.backdrop,
-                        rating: h.rating,
-                        ..UnifiedMedia::base(MediaProvider::Tmdb, h.id, mt, h.title)
-                    }
-                })
-                .collect();
-            ok(hits, r.total_pages, r.total_results)
+            let Ok(r) = providers.tmdb.search(kind, query, page).await else { return unavail };
+            ok(
+                map_hits!(r.hits, MediaProvider::Tmdb, if h.media_type == TmdbKind::Movie { SearchableMediaType::Movie } else { SearchableMediaType::Tv }, h => {
+                    release_date: h.release_date, year: h.year, overview: h.overview, poster: h.poster, backdrop: h.backdrop, rating: h.rating,
+                }),
+                r.total_pages,
+                r.total_results,
+            )
         }
         SearchableMediaType::Game => {
-            let Ok(r) = providers.rawg.search(query, page).await else {
-                return unavail;
-            };
-            let hits = r
-                .hits
-                .into_iter()
-                .map(|h| UnifiedMedia {
-                    release_date: h.release_date,
-                    year: h.year,
-                    overview: h.overview,
-                    poster: h.poster,
-                    rating: h.rating,
-                    ..UnifiedMedia::base(MediaProvider::Rawg, h.id, SearchableMediaType::Game, h.title)
-                })
-                .collect();
-            ok(hits, pages(r.total_results), r.total_results)
+            let Ok(r) = providers.rawg.search(query, page).await else { return unavail };
+            ok(
+                map_hits!(r.hits, MediaProvider::Rawg, SearchableMediaType::Game, h => {
+                    release_date: h.release_date, year: h.year, overview: h.overview, poster: h.poster, rating: h.rating,
+                }),
+                pages(r.total_results),
+                r.total_results,
+            )
         }
         SearchableMediaType::Book => {
-            let Ok(r) = providers.google_books.search(query, page).await else {
-                return unavail;
-            };
-            let hits = r
-                .hits
-                .into_iter()
-                .map(|h| UnifiedMedia {
-                    release_date: h.release_date,
-                    year: h.year,
-                    overview: h.overview,
-                    poster: h.poster,
-                    rating: h.rating,
-                    authors: h.authors,
-                    ..UnifiedMedia::base(MediaProvider::GoogleBooks, h.id, SearchableMediaType::Book, h.title)
-                })
-                .collect();
-            ok(hits, pages(r.total_results), r.total_results)
+            let Ok(r) = providers.google_books.search(query, page).await else { return unavail };
+            ok(
+                map_hits!(r.hits, MediaProvider::GoogleBooks, SearchableMediaType::Book, h => {
+                    release_date: h.release_date, year: h.year, overview: h.overview, poster: h.poster, rating: h.rating, authors: h.authors,
+                }),
+                pages(r.total_results),
+                r.total_results,
+            )
         }
         SearchableMediaType::Comic => {
-            let Ok(r) = providers.comicvine.search(query, page).await else {
-                return unavail;
-            };
-            let hits = r
-                .hits
-                .into_iter()
-                .map(|h| UnifiedMedia {
-                    year: h.year,
-                    overview: h.overview,
-                    poster: h.poster,
-                    ..UnifiedMedia::base(MediaProvider::Comicvine, h.id, SearchableMediaType::Comic, h.title)
-                })
-                .collect();
-            ok(hits, pages(r.total_results), r.total_results)
+            let Ok(r) = providers.comicvine.search(query, page).await else { return unavail };
+            ok(
+                map_hits!(r.hits, MediaProvider::Comicvine, SearchableMediaType::Comic, h => {
+                    year: h.year, overview: h.overview, poster: h.poster,
+                }),
+                pages(r.total_results),
+                r.total_results,
+            )
         }
         SearchableMediaType::Anime | SearchableMediaType::Manga => unavail,
     }
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListChoice {
     pub(crate) id: i64,
@@ -237,7 +191,6 @@ impl ListChoice {
         *anticipated_id == Some(self.id)
     }
 }
-
 pub(crate) fn last_added_choices<'a>(records: impl IntoIterator<Item = &'a WatchlistRecord>) -> Vec<ListChoice> {
     let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
         let raw = r.last_item_added_at.as_deref().unwrap_or(&r.created_at).trim();

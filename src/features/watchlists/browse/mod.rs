@@ -1,5 +1,4 @@
 mod plan;
-
 use super::format::{format_count, format_paused_date};
 use super::snapshot::hydrate_with_counts;
 use super::storage::{self, ItemCounts};
@@ -10,49 +9,21 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
 pub(super) const PAGE_SIZE: usize = 50;
 pub(super) const MAX_LOADED_WATERMARK: usize = 2_000;
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum WatchlistSurface {
-    #[serde(rename = "home")]
-    Home,
-    #[serde(rename = "browse")]
-    Browse,
-    #[serde(rename = "detail")]
-    Detail,
-    #[serde(rename = "watch-now")]
-    WatchNow,
-    #[serde(rename = "lineup")]
-    Lineup,
+crate::http::str_enum!(pub enum WatchlistSurface { Home => "home", Browse => "browse", Detail => "detail", WatchNow => "watch-now", Lineup => "lineup" });
+impl serde::Serialize for WatchlistSurface {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
 }
 impl WatchlistSurface {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Home => "home",
-            Self::Browse => "browse",
-            Self::Detail => "detail",
-            Self::WatchNow => "watch-now",
-            Self::Lineup => "lineup",
-        }
-    }
     pub fn from_card_menu(raw: &str) -> Option<Self> {
-        match raw {
-            "browse" => Some(Self::Browse),
-            "watch-now" => Some(Self::WatchNow),
-            "lineup" => Some(Self::Lineup),
-            _ => None,
-        }
+        matches!(raw, "browse" | "watch-now" | "lineup").then(|| Self::parse(raw)).flatten()
     }
     pub fn from_delete(raw: &str) -> Self {
-        match raw {
-            "detail" => Self::Detail,
-            "watch-now" => Self::WatchNow,
-            "lineup" => Self::Lineup,
-            _ => Self::Home,
-        }
+        Self::parse(raw).filter(|surface| !matches!(surface, Self::Browse)).unwrap_or(Self::Home)
     }
     pub fn from_lifecycle(raw: &str) -> Self {
         match raw {
@@ -70,7 +41,6 @@ impl WatchlistSurface {
         }
     }
 }
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
     pub query: String,
@@ -78,7 +48,6 @@ pub struct BrowseFilters {
     pub loaded: Option<usize>,
     pub append: bool,
 }
-
 #[derive(Debug)]
 pub enum BrowseError {
     InvalidCursor,
@@ -89,7 +58,6 @@ impl std::fmt::Display for BrowseError {
     }
 }
 impl std::error::Error for BrowseError {}
-
 #[derive(Debug)]
 pub(crate) enum BrowseLoadError {
     InvalidCursor,
@@ -105,7 +73,6 @@ impl From<BrowseError> for BrowseLoadError {
         Self::InvalidCursor
     }
 }
-
 #[derive(Debug, Serialize)]
 pub struct BrowseSection {
     pub title: Option<&'static str>,
@@ -121,7 +88,6 @@ impl BrowseSection {
         format_count(self.card_count)
     }
 }
-
 #[derive(Debug, Serialize)]
 pub struct BrowseCard {
     pub id: i64,
@@ -174,7 +140,6 @@ impl BrowseCard {
         format!("/watchlists/{}/menu?{}", self.id, params.finish())
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrowseMode {
     Home,
@@ -188,7 +153,6 @@ impl BrowseMode {
 fn serialize_browse_mode<S: serde::Serializer>(mode: &BrowseMode, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(mode.is_search())
 }
-
 #[derive(Debug, Serialize)]
 pub struct BrowseView {
     pub query: String,
@@ -260,7 +224,6 @@ impl BrowseView {
         Ok(Some(summaries.iter().map(|summary| browse_card(summary, "", "")).collect()))
     }
 }
-
 async fn headers_with_counts(
     database: &impl ConnectionTrait,
 ) -> Result<(Vec<WatchlistRecord>, HashMap<i64, ItemCounts>), DbErr> {
@@ -269,7 +232,6 @@ async fn headers_with_counts(
     let counts = storage::counts_for(database, &header_ids).await?;
     Ok((headers, counts))
 }
-
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
     for card in cards.iter_mut().take(4).filter(|card| !card.cover.is_empty()).take(2) {
         card.priority_cover = true;
@@ -297,7 +259,6 @@ pub(crate) fn lineup_card(
     let lineup_id = lineup_id.map(|id| id.to_string()).unwrap_or_default();
     build_card(summary, surface, surface.card_target().unwrap_or("#watch-now"), &menu_id, &lineup_id, "", "", true)
 }
-
 #[allow(clippy::too_many_arguments)]
 fn build_card(
     summary: &WatchlistSummary,
@@ -348,7 +309,6 @@ fn build_card(
         featured_subtitle,
     }
 }
-
 pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
     let Some(episode) = item.episode.as_deref().filter(|episode| !episode.is_empty()) else {
         return item.title.clone();
@@ -365,18 +325,18 @@ pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
 }
 pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
     let detail = next_item_label(item);
-    let Some(parent_title) = item.parent_title.as_deref().filter(|title| !title.is_empty()) else {
+    let Some(parent) = item.parent_title.as_deref().filter(|title| !title.is_empty()) else {
         return detail;
     };
     if detail == item.title {
-        return parent_title.to_owned();
+        return parent.to_owned();
     }
-    match detail.split(" • ").next().filter(|marker| !marker.is_empty()) {
-        Some(marker) => format!("{parent_title} • {marker}"),
-        None => parent_title.to_owned(),
-    }
+    detail
+        .split(" • ")
+        .next()
+        .filter(|marker| !marker.is_empty())
+        .map_or_else(|| parent.to_owned(), |marker| format!("{parent} • {marker}"))
 }
-
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct BrowseKeyset {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -392,7 +352,6 @@ impl BrowseKeyset {
         (&self.last_watched_at, &self.created_at, self.id) < (&record.last_watched_at, &record.created_at, record.id)
     }
 }
-
 #[derive(Deserialize, Serialize)]
 struct Cursor {
     #[serde(flatten)]
@@ -400,7 +359,6 @@ struct Cursor {
     #[serde(skip_serializing_if = "Option::is_none")]
     search: Option<String>,
 }
-
 fn decode(cursor: &str, search: Option<&str>) -> Result<BrowseKeyset, BrowseError> {
     let bytes = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| BrowseError::InvalidCursor)?;
     let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| BrowseError::InvalidCursor)?;
