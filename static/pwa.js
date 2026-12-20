@@ -1,9 +1,13 @@
 import { createPageController } from "@janus/page-events";
+
 const UPDATE_PHASE = { idle: "idle", waiting: "waiting", applying: "applying" };
+
 const { signal } = createPageController();
+
 let registration = null;
 let waitingWorker = null;
 let updatePhase = UPDATE_PHASE.idle;
+
 function showUpdatePrompt(worker) {
   const prompt = document.getElementById("pwa-update");
   if (!prompt) return;
@@ -11,6 +15,7 @@ function showUpdatePrompt(worker) {
   updatePhase = UPDATE_PHASE.waiting;
   prompt.hidden = false;
 }
+
 function registerServiceWorker() {
   navigator.serviceWorker
     .register("/sw.js", { scope: "/", updateViaCache: "none" })
@@ -38,6 +43,7 @@ function registerServiceWorker() {
     })
     .catch((error) => console.error("PWA worker registration failed:", error));
 }
+
 document.addEventListener(
   "click",
   ({ target }) => {
@@ -49,6 +55,7 @@ document.addEventListener(
   },
   { signal },
 );
+
 if ("serviceWorker" in navigator) {
   if (document.readyState === "complete") registerServiceWorker();
   else window.addEventListener("load", registerServiceWorker, { once: true, signal });

@@ -11,11 +11,13 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+
 pub(crate) const PAUSE: u8 = 0;
 pub(crate) const RESUME: u8 = 1;
 pub(crate) const SKIP: u8 = 2;
 pub(crate) const ROTATE: u8 = 3;
 pub(crate) const UNDO: u8 = 4;
+
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct LifecycleBody {
@@ -29,6 +31,7 @@ pub(crate) struct LifecycleBody {
     applied_position: String,
     loaded: Option<String>,
 }
+
 struct Saved {
     code: &'static str,
     message: String,
@@ -37,17 +40,20 @@ struct Saved {
     notice: String,
     undo: Option<(i64, &'static str, String, String)>,
 }
+
 enum Rejection {
     NotFound,
     Conflict(&'static str, &'static str),
     BadRequest(&'static str),
     Internal,
 }
+
 impl Saved {
     fn plain(code: &'static str, message: &'static str, notice: &'static str) -> Self {
         Self { code, message: message.to_owned(), item_id: None, receipt: None, notice: notice.to_owned(), undo: None }
     }
 }
+
 fn parse_card_action(body: &LifecycleBody) -> Result<(i64, CardAction, &'static str), Rejection> {
     let item_id = body.item_id.ok_or(Rejection::BadRequest("itemId is required."))?;
     match body.action.as_str() {
@@ -56,12 +62,18 @@ fn parse_card_action(body: &LifecycleBody) -> Result<(i64, CardAction, &'static 
         _ => Err(Rejection::BadRequest("action must be watched or skip.")),
     }
 }
+
 pub(crate) async fn handle<const OP: u8>(
     State(lists): State<Watchlists>,
+
     Path(id): Path<i64>,
+
     Query(filters): Query<ListFilters>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     FormOrJson(body): FormOrJson<LifecycleBody>,
 ) -> Response {
     let log_err = |ctx: &str, error: sea_orm::DbErr| {
@@ -185,11 +197,16 @@ pub(crate) async fn handle<const OP: u8>(
     }
     json_response(StatusCode::OK, payload)
 }
+
 async fn render_surface(
     lists: &Watchlists,
+
     filters: &ListFilters,
+
     body: &LifecycleBody,
+
     headers: &HeaderMap,
+
     saved: &Saved,
 ) -> Result<String, Rejection> {
     let surface = WatchlistSurface::from_lifecycle(&body.surface);
@@ -249,6 +266,7 @@ async fn render_surface(
     let extra = render_notification_oob(&saved.notice, undo).map_err(|_| Rejection::Internal)?;
     Ok(format!("{markup}{extra}"))
 }
+
 fn reject(rejection: Rejection, body: &LifecycleBody, headers: &HeaderMap, format: ResponseFormat) -> Response {
     let (status, code, message) = match rejection {
         Rejection::NotFound => (StatusCode::NOT_FOUND, "not_found", "Watchlist not found."),

@@ -4,6 +4,7 @@ use super::item_metadata::{
     RuntimeMinutes, SeasonNumber, VoteAverage, format_vote_average,
 };
 use super::{FieldPatch, MediaType, WatchlistItem};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemInvalidField {
     Title,
@@ -16,17 +17,20 @@ pub enum ItemInvalidField {
     VoteAverage,
     PosterPath,
 }
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ItemEditEncoding {
     #[default]
     Form,
     Json,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthorsDraft {
     Text(String),
     List(Vec<String>),
 }
+
 impl AuthorsDraft {
     pub fn display_value(&self) -> String {
         match self {
@@ -35,6 +39,7 @@ impl AuthorsDraft {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MediaEditSpec {
     pub media_label: &'static str,
@@ -49,11 +54,13 @@ pub struct MediaEditSpec {
     pub rating: bool,
     pub poster_label: &'static str,
 }
+
 impl Default for MediaEditSpec {
     fn default() -> Self {
         Self::for_media_type(MediaType::Movie)
     }
 }
+
 impl MediaEditSpec {
     pub fn for_media_type(media_type: MediaType) -> Self {
         use MediaType::*;
@@ -110,6 +117,7 @@ impl MediaEditSpec {
         }
     }
 }
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditForm {
     pub watchlist_id: i64,
@@ -130,9 +138,11 @@ pub struct ItemEditForm {
     pub error: Option<String>,
     pub invalid_field: Option<ItemInvalidField>,
 }
+
 macro_rules! invalid_check {
     ($($method:ident => $variant:ident),+ $(,)?) => { $(pub fn $method(&self) -> bool { self.invalid_field == Some(ItemInvalidField::$variant) })+ };
 }
+
 impl ItemEditForm {
     pub fn for_item(item: &WatchlistItem) -> Self {
         let poster_path = item.poster_path.clone().unwrap_or_default();
@@ -157,6 +167,7 @@ impl ItemEditForm {
             invalid_field: None,
         }
     }
+
     pub fn missing(watchlist_id: i64, item_id: i64) -> Self {
         Self {
             watchlist_id,
@@ -166,18 +177,26 @@ impl ItemEditForm {
             ..Self::default()
         }
     }
+
     invalid_check!(
+
         title_invalid => Title, parent_title_invalid => ParentTitle, authors_invalid => Authors,
+
         season_invalid => Season, episode_invalid => Episode, release_date_invalid => ReleaseDate,
+
         runtime_invalid => Runtime, vote_average_invalid => VoteAverage, poster_invalid => PosterPath,
+
     );
+
     pub fn show_sequence_row(&self) -> bool {
         self.spec.season && self.spec.episode_label.is_some()
     }
+
     pub fn show_metrics_row(&self) -> bool {
         self.spec.runtime && self.spec.rating
     }
 }
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemEditInput {
     pub title: FieldPatch<String>,
@@ -191,20 +210,24 @@ pub struct ItemEditInput {
     pub poster_path: FieldPatch<String>,
     pub encoding: ItemEditEncoding,
 }
+
 impl ItemEditInput {
     pub fn form() -> Self {
         Self::default()
     }
+
     pub fn json() -> Self {
         Self { encoding: ItemEditEncoding::Json, ..Self::default() }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemEditFailure {
     Validation(&'static str, Option<ItemInvalidField>),
     NotFound,
     Internal,
 }
+
 impl ItemEditFailure {
     pub fn code(self) -> &'static str {
         match self {
@@ -213,6 +236,7 @@ impl ItemEditFailure {
             Self::Internal => "internal_error",
         }
     }
+
     pub fn message(self) -> &'static str {
         match self {
             Self::Validation(message, _) => message,
@@ -220,6 +244,7 @@ impl ItemEditFailure {
             Self::Internal => "Failed to save changes. Please try again.",
         }
     }
+
     fn invalid_field(self) -> Option<ItemInvalidField> {
         match self {
             Self::Validation(_, field) => field,
@@ -227,19 +252,23 @@ impl ItemEditFailure {
         }
     }
 }
+
 #[derive(Debug)]
 pub struct ItemEditRejection {
     pub failure: ItemEditFailure,
     pub form: Box<ItemEditForm>,
 }
+
 impl ItemEditRejection {
     pub fn missing(watchlist_id: i64, item_id: i64) -> Self {
         Self { failure: ItemEditFailure::NotFound, form: Box::new(ItemEditForm::missing(watchlist_id, item_id)) }
     }
 }
+
 pub fn submit(item: &WatchlistItem, input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditRejection> {
     parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
 }
+
 pub fn rejected(item: &WatchlistItem, input: &ItemEditInput, failure: ItemEditFailure) -> ItemEditRejection {
     let mut form = ItemEditForm::for_item(item);
     for (patch, slot) in [
@@ -268,9 +297,11 @@ pub fn rejected(item: &WatchlistItem, input: &ItemEditInput, failure: ItemEditFa
     form.invalid_field = failure.invalid_field();
     ItemEditRejection { failure, form: Box::new(form) }
 }
+
 pub fn preview_url_for(poster_path: &str) -> Option<String> {
     PosterPath::parse(poster_path).ok().map(|poster| poster.preview_url())
 }
+
 fn parse_changes(item: &WatchlistItem, input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditFailure> {
     let title = match &input.title {
         FieldPatch::Keep => None,
@@ -300,10 +331,14 @@ fn parse_changes(item: &WatchlistItem, input: &ItemEditInput) -> Result<Watchlis
     WatchlistItemChanges::new(item.watchlist_id, item.id, updates)
         .map_err(|error| ItemEditFailure::Validation(error.message(), None))
 }
+
 fn parse_opt<T>(
     field: &FieldPatch<String>,
+
     encoding: ItemEditEncoding,
+
     invalid_field: ItemInvalidField,
+
     parse: impl FnOnce(&str) -> Result<T, ItemMetadataError>,
 ) -> Result<FieldPatch<T>, ItemEditFailure> {
     match field.as_ref() {
@@ -315,8 +350,10 @@ fn parse_opt<T>(
         }),
     }
 }
+
 fn parse_authors(
     field: &FieldPatch<AuthorsDraft>,
+
     encoding: ItemEditEncoding,
 ) -> Result<FieldPatch<ItemAuthors>, ItemEditFailure> {
     let invalid =

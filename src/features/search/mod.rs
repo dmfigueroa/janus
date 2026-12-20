@@ -1,17 +1,21 @@
 pub mod web;
+
 use crate::features::watchlists::{ItemOrderMode, WatchlistRecord};
 use crate::http::str_enum;
 use crate::integrations::{Providers, tmdb::TmdbKind};
 use std::borrow::Cow;
+
 pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
 pub const PROVIDER_UNAVAILABLE_MESSAGE: &str =
     "Search is temporarily unavailable for this media type. Please try again later.";
 pub const DEPRECATED_MEDIA_MESSAGE: &str =
     "Anime and manga categories are deprecated while we revisit provider data quality.";
 const PAGE_SIZE: u32 = 20;
+
 str_enum!(pub enum SearchableMediaType {
     Movie => "movie", Tv => "tv", Game => "game", Book => "book", Comic => "comic", Anime => "anime", Manga => "manga",
 });
+
 impl SearchableMediaType {
     pub fn label(self) -> &'static str {
         match self {
@@ -24,16 +28,20 @@ impl SearchableMediaType {
             Self::Manga => "Manga",
         }
     }
+
     pub fn is_deprecated(self) -> bool {
         matches!(self, Self::Anime | Self::Manga)
     }
+
     pub fn tabs() -> &'static [Self] {
         &[Self::Movie, Self::Tv, Self::Game, Self::Book, Self::Comic]
     }
 }
+
 str_enum!(pub enum MediaProvider {
     Tmdb => "tmdb", Rawg => "rawg", GoogleBooks => "google_books", Comicvine => "comicvine", Anilist => "anilist",
 });
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnifiedMedia {
     pub provider: MediaProvider,
@@ -48,6 +56,7 @@ pub struct UnifiedMedia {
     pub rating: Option<f64>,
     pub authors: Option<Vec<String>>,
 }
+
 impl UnifiedMedia {
     fn base(provider: MediaProvider, id: String, media_type: SearchableMediaType, title: String) -> Self {
         Self {
@@ -65,6 +74,7 @@ impl UnifiedMedia {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum MediaSearchOutcome {
     Results { results: Vec<UnifiedMedia>, page: u32, total_pages: u32, total_results: u32 },
@@ -72,6 +82,7 @@ pub enum MediaSearchOutcome {
     DeprecatedMediaType { page: u32 },
     ProviderUnavailable { page: u32 },
 }
+
 impl MediaSearchOutcome {
     pub fn status(&self) -> &'static str {
         match self {
@@ -81,6 +92,7 @@ impl MediaSearchOutcome {
             Self::ProviderUnavailable { .. } => "provider_unavailable",
         }
     }
+
     pub fn page(&self) -> u32 {
         match self {
             Self::Results { page, .. }
@@ -89,6 +101,7 @@ impl MediaSearchOutcome {
             | Self::ProviderUnavailable { page } => *page,
         }
     }
+
     pub fn message(&self) -> Option<&'static str> {
         match self {
             Self::Results { .. } => None,
@@ -98,9 +111,11 @@ impl MediaSearchOutcome {
         }
     }
 }
+
 pub fn normalize_page(page: i64) -> u32 {
     if page < 1 { 1 } else { u32::try_from(page).unwrap_or(u32::MAX) }
 }
+
 pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) -> Option<MediaSearchOutcome> {
     if query.is_empty() {
         Some(MediaSearchOutcome::EmptyQuery { page })
@@ -110,10 +125,14 @@ pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) 
         None
     }
 }
+
 pub async fn search_media(
     providers: &Providers,
+
     query: &str,
+
     media_type: SearchableMediaType,
+
     page: i64,
 ) -> MediaSearchOutcome {
     let (page, query) = (normalize_page(page), query.trim());
@@ -174,23 +193,28 @@ pub async fn search_media(
         SearchableMediaType::Anime | SearchableMediaType::Manga => unavail,
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListChoice {
     pub(crate) id: i64,
     pub(crate) name: String,
     pub(crate) custom: bool,
 }
+
 impl ListChoice {
     pub(crate) fn from_record(r: &WatchlistRecord) -> Self {
         Self { id: r.id, name: r.name.clone(), custom: r.item_order_mode == ItemOrderMode::Custom }
     }
+
     pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {
         *selected_id == Some(self.id)
     }
+
     pub(crate) fn is_anticipated(&self, anticipated_id: &Option<i64>) -> bool {
         *anticipated_id == Some(self.id)
     }
 }
+
 pub(crate) fn last_added_choices<'a>(records: impl IntoIterator<Item = &'a WatchlistRecord>) -> Vec<ListChoice> {
     let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
         let raw = r.last_item_added_at.as_deref().unwrap_or(&r.created_at).trim();

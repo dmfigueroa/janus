@@ -9,7 +9,9 @@ use std::{
     time::Duration,
 };
 use tokio::sync::broadcast;
+
 const RING_CAPACITY: usize = 256;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum Scope {
@@ -19,16 +21,19 @@ pub(crate) enum Scope {
     LineupCustom { id: i64 },
     WatchNow,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Invalidation {
     pub(crate) id: u64,
     pub(crate) scopes: Vec<Scope>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LiveFrame {
     Invalidate(Invalidation),
     Refresh { id: u64 },
 }
+
 impl LiveFrame {
     fn id(&self) -> u64 {
         match self {
@@ -37,20 +42,25 @@ impl LiveFrame {
         }
     }
 }
+
 type HubState = (u64, VecDeque<Invalidation>);
+
 #[derive(Clone)]
 pub(crate) struct InvalidationHub(Arc<(broadcast::Sender<Invalidation>, Mutex<HubState>)>);
+
 struct Cursor {
     prelude: std::vec::IntoIter<LiveFrame>,
     receiver: broadcast::Receiver<Invalidation>,
     skip_through: u64,
     hub: InvalidationHub,
 }
+
 impl InvalidationHub {
     pub(crate) fn new() -> Self {
         let (live, _) = broadcast::channel(64);
         Self(Arc::new((live, Mutex::new((0, VecDeque::with_capacity(RING_CAPACITY))))))
     }
+
     pub(crate) fn publish(&self, scopes: &[Scope]) -> Option<u64> {
         if scopes.is_empty() {
             return None;
@@ -65,6 +75,7 @@ impl InvalidationHub {
         let _ = self.0.0.send(event);
         Some(state.0)
     }
+
     pub(crate) fn subscribe(&self, last_event_id: Option<u64>) -> impl Stream<Item = LiveFrame> + Send + use<> {
         let receiver = self.0.0.subscribe();
         let state = self.lock();
@@ -89,10 +100,12 @@ impl InvalidationHub {
             }
         })
     }
+
     fn lock(&self) -> MutexGuard<'_, HubState> {
         self.0.1.lock().unwrap_or_else(|error| error.into_inner())
     }
 }
+
 fn replay(recent: &VecDeque<Invalidation>, latest: u64, last_event_id: Option<u64>) -> (Vec<LiveFrame>, u64) {
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
@@ -107,9 +120,12 @@ fn replay(recent: &VecDeque<Invalidation>, latest: u64, last_event_id: Option<u6
     let skip_through = prelude.iter().map(LiveFrame::id).max().unwrap_or(last);
     (prelude, skip_through)
 }
+
 pub(crate) async fn events(
     State(hub): State<InvalidationHub>,
+
     RawQuery(query): RawQuery,
+
     headers: HeaderMap,
 ) -> Response {
     let last_query = query.as_deref().and_then(|raw| {
@@ -135,6 +151,7 @@ pub(crate) async fn events(
     response.headers_mut().insert(HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no"));
     response
 }
+
 pub(crate) async fn publish_mutations(State(hub): State<InvalidationHub>, request: Request, next: Next) -> Response {
     let scopes = scopes_for_mutation(request.method(), request.uri().path());
     let response = next.run(request).await;
@@ -145,6 +162,7 @@ pub(crate) async fn publish_mutations(State(hub): State<InvalidationHub>, reques
     }
     response
 }
+
 pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Scope>> {
     if *method != Method::POST {
         return None;
@@ -174,6 +192,7 @@ pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Sco
         _ => None,
     }
 }
+
 pub(crate) fn scopes_for_tool(name: &str) -> Option<Vec<Scope>> {
     const LINEUP_TOOLS: &[&str] =
         &["create_lineups", "update_lineups", "delete_lineups", "set_lineup_watchlists", "reorder_lineups"];
@@ -201,6 +220,7 @@ pub(crate) fn scopes_for_tool(name: &str) -> Option<Vec<Scope>> {
         None
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,9 +232,11 @@ mod tests {
     };
     use http_body_util::BodyExt;
     use tower::ServiceExt;
+
     fn invalidation(id: u64, scope: Scope) -> Option<LiveFrame> {
         Some(LiveFrame::Invalidate(Invalidation { id, scopes: vec![scope] }))
     }
+
     async fn open(hub: InvalidationHub, uri: &str, last_event_id: Option<&str>) -> Response {
         let mut req = Request::builder().uri(uri);
         if let Some(id) = last_event_id {
@@ -232,6 +254,7 @@ mod tests {
         assert_eq!(res.headers()["x-accel-buffering"], "no");
         res
     }
+
     async fn next_event(body: &mut Body) -> String {
         let mut out = String::new();
         while !out.contains("\n\n") {
@@ -246,6 +269,7 @@ mod tests {
         }
         out
     }
+
     #[test]
     fn mutation_and_tool_scope_routing() {
         for path in [
@@ -294,6 +318,7 @@ mod tests {
         assert_eq!(scopes_for_tool("merge_watchlists"), Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups]));
         assert_eq!(scopes_for_tool("reorder_lineups"), Some(vec![Scope::Lineups, Scope::WatchNow]));
     }
+
     #[tokio::test]
     async fn rejected_post_does_not_publish() {
         let hub = InvalidationHub::new();
@@ -311,6 +336,7 @@ mod tests {
                 .is_err()
         );
     }
+
     #[tokio::test]
     async fn hub_publish_replay_and_refresh() {
         let hub = InvalidationHub::new();
@@ -335,6 +361,7 @@ mod tests {
         let mut stale = std::pin::pin!(full.subscribe(Some(1)));
         assert_eq!(stale.next().await, Some(LiveFrame::Refresh { id: published as u64 }));
     }
+
     #[tokio::test]
     async fn sse_replay_query_header_and_refresh() {
         let hub = InvalidationHub::new();

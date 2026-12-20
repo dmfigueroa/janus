@@ -6,11 +6,13 @@ use crate::features::watchlists::{
     format::format_count,
 };
 use std::collections::HashSet;
+
 #[derive(Debug)]
 pub struct UpcomingChip {
     pub watchlist_id: i64,
     pub label: String,
 }
+
 #[derive(Debug)]
 pub struct WatchNowStage {
     pub key: String,
@@ -21,6 +23,7 @@ pub struct WatchNowStage {
     pub show_view_all: bool,
     pub other_lineups_visible: bool,
 }
+
 #[derive(Debug)]
 pub struct WatchNowPick {
     pub key: String,
@@ -29,17 +32,20 @@ pub struct WatchNowPick {
     pub eligible_count: usize,
     pub featured: Vec<BrowseCard>,
 }
+
 impl WatchNowPick {
     pub fn eligible_label(&self) -> String {
         format_count(self.eligible_count)
     }
 }
+
 #[derive(Debug)]
 pub enum WatchNowView {
     Empty,
     Picker(Vec<WatchNowPick>),
     Stage(WatchNowStage),
 }
+
 impl WatchNowView {
     pub fn new(watch_now: &WatchNow) -> Self {
         match watch_now {
@@ -48,15 +54,18 @@ impl WatchNowView {
             WatchNow::Picker(previews) => Self::Picker(previews.iter().map(WatchNowPick::from).collect()),
         }
     }
+
     pub fn is_empty(&self) -> bool {
         matches!(self, Self::Empty)
     }
+
     pub fn active_lineup_view(&self) -> Option<&WatchNowStage> {
         match self {
             Self::Stage(stage) => Some(stage),
             _ => None,
         }
     }
+
     pub fn lineups(&self) -> &[WatchNowPick] {
         match self {
             Self::Picker(lineups) => lineups,
@@ -64,6 +73,7 @@ impl WatchNowView {
         }
     }
 }
+
 #[derive(Debug)]
 pub struct CustomLineupView {
     pub id: i64,
@@ -71,6 +81,7 @@ pub struct CustomLineupView {
     pub cards: Vec<BrowseCard>,
     pub empty: bool,
 }
+
 impl CustomLineupView {
     pub fn from_lineup(lineup: &CustomLineup) -> Self {
         let scope = format!("lineup-{}", lineup.identity.id);
@@ -84,6 +95,7 @@ impl CustomLineupView {
         Self { id: lineup.identity.id, name: lineup.identity.name.clone(), cards, empty }
     }
 }
+
 impl From<&StagedLineup> for WatchNowStage {
     fn from(staged: &StagedLineup) -> Self {
         let key = watch_now_key(staged.reference);
@@ -116,6 +128,7 @@ impl From<&StagedLineup> for WatchNowStage {
         }
     }
 }
+
 impl From<&LineupPreview> for WatchNowPick {
     fn from(preview: &LineupPreview) -> Self {
         let key = watch_now_key(preview.reference);
@@ -128,6 +141,7 @@ impl From<&LineupPreview> for WatchNowPick {
         }
     }
 }
+
 fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
     let scope = format!("watch-now-{key}");
     next_up
@@ -136,6 +150,7 @@ fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
         .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &scope, None))
         .collect()
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManageLineupRowView {
     pub key: String,
@@ -150,10 +165,12 @@ pub struct ManageLineupRowView {
     pub can_move_down: bool,
     pub row_error: Option<String>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManageLineupsView {
     pub rows: Vec<ManageLineupRowView>,
 }
+
 impl ManageLineupsView {
     pub fn from_lineups(lineups: &[LineupOverview]) -> Self {
         let count = lineups.len();
@@ -196,6 +213,7 @@ impl ManageLineupsView {
             .collect();
         Self { rows }
     }
+
     pub fn moved_status(&self, reference: Option<&str>) -> Option<String> {
         let target = reference?;
         self.rows.iter().enumerate().find_map(|(index, row)| {
@@ -204,16 +222,19 @@ impl ManageLineupsView {
         })
     }
 }
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineupEditorSurface {
     #[default]
     Manage,
     Detail,
 }
+
 impl LineupEditorSurface {
     pub fn parse(raw: Option<&str>) -> Self {
         if raw == Some("detail") { Self::Detail } else { Self::Manage }
     }
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Manage => "manage",
@@ -221,6 +242,7 @@ impl LineupEditorSurface {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupWatchlistChoice {
     pub id: i64,
@@ -229,6 +251,7 @@ pub struct LineupWatchlistChoice {
     pub checked: bool,
     pub visible: bool,
 }
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LineupEditorDraft {
     pub name: String,
@@ -237,6 +260,7 @@ pub struct LineupEditorDraft {
     pub selected_only: bool,
     pub surface: LineupEditorSurface,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupEditorView {
     pub title: &'static str,
@@ -254,6 +278,7 @@ pub struct LineupEditorView {
     pub name_error: Option<String>,
     pub general_error: Option<String>,
 }
+
 impl LineupEditorView {
     pub(crate) fn from_entries(
         lineup_id: Option<i64>,
@@ -303,6 +328,7 @@ impl LineupEditorView {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupDeleteView {
     pub lineup_id: i64,

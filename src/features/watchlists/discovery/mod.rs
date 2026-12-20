@@ -1,4 +1,5 @@
 mod items;
+
 use crate::features::watchlists::{WatchlistRecord, WatchlistSummary, Watchlists};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 pub(crate) use items::media_type_strings;
@@ -8,6 +9,7 @@ pub use items::{
 };
 use serde_json::{Value, json};
 use unicode_normalization::UnicodeNormalization;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiscoveryOperation {
     List,
@@ -15,11 +17,13 @@ pub enum DiscoveryOperation {
     Get,
     Find,
 }
+
 impl DiscoveryOperation {
     pub fn is_summary(self) -> bool {
         matches!(self, Self::List | Self::Search)
     }
 }
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SummaryDiscoveryRequest {
     pub query: Option<String>,
@@ -28,26 +32,31 @@ pub struct SummaryDiscoveryRequest {
     pub page_size: Option<i64>,
     pub cursor: Option<String>,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SummaryPage {
     pub watchlists: Vec<WatchlistSummary>,
     pub next_cursor: Option<String>,
 }
+
 #[derive(Debug)]
 pub enum DiscoveryError {
     InvalidInput(String),
     Database(sea_orm::DbErr),
 }
+
 impl From<String> for DiscoveryError {
     fn from(message: String) -> Self {
         Self::InvalidInput(message)
     }
 }
+
 impl From<sea_orm::DbErr> for DiscoveryError {
     fn from(error: sea_orm::DbErr) -> Self {
         Self::Database(error)
     }
 }
+
 impl std::error::Error for DiscoveryError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -56,6 +65,7 @@ impl std::error::Error for DiscoveryError {
         }
     }
 }
+
 impl std::fmt::Display for DiscoveryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -64,14 +74,17 @@ impl std::fmt::Display for DiscoveryError {
         }
     }
 }
+
 #[derive(Clone, Debug)]
 pub struct Page {
     size: usize,
     cursor: Option<String>,
 }
+
 impl Page {
     const DEFAULT_SIZE: usize = 50;
     const MAX_SIZE: usize = 100;
+
     pub(super) fn new(page_size: Option<i64>, cursor: Option<String>) -> Result<Self, DiscoveryError> {
         let size = page_size
             .map(|size| {
@@ -84,18 +97,22 @@ impl Page {
             .unwrap_or(Self::DEFAULT_SIZE);
         Ok(Self { size, cursor })
     }
+
     pub(super) fn size(&self) -> usize {
         self.size
     }
+
     pub(super) fn offset(&self, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
         self.cursor.as_deref().map_or(Ok(0), |cursor| cursor_offset(cursor, binding))
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CursorBinding {
     Summaries { order_by: &'static str, order: &'static str, search: Option<String> },
     Items { watchlist_id: i64, page_size: usize, query: Option<String>, titles: bool },
 }
+
 impl CursorBinding {
     fn value(&self) -> Value {
         match self {
@@ -119,6 +136,7 @@ impl CursorBinding {
         }
     }
 }
+
 fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
     let decoded = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| invalid("Invalid cursor."))?;
     let mut cursor: Value = serde_json::from_slice(&decoded).map_err(|_| invalid("Invalid cursor."))?;
@@ -133,14 +151,17 @@ fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, Discove
     }
     Ok(offset)
 }
+
 pub(super) fn encode(binding: &CursorBinding, offset: usize) -> Result<String, DiscoveryError> {
     let mut cursor = binding.value();
     cursor["offset"] = json!(offset);
     Ok(URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).map_err(|_| invalid("Invalid cursor."))?))
 }
+
 pub(super) fn invalid(message: impl Into<String>) -> DiscoveryError {
     DiscoveryError::InvalidInput(message.into())
 }
+
 pub(super) fn trimmed_text(value: Option<String>, key: &str) -> Result<Option<String>, DiscoveryError> {
     value
         .map(|text| {
@@ -149,12 +170,15 @@ pub(super) fn trimmed_text(value: Option<String>, key: &str) -> Result<Option<St
         })
         .transpose()
 }
+
 pub(super) fn positive_id(value: Option<i64>, key: &str) -> Result<Option<i64>, DiscoveryError> {
     value.map(|id| if id > 0 { Ok(id) } else { Err(invalid(format!("Invalid {key}."))) }).transpose()
 }
+
 pub(crate) fn folded(value: &str) -> String {
     value.nfc().collect::<String>().to_lowercase()
 }
+
 impl Watchlists {
     pub async fn summaries(
         &self,
@@ -204,6 +228,7 @@ impl Watchlists {
         Ok(SummaryPage { watchlists, next_cursor })
     }
 }
+
 fn sort_key<'a>(watchlist: &'a WatchlistRecord, order_by: &str) -> Option<&'a str> {
     match order_by {
         "lastWatched" => watchlist.last_watched_at.as_deref(),
@@ -211,10 +236,12 @@ fn sort_key<'a>(watchlist: &'a WatchlistRecord, order_by: &str) -> Option<&'a st
         _ => Some(watchlist.created_at.as_str()),
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
     fn binding_strategy() -> impl Strategy<Value = CursorBinding> {
         let summary = (
             prop::sample::select(vec!["createdAt", "lastWatched", "lastAdded"]),
@@ -231,6 +258,7 @@ mod tests {
             });
         prop_oneof![summary, items]
     }
+
     #[test]
     fn discovery_validation_and_folding() {
         assert_eq!(Page::new(None, None).unwrap().size(), Page::DEFAULT_SIZE);
@@ -249,6 +277,7 @@ mod tests {
         assert_eq!(positive_id(Some(42), "watchlistId").unwrap(), Some(42));
         assert!(positive_id(Some(0), "watchlistId").is_err() && positive_id(Some(-1), "watchlistId").is_err());
     }
+
     proptest! {
         #[test]
         fn cursor_round_trips_offset_for_matching_binding(binding in binding_strategy(), offset in 0_usize..100_000) {

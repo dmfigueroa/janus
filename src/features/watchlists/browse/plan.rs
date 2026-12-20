@@ -4,22 +4,26 @@ use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::*;
 use std::collections::HashMap;
+
 struct BrowseRow<'a> {
     record: &'a WatchlistRecord,
     total_items: i64,
     watched_items: i64,
 }
+
 impl BrowseRow<'_> {
     fn lifecycle(&self) -> WatchlistLifecycle {
         WatchlistLifecycle::classify(self.total_items, self.watched_items, self.record.is_paused())
     }
 }
+
 pub(super) struct PlannedBrowse {
     pub(super) card_ids: Vec<i64>,
     cursor: String,
     prioritize_covers: bool,
     pub(super) view: BrowseView,
 }
+
 impl PlannedBrowse {
     pub(super) fn finish(mut self, summaries: &[WatchlistSummary]) -> BrowseView {
         let by_id: HashMap<i64, &WatchlistSummary> =
@@ -39,8 +43,10 @@ impl PlannedBrowse {
         self.view
     }
 }
+
 pub(super) fn from_summaries(
     summaries: &[WatchlistSummary],
+
     filters: &BrowseFilters,
 ) -> Result<BrowseView, BrowseError> {
     let rows: Vec<_> = summaries
@@ -53,9 +59,12 @@ pub(super) fn from_summaries(
         .collect();
     Ok(plan(&rows, filters)?.finish(summaries))
 }
+
 pub(super) fn from_records(
     headers: &[WatchlistRecord],
+
     counts: &HashMap<i64, ItemCounts>,
+
     filters: &BrowseFilters,
 ) -> Result<PlannedBrowse, BrowseError> {
     let rows: Vec<_> = headers
@@ -67,6 +76,7 @@ pub(super) fn from_records(
         .collect();
     plan(&rows, filters)
 }
+
 fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse, BrowseError> {
     let query = filters.query.trim().to_owned();
     let search = (!query.is_empty()).then(|| folded(&query));
@@ -163,9 +173,12 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
         },
     })
 }
+
 fn page_ids(
     ordered: &[&BrowseRow<'_>],
+
     after: Option<&BrowseKeyset>,
+
     limit: usize,
 ) -> (Vec<i64>, Option<BrowseKeyset>) {
     let mut remaining = ordered.iter().copied().filter(|row| after.is_none_or(|cursor| cursor.is_before(row.record)));
@@ -173,11 +186,13 @@ fn page_ids(
     let next_keyset = remaining.next().and_then(|_| page.last().map(|row| BrowseKeyset::from_record(row.record)));
     (page.into_iter().map(|row| row.record.id).collect(), next_keyset)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
     use proptest::prelude::*;
+
     #[derive(Clone, Debug)]
     struct ListSpec {
         last_watched_at: Option<String>,
@@ -187,10 +202,12 @@ mod tests {
         paused: bool,
         tag: &'static str,
     }
+
     fn stamp_strategy() -> impl Strategy<Value = String> {
         (1_u32..=28, 0_u32..=23, 0_u32..=59)
             .prop_map(|(day, hour, min)| format!("2025-01-{day:02} {hour:02}:{min:02}:00.000"))
     }
+
     fn list_spec_strategy() -> impl Strategy<Value = ListSpec> {
         (
             prop::option::of(stamp_strategy()),
@@ -209,6 +226,7 @@ mod tests {
                 tag,
             })
     }
+
     fn records_and_counts(specs: &[ListSpec]) -> (Vec<WatchlistRecord>, HashMap<i64, ItemCounts>) {
         let mut records = Vec::with_capacity(specs.len());
         let mut counts = HashMap::with_capacity(specs.len());
@@ -223,6 +241,7 @@ mod tests {
         }
         (records, counts)
     }
+
     #[test]
     fn cursor_rejects_mismatched_search_and_corrupted_payloads() {
         let mut record = test_record(7, "Sci-Fi");
@@ -238,6 +257,7 @@ mod tests {
                 && decode("not-valid-base64!!!", None).is_err()
         );
     }
+
     proptest! {
         #[test]
         fn keyset_pagination_walks_every_ordered_row_exactly_once(specs in prop::collection::vec(list_spec_strategy(), 0..65), page_limit in 1_usize..=15) {

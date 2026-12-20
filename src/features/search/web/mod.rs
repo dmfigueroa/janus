@@ -1,4 +1,5 @@
 mod forms;
+
 use super::*;
 use crate::AppState;
 use crate::features::watchlists::WatchlistRecord;
@@ -16,13 +17,21 @@ use forms::{AddForm, deserialize_optional_i64, parse_addition, parse_custom_web_
 pub(crate) use forms::{custom_form, submit_custom_item};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
 tpl!(SearchPage<'a>, "search.html", view: &'a SearchView, custom_form: &'a CustomFormView, nav: crate::features::PrimaryNav);
+
 tpl!(SearchScreen<'a>, "search-screen.html", view: &'a SearchView, custom_form: &'a CustomFormView);
+
 tpl!(SearchResults<'a>, "search-results.html", view: &'a SearchView);
+
 tpl!(SearchDetail<'a>, "search-detail.html", view: &'a DetailView<'a>);
+
 tpl!(SearchWatchlistOptions<'a>, "search-watchlist-options.html", watchlists: &'a [ListChoice], selected_id: &'a Option<i64>, anticipated_id: &'a Option<i64>, options_id: &'a str, label_id: &'a str);
+
 tpl!(SearchAlert<'a>, "search-add-alert.html", message: &'a str);
+
 tpl!(SearchSavedOob<'a>, "search-saved-oob.html", watchlist_id: i64, scoped_context: Option<&'a ScopedContextOob>);
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub(crate) struct SearchQuery {
@@ -33,6 +42,7 @@ pub(crate) struct SearchQuery {
     #[serde(deserialize_with = "deserialize_optional_i64")]
     watchlist: Option<i64>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct DetailQuery {
@@ -49,6 +59,7 @@ pub(crate) struct DetailQuery {
     #[serde(deserialize_with = "deserialize_optional_i64")]
     pub(super) watchlist: Option<i64>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct WatchlistFilterQuery {
@@ -57,12 +68,14 @@ pub(crate) struct WatchlistFilterQuery {
     anticipated_id: Option<i64>,
     scope: String,
 }
+
 #[derive(Default)]
 pub(super) struct Destinations {
     pub(super) watchlists: Vec<ListChoice>,
     pub(super) selected_id: Option<i64>,
     pub(super) selected_name: String,
 }
+
 impl Destinations {
     pub(super) fn from_choices(watchlists: Vec<ListChoice>, preferred: Option<i64>) -> Self {
         let anticipated =
@@ -71,13 +84,16 @@ impl Destinations {
         let selected_name = anticipated.map(|list| list.name.clone()).unwrap_or_default();
         Self { watchlists, selected_id, selected_name }
     }
+
     pub(super) fn has_lists(&self) -> bool {
         !self.watchlists.is_empty()
     }
+
     pub(super) fn has_multiple(&self) -> bool {
         self.watchlists.len() > 1
     }
 }
+
 pub(super) struct HitView {
     provider: &'static str,
     provider_id: String,
@@ -94,11 +110,13 @@ pub(super) struct HitView {
     has_rating: bool,
     high_rating: bool,
 }
+
 struct TabView {
     value: &'static str,
     label: &'static str,
     selected: bool,
 }
+
 struct SearchView {
     query: String,
     media_type: &'static str,
@@ -112,11 +130,13 @@ struct SearchView {
     tabs: Vec<TabView>,
     active_watchlist: Option<ListChoice>,
 }
+
 impl SearchView {
     fn active_watchlist_id(&self) -> Option<i64> {
         self.active_watchlist.as_ref().map(|list| list.id)
     }
 }
+
 #[derive(Default)]
 pub(super) struct CustomFormView {
     pub(super) provider_id: String,
@@ -130,6 +150,7 @@ pub(super) struct CustomFormView {
     pub(super) destinations: Destinations,
     pub(super) insertion_position: String,
 }
+
 impl CustomFormView {
     pub(super) fn for_context(
         query: &str,
@@ -152,15 +173,18 @@ impl CustomFormView {
             ..Self::default()
         }
     }
+
     pub(super) fn beginning_selected(&self) -> bool {
         self.insertion_position == "beginning"
     }
 }
+
 pub(super) struct DetailView<'a> {
     pub(super) query: &'a DetailQuery,
     pub(super) rating_label: String,
     pub(super) destinations: Destinations,
 }
+
 impl<'a> DetailView<'a> {
     pub(super) fn new(query: &'a DetailQuery, records: &[WatchlistRecord]) -> Self {
         let rating = query.rating.parse::<f64>().ok().filter(|rating| *rating > 0.0);
@@ -170,21 +194,27 @@ impl<'a> DetailView<'a> {
             destinations: Destinations::from_choices(last_added_choices(records), query.watchlist),
         }
     }
+
     fn has_poster(&self) -> bool {
         !self.query.poster.trim().is_empty()
     }
+
     fn has_backdrop(&self) -> bool {
         !self.query.backdrop.trim().is_empty()
     }
+
     fn type_label(&self) -> &str {
         if self.query.media_type == "tv" { "TV Series" } else { &self.query.media_type }
     }
+
     fn year_label(&self) -> &str {
         if self.query.year.trim().is_empty() { "TBA" } else { &self.query.year }
     }
+
     fn release_date(&self) -> &str {
         if self.query.release_date.trim().is_empty() { self.query.year.trim() } else { self.query.release_date.trim() }
     }
+
     fn notice(&self) -> Option<(&'static str, &'static str)> {
         match self.query.media_type.as_str() {
             "tv" => Some(("a TV show", "episodes")),
@@ -195,6 +225,7 @@ impl<'a> DetailView<'a> {
         }
     }
 }
+
 pub(super) struct ScopedContextOob {
     id: i64,
     name: String,
@@ -202,10 +233,14 @@ pub(super) struct ScopedContextOob {
     clear_get: String,
     replace_url: String,
 }
+
 pub(crate) async fn search(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     Query(query): Query<SearchQuery>,
 ) -> Response {
     let media_type = SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
@@ -250,9 +285,12 @@ pub(crate) async fn search(
         render(format, &SearchScreen { view: &view, custom_form: &custom_form })
     }
 }
+
 pub(crate) async fn detail(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     Query(query): Query<DetailQuery>,
 ) -> Response {
     if query.title.trim().is_empty() || query.provider_id.trim().is_empty() {
@@ -282,10 +320,14 @@ pub(crate) async fn detail(
     }
     response
 }
+
 pub(crate) async fn add(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     FormOrJson(form): FormOrJson<AddForm>,
 ) -> Response {
     let (quick_add, watchlist_id) = (form.quick_add, form.watchlist_id);
@@ -307,9 +349,12 @@ pub(crate) async fn add(
     };
     add_response(format, &result, quick_add, watchlist_id, scoped.as_ref())
 }
+
 pub(crate) async fn watchlists(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     Query(query): Query<WatchlistFilterQuery>,
 ) -> Response {
     let records = match state.lists.records().await {
@@ -343,10 +388,14 @@ pub(crate) async fn watchlists(
         },
     )
 }
+
 fn search_view(
     query: &str,
+
     media_type: SearchableMediaType,
+
     outcome: &MediaSearchOutcome,
+
     active_watchlist: Option<ListChoice>,
 ) -> SearchView {
     let (hits, total_pages, status_message, empty_hint) = match outcome {
@@ -383,6 +432,7 @@ fn search_view(
         active_watchlist,
     }
 }
+
 fn hit_view(hit: &UnifiedMedia) -> HitView {
     let rating = hit.rating.filter(|rating| *rating > 0.0);
     HitView {
@@ -402,6 +452,7 @@ fn hit_view(hit: &UnifiedMedia) -> HitView {
         high_rating: rating.is_some_and(|value| value >= 7.5),
     }
 }
+
 fn search_json(outcome: &MediaSearchOutcome) -> Value {
     match outcome {
         MediaSearchOutcome::Results { results, page, total_pages, total_results } => json!({
@@ -419,9 +470,12 @@ fn search_json(outcome: &MediaSearchOutcome) -> Value {
         rejected => json!({"success": false, "code": rejected.status(), "message": rejected.message().unwrap_or("")}),
     }
 }
+
 pub(super) async fn resolve_scoped_context(
     state: &AppState,
+
     headers: &HeaderMap,
+
     watchlist_id: i64,
 ) -> Option<ScopedContextOob> {
     let raw = headers.get("hx-current-url")?.to_str().ok()?;
@@ -460,11 +514,16 @@ pub(super) async fn resolve_scoped_context(
         replace_url: format!("/search?{}", replaced.finish()),
     })
 }
+
 pub(super) fn add_response(
     format: ResponseFormat,
+
     result: &WatchlistWriteResult,
+
     quick_add: bool,
+
     watchlist_id: i64,
+
     scoped: Option<&ScopedContextOob>,
 ) -> Response {
     if format.representation() == Representation::Json {
@@ -487,16 +546,21 @@ pub(super) fn add_response(
     }
     render(format, &SearchAlert { message: result.message() })
 }
+
 pub(super) fn custom_saved_response(message: &str, watchlist_id: i64, scoped: Option<&ScopedContextOob>) -> Response {
     let trigger =
         json!({"dialog-close": "#custom-item-dialog", "custom-item-created": {}, "search-added": {"message": message}})
             .to_string();
     saved_with_oob(&trigger, message, watchlist_id, scoped)
 }
+
 fn saved_with_oob(
     trigger: &str,
+
     message: &str,
+
     watchlist_id: i64,
+
     scoped_context: Option<&ScopedContextOob>,
 ) -> Response {
     let Ok(notice) = render_notification_oob(message, None) else {
@@ -513,12 +577,15 @@ fn saved_with_oob(
     }
     with_api_vary(response)
 }
+
 pub(super) fn render_status(format: ResponseFormat, status: StatusCode, template: &impl Template) -> Response {
     vary_response(format, render_template(status, template, "Unable to render search."))
 }
+
 pub(super) fn render(format: ResponseFormat, template: &impl Template) -> Response {
     render_status(format, StatusCode::OK, template)
 }
+
 pub(super) fn detail_json(view: &DetailView<'_>) -> Value {
     let release = view.release_date();
     json!({

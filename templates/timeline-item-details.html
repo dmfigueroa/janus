@@ -1,1 +1,16 @@
-<div class="index-panel-body"><div class="timeline-art {{item.media}}">{% if !item.poster.is_empty() %}<img class="poster" loading="lazy" decoding="async" src="{{item.poster}}" alt="" referrerpolicy="no-referrer" />{% endif %}<span>{{item.media}}</span></div><dl class="index-details">{% for detail in item.details %}<div class="index-detail{% if detail.wide %} is-wide{% endif %}"><dt>{{detail.label}}</dt><dd dir="auto">{{detail.value}}</dd></div>{% endfor %}</dl></div>
+<div class="index-panel-body">
+  <div class="timeline-art {{item.media}}">
+    {% if !item.poster.is_empty() %}
+      <img class="poster" loading="lazy" decoding="async" src="{{item.poster}}" alt="" referrerpolicy="no-referrer" />
+    {% endif %}
+    <span>{{item.media}}</span>
+  </div>
+  <dl class="index-details">
+    {% for detail in item.details %}
+      <div class="index-detail{% if detail.wide %} is-wide{% endif %}">
+        <dt>{{detail.label}}</dt>
+        <dd dir="auto">{{detail.value}}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+</div>

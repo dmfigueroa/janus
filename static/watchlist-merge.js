@@ -1,4 +1,5 @@
 const MERGE_PHASE = { browsing: "browsing", selecting: "selecting" };
+
 function moveRow(button) {
   const row = button.closest("[data-merge-row]");
   const list = row?.parentElement;
@@ -12,9 +13,11 @@ function moveRow(button) {
     entry.querySelector("[data-merge-move='down']").disabled = index === rows.length - 1;
   });
 }
+
 class WatchlistMerge extends HTMLElement {
   #phase = MERGE_PHASE.browsing;
   selectedIds = [];
+
   connectedCallback() {
     this.events = new AbortController();
     const { signal } = this.events;
@@ -24,9 +27,11 @@ class WatchlistMerge extends HTMLElement {
     document.addEventListener("htmx:afterSettle", this.onAfterSwap, { signal });
     document.body.addEventListener("merge-finished", this.onFinished, { signal });
   }
+
   disconnectedCallback() {
     this.events?.abort();
   }
+
   onClick = ({ target }) => {
     if (!(target instanceof Element)) return;
     const move = target.closest("[data-merge-move]");
@@ -35,6 +40,7 @@ class WatchlistMerge extends HTMLElement {
     else if (target.closest("[data-merge-cancel]")) this.exit();
     else if (target.closest("[data-merge-open]")) this.open();
   };
+
   onChange = ({ target }) => {
     const box = target instanceof Element ? target.closest(".merge-toggle-input") : null;
     if (box instanceof HTMLInputElement && this.#phase === MERGE_PHASE.selecting) {
@@ -45,6 +51,7 @@ class WatchlistMerge extends HTMLElement {
       this.renderCount();
     }
   };
+
   onAfterSwap = ({ detail }) => {
     if (detail?.target?.id === "watchlist-browse" || detail?.target?.closest?.("#watchlist-browse")) {
       this.querySelectorAll(".merge-toggle-input").forEach((box) => {
@@ -52,12 +59,15 @@ class WatchlistMerge extends HTMLElement {
       });
     }
   };
+
   onFinished = () => this.exit();
+
   enter() {
     this.#phase = MERGE_PHASE.selecting;
     this.setAttribute("data-selecting", "");
     this.renderCount();
   }
+
   exit() {
     this.#phase = MERGE_PHASE.browsing;
     this.selectedIds = [];
@@ -66,12 +76,14 @@ class WatchlistMerge extends HTMLElement {
     const title = this.querySelector("[data-merge-title]");
     if (title) title.textContent = "My Lists";
   }
+
   renderCount() {
     const title = this.querySelector("[data-merge-title]");
     const merge = this.querySelector("[data-merge-open]");
     if (title) title.textContent = `${this.selectedIds.length} selected`;
     if (merge) merge.disabled = this.selectedIds.length < 2;
   }
+
   open() {
     const loader = document.getElementById("watchlist-merge-loader");
     if (this.#phase !== MERGE_PHASE.selecting || this.selectedIds.length < 2 || !loader) return;
@@ -83,4 +95,5 @@ class WatchlistMerge extends HTMLElement {
     loader.requestSubmit();
   }
 }
+
 customElements.define("watchlist-merge", WatchlistMerge);

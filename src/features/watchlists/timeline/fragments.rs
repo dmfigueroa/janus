@@ -7,19 +7,28 @@ use super::super::{
 use super::runs::{self, *};
 use super::*;
 use askama::Template;
+
 pub(crate) const CHUNK_SIZE: usize = 64;
+
 pub(super) struct Window<'a> {
     pub(super) items: &'a [&'a WatchlistItem],
     pub(super) next_after: Option<i64>,
     pub(super) continues_year: bool,
 }
+
 pub(crate) fn slice_window<T>(
     items: &[T],
+
     unwatched: bool,
+
     eager_ids: &[i64],
+
     after: Option<i64>,
+
     id_of: impl Fn(&T) -> i64,
+
     is_watched: impl Fn(&T) -> bool,
+
     year_of: impl Fn(&T) -> &str,
 ) -> (usize, usize, Option<i64>, bool) {
     let start =
@@ -40,19 +49,25 @@ pub(crate) fn slice_window<T>(
     let count = boundary.map_or(remaining.len(), |(index, _)| index);
     (start, start + count, boundary.map(|_| id_of(&remaining[count - 1])), continues_year)
 }
+
 pub(super) fn window<'a>(
     items: &'a [&'a WatchlistItem],
+
     unwatched: bool,
+
     eager_ids: &[i64],
+
     after: Option<i64>,
 ) -> Window<'a> {
     let (start, end, next_after, continues_year) =
         slice_window(items, unwatched, eager_ids, after, |item| item.id, |item| item.is_watched, |item| year(item));
     Window { items: &items[start..end], next_after, continues_year }
 }
+
 fn year(item: &WatchlistItem) -> &str {
     display_year_str(item.release_date.as_deref().unwrap_or_default())
 }
+
 macro_rules! focus_helpers {
     () => {
         fn focused_row(&self) -> Option<&Row> {
@@ -69,6 +84,7 @@ macro_rules! focus_helpers {
         }
     };
 }
+
 struct FocusView<'a> {
     id: i64,
     query: &'a str,
@@ -78,12 +94,15 @@ struct FocusView<'a> {
     default_focused: Option<Row>,
     pick_rows: Vec<Row>,
 }
+
 impl FocusView<'_> {
     focus_helpers!();
+
     fn focus_rows(&self, _previous_focus: &Option<i64>) -> impl Iterator<Item = &Row> {
         self.pick_rows.iter()
     }
 }
+
 struct WatchedRunView<'a> {
     id: i64,
     custom: bool,
@@ -93,17 +112,21 @@ struct WatchedRunView<'a> {
     span: Option<WatchedSpan>,
     rows: Vec<Row>,
 }
+
 impl WatchedRunView<'_> {
     fn next_row(&self) -> Option<&Row> {
         None
     }
+
     fn focused_id(&self) -> Option<i64> {
         None
     }
+
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
     }
 }
+
 struct WatchedPatchView<'a> {
     id: i64,
     custom: bool,
@@ -121,21 +144,31 @@ struct WatchedPatchView<'a> {
     other_up_next: Option<Row>,
     focus_picks: Vec<Row>,
 }
+
 impl WatchedPatchView<'_> {
     progress_helpers!();
+
     focus_helpers!();
+
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
     }
+
     fn up_next_row(&self) -> Option<&Row> {
         self.default_focused.as_ref().filter(|row| Some(row.id) == self.up_next_id)
     }
 }
+
 crate::http::tpl!(Chunk<'a>, "timeline-chunk.html", view: &'a TimelineView);
+
 crate::http::tpl!(FocusFragment<'a>, "watchlist-focus-fragment.html", view: &'a FocusView<'a>, previous_focus: Option<i64>);
+
 crate::http::tpl!(WatchedRunTemplate<'a>, "timeline-watched-run.html", view: WatchedRunView<'a>);
+
 crate::http::tpl!(WatchedPatchTemplate<'a>, "timeline-watched-patch.html", view: &'a WatchedPatchView<'a>);
+
 crate::http::tpl!(FullReloadFragment<'a>, "timeline-watched-full-reload.html", view: &'a TimelineView, message: &'a str);
+
 impl TimelineView {
     pub(crate) fn render_chunk_slice(
         slice: &TimelineChunkSlice,
@@ -172,9 +205,12 @@ impl TimelineView {
         }
         Chunk { view: &view }.render().map(Some)
     }
+
     pub(crate) fn render_focus_snapshot(
         snapshot: &FocusSnapshot,
+
         filters: &TimelineFilters,
+
         previous_focus: Option<i64>,
     ) -> Result<String, askama::Error> {
         let to_row = |item| Row::from_item(item, snapshot.custom_order, false);
@@ -206,10 +242,14 @@ impl TimelineView {
         }
         .render()
     }
+
     pub fn render_watched_run(
         detail: &WatchlistDetail,
+
         query: &str,
+
         start_item_id: i64,
+
         mode: TimelineMode,
     ) -> Result<Option<String>, askama::Error> {
         let list = &detail.watchlist.watchlist;
@@ -228,9 +268,12 @@ impl TimelineView {
         let next_year = groups.get(index + 1).and_then(|next| next.items.first()).map(|item| item_year_str(item));
         render_watched_run_items(list.id, custom, &groups[index].items, prev_year, next_year, query, mode)
     }
+
     pub(crate) fn render_watched_run_slice(
         slice: &WatchedRunSlice,
+
         query: &str,
+
         mode: TimelineMode,
     ) -> Result<Option<String>, askama::Error> {
         if slice.items.is_empty() {
@@ -247,8 +290,10 @@ impl TimelineView {
             mode,
         )
     }
+
     pub(crate) fn render_watched_patch(
         snapshot: &SurgicalWatchedSnapshot,
+
         filters: &TimelineFilters,
     ) -> Result<String, askama::Error> {
         let custom = snapshot.custom_order;
@@ -280,17 +325,25 @@ impl TimelineView {
         };
         WatchedPatchTemplate { view: &view }.render()
     }
+
     pub(crate) fn render_watched_full_reload(&self, message: &str) -> Result<String, askama::Error> {
         FullReloadFragment { view: self, message }.render()
     }
 }
+
 fn render_watched_run_items(
     id: i64,
+
     custom: bool,
+
     items: &[&WatchlistItem],
+
     prev_year: Option<&str>,
+
     next_year: Option<&str>,
+
     query: &str,
+
     mode: TimelineMode,
 ) -> Result<Option<String>, askama::Error> {
     let span = (!custom).then(|| WatchedSpan::try_standalone(items, prev_year, next_year)).flatten();
@@ -303,11 +356,13 @@ fn render_watched_run_items(
         .render()
         .map(Some)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_item;
     use proptest::prelude::*;
+
     fn item_list_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
         let dates = prop_oneof![
             Just(None),
@@ -323,6 +378,7 @@ mod tests {
                 .collect()
         })
     }
+
     proptest! {
         #[test]
         fn walking_chunks_partitions_every_item_and_breaks_only_before_unwatched_rows(

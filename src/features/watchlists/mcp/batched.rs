@@ -7,6 +7,7 @@ use sea_orm::ConnectionTrait;
 use serde::Serialize;
 use serde_json::{Map, Number, Value, json};
 use std::collections::HashSet;
+
 #[derive(Clone, Copy)]
 enum BatchTool {
     Create,
@@ -17,6 +18,7 @@ enum BatchTool {
     Skip,
     Delete,
 }
+
 impl BatchTool {
     fn entries(self) -> (&'static str, &'static str) {
         match self {
@@ -27,6 +29,7 @@ impl BatchTool {
             Self::Skip | Self::Delete => ("watchlistIds", "watchlistIds must be a non-empty array"),
         }
     }
+
     fn invalid_message(self) -> &'static str {
         match self {
             Self::Create | Self::Update | Self::Skip | Self::Delete => "Invalid watchlist input",
@@ -36,7 +39,9 @@ impl BatchTool {
         }
     }
 }
+
 contract_registry!(kind: BatchTool);
+
 fn build_contracts() -> Vec<Contract> {
     let order = enm(&["release", "custom"]);
     let write_out = batch_out(&[
@@ -95,6 +100,7 @@ fn build_contracts() -> Vec<Contract> {
         name, tool: build_tool(name, title, description, input, out, annotations), accepted, kind,
     }).collect()
 }
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedWatchlist {
@@ -103,6 +109,7 @@ pub struct CreatedWatchlist {
     pub description: Option<String>,
     pub item_order_mode: &'static str,
 }
+
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchEntry {
@@ -120,31 +127,39 @@ pub struct BatchEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     watchlist: Option<Box<CreatedWatchlist>>,
 }
+
 macro_rules! entry_setters {
     ($($method:ident => $field:ident),+ $(,)?) => {
         $(pub fn $method(mut self, value: impl Into<Option<i64>>) -> Self { self.$field = value.into(); self })+
     };
 }
+
 impl BatchEntry {
     pub fn done(code: &'static str, message: impl Into<String>) -> Self {
         Self { success: true, code, message: message.into(), ..Self::default() }
     }
+
     pub fn failed(code: &'static str, message: impl Into<String>) -> Self {
         Self { success: false, code, message: message.into(), ..Self::default() }
     }
+
     pub fn is_success(&self) -> bool {
         self.success
     }
+
     pub fn with_watchlist_id(mut self, id: impl Into<Option<i64>>) -> Self {
         self.watchlist_id = id.into().map(Number::from);
         self
     }
+
     pub fn with_watchlist(mut self, watchlist: CreatedWatchlist) -> Self {
         self.watchlist = Some(Box::new(watchlist));
         self
     }
+
     entry_setters!(with_watchlist_item_id => watchlist_item_id, with_moved_item_id => moved_item_id, with_reference_item_id => reference_item_id);
 }
+
 pub fn render(entries: Vec<BatchEntry>) -> Value {
     let results: Vec<Value> = entries
         .into_iter()
@@ -157,9 +172,11 @@ pub fn render(entries: Vec<BatchEntry>) -> Value {
         .collect();
     json!({ "results": results })
 }
+
 pub fn internal_error() -> BatchEntry {
     BatchEntry::failed("internal_error", INTERNAL_ERROR_MESSAGE)
 }
+
 enum Attempt {
     Create(NewWatchlist),
     Update(WatchlistChanges),
@@ -169,9 +186,12 @@ enum Attempt {
     Skip(i64),
     Delete(i64),
 }
+
 pub(super) async fn call(
     lists: &Watchlists,
+
     contract: &Contract,
+
     mut arguments: Map<String, Value>,
 ) -> Result<Value, String> {
     arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
@@ -196,6 +216,7 @@ pub(super) async fn call(
     .await;
     Ok(render(results))
 }
+
 fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
     match kind {
         BatchTool::Create => {
@@ -301,6 +322,7 @@ fn parse_one(kind: BatchTool, entry: &Value) -> Result<Result<Attempt, BatchEntr
         }),
     }
 }
+
 fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> {
     let object = entry.as_object().ok_or(ShapeError)?;
     let (watchlist_field, item_field) =
@@ -350,14 +372,19 @@ fn parse_edit(entry: &Value) -> Result<Result<Attempt, BatchEntry>, ShapeError> 
         Err(error) => invalid(error.message()),
     })
 }
+
 fn log_internal(context: &str, index: usize, error: impl std::fmt::Display) -> BatchEntry {
     eprintln!("MCP {context} failed for batch entry {index}: {error}");
     internal_error()
 }
+
 async fn run_attempt<C: ConnectionTrait>(
     connection: &C,
+
     attempt: Attempt,
+
     index: usize,
+
     touched: &mut HashSet<i64>,
 ) -> BatchEntry {
     match attempt {

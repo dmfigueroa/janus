@@ -12,13 +12,16 @@ use axum::{
     response::*,
 };
 use serde::{Deserialize, Deserializer};
+
 tpl!(CustomItemFormTemplate<'a>, "custom-item-form.html", custom_form: &'a CustomFormView);
+
 pub(super) fn deserialize_optional_i64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
     match Option::<String>::deserialize(deserializer)?.as_deref().map(str::trim) {
         None | Some("") => Ok(None),
         Some(text) => text.parse::<i64>().map(Some).map_err(serde::de::Error::custom),
     }
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AddForm {
@@ -44,6 +47,7 @@ pub(crate) struct AddForm {
     #[serde(default)]
     pub(super) quick_add: bool,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub(crate) struct CustomFormQuery {
@@ -53,6 +57,7 @@ pub(crate) struct CustomFormQuery {
     #[serde(deserialize_with = "deserialize_optional_i64")]
     watchlist: Option<i64>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CustomItemFormInput {
@@ -64,6 +69,7 @@ pub(crate) struct CustomItemFormInput {
     watchlist_id: Option<i64>,
     insertion_position: String,
 }
+
 fn normalize_creatable_media_type(value: &str) -> Option<&'static str> {
     match value.trim() {
         "" | "movie" => Some("movie"),
@@ -74,9 +80,12 @@ fn normalize_creatable_media_type(value: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
 fn build_custom_kind(
     media_type: CustomMediaType,
+
     parent_title: Option<String>,
+
     episode: Option<String>,
 ) -> Result<CustomItemKind, WatchlistWriteResult> {
     Ok(match media_type {
@@ -91,15 +100,18 @@ fn build_custom_kind(
         },
     })
 }
+
 fn parse_position(value: &str, message: &str) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
     match value.trim() {
         "" => Ok(None),
         trimmed => InsertionPosition::parse(trimmed).map(Some).ok_or_else(|| validation(message)),
     }
 }
+
 fn validation(message: &str) -> WatchlistWriteResult {
     WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
 }
+
 pub(super) fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddition, WatchlistWriteResult> {
     let invalid = "Invalid custom item addition.";
     if form.watchlist_id <= 0 || form.reference_item_id.is_some_and(|id| id <= 0) {
@@ -133,6 +145,7 @@ pub(super) fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddit
         insertion: InsertionIntent::from_parts(position, form.reference_item_id).map_err(validation)?,
     })
 }
+
 pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWriteResult> {
     if form.watchlist_id <= 0 {
         return Err(validation("Invalid media addition."));
@@ -185,9 +198,12 @@ pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWr
         _ => Err(validation("Invalid media addition.")),
     }
 }
+
 pub(crate) async fn custom_form(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     Query(query): Query<CustomFormQuery>,
 ) -> Response {
     let media_type = SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
@@ -199,10 +215,14 @@ pub(crate) async fn custom_form(
     );
     render(format, &CustomItemFormTemplate { custom_form: &form })
 }
+
 pub(crate) async fn submit_custom_item(
     State(state): State<AppState>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     FormOrJson(mut input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
     input.provider_id = match input.provider_id.trim() {
@@ -292,12 +312,18 @@ pub(crate) async fn submit_custom_item(
     }
     render_error(&state, format, input, media_type, ("", "", result.message()), None).await
 }
+
 async fn render_error(
     state: &AppState,
+
     format: ResponseFormat,
+
     input: CustomItemFormInput,
+
     media_type: &str,
+
     mut errors: (&str, &str, &str),
+
     json_message: Option<&str>,
 ) -> Response {
     if let Some(msg) = json_message
@@ -328,10 +354,14 @@ async fn render_error(
         }
     }
 }
+
 fn error_view(
     input: CustomItemFormInput,
+
     media_type: &str,
+
     watchlists: Vec<ListChoice>,
+
     errors: (&str, &str, &str),
 ) -> CustomFormView {
     CustomFormView {
@@ -347,6 +377,7 @@ fn error_view(
         insertion_position: if input.insertion_position == "beginning" { "beginning" } else { "end" }.to_owned(),
     }
 }
+
 async fn load_choices(state: &AppState) -> Result<Vec<ListChoice>, ()> {
     state
         .lists

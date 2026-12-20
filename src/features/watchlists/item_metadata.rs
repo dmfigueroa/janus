@@ -4,11 +4,13 @@ use super::{FieldPatch, Watchlists};
 use crate::database::entities::{authors::Authors, watchlist_items};
 use chrono::NaiveDate;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, sea_query::Expr};
+
 const MAX_AUTHORS: usize = 50;
 const MAX_AUTHOR_CHARS: usize = 120;
 const MAX_SEASON: i64 = 9999;
 const MAX_EPISODE_CHARS: usize = 50;
 const MAX_RUNTIME_MINUTES: i64 = 100_000;
+
 macro_rules! error_enum {
     ($name:ident { $($variant:ident => $message:literal),+ $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +24,7 @@ macro_rules! error_enum {
         impl std::error::Error for $name {}
     };
 }
+
 error_enum!(ItemMetadataError {
     TitleRequired => "Title is required.",
     TitleTooLong => "Title must be 250 characters or fewer.",
@@ -43,6 +46,7 @@ error_enum!(ItemMetadataError {
     PosterPathSpaces => "Poster image path must start with / and contain no spaces.",
     NoFieldsToUpdate => "No fields to update.",
 });
+
 macro_rules! trimmed_text_newtype {
     ($name:ident, $max:expr, $empty:ident, $too_long:ident) => {
         #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +71,7 @@ macro_rules! trimmed_text_newtype {
         }
     };
 }
+
 macro_rules! bounded_int_newtype {
     ($name:ident, $min:expr, $max:expr, $err:ident) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,13 +89,20 @@ macro_rules! bounded_int_newtype {
         }
     };
 }
+
 trimmed_text_newtype!(ItemTitle, MAX_ITEM_TITLE_CHARS, TitleRequired, TitleTooLong);
+
 trimmed_text_newtype!(ParentTitle, MAX_ITEM_TITLE_CHARS, ParentTitleBlank, ParentTitleTooLong);
+
 trimmed_text_newtype!(EpisodeLabel, MAX_EPISODE_CHARS, EpisodeBlank, EpisodeTooLong);
+
 bounded_int_newtype!(SeasonNumber, 0, MAX_SEASON, SeasonInvalid);
+
 bounded_int_newtype!(RuntimeMinutes, 1, MAX_RUNTIME_MINUTES, RuntimeInvalid);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemAuthors(Authors);
+
 impl ItemAuthors {
     pub fn parse_list(values: Vec<String>) -> Result<Self, ItemMetadataError> {
         if values.is_empty() {
@@ -115,20 +127,25 @@ impl ItemAuthors {
         }
         Ok(Self(Authors(cleaned)))
     }
+
     pub fn parse_lines(value: &str) -> Result<Option<Self>, ItemMetadataError> {
         let lines: Vec<String> =
             value.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
         if lines.is_empty() { Ok(None) } else { Self::parse_list(lines).map(Some) }
     }
+
     pub fn as_slice(&self) -> &[String] {
         &self.0
     }
+
     pub fn into_inner(self) -> Authors {
         self.0
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseDate(String);
+
 impl ReleaseDate {
     pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
         let bytes = value.as_bytes();
@@ -146,15 +163,19 @@ impl ReleaseDate {
         }
         Err(ItemMetadataError::ReleaseDateFormat)
     }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
     pub fn into_inner(self) -> String {
         self.0
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VoteAverage(f64);
+
 impl VoteAverage {
     pub fn parse_f64(value: f64) -> Result<Self, ItemMetadataError> {
         if value.is_finite() && (0.0..=10.0).contains(&value) {
@@ -163,15 +184,19 @@ impl VoteAverage {
             Err(ItemMetadataError::VoteAverageInvalid)
         }
     }
+
     pub fn parse_str(value: &str) -> Result<Self, ItemMetadataError> {
         value.trim().parse::<f64>().map_err(|_| ItemMetadataError::VoteAverageInvalid).and_then(Self::parse_f64)
     }
+
     pub fn into_inner(self) -> f64 {
         self.0
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PosterPath(String);
+
 impl PosterPath {
     pub fn parse(value: &str) -> Result<Self, ItemMetadataError> {
         if value.starts_with('/') {
@@ -190,6 +215,7 @@ impl PosterPath {
         }
         Err(ItemMetadataError::PosterPathScheme)
     }
+
     pub fn preview_url(&self) -> String {
         if self.0.starts_with("https://") {
             self.0.clone()
@@ -197,10 +223,12 @@ impl PosterPath {
             format!("https://image.tmdb.org/t/p/w500{}", self.0)
         }
     }
+
     pub fn into_inner(self) -> String {
         self.0
     }
 }
+
 pub fn format_vote_average(value: Option<f64>) -> String {
     let Some(rating) = value.filter(|rating| rating.is_finite() && *rating > 0.0) else {
         return String::new();
@@ -208,6 +236,7 @@ pub fn format_vote_average(value: Option<f64>) -> String {
     let formatted = rating.to_string();
     formatted.strip_suffix(".0").unwrap_or(&formatted).to_owned()
 }
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFieldUpdates {
     pub title: Option<ItemTitle>,
@@ -220,6 +249,7 @@ pub struct ItemFieldUpdates {
     pub vote_average: FieldPatch<VoteAverage>,
     pub poster_path: FieldPatch<PosterPath>,
 }
+
 impl ItemFieldUpdates {
     pub fn is_empty(&self) -> bool {
         self.title.is_none()
@@ -233,12 +263,14 @@ impl ItemFieldUpdates {
             && self.poster_path.is_keep()
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistItemChanges {
     watchlist_id: i64,
     item_id: i64,
     updates: ItemFieldUpdates,
 }
+
 impl WatchlistItemChanges {
     pub fn new(watchlist_id: i64, item_id: i64, updates: ItemFieldUpdates) -> Result<Self, ItemMetadataError> {
         if updates.is_empty() {
@@ -246,13 +278,16 @@ impl WatchlistItemChanges {
         }
         Ok(Self { watchlist_id, item_id, updates })
     }
+
     pub fn watchlist_id(&self) -> i64 {
         self.watchlist_id
     }
+
     pub fn item_id(&self) -> i64 {
         self.item_id
     }
 }
+
 impl Watchlists {
     pub async fn edit_watchlist_item(&self, changes: WatchlistItemChanges) -> Result<UpdateOutcome, DbErr> {
         let watchlist_id = changes.watchlist_id;
@@ -263,8 +298,10 @@ impl Watchlists {
         .await
     }
 }
+
 pub(crate) async fn edit_watchlist_item_in<C: sea_orm::ConnectionTrait>(
     transaction: &C,
+
     changes: WatchlistItemChanges,
 ) -> Result<UpdateOutcome, DbErr> {
     use watchlist_items::Column;

@@ -1,5 +1,7 @@
 import { createPageController } from "@janus/page-events";
+
 let pointerOption = null;
+
 function syncTargetLabel(input) {
   const picker = input.closest("details.search-watchlist-picker");
   const name = input.closest("label.search-watchlist-option")?.querySelector("span")?.textContent?.trim();
@@ -10,7 +12,9 @@ function syncTargetLabel(input) {
   }
   return picker;
 }
+
 const { signal } = createPageController();
+
 document.addEventListener(
   "pointerdown",
   ({ target }) => {
@@ -18,6 +22,7 @@ document.addEventListener(
   },
   { signal },
 );
+
 document.addEventListener(
   "change",
   ({ target }) => {
@@ -29,6 +34,7 @@ document.addEventListener(
   },
   { signal },
 );
+
 document.addEventListener(
   "click",
   ({ detail, target }) => {

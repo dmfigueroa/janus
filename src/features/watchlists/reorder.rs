@@ -3,6 +3,7 @@ use super::{ItemOrderMode, Watchlists};
 use crate::database::entities::watchlist_items::{Column, Entity};
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait};
 use serde::Deserialize;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reorder {
@@ -10,12 +11,14 @@ pub struct Reorder {
     pub reference_item_id: i64,
     pub position: ReorderPosition,
 }
+
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ReorderPosition {
     Before,
     After,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReorderFailure {
     NotFound,
@@ -24,6 +27,7 @@ pub enum ReorderFailure {
     InvalidItem,
     InvalidReference,
 }
+
 impl ReorderFailure {
     pub fn code(self) -> &'static str {
         match self {
@@ -34,6 +38,7 @@ impl ReorderFailure {
             Self::InvalidReference => "invalid_reference",
         }
     }
+
     pub fn message(self) -> &'static str {
         match self {
             Self::NotFound => "Watchlist not found.",
@@ -44,10 +49,12 @@ impl ReorderFailure {
         }
     }
 }
+
 pub enum ReorderOutcome {
     Reordered,
     Rejected(ReorderFailure),
 }
+
 impl Watchlists {
     pub async fn reorder(&self, id: i64, input: Reorder) -> Result<ReorderOutcome, DbErr> {
         if input.moved_item_id == input.reference_item_id {
@@ -62,12 +69,14 @@ impl Watchlists {
         Ok(outcome)
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ReorderPlan {
     Noop,
     DenseShift { low: i64, high: i64, delta: i64, moved_id: i64, moved_rank: i64 },
     Renumber(Vec<(i64, i64)>),
 }
+
 pub(crate) fn plan_reorder(items: &[(i64, Option<i64>)], input: &Reorder) -> Result<ReorderPlan, ReorderFailure> {
     if input.moved_item_id == input.reference_item_id {
         return Err(ReorderFailure::InvalidReorder);
@@ -105,9 +114,12 @@ pub(crate) fn plan_reorder(items: &[(i64, Option<i64>)], input: &Reorder) -> Res
         .collect();
     Ok(ReorderPlan::Renumber(changed))
 }
+
 pub(crate) async fn reorder_in<C: ConnectionTrait>(
     transaction: &C,
+
     id: i64,
+
     input: Reorder,
 ) -> Result<ReorderOutcome, DbErr> {
     if input.moved_item_id == input.reference_item_id {
@@ -137,11 +149,13 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
     }
     Ok(ReorderOutcome::Reordered)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
     use std::collections::HashMap;
+
     fn apply_plan(items: &[(i64, Option<i64>)], plan: &ReorderPlan) -> Vec<(i64, Option<i64>)> {
         let mut updated = items.to_vec();
         match plan {
@@ -169,6 +183,7 @@ mod tests {
         updated.sort_by_key(|&(id, rank)| (rank.is_none(), rank.unwrap_or(i64::MAX), id));
         updated
     }
+
     fn oracle_order(items: &[(i64, Option<i64>)], input: &Reorder) -> Vec<(i64, Option<i64>)> {
         let mut ids: Vec<i64> = items.iter().map(|&(id, _)| id).collect();
         let source = ids.iter().position(|&id| id == input.moved_item_id).unwrap();
@@ -177,6 +192,7 @@ mod tests {
         ids.insert(reference + usize::from(input.position == ReorderPosition::After), moved);
         ids.into_iter().zip(1_i64..).map(|(id, rank)| (id, Some(rank))).collect()
     }
+
     fn req(moved_item_id: i64, reference_item_id: i64, after: bool) -> Reorder {
         Reorder {
             moved_item_id,
@@ -184,11 +200,13 @@ mod tests {
             position: if after { ReorderPosition::After } else { ReorderPosition::Before },
         }
     }
+
     fn pick_reorder(items: &[(i64, Option<i64>)], moved_raw: usize, ref_raw: usize, after: bool) -> Reorder {
         let moved = moved_raw % items.len();
         let offset = ref_raw % (items.len() - 1);
         req(items[moved].0, items[if offset >= moved { offset + 1 } else { offset }].0, after)
     }
+
     #[test]
     fn plan_reorder_rejects_and_repairs() {
         let items = vec![(1, Some(1)), (2, Some(2)), (3, Some(3))];
@@ -203,6 +221,7 @@ mod tests {
             vec![(10, Some(1)), (20, Some(2)), (30, Some(3))]
         );
     }
+
     proptest! {
         #[test]
         fn dense_and_sparse_reorders_match_oracle_and_produce_contiguous_ranks(
@@ -226,13 +245,16 @@ mod tests {
         }
     }
 }
+
 pub(crate) mod item_order {
     use super::super::{CooldownCutoff, MediaType, WatchlistRecord, WatchlistSummary};
     pub use crate::database::entities::item_order_mode::ItemOrderMode;
     use crate::database::entities::{watchlist_items, watchlists};
     use sea_orm::{FromQueryResult, QueryOrder, QuerySelect, QueryTrait, Select, prelude::*, sea_query::*};
+
     pub(crate) const NEXT_MEDIA_TYPE: &str = "next_media_type";
     const RANK_UPDATE_CHUNK_SIZE: usize = 400;
+
     impl ItemOrderMode {
         pub(crate) fn order_exprs(self) -> Vec<SimpleExpr> {
             use watchlist_items::Column;
@@ -251,17 +273,20 @@ pub(crate) mod item_order {
                 ],
             }
         }
+
         pub(crate) fn apply_order<E: EntityTrait>(self, mut query: Select<E>) -> Select<E> {
             for expr in self.order_exprs() {
                 query = query.order_by(expr, Order::Asc);
             }
             query
         }
+
         pub(crate) fn apply_window_order(self, window: &mut WindowStatement) {
             for expr in self.order_exprs() {
                 window.order_by_expr(expr, Order::Asc);
             }
         }
+
         pub(crate) fn next_unwatched_media_type(self) -> SimpleExpr {
             use watchlist_items::Column;
             let mut select = Query::select();
@@ -280,11 +305,13 @@ pub(crate) mod item_order {
             SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(select)))
         }
     }
+
     #[derive(Clone, Debug)]
     pub(crate) struct WatchlistRank {
         pub watchlist: WatchlistRecord,
         pub next_media_type: Option<MediaType>,
     }
+
     impl From<&WatchlistSummary> for WatchlistRank {
         fn from(summary: &WatchlistSummary) -> Self {
             Self {
@@ -293,6 +320,7 @@ pub(crate) mod item_order {
             }
         }
     }
+
     impl WatchlistRank {
         pub(crate) async fn load_all<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
             let select = watchlists::Entity::find().expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE).into_query();
@@ -308,12 +336,14 @@ pub(crate) mod item_order {
                 })
                 .collect()
         }
+
         pub(crate) async fn load_sorted<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
             let mut ranks = Self::load_all(database).await?;
             ranks.sort_by(|l, r| l.watchlist.compare_recency(&r.watchlist));
             Ok(ranks)
         }
     }
+
     pub(crate) fn select_rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
         use watchlists::Column;
         Query::select()
@@ -324,6 +354,7 @@ pub(crate) mod item_order {
             .cond_where(cutoff.admits())
             .to_owned()
     }
+
     pub(crate) fn next_unwatched_media_type() -> SimpleExpr {
         Expr::case(
             watchlists::Column::ItemOrderMode.eq(ItemOrderMode::Release),
@@ -332,14 +363,20 @@ pub(crate) mod item_order {
         .finally(ItemOrderMode::Custom.next_unwatched_media_type())
         .into()
     }
+
     pub(crate) fn is_dense(ranks: impl IntoIterator<Item = Option<i64>>) -> bool {
         ranks.into_iter().enumerate().all(|(i, rank)| rank == Some(i as i64 + 1))
     }
+
     pub(crate) async fn shift<C: ConnectionTrait>(
         connection: &C,
+
         watchlist_id: i64,
+
         low: i64,
+
         high: Option<i64>,
+
         delta: i64,
     ) -> Result<(), DbErr> {
         use watchlist_items::Column;
@@ -356,10 +393,14 @@ pub(crate) mod item_order {
         update.exec(connection).await?;
         Ok(())
     }
+
     pub(crate) async fn set_single<C: ConnectionTrait>(
         connection: &C,
+
         watchlist_id: i64,
+
         item_id: i64,
+
         rank: i64,
     ) -> Result<(), DbErr> {
         use watchlist_items::Column;
@@ -371,9 +412,12 @@ pub(crate) mod item_order {
             .await?;
         Ok(())
     }
+
     pub(crate) async fn assign_chunked<C: ConnectionTrait>(
         connection: &C,
+
         watchlist_id: i64,
+
         updates: &[(i64, i64)],
     ) -> Result<(), DbErr> {
         use watchlist_items::Column;
@@ -390,11 +434,13 @@ pub(crate) mod item_order {
         }
         Ok(())
     }
+
     #[cfg(test)]
     mod tests {
         use super::*;
         use proptest::prelude::*;
         use sea_orm::DbBackend;
+
         #[test]
         fn custom_order_keeps_null_ranks_last_and_falls_back_to_release_date_and_id() {
             let sql =
@@ -403,10 +449,12 @@ pub(crate) mod item_order {
             assert!(order.starts_with(r#""custom_rank" IS NULL ASC, "custom_rank" ASC"#), "{order}");
             assert!(order.ends_with(r#""release_date" ASC, "id" ASC"#), "{order}");
         }
+
         #[test]
         fn empty_sequence_is_dense() {
             assert!(is_dense(std::iter::empty()));
         }
+
         proptest! {
             #[test]
             fn is_dense_holds_iff_ranks_equal_one_through_len(

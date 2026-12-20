@@ -12,24 +12,30 @@ use sea_orm::{DatabaseTransaction, TransactionTrait};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{collections::HashSet, sync::Arc};
+
 pub mod batched;
 pub mod lineups;
 pub mod media;
 mod mutations;
+
 pub use lineups::paged;
+
 const INTERNAL_ERROR_MESSAGE: &str = "The operation failed unexpectedly. Verify its state before retrying.";
 const MCP_SSE_BODY_LIMIT: usize = 8 * 1024 * 1024;
+
 #[derive(Clone)]
 pub struct WatchlistMcp {
     lists: Watchlists,
     providers: Providers,
     sync: InvalidationHub,
 }
+
 impl WatchlistMcp {
     pub(crate) fn new(lists: Watchlists, providers: Providers, sync: InvalidationHub) -> Self {
         Self { lists, providers, sync }
     }
 }
+
 enum Route {
     Paged(&'static paged::Contract),
     Lineups(&'static lineups::Contract),
@@ -37,6 +43,7 @@ enum Route {
     Media(media::MediaTool, &'static Tool),
     Mutation(mutations::Op, &'static Tool),
 }
+
 impl Route {
     fn tool(&self) -> &'static Tool {
         match self {
@@ -47,6 +54,7 @@ impl Route {
         }
     }
 }
+
 fn routes() -> impl Iterator<Item = Route> {
     paged::contracts()
         .iter()
@@ -56,27 +64,36 @@ fn routes() -> impl Iterator<Item = Route> {
         .chain(batched::contracts().iter().map(Route::Batched))
         .chain(mutations::tools().iter().map(|(op, tool)| Route::Mutation(*op, tool)))
 }
+
 fn route(name: &str) -> Option<Route> {
     routes().find(|route| route.tool().name == name)
 }
+
 impl ServerHandler for WatchlistMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("janus", "1.0.0"))
     }
+
     async fn list_tools(
         &self,
+
         _: Option<PaginatedRequestParams>,
+
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         Ok(ListToolsResult { tools: routes().map(|route| route.tool().clone()).collect(), ..Default::default() })
     }
+
     fn get_tool(&self, name: &str) -> Option<Tool> {
         route(name).map(|route| route.tool().clone())
     }
+
     async fn call_tool(
         &self,
+
         request: CallToolRequestParams,
+
         _: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let Some(route) = route(&request.name) else {
@@ -109,6 +126,7 @@ impl ServerHandler for WatchlistMcp {
         Ok(response.into())
     }
 }
+
 /// Preserve v1's externally visible legacy transport responses around the SDK.
 pub async fn compatibility(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
     let mcp = request.uri().path() == "/mcp";
@@ -127,6 +145,7 @@ pub async fn compatibility(request: axum::extract::Request, next: axum::middlewa
     }
     response
 }
+
 pub async fn legacy_json_response(response: axum::response::Response) -> axum::response::Response {
     let (mut parts, body) = response.into_parts();
     let bytes = match axum::body::to_bytes(body, MCP_SSE_BODY_LIMIT).await {
@@ -154,6 +173,7 @@ pub async fn legacy_json_response(response: axum::response::Response) -> axum::r
     }
     axum::response::Response::from_parts(parts, axum::body::Body::from(message.to_string()))
 }
+
 macro_rules! contract_registry {
     ($op_field:ident : $op_ty:ty) => {
         pub struct Contract {
@@ -171,29 +191,44 @@ macro_rules! contract_registry {
         }
     };
 }
+
 use contract_registry;
+
 macro_rules! json_schemas {
     ($($name:ident => $body:tt),+ $(,)?) => { $(fn $name() -> Value { json!($body) })+ };
 }
+
 json_schemas!(
+
     s => {"type": "string"},
+
     ns => {"type": ["string", "null"]},
+
     n => {"type": "number"},
+
     nn => {"type": ["number", "null"]},
+
     b => {"type": "boolean"},
+
     int => {"type": "integer"},
+
     pos => {"type": "integer", "minimum": 1},
+
 );
+
 fn arr(items: Value) -> Value {
     json!({"type": "array", "items": items})
 }
+
 fn enm(values: &[&str]) -> Value {
     json!({"type": "string", "enum": values})
 }
+
 fn desc(mut schema: Value, text: &str) -> Value {
     schema["description"] = json!(text);
     schema
 }
+
 fn obj(properties: Value, required: Option<Value>) -> Map<String, Value> {
     let mut schema = Map::from_iter([("type".into(), "object".into()), ("properties".into(), properties)]);
     if let Some(required) = required {
@@ -201,19 +236,23 @@ fn obj(properties: Value, required: Option<Value>) -> Map<String, Value> {
     }
     schema
 }
+
 fn req_obj(properties: Value) -> Value {
     let required: Vec<Value> =
         properties.as_object().map(|map| map.keys().cloned().map(Value::String).collect()).unwrap_or_default();
     Value::Object(obj(properties, Some(Value::Array(required))))
 }
+
 fn output(properties: Value, required: Option<Value>) -> Arc<Map<String, Value>> {
     Arc::new(obj(properties, required))
 }
+
 fn batch_in(key: &str, items: Value) -> Map<String, Value> {
     let mut props = Map::new();
     props.insert(key.into(), json!({"type": "array", "minItems": 1, "items": items}));
     obj(Value::Object(props), Some(json!([key])))
 }
+
 fn batch_out(extra: &[(&str, Value)]) -> Arc<Map<String, Value>> {
     let mut props = Map::from_iter([
         ("index".into(), json!({"type": "integer", "minimum": 0})),
@@ -229,32 +268,47 @@ fn batch_out(extra: &[(&str, Value)]) -> Arc<Map<String, Value>> {
         Some(json!(["results"])),
     )
 }
+
 fn ann(read_only: bool, destructive: bool, idempotent: Option<bool>) -> ToolAnnotations {
     let base = ToolAnnotations::new().read_only(read_only).destructive(destructive);
     idempotent.map_or(base.clone(), |value| base.idempotent(value))
 }
+
 fn build_tool(
     name: &'static str,
+
     title: &'static str,
+
     description: &'static str,
+
     input: Map<String, Value>,
+
     out: Arc<Map<String, Value>>,
+
     annotations: ToolAnnotations,
 ) -> Tool {
     Tool::new(name, description, input).with_title(title).with_annotations(annotations).with_raw_output_schema(out)
 }
+
 fn batch_row(index: usize, success: bool, code: &str, message: impl Serialize) -> Value {
     json!({"index": index, "success": success, "code": code, "message": message})
 }
+
 fn internal_row(index: usize) -> Value {
     batch_row(index, false, "internal_error", INTERNAL_ERROR_MESSAGE)
 }
+
 async fn run_transactional_batch<Item, Outcome, F>(
     lists: &Watchlists,
+
     label: &str,
+
     items: Vec<Result<Item, Outcome>>,
+
     mut execute: F,
+
     mut make_internal_error: impl FnMut(usize) -> Outcome,
+
     mut on_commit_failure: impl FnMut(usize, &mut Outcome),
 ) -> Vec<Outcome>
 where
@@ -293,13 +347,16 @@ where
     }
     results
 }
+
 struct ShapeError;
+
 #[derive(Clone, Copy)]
 enum PresentInteger {
     Absent,
     Value(i64),
     NotInteger,
 }
+
 impl PresentInteger {
     fn required(self) -> Result<i64, &'static str> {
         match self {
@@ -309,15 +366,18 @@ impl PresentInteger {
         }
     }
 }
+
 fn json_integer(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| {
         let num = value.as_f64()?;
         (num.is_finite() && num.fract() == 0.0 && num >= i64::MIN as f64 && num < i64::MAX as f64).then_some(num as i64)
     })
 }
+
 fn positive_integer(value: &Value) -> Option<i64> {
     json_integer(value).filter(|number| *number > 0)
 }
+
 fn expected(kind: &str, value: &Value) -> String {
     let actual = match value {
         Value::Null => "null",
@@ -329,6 +389,7 @@ fn expected(kind: &str, value: &Value) -> String {
     };
     format!("Expected {kind}, received {actual}")
 }
+
 fn zod_positive_int(value: &Value) -> Result<i64, String> {
     let Some(integer) = json_integer(value) else {
         return Err(if value.is_number() {
@@ -339,9 +400,12 @@ fn zod_positive_int(value: &Value) -> Result<i64, String> {
     };
     if integer <= 0 { Err("Number must be greater than 0".into()) } else { Ok(integer) }
 }
+
 fn non_empty_array<'a>(
     arguments: &'a Map<String, Value>,
+
     key: &str,
+
     message: impl Into<String>,
 ) -> Result<&'a [Value], String> {
     arguments
@@ -351,11 +415,16 @@ fn non_empty_array<'a>(
         .map(Vec::as_slice)
         .ok_or_else(|| message.into())
 }
+
 fn parse_insertion(
     entry: &Map<String, Value>,
+
     position_key: &str,
+
     allow_null: bool,
+
     invalid_message: &str,
+
     zod_reference: bool,
 ) -> Result<Option<InsertionIntent>, String> {
     let reference = match entry.get("referenceItemId") {
@@ -376,9 +445,12 @@ fn parse_insertion(
         _ => InsertionIntent::from_parts(position, reference).map_err(str::to_owned),
     }
 }
+
 fn present<'a, T>(
     object: &'a Map<String, Value>,
+
     key: &str,
+
     parse: impl FnOnce(&'a Value) -> Option<T>,
 ) -> Result<Option<T>, ShapeError> {
     match object.get(key) {
@@ -386,9 +458,12 @@ fn present<'a, T>(
         Some(value) => parse(value).map(Some).ok_or(ShapeError),
     }
 }
+
 fn field_patch<'a, T>(
     object: &'a Map<String, Value>,
+
     key: &str,
+
     parse: impl FnOnce(&'a Value) -> Option<T>,
 ) -> Result<FieldPatch<T>, ShapeError> {
     match object.get(key) {
@@ -397,6 +472,7 @@ fn field_patch<'a, T>(
         Some(value) => parse(value).map(FieldPatch::Replace).ok_or(ShapeError),
     }
 }
+
 fn present_integer(object: &Map<String, Value>, key: &str) -> Result<PresentInteger, ShapeError> {
     match object.get(key) {
         None => Ok(PresentInteger::Absent),
@@ -404,9 +480,11 @@ fn present_integer(object: &Map<String, Value>, key: &str) -> Result<PresentInte
         Some(_) => Err(ShapeError),
     }
 }
+
 fn item_order_mode(object: &Map<String, Value>) -> Result<Option<ItemOrderMode>, ShapeError> {
     present(object, "itemOrderMode", |value| value.as_str().and_then(ItemOrderMode::parse))
 }
+
 #[cfg(test)]
 mod tests {
     #[test]

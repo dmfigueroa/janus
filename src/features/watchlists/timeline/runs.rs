@@ -1,7 +1,9 @@
 use super::super::WatchlistItem;
 use super::super::format::{display_year, display_year_str, format_count};
 use super::Row;
+
 pub(super) const ABOVE_THE_FOLD_ROWS: usize = 15;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum GroupingMode {
     CustomAll,
@@ -9,6 +11,7 @@ pub(super) enum GroupingMode {
     ReleaseAll,
     ReleaseFoldWatched,
 }
+
 impl GroupingMode {
     pub(super) fn from_view(custom: bool, unwatched: bool) -> Self {
         match (custom, unwatched) {
@@ -18,6 +21,7 @@ impl GroupingMode {
             (false, true) => Self::ReleaseFoldWatched,
         }
     }
+
     pub(super) fn joins(self, first: &WatchlistItem, first_year: &str, next: &WatchlistItem) -> bool {
         match self {
             Self::CustomAll => true,
@@ -29,6 +33,7 @@ impl GroupingMode {
         }
     }
 }
+
 #[derive(Debug)]
 pub(super) struct WatchedSpan {
     pub(super) range_label: String,
@@ -37,6 +42,7 @@ pub(super) struct WatchedSpan {
     pub(super) continues_below: bool,
     pub(super) collapse_footer: bool,
 }
+
 impl WatchedSpan {
     pub(super) fn try_standalone(
         items: &[&WatchlistItem],
@@ -73,14 +79,20 @@ impl WatchedSpan {
         })
     }
 }
+
 pub(super) fn item_year_str(item: &WatchlistItem) -> &str {
     display_year_str(item.release_date.as_deref().unwrap_or(""))
 }
+
 pub(super) fn previous_chunk_ends_in_year_group<T>(
     previous: &[T],
+
     next_year: &str,
+
     unwatched: bool,
+
     is_watched: impl Fn(&T) -> bool,
+
     year_of: impl Fn(&T) -> &str,
 ) -> bool {
     let Some(last) = previous.last() else {
@@ -101,11 +113,13 @@ pub(super) fn previous_chunk_ends_in_year_group<T>(
     }
     run_start > 0 && year_of(&previous[run_start - 1]) == next_year
 }
+
 #[derive(Debug)]
 pub(super) enum ReleaseSection {
     Year(YearGroup),
     WatchedSpan(Run),
 }
+
 #[derive(Debug)]
 pub(super) struct YearGroup {
     pub(super) year: String,
@@ -113,11 +127,13 @@ pub(super) struct YearGroup {
     pub(super) deferred: bool,
     pub(super) estimated_rows: usize,
 }
+
 #[derive(Debug)]
 pub(super) enum TimelineSections {
     Custom(Vec<Run>),
     Release(Vec<ReleaseSection>),
 }
+
 impl TimelineSections {
     pub(super) fn is_empty(&self) -> bool {
         match self {
@@ -125,18 +141,21 @@ impl TimelineSections {
             Self::Release(sections) => sections.is_empty(),
         }
     }
+
     pub(super) fn custom_runs(&self) -> &[Run] {
         match self {
             Self::Custom(runs) => runs,
             Self::Release(_) => &[],
         }
     }
+
     pub(super) fn release_sections(&self) -> &[ReleaseSection] {
         match self {
             Self::Custom(_) => &[],
             Self::Release(sections) => sections,
         }
     }
+
     pub(super) fn find_row(&self, predicate: impl Fn(&Row) -> bool) -> Option<&Row> {
         match self {
             Self::Custom(runs) => runs.iter().flat_map(Run::rows).find(|row| predicate(row)),
@@ -151,11 +170,13 @@ impl TimelineSections {
         }
     }
 }
+
 #[derive(Debug)]
 pub(super) enum Run {
     Visible(Vec<Row>),
     Watched(WatchedRun),
 }
+
 #[derive(Debug)]
 pub(super) struct WatchedRun {
     pub(super) first_id: i64,
@@ -163,43 +184,52 @@ pub(super) struct WatchedRun {
     pub(super) span: Option<Box<WatchedSpan>>,
     pub(super) rows: Option<Vec<Row>>,
 }
+
 impl Run {
     pub(super) fn is_watched(&self) -> bool {
         matches!(self, Self::Watched(_))
     }
+
     pub(super) fn span(&self) -> Option<&WatchedSpan> {
         match self {
             Self::Watched(run) => run.span.as_deref(),
             Self::Visible(_) => None,
         }
     }
+
     pub(super) fn is_open(&self) -> bool {
         matches!(self, Self::Watched(WatchedRun { rows: Some(_), .. }))
     }
+
     pub(super) fn is_lazy(&self) -> bool {
         matches!(self, Self::Watched(WatchedRun { rows: None, .. }))
     }
+
     pub(super) fn first_id(&self) -> i64 {
         match self {
             Self::Watched(run) => run.first_id,
             Self::Visible(rows) => rows.first().map_or(0, |row| row.id),
         }
     }
+
     pub(super) fn item_count(&self) -> usize {
         match self {
             Self::Visible(rows) => rows.len(),
             Self::Watched(run) => run.item_ids.len(),
         }
     }
+
     pub(super) fn count_label(&self) -> String {
         format_count(self.item_count())
     }
+
     pub(super) fn item_ids_csv(&self) -> String {
         match self {
             Self::Watched(run) => run.item_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
             Self::Visible(_) => String::new(),
         }
     }
+
     pub(super) fn rows(&self) -> &[Row] {
         match self {
             Self::Visible(rows) => rows,
@@ -207,11 +237,13 @@ impl Run {
         }
     }
 }
+
 pub(super) struct ItemGroup<'a> {
     pub(super) year: String,
     pub(super) watched: bool,
     pub(super) items: Vec<&'a WatchlistItem>,
 }
+
 pub(super) fn group_items<'a>(items: &[&'a WatchlistItem], mode: GroupingMode) -> Vec<ItemGroup<'a>> {
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
@@ -225,6 +257,7 @@ pub(super) fn group_items<'a>(items: &[&'a WatchlistItem], mode: GroupingMode) -
     }
     groups
 }
+
 fn map_rows(items: &[&WatchlistItem], custom: bool, group_deferred: bool, rendered_rows: &mut usize) -> Vec<Row> {
     items
         .iter()
@@ -235,13 +268,20 @@ fn map_rows(items: &[&WatchlistItem], custom: bool, group_deferred: bool, render
         })
         .collect()
 }
+
 fn build_run(
     items: &[&WatchlistItem],
+
     collapsed: bool,
+
     custom: bool,
+
     span: Option<WatchedSpan>,
+
     expanded_item_ids: &[i64],
+
     group_deferred: bool,
+
     rendered_rows: &mut usize,
 ) -> (Run, usize) {
     if !collapsed {
@@ -261,10 +301,14 @@ fn build_run(
     }
     (Run::Watched(WatchedRun { first_id, item_ids, span: span.map(Box::new), rows }), estimated)
 }
+
 pub(super) fn build_sections(
     items: &[&WatchlistItem],
+
     custom: bool,
+
     unwatched: bool,
+
     expanded_item_ids: &[i64],
 ) -> TimelineSections {
     let mut rendered_rows = 0;
@@ -327,11 +371,13 @@ pub(super) fn build_sections(
     }
     TimelineSections::Release(sections)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_item;
     use proptest::prelude::*;
+
     fn items_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
         let dates = prop_oneof![
             Just(None),
@@ -349,6 +395,7 @@ mod tests {
                 .collect()
         })
     }
+
     proptest! {
         #[test]
         fn group_items_partitions_losslessly_with_maximal_adjacent_runs(items in items_strategy(), custom in any::<bool>(), unwatched in any::<bool>()) {

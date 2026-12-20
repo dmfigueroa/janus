@@ -1,4 +1,5 @@
 pub mod entities;
+
 use sea_orm::{
     ActiveModelTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Set, Statement,
 };
@@ -7,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
 const BASELINE_NAME: &str = "m20251205_baseline";
 const TABLES: [(&str, &str); 4] = [
     (
@@ -22,17 +24,28 @@ const TABLES: [(&str, &str); 4] = [
 ];
 const CONSTRAINED_DDL: &str = "\
 CREATE TABLE constrained_watchlists (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT CHECK (id > 0), name TEXT NOT NULL CHECK (typeof(name) IN ('text')), description TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP CHECK (typeof(created_at) IN ('text')), item_order_mode TEXT NOT NULL DEFAULT 'release' CHECK (item_order_mode IN ('release', 'custom')), updated_at TEXT CHECK (typeof(updated_at) IN ('text', 'null')), last_watched_at TEXT CHECK (typeof(last_watched_at) IN ('text', 'null')), last_item_added_at TEXT CHECK (typeof(last_item_added_at) IN ('text', 'null')), paused_at TEXT CHECK (typeof(paused_at) IN ('text', 'null')));
+
 CREATE TABLE constrained_lineups (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT CHECK (id > 0), kind TEXT NOT NULL CHECK (typeof(kind) IN ('text')), system_key TEXT, name TEXT NOT NULL CHECK (typeof(name) IN ('text')), enabled INTEGER NOT NULL DEFAULT 1 CHECK (typeof(enabled) IN ('integer') AND enabled IN (0, 1)), rank INTEGER NOT NULL CHECK (typeof(rank) IN ('integer')), CHECK ((kind = 'custom' AND system_key IS NULL) OR (kind = 'system' AND typeof(system_key) IN ('text') AND system_key IN ('movie', 'television', 'game', 'book', 'comic'))));
+
 CREATE TABLE constrained_watchlist_items (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT CHECK (id > 0), watchlist_id INTEGER NOT NULL REFERENCES constrained_watchlists(id) ON DELETE CASCADE, tmdb_id TEXT NOT NULL CHECK (typeof(tmdb_id) IN ('text')), source TEXT NOT NULL DEFAULT 'tmdb' CHECK (typeof(source) IN ('text')), media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'episode', 'game', 'book', 'comic', 'anime', 'manga')), title TEXT NOT NULL CHECK (typeof(title) IN ('text')), is_watched INTEGER NOT NULL DEFAULT 0 CHECK (typeof(is_watched) IN ('integer') AND is_watched IN (0, 1)), authors TEXT, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP CHECK (typeof(added_at) IN ('text')), vote_average REAL, parent_id TEXT, parent_title TEXT, episode TEXT, poster_path TEXT, release_date TEXT, season INTEGER, runtime INTEGER, custom_rank INTEGER);
+
 CREATE TABLE constrained_lineup_watchlists (lineup_id INTEGER NOT NULL REFERENCES constrained_lineups(id) ON DELETE CASCADE, watchlist_id INTEGER NOT NULL REFERENCES constrained_watchlists(id) ON DELETE CASCADE);
+
 CREATE TRIGGER authors_strings_INSERT BEFORE INSERT ON constrained_watchlist_items WHEN NEW.authors IS NOT NULL AND CASE WHEN json_valid(NEW.authors) THEN json_type(NEW.authors) != 'array' OR EXISTS (SELECT 1 FROM json_each(NEW.authors) WHERE type != 'text') ELSE 1 END BEGIN SELECT RAISE(ABORT, 'authors must be a JSON array of strings'); END;
+
 CREATE TRIGGER authors_strings_UPDATE BEFORE UPDATE ON constrained_watchlist_items WHEN NEW.authors IS NOT NULL AND CASE WHEN json_valid(NEW.authors) THEN json_type(NEW.authors) != 'array' OR EXISTS (SELECT 1 FROM json_each(NEW.authors) WHERE type != 'text') ELSE 1 END BEGIN SELECT RAISE(ABORT, 'authors must be a JSON array of strings'); END;";
+
 const CONSTRAINED_INDEXES: &str = "\
 CREATE UNIQUE INDEX unique_watchlist_item ON watchlist_items (watchlist_id, tmdb_id, media_type);
+
 CREATE INDEX by_watchlist_release_date ON watchlist_items (watchlist_id, release_date);
+
 CREATE INDEX by_watchlist_custom_rank ON watchlist_items (watchlist_id, custom_rank);
+
 CREATE UNIQUE INDEX lineups_system_key_unique ON lineups (system_key);
+
 CREATE UNIQUE INDEX unique_lineup_watchlist ON lineup_watchlists (lineup_id, watchlist_id);";
+
 pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
     if !path.is_file() {
         if path.exists() {
@@ -49,9 +62,11 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
         path.canonicalize().map_err(|error| DbErr::Custom(format!("DATABASE_URL file is not reachable: {error}")))?;
     connect(Some(absolute)).await
 }
+
 pub async fn open_in_memory_database() -> Result<DatabaseConnection, DbErr> {
     connect(None).await
 }
+
 async fn connect(path: Option<PathBuf>) -> Result<DatabaseConnection, DbErr> {
     let is_file = path.is_some();
     let mut options = ConnectOptions::new("sqlite::memory:");
@@ -96,7 +111,9 @@ async fn connect(path: Option<PathBuf>) -> Result<DatabaseConnection, DbErr> {
     }
     Ok(database)
 }
+
 struct Migrator;
+
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         vec![
@@ -131,10 +148,12 @@ impl MigratorTrait for Migrator {
         ]
     }
 }
+
 enum Step {
     Sql(&'static str, Option<bool>, &'static [&'static str]),
     Constraints,
 }
+
 impl MigrationName for Step {
     fn name(&self) -> &str {
         match self {
@@ -143,6 +162,7 @@ impl MigrationName for Step {
         }
     }
 }
+
 #[async_trait::async_trait]
 impl MigrationTrait for Step {
     fn use_transaction(&self) -> Option<bool> {
@@ -151,6 +171,7 @@ impl MigrationTrait for Step {
             Self::Constraints => Some(true),
         }
     }
+
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         match self {
             Self::Sql(_, _, statements) => {
@@ -165,6 +186,7 @@ impl MigrationTrait for Step {
         }
     }
 }
+
 async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
     if Migrator::get_pending_migrations(database).await?.is_empty() {
@@ -191,6 +213,7 @@ async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
     }
     Migrator::up(database, None).await
 }
+
 async fn application_table_count(database: &DatabaseConnection) -> Result<usize, DbErr> {
     let manager = SchemaManager::new(database);
     let mut count = 0;
@@ -201,6 +224,7 @@ async fn application_table_count(database: &DatabaseConnection) -> Result<usize,
     }
     Ok(count)
 }
+
 async fn rebuild_constrained_tables(manager: &SchemaManager<'_>) -> Result<(), DbErr> {
     let connection = manager.get_connection();
     let sequences = connection
@@ -240,9 +264,11 @@ async fn rebuild_constrained_tables(manager: &SchemaManager<'_>) -> Result<(), D
     connection.execute_unprepared(CONSTRAINED_INDEXES).await?;
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     async fn raw_connect(path: &Path) -> DatabaseConnection {
         let path = path.to_path_buf();
         let mut options = ConnectOptions::new("sqlite::memory:");
@@ -262,6 +288,7 @@ mod tests {
             });
         Database::connect(options).await.unwrap()
     }
+
     fn temp_db() -> PathBuf {
         std::env::temp_dir().join(format!(
             "janus-migrate-{}-{}.db",
@@ -269,6 +296,7 @@ mod tests {
             SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ))
     }
+
     #[tokio::test]
     async fn empty_database_applies_baseline() {
         let path = temp_db();
@@ -278,6 +306,7 @@ mod tests {
         assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 5);
         let _ = std::fs::remove_file(&path);
     }
+
     #[tokio::test]
     async fn existing_schema_is_stamped_and_upgraded() {
         let path = temp_db();

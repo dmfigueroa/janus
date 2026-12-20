@@ -12,12 +12,16 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashSet;
+
 tpl!(LineupEditorFormFragment<'a>, "lineup-editor-form.html", form: &'a LineupEditorView);
+
 tpl!(LineupEditorWatchlistsFragment<'a>, "lineup-editor-watchlists-response.html", form: &'a LineupEditorView, reset_filters: bool);
+
 #[derive(Deserialize, Default)]
 pub(crate) struct SurfaceQuery {
     surface: Option<String>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct EditorJson {
@@ -27,6 +31,7 @@ struct EditorJson {
     selected_only: bool,
     surface: Option<String>,
 }
+
 pub(crate) async fn new_lineup_form(State(lists): State<Watchlists>) -> Result<Html<String>, WebFailure> {
     let entries = load_entries(&lists)
         .await
@@ -38,9 +43,12 @@ pub(crate) async fn new_lineup_form(State(lists): State<Watchlists>) -> Result<H
         "Unable to load lineup form.",
     )
 }
+
 pub(crate) async fn edit_lineup_form(
     State(lists): State<Watchlists>,
+
     Path(raw_id): Path<String>,
+
     Query(query): Query<SurfaceQuery>,
 ) -> Result<Html<String>, WebFailure> {
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
@@ -64,8 +72,10 @@ pub(crate) async fn edit_lineup_form(
         "Unable to load lineup form.",
     )
 }
+
 pub(crate) async fn editor_watchlists(
     State(lists): State<Watchlists>,
+
     RawQuery(raw): RawQuery,
 ) -> Result<Html<String>, WebFailure> {
     let (mut draft, clear) = parse_editor_form(raw.as_deref().unwrap_or("").as_bytes(), false).unwrap_or_default();
@@ -83,19 +93,28 @@ pub(crate) async fn editor_watchlists(
         "Unable to filter watchlists.",
     )
 }
+
 pub(crate) async fn create_lineup_submit(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     body: Bytes,
 ) -> Response {
     save_submit(lists, None, format, headers, body).await
 }
+
 pub(crate) async fn edit_lineup_submit(
     State(lists): State<Watchlists>,
+
     Path(raw_id): Path<String>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     body: Bytes,
 ) -> Response {
     match parse_positive_id(&raw_id) {
@@ -103,11 +122,16 @@ pub(crate) async fn edit_lineup_submit(
         None => not_found_rejection(WebClient::from(&headers, format)),
     }
 }
+
 async fn save_submit(
     lists: Watchlists,
+
     lineup_id: Option<i64>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     body: Bytes,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -163,6 +187,7 @@ async fn save_submit(
         }
     }
 }
+
 fn parse_editor_payload(headers: &HeaderMap, body: &Bytes) -> Result<LineupEditorDraft, &'static str> {
     if is_json_content_type(headers) {
         let parsed: EditorJson = serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
@@ -176,6 +201,7 @@ fn parse_editor_payload(headers: &HeaderMap, body: &Bytes) -> Result<LineupEdito
     }
     parse_editor_form(body, true).map(|(draft, _)| draft)
 }
+
 fn parse_editor_form(raw: &[u8], strict_ids: bool) -> Result<(LineupEditorDraft, bool), &'static str> {
     let (mut draft, mut clear, mut seen) = (LineupEditorDraft::default(), false, HashSet::new());
     for (key, value) in form_urlencoded::parse(raw) {
@@ -196,6 +222,7 @@ fn parse_editor_form(raw: &[u8], strict_ids: bool) -> Result<(LineupEditorDraft,
     }
     Ok((draft, clear))
 }
+
 async fn load_entries(lists: &Watchlists) -> Result<Vec<(i64, String, i64)>, sea_orm::DbErr> {
     Ok(lists
         .counted_records()

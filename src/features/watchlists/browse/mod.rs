@@ -1,4 +1,5 @@
 mod plan;
+
 use super::format::{format_count, format_paused_date};
 use super::snapshot::hydrate_with_counts;
 use super::storage::{self, ItemCounts};
@@ -9,22 +10,28 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
 pub(super) const PAGE_SIZE: usize = 50;
 pub(super) const MAX_LOADED_WATERMARK: usize = 2_000;
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
+
 crate::http::str_enum!(pub enum WatchlistSurface { Home => "home", Browse => "browse", Detail => "detail", WatchNow => "watch-now", Lineup => "lineup" });
+
 impl serde::Serialize for WatchlistSurface {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
     }
 }
+
 impl WatchlistSurface {
     pub fn from_card_menu(raw: &str) -> Option<Self> {
         matches!(raw, "browse" | "watch-now" | "lineup").then(|| Self::parse(raw)).flatten()
     }
+
     pub fn from_delete(raw: &str) -> Self {
         Self::parse(raw).filter(|surface| !matches!(surface, Self::Browse)).unwrap_or(Self::Home)
     }
+
     pub fn from_lifecycle(raw: &str) -> Self {
         match raw {
             "watch-now" => Self::WatchNow,
@@ -32,6 +39,7 @@ impl WatchlistSurface {
             _ => Self::Browse,
         }
     }
+
     pub const fn card_target(self) -> Option<&'static str> {
         match self {
             Self::Browse => Some("#watchlist-browse"),
@@ -41,6 +49,7 @@ impl WatchlistSurface {
         }
     }
 }
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilters {
     pub query: String,
@@ -48,31 +57,38 @@ pub struct BrowseFilters {
     pub loaded: Option<usize>,
     pub append: bool,
 }
+
 #[derive(Debug)]
 pub enum BrowseError {
     InvalidCursor,
 }
+
 impl std::fmt::Display for BrowseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Invalid watchlist cursor.")
     }
 }
+
 impl std::error::Error for BrowseError {}
+
 #[derive(Debug)]
 pub(crate) enum BrowseLoadError {
     InvalidCursor,
     Database(DbErr),
 }
+
 impl From<DbErr> for BrowseLoadError {
     fn from(error: DbErr) -> Self {
         Self::Database(error)
     }
 }
+
 impl From<BrowseError> for BrowseLoadError {
     fn from(BrowseError::InvalidCursor: BrowseError) -> Self {
         Self::InvalidCursor
     }
 }
+
 #[derive(Debug, Serialize)]
 pub struct BrowseSection {
     pub title: Option<&'static str>,
@@ -83,11 +99,13 @@ pub struct BrowseSection {
     pub card_count: usize,
     pub cards: Vec<BrowseCard>,
 }
+
 impl BrowseSection {
     pub fn count_label(&self) -> String {
         format_count(self.card_count)
     }
 }
+
 #[derive(Debug, Serialize)]
 pub struct BrowseCard {
     pub id: i64,
@@ -120,13 +138,16 @@ pub struct BrowseCard {
     pub featured_title: String,
     pub featured_subtitle: Option<String>,
 }
+
 impl BrowseCard {
     pub fn watched_label(&self) -> String {
         format_count(self.watched)
     }
+
     pub fn total_label(&self) -> String {
         format_count(self.total)
     }
+
     pub fn menu_url(&self) -> String {
         let mut params = form_urlencoded::Serializer::new(String::new());
         params.append_pair("surface", self.surface.as_str()).append_pair("menuId", &self.menu_id);
@@ -140,19 +161,23 @@ impl BrowseCard {
         format!("/watchlists/{}/menu?{}", self.id, params.finish())
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrowseMode {
     Home,
     Search,
 }
+
 impl BrowseMode {
     pub const fn is_search(self) -> bool {
         matches!(self, Self::Search)
     }
 }
+
 fn serialize_browse_mode<S: serde::Serializer>(mode: &BrowseMode, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(mode.is_search())
 }
+
 #[derive(Debug, Serialize)]
 pub struct BrowseView {
     pub query: String,
@@ -165,16 +190,20 @@ pub struct BrowseView {
     #[serde(rename = "is_search", serialize_with = "serialize_browse_mode")]
     pub mode: BrowseMode,
 }
+
 impl BrowseView {
     pub fn is_search(&self) -> bool {
         self.mode.is_search()
     }
+
     pub fn primary_cards(&self) -> &[BrowseCard] {
         self.sections.iter().find(|section| !section.collapsible).map_or(&[], |section| section.cards.as_slice())
     }
+
     pub fn loaded_count(&self) -> usize {
         self.primary_cards().len()
     }
+
     pub fn more_url(&self, cursor: &str, append: bool) -> String {
         let mut params = form_urlencoded::Serializer::new(String::new());
         if !self.query.is_empty() {
@@ -186,15 +215,18 @@ impl BrowseView {
         }
         format!("/watchlists?{}", params.finish())
     }
+
     pub fn build(summaries: &[WatchlistSummary], filters: &BrowseFilters) -> Result<Self, BrowseError> {
         plan::from_summaries(summaries, filters)
     }
+
     pub fn section_cards(summaries: &[WatchlistSummary], section_key: &str) -> Option<Vec<BrowseCard>> {
         let lifecycle = WatchlistLifecycle::from_section_key(section_key)?;
         let mut ordered: Vec<_> = summaries.iter().filter(|summary| summary.lifecycle() == lifecycle).collect();
         ordered.sort_by(|left, right| compare_recency(left, right));
         Some(ordered.into_iter().map(|summary| browse_card(summary, "", "")).collect())
     }
+
     pub(crate) async fn load(lists: &Watchlists, filters: &BrowseFilters) -> Result<Self, BrowseLoadError> {
         let transaction = lists.0.begin().await?;
         let (headers, counts) = headers_with_counts(&transaction).await?;
@@ -203,6 +235,7 @@ impl BrowseView {
         transaction.commit().await?;
         Ok(planned.finish(&summaries))
     }
+
     pub(crate) async fn load_section(lists: &Watchlists, section_key: &str) -> Result<Option<Vec<BrowseCard>>, DbErr> {
         let Some(lifecycle) = WatchlistLifecycle::from_section_key(section_key) else {
             return Ok(None);
@@ -224,6 +257,7 @@ impl BrowseView {
         Ok(Some(summaries.iter().map(|summary| browse_card(summary, "", "")).collect()))
     }
 }
+
 async fn headers_with_counts(
     database: &impl ConnectionTrait,
 ) -> Result<(Vec<WatchlistRecord>, HashMap<i64, ItemCounts>), DbErr> {
@@ -232,11 +266,13 @@ async fn headers_with_counts(
     let counts = storage::counts_for(database, &header_ids).await?;
     Ok((headers, counts))
 }
+
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
     for card in cards.iter_mut().take(4).filter(|card| !card.cover.is_empty()).take(2) {
         card.priority_cover = true;
     }
 }
+
 pub(super) fn browse_card(summary: &WatchlistSummary, query: &str, cursor: &str) -> BrowseCard {
     build_card(
         summary,
@@ -249,25 +285,37 @@ pub(super) fn browse_card(summary: &WatchlistSummary, query: &str, cursor: &str)
         false,
     )
 }
+
 pub(crate) fn lineup_card(
     summary: &WatchlistSummary,
+
     surface: WatchlistSurface,
+
     menu_scope: &str,
+
     lineup_id: Option<i64>,
 ) -> BrowseCard {
     let menu_id = format!("card-menu-{}-{menu_scope}", summary.watchlist.id);
     let lineup_id = lineup_id.map(|id| id.to_string()).unwrap_or_default();
     build_card(summary, surface, surface.card_target().unwrap_or("#watch-now"), &menu_id, &lineup_id, "", "", true)
 }
+
 #[allow(clippy::too_many_arguments)]
 fn build_card(
     summary: &WatchlistSummary,
+
     surface: WatchlistSurface,
+
     target: &'static str,
+
     menu_id: &str,
+
     lineup_id: &str,
+
     query: &str,
+
     cursor: &str,
+
     up_next: bool,
 ) -> BrowseCard {
     let stats = &summary.stats;
@@ -309,6 +357,7 @@ fn build_card(
         featured_subtitle,
     }
 }
+
 pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
     let Some(episode) = item.episode.as_deref().filter(|episode| !episode.is_empty()) else {
         return item.title.clone();
@@ -323,6 +372,7 @@ pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
     };
     format!("{marker} • {}", item.title)
 }
+
 pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
     let detail = next_item_label(item);
     let Some(parent) = item.parent_title.as_deref().filter(|title| !title.is_empty()) else {
@@ -337,6 +387,7 @@ pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
         .filter(|marker| !marker.is_empty())
         .map_or_else(|| parent.to_owned(), |marker| format!("{parent} • {marker}"))
 }
+
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct BrowseKeyset {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -344,14 +395,17 @@ pub(super) struct BrowseKeyset {
     created_at: String,
     id: i64,
 }
+
 impl BrowseKeyset {
     pub(super) fn from_record(record: &WatchlistRecord) -> Self {
         Self { last_watched_at: record.last_watched_at.clone(), created_at: record.created_at.clone(), id: record.id }
     }
+
     pub(super) fn is_before(&self, record: &WatchlistRecord) -> bool {
         (&self.last_watched_at, &self.created_at, self.id) < (&record.last_watched_at, &record.created_at, record.id)
     }
 }
+
 #[derive(Deserialize, Serialize)]
 struct Cursor {
     #[serde(flatten)]
@@ -359,11 +413,13 @@ struct Cursor {
     #[serde(skip_serializing_if = "Option::is_none")]
     search: Option<String>,
 }
+
 fn decode(cursor: &str, search: Option<&str>) -> Result<BrowseKeyset, BrowseError> {
     let bytes = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| BrowseError::InvalidCursor)?;
     let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| BrowseError::InvalidCursor)?;
     (cursor.search.as_deref() == search).then_some(cursor.key).ok_or(BrowseError::InvalidCursor)
 }
+
 fn encode(key: &BrowseKeyset, search: &Option<String>) -> Result<String, BrowseError> {
     serde_json::to_vec(&Cursor { key: key.clone(), search: search.clone() })
         .map(|bytes| URL_SAFE_NO_PAD.encode(bytes))

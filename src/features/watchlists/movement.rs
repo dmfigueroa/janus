@@ -4,16 +4,20 @@ use super::{ItemOrderMode, MediaType, WatchlistRecord, Watchlists, item_order};
 use crate::database::entities::watchlist_items::{self, Column, Entity};
 use sea_orm::{ActiveValue::NotSet, IntoActiveModel, QuerySelect, Set, TransactionTrait, prelude::*};
 use std::{borrow::Cow, collections::HashSet};
+
 const TRANSFER_CHUNK_SIZE: usize = 500;
+
 pub enum MoveSource<'a> {
     Item { watchlist_id: Option<i64>, item_id: i64 },
     ParentFromItem { watchlist_id: i64, item_id: i64 },
     Parent { watchlist_id: i64, parent_id: &'a str },
 }
+
 pub enum MoveResult {
     Moved { message: String, count: usize },
     Rejected(MoveFailure),
 }
+
 pub enum MoveFailure {
     ItemNotFound,
     ParentNotFound,
@@ -24,10 +28,12 @@ pub enum MoveFailure {
     Duplicate,
     InternalError,
 }
+
 impl MoveResult {
     pub fn success(&self) -> bool {
         matches!(self, Self::Moved { .. })
     }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::Moved { .. } => "moved",
@@ -41,6 +47,7 @@ impl MoveResult {
             },
         }
     }
+
     pub fn message(&self) -> Cow<'_, str> {
         match self {
             Self::Moved { message, .. } => message.as_str().into(),
@@ -58,6 +65,7 @@ impl MoveResult {
             },
         }
     }
+
     pub fn affected_count(&self) -> usize {
         match self {
             Self::Moved { count, .. } => *count,
@@ -65,6 +73,7 @@ impl MoveResult {
         }
     }
 }
+
 impl Watchlists {
     pub async fn move_items(
         &self,
@@ -81,10 +90,14 @@ impl Watchlists {
         }
     }
 }
+
 async fn move_in_transaction(
     lists: &Watchlists,
+
     source: MoveSource<'_>,
+
     destination_id: i64,
+
     insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
     let transaction = lists.0.begin_with_options(immediate()).await?;
@@ -94,10 +107,14 @@ async fn move_in_transaction(
     }
     outcome
 }
+
 async fn apply_move(
     transaction: &sea_orm::DatabaseTransaction,
+
     source: MoveSource<'_>,
+
     destination_id: i64,
+
     insertion: Option<InsertionIntent>,
 ) -> Result<MoveResult, DbErr> {
     let items = match select_source(transaction, &source).await? {
@@ -131,6 +148,7 @@ async fn apply_move(
     };
     Ok(MoveResult::Moved { message: format!("Moved {label} to {}.", destination.name), count })
 }
+
 #[derive(sea_orm::DerivePartialModel)]
 #[sea_orm(entity = "watchlist_items::Entity", from_query_result)]
 struct DestinationRow {
@@ -139,8 +157,10 @@ struct DestinationRow {
     tmdb_id: String,
     media_type: MediaType,
 }
+
 async fn select_source(
     transaction: &impl ConnectionTrait,
+
     source: &MoveSource<'_>,
 ) -> Result<Result<Vec<watchlist_items::Model>, MoveFailure>, DbErr> {
     let (watchlist_id, item_id) = match *source {
@@ -165,10 +185,14 @@ async fn select_source(
     }
     Ok(Ok(vec![item]))
 }
+
 async fn select_parent(
     transaction: &impl ConnectionTrait,
+
     watchlist_id: i64,
+
     parent_id: &str,
+
     order: Option<ItemOrderMode>,
 ) -> Result<Result<Vec<watchlist_items::Model>, MoveFailure>, DbErr> {
     let mut query = Entity::find().filter(Column::WatchlistId.eq(watchlist_id)).filter(Column::ParentId.eq(parent_id));
@@ -178,10 +202,14 @@ async fn select_parent(
     let rows = query.all(transaction).await?;
     Ok(if rows.is_empty() { Err(MoveFailure::ParentNotFound) } else { Ok(rows) })
 }
+
 async fn move_rows(
     transaction: &impl ConnectionTrait,
+
     destination: &WatchlistRecord,
+
     items: &[watchlist_items::Model],
+
     insertion: Option<InsertionIntent>,
 ) -> Result<Result<(), MoveFailure>, DbErr> {
     let first_rank = if destination.item_order_mode == ItemOrderMode::Custom {
@@ -215,10 +243,14 @@ async fn move_rows(
     }
     Ok(Ok(()))
 }
+
 async fn prepare_custom_insertion(
     transaction: &impl ConnectionTrait,
+
     destination_id: i64,
+
     items: &[watchlist_items::Model],
+
     insertion: Option<InsertionIntent>,
 ) -> Result<Result<i64, MoveFailure>, DbErr> {
     let existing: Vec<DestinationRow> = ItemOrderMode::Custom
@@ -257,9 +289,12 @@ async fn prepare_custom_insertion(
     }
     Ok(Ok(index as i64 + 1))
 }
+
 async fn has_destination_duplicate(
     transaction: &impl ConnectionTrait,
+
     destination_id: i64,
+
     items: &[watchlist_items::Model],
 ) -> Result<bool, DbErr> {
     for chunk in items.chunks(TRANSFER_CHUNK_SIZE) {

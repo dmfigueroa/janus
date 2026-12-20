@@ -8,19 +8,23 @@ use std::{
     fmt,
     str::FromStr,
 };
+
 pub(crate) const FEATURED_LIMIT: usize = 3;
 pub(crate) const UPCOMING_LIMIT: usize = 6;
+
 pub(crate) fn watch_now_key(reference: LineupReference) -> String {
     match reference {
         LineupReference::System(key) => format!("system-{}", key.as_str()),
         LineupReference::Custom(id) => format!("custom-{id}"),
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineupReference {
     System(SystemLineupKey),
     Custom(i64),
 }
+
 impl fmt::Display for LineupReference {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -29,8 +33,10 @@ impl fmt::Display for LineupReference {
         }
     }
 }
+
 impl FromStr for LineupReference {
     type Err = &'static str;
+
     fn from_str(token: &str) -> Result<Self, Self::Err> {
         let trimmed = token.trim();
         if let Some(key) = trimmed.strip_prefix("system:") {
@@ -45,23 +51,27 @@ impl FromStr for LineupReference {
             .ok_or("Invalid lineup reference.")
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SystemLineup {
     pub identity: lineups::Model,
     pub system_key: SystemLineupKey,
     pub eligible_watchlists: Vec<WatchlistSummary>,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CustomLineup {
     pub identity: lineups::Model,
     pub configured_watchlists: Vec<WatchlistSummary>,
     pub eligible_watchlists: Vec<WatchlistSummary>,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Lineup {
     System(SystemLineup),
     Custom(CustomLineup),
 }
+
 impl Lineup {
     pub fn identity(&self) -> &lineups::Model {
         match self {
@@ -69,38 +79,45 @@ impl Lineup {
             Self::Custom(lineup) => &lineup.identity,
         }
     }
+
     pub fn reference(&self) -> LineupReference {
         match self {
             Self::System(lineup) => LineupReference::System(lineup.system_key),
             Self::Custom(lineup) => LineupReference::Custom(lineup.identity.id),
         }
     }
+
     pub fn eligible_watchlists(&self) -> &[WatchlistSummary] {
         match self {
             Self::System(lineup) => &lineup.eligible_watchlists,
             Self::Custom(lineup) => &lineup.eligible_watchlists,
         }
     }
+
     pub fn is_visible_on_watch_now(&self) -> bool {
         self.identity().enabled && !self.eligible_watchlists().is_empty()
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupManagementData {
     pub lineups: Vec<Lineup>,
     pub watchlists: Vec<WatchlistSummary>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineupOverview {
     System { identity: lineups::Model, system_key: SystemLineupKey },
     Custom { identity: lineups::Model, configured_count: usize, eligible_count: usize },
 }
+
 impl LineupOverview {
     pub fn identity(&self) -> &lineups::Model {
         match self {
             Self::System { identity, .. } | Self::Custom { identity, .. } => identity,
         }
     }
+
     pub fn reference(&self) -> LineupReference {
         match self {
             Self::System { system_key, .. } => LineupReference::System(*system_key),
@@ -108,12 +125,14 @@ impl LineupOverview {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatchNow {
     Empty,
     Stage(StagedLineup),
     Picker(Vec<LineupPreview>),
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct StagedLineup {
     pub identity: lineups::Model,
@@ -122,6 +141,7 @@ pub struct StagedLineup {
     pub has_more: bool,
     pub other_lineups_visible: bool,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineupPreview {
     pub identity: lineups::Model,
@@ -129,11 +149,13 @@ pub struct LineupPreview {
     pub eligible_count: usize,
     pub next_up: Vec<WatchlistSummary>,
 }
+
 #[derive(Default, Debug)]
 struct RotationQueue {
     eligible_count: usize,
     watchlist_ids: Vec<i64>,
 }
+
 impl RotationQueue {
     async fn load_all<C: ConnectionTrait>(
         database: &C,
@@ -199,6 +221,7 @@ impl RotationQueue {
         Ok(queues)
     }
 }
+
 impl WatchNow {
     pub async fn load(lists: &Watchlists, selected_key: Option<&str>) -> Result<Self, DbErr> {
         let (transaction, configured) = begin_seeded_read(&lists.0).await?;
@@ -258,11 +281,13 @@ impl WatchNow {
         Ok(watch_now)
     }
 }
+
 pub(super) struct RankedLineup {
     entry: StoredLineup,
     pub configured: Vec<i64>,
     pub eligible: Vec<i64>,
 }
+
 impl RankedLineup {
     pub(super) fn build(
         entry: StoredLineup,
@@ -298,6 +323,7 @@ impl RankedLineup {
         };
         Self { entry, configured, eligible }
     }
+
     pub(super) fn into_lineup(self, summaries: &HashMap<i64, &WatchlistSummary>) -> Lineup {
         let map_ids =
             |ids: &[i64]| ids.iter().filter_map(|id| summaries.get(id).map(|summary| (*summary).clone())).collect();
@@ -314,13 +340,16 @@ impl RankedLineup {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::database::entities::lineup_kind::LineupKind;
     use crate::features::watchlists::{WatchlistRecord, test_record};
     use proptest::prelude::*;
+
     const CUTOFF: &str = "2026-06-15 12:00:00.000";
+
     #[derive(Clone, Debug)]
     struct Spec {
         media_type: Option<MediaType>,
@@ -329,6 +358,7 @@ mod tests {
         fresh_entry: bool,
         in_custom: bool,
     }
+
     fn spec_strategy() -> impl Strategy<Value = Spec> {
         (
             prop::option::of(prop::sample::select(MediaType::ALL.to_vec())),
@@ -345,6 +375,7 @@ mod tests {
                 in_custom,
             })
     }
+
     fn build_ranks(specs: &[Spec]) -> (Vec<WatchlistRank>, HashMap<i64, HashSet<i64>>) {
         let (mut ranks, mut members) = (Vec::with_capacity(specs.len()), HashSet::new());
         for (index, spec) in specs.iter().enumerate() {
@@ -367,10 +398,12 @@ mod tests {
         }
         (ranks, HashMap::from([(99, members)]))
     }
+
     fn is_subsequence(sub: &[i64], whole: &[i64]) -> bool {
         let mut cursor = whole.iter();
         sub.iter().all(|id| cursor.any(|candidate| candidate == id))
     }
+
     proptest! {
         #[test]
         fn system_lineups_partition_all_rotating_watchlists_without_overlap_and_preserve_order(specs in prop::collection::vec(spec_strategy(), 0..40)) {

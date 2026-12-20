@@ -1,7 +1,9 @@
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Deserializer};
+
 #[derive(Clone)]
 pub struct Watchlists(pub DatabaseConnection);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum FieldPatch<T> {
     #[default]
@@ -9,6 +11,7 @@ pub enum FieldPatch<T> {
     Clear,
     Replace(T),
 }
+
 impl<T> FieldPatch<T> {
     pub fn map<U>(self, map: impl FnOnce(T) -> U) -> FieldPatch<U> {
         match self {
@@ -17,6 +20,7 @@ impl<T> FieldPatch<T> {
             Self::Replace(value) => FieldPatch::Replace(map(value)),
         }
     }
+
     pub fn try_map<U, E>(self, parse: impl FnOnce(T) -> Result<U, E>) -> Result<FieldPatch<U>, E> {
         match self {
             Self::Keep => Ok(FieldPatch::Keep),
@@ -24,6 +28,7 @@ impl<T> FieldPatch<T> {
             Self::Replace(value) => parse(value).map(FieldPatch::Replace),
         }
     }
+
     pub(super) fn into_sql_value<V>(self, map: impl FnOnce(T) -> Option<V>) -> Option<sea_orm::Value>
     where
         Option<V>: Into<sea_orm::Value>,
@@ -34,6 +39,7 @@ impl<T> FieldPatch<T> {
             Self::Replace(value) => Some(map(value).into()),
         }
     }
+
     pub fn as_ref(&self) -> FieldPatch<&T> {
         match self {
             Self::Keep => FieldPatch::Keep,
@@ -41,23 +47,28 @@ impl<T> FieldPatch<T> {
             Self::Replace(value) => FieldPatch::Replace(value),
         }
     }
+
     pub fn value(&self) -> Option<&T> {
         match self {
             Self::Replace(value) => Some(value),
             Self::Keep | Self::Clear => None,
         }
     }
+
     pub fn is_keep(&self) -> bool {
         matches!(self, Self::Keep)
     }
 }
+
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for FieldPatch<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Option::<T>::deserialize(deserializer).map(|value| value.map_or(Self::Clear, Self::Replace))
     }
 }
+
 pub(crate) mod format {
     use chrono::{DateTime, Datelike, NaiveDate, Utc};
+
     pub(crate) const MAX_WATCHLIST_NAME_CHARS: usize = 120;
     pub(crate) const MAX_WATCHLIST_DESCRIPTION_CHARS: usize = 2000;
     pub(crate) const MAX_ITEM_TITLE_CHARS: usize = 250;
@@ -76,6 +87,7 @@ pub(crate) mod format {
         "November",
         "December",
     ];
+
     pub(crate) fn poster_url(path: &str, image_base: &str) -> String {
         if path.is_empty() {
             String::new()
@@ -85,6 +97,7 @@ pub(crate) mod format {
             format!("{image_base}{}", path.trim_start_matches('/'))
         }
     }
+
     pub(crate) fn format_count(value: impl std::fmt::Display) -> String {
         let digits = value.to_string();
         let len = digits.len();
@@ -100,6 +113,7 @@ pub(crate) mod format {
         }
         out
     }
+
     pub(crate) fn format_runtime(minutes: Option<i64>) -> String {
         let Some(minutes) = minutes.filter(|&minutes| minutes > 0) else {
             return String::new();
@@ -110,6 +124,7 @@ pub(crate) mod format {
             (_, rem) => format!("{rem}m"),
         }
     }
+
     pub(crate) fn format_authors(authors: &[String]) -> (String, String) {
         if authors.is_empty() {
             return (String::new(), String::new());
@@ -120,12 +135,15 @@ pub(crate) mod format {
         }
         (format!("{} +{} more", authors[..3].join(", "), authors.len() - 3), full)
     }
+
     pub(crate) fn display_year_str(date: &str) -> &str {
         if date.is_empty() { "TBA" } else { date.split_once('-').map_or(date, |(year, _)| year) }
     }
+
     pub(crate) fn display_year(date: &str) -> String {
         display_year_str(date).into()
     }
+
     pub(crate) fn format_release_date(date: &str, include_year: bool) -> String {
         if date.is_empty() {
             return String::new();
@@ -150,6 +168,7 @@ pub(crate) mod format {
             _ => String::new(),
         }
     }
+
     pub(crate) fn format_timestamp_date(value: &str) -> Option<String> {
         let trimmed = value.trim();
         let date =
@@ -160,10 +179,12 @@ pub(crate) mod format {
             .then(|| MONTHS.get(date.month0() as usize).map(|name| format!("{name} {}, {}", date.day(), date.year())))
             .flatten()
     }
+
     pub(crate) fn format_paused_date(value: &str) -> Option<String> {
         format_timestamp_date(value)
     }
 }
+
 pub use crate::database::entities::media_type::MediaType;
 pub(crate) use browse::WatchlistSurface;
 pub(crate) use format::poster_url;
@@ -187,13 +208,16 @@ pub use summary::{
 pub use timeline::{TimelineFilters, TimelineMode, TimelineView};
 pub(crate) use watched_patch::{PatchEdit, SurgicalWatchedSnapshot, WatchedPatchSnapshot, WatchedRunItems};
 pub use write::{DeleteOutcome, ParentRemovalPreview, RemovalLabels, RemovalResult, SetWatched, SetWatchedOutcome};
+
 pub mod addition;
 pub mod browse;
 pub mod dialog;
 pub mod discovery;
 pub mod item_dialog;
 mod item_metadata;
+
 pub(crate) use reorder::item_order;
+
 pub(crate) mod item_web;
 mod lifecycle;
 pub mod lifecycle_http;
@@ -209,6 +233,7 @@ mod timeline;
 mod watched_patch;
 pub mod web;
 mod write;
+
 #[cfg(test)]
 pub(crate) fn test_record(id: i64, name: impl Into<String>) -> WatchlistRecord {
     WatchlistRecord {
@@ -224,6 +249,7 @@ pub(crate) fn test_record(id: i64, name: impl Into<String>) -> WatchlistRecord {
         paused_at: None,
     }
 }
+
 #[cfg(test)]
 pub(crate) fn test_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
     WatchlistItem {

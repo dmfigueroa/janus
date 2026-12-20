@@ -12,6 +12,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt::Write as _,
 };
+
 impl WatchlistRecord {
     pub(crate) fn compare_recency(&self, other: &Self) -> std::cmp::Ordering {
         self.last_watched_at
@@ -19,14 +20,17 @@ impl WatchlistRecord {
             .then_with(|| self.created_at.cmp(&other.created_at))
             .then_with(|| self.id.cmp(&other.id))
     }
+
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()
     }
 }
+
 impl WatchlistItem {
     pub fn is_unwatched(&self) -> bool {
         !self.is_watched
     }
+
     pub fn matches_text(&self, lowercase_query: &str) -> bool {
         [self.title.as_str()]
             .into_iter()
@@ -34,25 +38,30 @@ impl WatchlistItem {
             .chain(self.episode.as_deref())
             .any(|value| value.to_ascii_lowercase().contains(lowercase_query))
     }
+
     pub fn group_title(&self) -> (&str, &str) {
         (self.parent_id.as_deref().unwrap_or(&self.tmdb_id), self.parent_title.as_deref().unwrap_or(&self.title))
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistSnapshot {
     pub watchlist: WatchlistSummary,
     pub items: Vec<WatchlistItem>,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistDetail {
     pub watchlist: WatchlistSummary,
     pub items: Vec<WatchlistItem>,
     pub order_token: String,
 }
+
 pub(crate) enum ConditionalSnapshot {
     NotModified { etag: String },
     Snapshot { snapshot: Box<WatchlistSnapshot>, etag: String },
 }
+
 pub(crate) struct FocusSnapshot {
     pub watchlist_id: i64,
     pub custom_order: bool,
@@ -60,12 +69,14 @@ pub(crate) struct FocusSnapshot {
     pub previous: Option<WatchlistItem>,
     pub default_focused: Option<WatchlistItem>,
 }
+
 pub(crate) struct WatchedRunSlice {
     pub watchlist: WatchlistRecord,
     pub items: Vec<WatchlistItem>,
     pub prev_year: Option<String>,
     pub next_year: Option<String>,
 }
+
 pub(crate) struct TimelineChunkSlice {
     pub watchlist: WatchlistRecord,
     pub items: Vec<WatchlistItem>,
@@ -74,6 +85,7 @@ pub(crate) struct TimelineChunkSlice {
     pub continues_year: bool,
     pub next_after: Option<i64>,
 }
+
 impl Watchlists {
     pub async fn snapshot(&self, id: i64) -> Result<Option<WatchlistSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -85,6 +97,7 @@ impl Watchlists {
         let stats = summary::stats_from_items(&items);
         Ok(Some(WatchlistSnapshot { watchlist: WatchlistSummary { watchlist, stats }, items }))
     }
+
     pub async fn detail(&self, id: i64) -> Result<Option<WatchlistDetail>, DbErr> {
         let Some(snapshot) = self.snapshot(id).await? else {
             return Ok(None);
@@ -92,6 +105,7 @@ impl Watchlists {
         let order_token = order_token(id, snapshot.watchlist.watchlist.item_order_mode, &snapshot.items);
         Ok(Some(WatchlistDetail { watchlist: snapshot.watchlist, items: snapshot.items, order_token }))
     }
+
     pub async fn summary(&self, id: i64) -> Result<Option<WatchlistSummary>, DbErr> {
         let transaction = self.0.begin().await?;
         let Some(header) = storage::watchlist(&transaction, id).await? else {
@@ -101,9 +115,12 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(summaries.into_iter().next())
     }
+
     pub(crate) async fn initial_snapshot(
         &self,
+
         id: i64,
+
         initial_rows: u64,
     ) -> Result<Option<WatchlistSnapshot>, DbErr> {
         Ok(match self.detail_if_modified(id, None, Some(initial_rows), |_, _, _| String::new()).await? {
@@ -111,11 +128,16 @@ impl Watchlists {
             _ => None,
         })
     }
+
     pub(crate) async fn detail_if_modified(
         &self,
+
         id: i64,
+
         if_none_match: Option<&HeaderValue>,
+
         initial_rows: Option<u64>,
+
         etag_for: impl FnOnce(&WatchlistRecord, ItemCounts, i64) -> String,
     ) -> Result<Option<ConditionalSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -137,12 +159,18 @@ impl Watchlists {
             etag,
         }))
     }
+
     pub(crate) async fn focus_snapshot(
         &self,
+
         watchlist_id: i64,
+
         item_id: i64,
+
         previous_focus: Option<i64>,
+
         normalized_query: &str,
+
         unwatched_only: bool,
     ) -> Result<Option<FocusSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -172,10 +200,14 @@ impl Watchlists {
             default_focused,
         }))
     }
+
     pub(crate) async fn watched_run_slice(
         &self,
+
         watchlist_id: i64,
+
         query: &str,
+
         start_item_id: i64,
     ) -> Result<Option<WatchedRunSlice>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -206,10 +238,14 @@ impl Watchlists {
             next_year,
         }))
     }
+
     pub(crate) async fn timeline_chunk_slice(
         &self,
+
         watchlist_id: i64,
+
         filters: &TimelineFilters,
+
         after: i64,
     ) -> Result<Option<TimelineChunkSlice>, DbErr> {
         let transaction = self.0.begin().await?;
@@ -255,6 +291,7 @@ impl Watchlists {
             next_after,
         }))
     }
+
     pub(crate) async fn card_menu_state(&self, id: i64) -> Result<Option<(bool, bool)>, DbErr> {
         let transaction = self.0.begin().await?;
         let Some(header) = storage::watchlist(&transaction, id).await? else {
@@ -265,17 +302,21 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(Some((paused, can_skip)))
     }
+
     pub async fn record(&self, id: i64) -> Result<Option<WatchlistRecord>, DbErr> {
         storage::watchlist(&self.0, id).await
     }
+
     pub async fn item(&self, watchlist_id: i64, item_id: i64) -> Result<Option<WatchlistItem>, DbErr> {
         storage::item_in_watchlist(&self.0, watchlist_id, item_id).await
     }
+
     pub async fn all_summaries(&self) -> Result<Vec<WatchlistSummary>, DbErr> {
         let (summaries, ()) =
             self.summaries_for(|headers| (headers.iter().map(|header| header.id).collect(), ())).await?;
         Ok(summaries)
     }
+
     pub(super) async fn summaries_for<T, F>(&self, select: F) -> Result<(Vec<WatchlistSummary>, T), DbErr>
     where
         F: FnOnce(&[WatchlistRecord]) -> (Vec<i64>, T),
@@ -288,9 +329,12 @@ impl Watchlists {
         Ok((summaries, selected))
     }
 }
+
 fn snapshot_from_limited_items(
     watchlist: WatchlistRecord,
+
     counts: ItemCounts,
+
     items: Vec<WatchlistItem>,
 ) -> WatchlistSnapshot {
     let next = items.iter().find(|item| item.is_unwatched()).cloned();
@@ -298,6 +342,7 @@ fn snapshot_from_limited_items(
         summary::build_stats(counts.total_items, counts.watched_items, SummarySelection::new(next, items.first()));
     WatchlistSnapshot { watchlist: WatchlistSummary { watchlist, stats }, items }
 }
+
 fn watched_run_bounds(stubs: &[ItemStub], start_item_id: i64) -> Option<(usize, usize)> {
     let target = stubs.iter().position(|stub| stub.id == start_item_id)?;
     if !stubs[target].is_watched {
@@ -313,6 +358,7 @@ fn watched_run_bounds(stubs: &[ItemStub], start_item_id: i64) -> Option<(usize, 
     }
     Some((start, end))
 }
+
 fn eager_ids_for_chunk(slice: &[ItemStub], unwatched: bool, focus: Option<i64>) -> Vec<i64> {
     if !unwatched {
         return slice.iter().map(|stub| stub.id).collect();
@@ -323,9 +369,11 @@ fn eager_ids_for_chunk(slice: &[ItemStub], unwatched: bool, focus: Option<i64>) 
         .unwrap_or_default();
     slice.iter().filter(|stub| !stub.is_watched || focused_run.contains(&stub.id)).map(|stub| stub.id).collect()
 }
+
 fn stub_year(stub: &ItemStub) -> &str {
     display_year_str(stub.release_date.as_deref().unwrap_or_default())
 }
+
 fn collapsed_stub_item(watchlist_id: i64, stub: &ItemStub) -> WatchlistItem {
     WatchlistItem {
         id: stub.id,
@@ -348,9 +396,11 @@ fn collapsed_stub_item(watchlist_id: i64, stub: &ItemStub) -> WatchlistItem {
         added_at: String::new(),
     }
 }
+
 pub(crate) fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem]) -> String {
     order_token_from_ids(id, mode, items.iter().map(|item| item.id))
 }
+
 pub(crate) fn order_token_from_ids(id: i64, mode: ItemOrderMode, ids: impl IntoIterator<Item = i64>) -> String {
     let mut hasher = Sha256::new();
     let mut buffer = String::with_capacity(32);

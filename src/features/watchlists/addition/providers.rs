@@ -14,12 +14,15 @@ use crate::integrations::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 use sea_orm::Set;
 use std::{fmt::Write as _, future::Future};
+
 const ALREADY_IN_WATCHLIST: &str = "Already in watchlist";
 const SEASON_CONCURRENCY: usize = 5;
 pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str = "TV shows must come from TMDB so Janus can expand them into episodes.";
+
 pub fn new_custom_id() -> String {
     format!("custom-{}", uuid::Uuid::new_v4())
 }
+
 pub fn custom_parent_id(parent_title: &str) -> String {
     let mut encoded = String::with_capacity(parent_title.len() + 7);
     encoded.push_str("custom:");
@@ -32,6 +35,7 @@ pub fn custom_parent_id(parent_title: &str) -> String {
     }
     encoded
 }
+
 fn provider_error(not_configured: bool, label: &str, subject: &str) -> WatchlistWriteResult {
     if not_configured {
         WatchlistWriteResult::failed(
@@ -45,9 +49,11 @@ fn provider_error(not_configured: bool, label: &str, subject: &str) -> Watchlist
         )
     }
 }
+
 fn tmdb_error(failure: TmdbFailure) -> WatchlistWriteResult {
     provider_error(matches!(failure, TmdbFailure::NotConfigured), "", "TMDB")
 }
+
 fn comicvine_error(failure: ComicvineFailure) -> WatchlistWriteResult {
     if matches!(failure, ComicvineFailure::NotConfigured) {
         provider_error(true, "ComicVine ", "Comic")
@@ -55,15 +61,22 @@ fn comicvine_error(failure: ComicvineFailure) -> WatchlistWriteResult {
         provider_error(false, "", "ComicVine")
     }
 }
+
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.filter(|text| !text.is_empty())
 }
+
 async fn persist_and_map(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     items: &[watchlist_items::ActiveModel],
+
     insertion: Option<InsertionIntent>,
+
     added_message: impl FnOnce(u64) -> String,
+
     unchanged: Unchanged,
 ) -> WatchlistWriteResult {
     match order::persist_items(lists, watchlist_id, items, insertion).await {
@@ -76,13 +89,20 @@ async fn persist_and_map(
         Err(error) => internal_error(error),
     }
 }
+
 async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>>(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     provider_id: &str,
+
     media_type: MediaType,
+
     insertion: Option<InsertionIntent>,
+
     added_message: &'static str,
+
     fetch: F,
 ) -> WatchlistWriteResult {
     match order::media_exists(lists, watchlist_id, provider_id, media_type).await {
@@ -105,12 +125,18 @@ async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, Watc
         Err(failure) => failure,
     }
 }
+
 fn base_item(
     tmdb_id: String,
+
     source: &str,
+
     media_type: MediaType,
+
     title: String,
+
     poster_path: Option<String>,
+
     release_date: Option<String>,
 ) -> watchlist_items::ActiveModel {
     watchlist_items::ActiveModel {
@@ -130,11 +156,16 @@ fn base_item(
         ..Default::default()
     }
 }
+
 pub(super) async fn add_movie(
     lists: &Watchlists,
+
     catalog: &dyn TmdbCatalog,
+
     watchlist_id: i64,
+
     tmdb_id: u64,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let stored_id = tmdb_id.to_string();
@@ -154,11 +185,16 @@ pub(super) async fn add_movie(
     })
     .await
 }
+
 pub(super) async fn add_game(
     lists: &Watchlists,
+
     catalog: &dyn RawgCatalog,
+
     watchlist_id: i64,
+
     rawg_id: &str,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     add_single(lists, watchlist_id, rawg_id, MediaType::Game, insertion, "Added to watchlist", async {
@@ -173,11 +209,16 @@ pub(super) async fn add_game(
     })
     .await
 }
+
 pub(super) async fn add_book(
     lists: &Watchlists,
+
     catalog: &dyn GoogleBooksCatalog,
+
     watchlist_id: i64,
+
     google_books_id: &str,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     add_single(lists, watchlist_id, google_books_id, MediaType::Book, insertion, "Added to watchlist", async {
@@ -198,6 +239,7 @@ pub(super) async fn add_book(
     })
     .await
 }
+
 pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) -> WatchlistWriteResult {
     if let Err(failure) = check_destination(lists, addition.watchlist_id, addition.insertion).await {
         return failure;
@@ -244,12 +286,18 @@ pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) 
     )
     .await
 }
+
 pub(super) async fn add_volume(
     lists: &Watchlists,
+
     catalog: &dyn ComicvineCatalog,
+
     watchlist_id: i64,
+
     volume_id: &str,
+
     title: &str,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let parent_id = format!("comicvine:{volume_id}");
@@ -286,12 +334,18 @@ pub(super) async fn add_volume(
     };
     persist_and_map(lists, watchlist_id, &items, insertion, added, Unchanged::NoNewItems(unchanged.into())).await
 }
+
 pub(super) async fn add_issue(
     lists: &Watchlists,
+
     catalog: &dyn ComicvineCatalog,
+
     watchlist_id: i64,
+
     issue_id: &str,
+
     parent: Option<&ComicParent>,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     add_single(lists, watchlist_id, issue_id, MediaType::Comic, insertion, "Added 1 issue to watchlist", async {
@@ -307,6 +361,7 @@ pub(super) async fn add_issue(
     })
     .await
 }
+
 fn comic_item(issue: ComicIssue, parent_id: String, parent_title: String) -> watchlist_items::ActiveModel {
     let mut item = base_item(issue.id, "comicvine", MediaType::Comic, issue.title, issue.poster, issue.cover_date);
     item.parent_id = Set(Some(parent_id));
@@ -315,12 +370,18 @@ fn comic_item(issue: ComicIssue, parent_id: String, parent_title: String) -> wat
     item.vote_average = Set(Some(0.0));
     item
 }
+
 pub(super) async fn add_show(
     lists: &Watchlists,
+
     catalog: &dyn TmdbCatalog,
+
     watchlist_id: i64,
+
     show_id: u64,
+
     title: &str,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let (name, poster_path, episodes) = match load_show(catalog, show_id).await {
@@ -341,13 +402,20 @@ pub(super) async fn add_show(
     )
     .await
 }
+
 pub(super) async fn add_episode(
     lists: &Watchlists,
+
     catalog: &dyn TmdbCatalog,
+
     watchlist_id: i64,
+
     episode_id: u64,
+
     show_id: u64,
+
     show_title: Option<&str>,
+
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let episode_id_text = episode_id.to_string();
@@ -374,8 +442,10 @@ pub(super) async fn add_episode(
     )
     .await
 }
+
 async fn load_show(
     catalog: &dyn TmdbCatalog,
+
     show_id: u64,
 ) -> Result<(Option<String>, Option<String>, Vec<TmdbEpisode>), TmdbFailure> {
     let show = catalog.show(show_id).await?;
@@ -387,10 +457,14 @@ async fn load_show(
         .await?;
     Ok((show.name, show.poster_path, lists.into_iter().flatten().collect()))
 }
+
 fn map_episodes(
     episodes: &[TmdbEpisode],
+
     show_id: u64,
+
     show_title: &str,
+
     show_poster: Option<&str>,
 ) -> Vec<watchlist_items::ActiveModel> {
     let parent_id = format!("tmdb:{show_id}");
@@ -416,12 +490,18 @@ fn map_episodes(
         })
         .collect()
 }
+
 async fn persist_episodes(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     show_id: u64,
+
     items: Vec<watchlist_items::ActiveModel>,
+
     insertion: Option<InsertionIntent>,
+
     single: bool,
 ) -> WatchlistWriteResult {
     let parent_id = format!("tmdb:{show_id}");

@@ -4,11 +4,13 @@ use sea_orm::{ConnectionTrait, DbErr};
 use serde::Serialize;
 use std::{collections::HashSet, fmt};
 use unicode_normalization::UnicodeNormalization;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineupErrorField {
     Name,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineupRejectionCode {
@@ -16,40 +18,50 @@ pub enum LineupRejectionCode {
     NotFound,
     Forbidden,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineupRejection {
     pub code: LineupRejectionCode,
     pub field: Option<LineupErrorField>,
     pub message: String,
 }
+
 impl LineupRejection {
     fn new(code: LineupRejectionCode, field: Option<LineupErrorField>, message: impl Into<String>) -> Self {
         Self { code, field, message: message.into() }
     }
+
     pub(super) fn validation(message: impl Into<String>) -> Self {
         Self::new(LineupRejectionCode::ValidationError, None, message)
     }
+
     pub(super) fn name_validation(message: impl Into<String>) -> Self {
         Self::new(LineupRejectionCode::ValidationError, Some(LineupErrorField::Name), message)
     }
+
     pub(super) fn not_found() -> Self {
         Self::new(LineupRejectionCode::NotFound, None, "Lineup not found.")
     }
+
     pub(super) fn forbidden(message: impl Into<String>) -> Self {
         Self::new(LineupRejectionCode::Forbidden, None, message)
     }
 }
+
 impl fmt::Display for LineupRejection {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
     }
 }
+
 impl std::error::Error for LineupRejection {}
+
 #[derive(Debug)]
 pub enum LineupError {
     Rejected(LineupRejection),
     Database(DbErr),
 }
+
 impl LineupError {
     pub fn into_rejection(self) -> Result<LineupRejection, DbErr> {
         match self {
@@ -58,16 +70,19 @@ impl LineupError {
         }
     }
 }
+
 impl From<LineupRejection> for LineupError {
     fn from(rejection: LineupRejection) -> Self {
         Self::Rejected(rejection)
     }
 }
+
 impl From<DbErr> for LineupError {
     fn from(error: DbErr) -> Self {
         Self::Database(error)
     }
 }
+
 impl fmt::Display for LineupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -76,16 +91,21 @@ impl fmt::Display for LineupError {
         }
     }
 }
+
 impl std::error::Error for LineupError {}
+
 pub(super) fn find_target(existing: &[StoredLineup], reference: LineupReference) -> Option<&StoredLineup> {
     if matches!(reference, LineupReference::Custom(id) if id <= 0) {
         return None;
     }
     existing.iter().find(|entry| entry.reference() == reference)
 }
+
 pub(super) fn validate_custom_name<'a>(
     raw_name: &'a str,
+
     existing: &[StoredLineup],
+
     exclude_id: Option<i64>,
 ) -> Result<&'a str, LineupRejection> {
     let trimmed = raw_name.trim();
@@ -110,6 +130,7 @@ pub(super) fn validate_custom_name<'a>(
         None => Ok(trimmed),
     }
 }
+
 pub(super) async fn valid_watchlists<C: ConnectionTrait>(connection: &C, ids: &[i64]) -> Result<bool, DbErr> {
     if ids.is_empty() {
         return Ok(true);
@@ -120,6 +141,7 @@ pub(super) async fn valid_watchlists<C: ConnectionTrait>(connection: &C, ids: &[
     }
     Ok(existing_watchlist_count(connection, ids).await? == ids.len() as u64)
 }
+
 pub(super) fn resolve_complete_order(existing: &[StoredLineup], references: &[LineupReference]) -> Option<Vec<i64>> {
     if references.len() != existing.len() {
         return None;
@@ -133,6 +155,7 @@ pub(super) fn resolve_complete_order(existing: &[StoredLineup], references: &[Li
         })
         .collect()
 }
+
 pub(crate) fn parse_json_reference(value: &serde_json::Value) -> Result<LineupReference, &'static str> {
     if let Some(token) = value.as_str() {
         return token.parse();
@@ -151,11 +174,13 @@ pub(crate) fn parse_json_reference(value: &serde_json::Value) -> Result<LineupRe
     }
     .ok_or("Invalid lineup reference.")
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::database::entities::{lineup_kind::LineupKind, lineups, system_lineup_key::SystemLineupKey};
     use proptest::prelude::*;
+
     fn sample_existing() -> Vec<StoredLineup> {
         let sys = |id, key, name: &str, rank| StoredLineup::System {
             identity: lineups::Model {
@@ -185,6 +210,7 @@ mod tests {
             custom(11, "Sci-Fi", false, 3),
         ]
     }
+
     #[test]
     fn lineup_rules_validation_and_order() {
         let existing = sample_existing();
@@ -210,6 +236,7 @@ mod tests {
         );
         assert!(resolve_complete_order(&existing, &[m, t, LineupReference::Custom(0), c11]).is_none());
     }
+
     proptest! {
         #[test]
         fn resolve_complete_order_accepts_every_permutation_of_existing_lineups(

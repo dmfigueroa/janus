@@ -3,17 +3,20 @@ use crate::database::entities::{
 };
 use crate::features::watchlists::storage::{immediate, read_next_rotation_position};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, Set, TransactionTrait};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SeedOutcome {
     Skipped { existing_watchlists: u64 },
     Seeded(Vec<SeededWatchlist>),
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeededWatchlist {
     pub id: i64,
     pub name: &'static str,
     pub item_count: usize,
 }
+
 const DEMO_WATCHLISTS: &[(&str, &str, ItemOrderMode, &str)] = &[
     (
         "Marvel Cinematic Universe",
@@ -63,6 +66,7 @@ book-3|Dune|1965-08-01|8.4|book||Frank Herbert|1
 book-4|Project Hail Mary|2021-05-04|8.8|book||Andy Weir|0",
     ),
 ];
+
 pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, DbErr> {
     let transaction = database.begin_with_options(immediate()).await?;
     let existing_watchlists = watchlists::Entity::find().count(&transaction).await?;
@@ -95,6 +99,7 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
     transaction.commit().await?;
     Ok(SeedOutcome::Seeded(seeded))
 }
+
 fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -> Option<watchlist_items::ActiveModel> {
     let cols: Vec<_> = line.split('|').collect();
     let media_type = MediaType::parse(cols.get(4)?)?;

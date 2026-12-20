@@ -5,7 +5,9 @@ use super::{DestinationFailure, InsertionIntent, validate_addition_destination};
 use crate::database::entities::watchlist_items::{self, Column, Entity};
 use sea_orm::{ActiveValue::NotSet, QuerySelect, Set, TransactionTrait, TryInsertResult, prelude::*};
 use std::collections::HashSet;
+
 const INSERT_CHUNK_SIZE: usize = 500;
+
 #[derive(Clone, Debug, PartialEq, Eq, sea_orm::DerivePartialModel)]
 #[sea_orm(entity = "crate::database::entities::watchlist_items::Entity", from_query_result)]
 pub struct StoredOrderItem {
@@ -15,27 +17,34 @@ pub struct StoredOrderItem {
     pub release_date: Option<String>,
     pub custom_rank: Option<i64>,
 }
+
 pub struct RankedInsert {
     pub pending_index: usize,
     pub rank: i64,
 }
+
 pub struct RankUpdate {
     pub id: i64,
     pub old_rank: Option<i64>,
     pub rank: i64,
 }
+
 pub enum CustomOrderPlan {
     Unchanged,
     InvalidReference { reference_item_id: Option<i64> },
     Writes { inserts: Vec<RankedInsert>, updates: Vec<RankUpdate> },
 }
+
 enum Slot {
     Existing { id: i64, custom_rank: Option<i64> },
     Pending(usize),
 }
+
 pub fn plan_custom_order(
     existing: &[StoredOrderItem],
+
     pending: &[(&str, MediaType, Option<&str>)],
+
     insertion: InsertionIntent,
 ) -> CustomOrderPlan {
     let mut seen: HashSet<(&str, MediaType)> =
@@ -96,25 +105,33 @@ pub fn plan_custom_order(
     }
     CustomOrderPlan::Writes { inserts, updates }
 }
+
 pub(super) enum PersistResult {
     Inserted(u64),
     Destination(DestinationFailure),
     InvalidReference { reference_item_id: Option<i64> },
 }
+
 pub(super) fn invalid_reference_message(reference_item_id: Option<i64>) -> String {
     match reference_item_id {
         Some(id) => format!("Reference item {id} is not in this watchlist."),
         None => "Reference item is required for anchored insertion.".into(),
     }
 }
+
 pub(super) async fn order_mode(lists: &Watchlists, watchlist_id: i64) -> Result<Option<ItemOrderMode>, DbErr> {
     item_order_mode(&lists.0, watchlist_id).await
 }
+
 pub(super) async fn existing_parent_item_ids(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     media_type: MediaType,
+
     source: &str,
+
     parent_id: &str,
 ) -> Result<HashSet<String>, DbErr> {
     let ids: Vec<String> = Entity::find()
@@ -129,10 +146,14 @@ pub(super) async fn existing_parent_item_ids(
         .await?;
     Ok(ids.into_iter().collect())
 }
+
 pub(super) async fn media_exists(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     provider_id: &str,
+
     media_type: MediaType,
 ) -> Result<bool, DbErr> {
     Ok(Entity::find()
@@ -146,10 +167,14 @@ pub(super) async fn media_exists(
         .await?
         .is_some())
 }
+
 pub(super) async fn persist_items(
     lists: &Watchlists,
+
     watchlist_id: i64,
+
     items: &[watchlist_items::ActiveModel],
+
     insertion: Option<InsertionIntent>,
 ) -> Result<PersistResult, DbErr> {
     if items.is_empty() {
@@ -160,10 +185,14 @@ pub(super) async fn persist_items(
     transaction.commit().await?;
     Ok(result)
 }
+
 async fn write_items(
     transaction: &impl ConnectionTrait,
+
     watchlist_id: i64,
+
     items: &[watchlist_items::ActiveModel],
+
     insertion: Option<InsertionIntent>,
 ) -> Result<PersistResult, DbErr> {
     let mode = item_order_mode(transaction, watchlist_id).await?;
@@ -186,9 +215,12 @@ async fn write_items(
     }
     Ok(inserted)
 }
+
 async fn insert_release(
     transaction: &impl ConnectionTrait,
+
     watchlist_id: i64,
+
     items: &[watchlist_items::ActiveModel],
 ) -> Result<PersistResult, DbErr> {
     let mut inserted = 0u64;
@@ -204,10 +236,14 @@ async fn insert_release(
     }
     Ok(PersistResult::Inserted(inserted))
 }
+
 async fn insert_custom(
     transaction: &impl ConnectionTrait,
+
     watchlist_id: i64,
+
     items: &[watchlist_items::ActiveModel],
+
     insertion: InsertionIntent,
 ) -> Result<PersistResult, DbErr> {
     let existing: Vec<StoredOrderItem> = ItemOrderMode::Custom
@@ -243,6 +279,7 @@ async fn insert_custom(
         }
     }
 }
+
 fn contiguous_suffix_shift(existing: &[StoredOrderItem], updates: &[RankUpdate]) -> Option<(i64, i64)> {
     if !item_order::is_dense(existing.iter().map(|item| item.custom_rank)) {
         return None;
@@ -260,9 +297,12 @@ fn contiguous_suffix_shift(existing: &[StoredOrderItem], updates: &[RankUpdate])
         })
         .then_some((first_old, delta))
 }
+
 fn prepare_insert(
     watchlist_id: i64,
+
     item: &watchlist_items::ActiveModel,
+
     custom_rank: Option<i64>,
 ) -> watchlist_items::ActiveModel {
     let mut item = item.clone();

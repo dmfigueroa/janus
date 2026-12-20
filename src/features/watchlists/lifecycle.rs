@@ -6,12 +6,15 @@ use sea_orm::{
     sea_query::{Expr, ExprTrait, Func, SimpleExpr},
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 pub(crate) struct CooldownCutoff(String);
+
 impl CooldownCutoff {
     #[cfg(test)]
     pub(crate) fn from_timestamp(timestamp: impl Into<String>) -> Self {
         Self(timestamp.into())
     }
+
     pub(crate) fn current() -> Self {
         let cutoff = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -25,6 +28,7 @@ impl CooldownCutoff {
         .unwrap_or_default();
         Self(timestamp)
     }
+
     pub(crate) fn admits(&self) -> Condition {
         Condition::any()
             .add(watchlists::Column::LastWatchedAt.is_null())
@@ -35,6 +39,7 @@ impl CooldownCutoff {
             .add(watchlists::Column::LastWatchedAt.lte(self.0.as_str()))
     }
 }
+
 impl WatchlistRecord {
     pub(crate) fn is_cooling_down(&self, cutoff: &CooldownCutoff) -> bool {
         self.last_watched_at.as_deref().is_some_and(|position| {
@@ -42,28 +47,33 @@ impl WatchlistRecord {
         })
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleOutcome {
     Updated,
     NotFound,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipOutcome {
     Skipped,
     NotFound,
     Paused,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardAction {
     Watched,
     Skip,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RotateCard {
     pub watchlist_id: i64,
     pub item_id: i64,
     pub action: CardAction,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardReceipt {
     pub watchlist_id: i64,
@@ -72,23 +82,27 @@ pub struct CardReceipt {
     pub previous_position: Option<String>,
     pub applied_position: String,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RotatedCard {
     pub receipt: CardReceipt,
     pub item: Box<WatchlistItem>,
     pub watchlist_name: String,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum RotateOutcome {
     Applied(RotatedCard),
     Inactive,
     Stale,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UndoOutcome {
     Restored,
     Unavailable,
 }
+
 impl Watchlists {
     async fn update_paused(&self, watchlist_id: i64, paused_at: SimpleExpr) -> Result<LifecycleOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
@@ -103,6 +117,7 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(if updated.rows_affected > 0 { LifecycleOutcome::Updated } else { LifecycleOutcome::NotFound })
     }
+
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         self.update_paused(
             watchlist_id,
@@ -110,9 +125,11 @@ impl Watchlists {
         )
         .await
     }
+
     pub async fn resume_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         self.update_paused(watchlist_id, Expr::val(Option::<String>::None)).await
     }
+
     pub async fn skip_watchlist(&self, watchlist_id: i64) -> Result<SkipOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let outcome = skip_watchlist_in(&transaction, watchlist_id).await?;
@@ -124,6 +141,7 @@ impl Watchlists {
         }
         Ok(outcome)
     }
+
     pub async fn rotate_card(&self, command: RotateCard) -> Result<RotateOutcome, DbErr> {
         use watchlists::Column;
         let transaction = self.0.begin_with_options(immediate()).await?;
@@ -177,6 +195,7 @@ impl Watchlists {
             watchlist_name: updated.name,
         }))
     }
+
     pub async fn undo_card(&self, receipt: CardReceipt) -> Result<UndoOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let Some(last_watched_at) = watchlists::Entity::find_by_id(receipt.watchlist_id)
@@ -216,10 +235,14 @@ impl Watchlists {
         Ok(UndoOutcome::Restored)
     }
 }
+
 async fn set_item_watched(
     transaction: &impl sea_orm::ConnectionTrait,
+
     watchlist_id: i64,
+
     item_id: i64,
+
     is_watched: bool,
 ) -> Result<(), DbErr> {
     use watchlist_items::Column;
@@ -231,8 +254,10 @@ async fn set_item_watched(
         .await?;
     Ok(())
 }
+
 pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
     transaction: &C,
+
     watchlist_id: i64,
 ) -> Result<SkipOutcome, DbErr> {
     use watchlists::Column;
@@ -256,21 +281,26 @@ pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
         .await?;
     Ok(SkipOutcome::Skipped)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
     use proptest::prelude::*;
+
     fn record_with_positions(
         last_watched_at: Option<String>,
+
         rotation_entry_position: Option<String>,
     ) -> WatchlistRecord {
         WatchlistRecord { last_watched_at, rotation_entry_position, ..test_record(1, "Test") }
     }
+
     fn timestamp_strategy() -> impl Strategy<Value = String> {
         (0_u32..=23, 0_u32..=59, 0_u32..=59, 0_u32..=999)
             .prop_map(|(hour, minute, sec, millis)| format!("2026-06-15 {hour:02}:{minute:02}:{sec:02}.{millis:03}"))
     }
+
     #[test]
     fn cooldown_edge_cases() {
         let cutoff = CooldownCutoff::from_timestamp("2026-06-15 12:00:00.000");
@@ -281,6 +311,7 @@ mod tests {
                 .is_cooling_down(&cutoff)
         );
     }
+
     proptest! {
         #[test]
         fn matching_rotation_entry_position_is_never_cooling_down(position in timestamp_strategy(), cutoff in timestamp_strategy()) {

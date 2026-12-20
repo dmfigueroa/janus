@@ -4,14 +4,17 @@ use super::storage::{
 use super::{FieldPatch, ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{FromQueryResult, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
+
 pub const ITEM_REMOVE_FAILED_MESSAGE: &str = "Failed to remove item";
 pub const PARENT_REMOVE_FAILED_MESSAGE: &str = "Failed to remove group";
+
 #[derive(Debug)]
 pub struct NewWatchlist {
     pub name: String,
     pub description: Option<String>,
     pub item_order_mode: Option<ItemOrderMode>,
 }
+
 #[derive(Debug)]
 pub struct WatchlistChanges {
     pub watchlist_id: i64,
@@ -19,16 +22,19 @@ pub struct WatchlistChanges {
     pub description: FieldPatch<String>,
     pub item_order_mode: Option<ItemOrderMode>,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateOutcome {
     Updated,
     NotFound,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeleteOutcome {
     Deleted,
     NotFound,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetWatched {
     pub item_id: i64,
@@ -36,12 +42,14 @@ pub struct SetWatched {
     pub update_watchlist_recency: bool,
     pub expect_watchlist_id: Option<i64>,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetWatchedOutcome {
     Updated { watchlist_id: i64 },
     Unchanged { watchlist_id: i64 },
     NotFound,
 }
+
 #[derive(Debug)]
 pub struct ItemRemoveForm {
     pub action: String,
@@ -53,6 +61,7 @@ pub struct ItemRemoveForm {
     pub fallback_error: &'static str,
     pub error: Option<String>,
 }
+
 impl ItemRemoveForm {
     pub fn for_item(item: &WatchlistItem) -> Self {
         let labels = RemovalLabels::for_media_type(item.media_type);
@@ -67,10 +76,14 @@ impl ItemRemoveForm {
             error: None,
         }
     }
+
     pub fn for_parent(
         item: &WatchlistItem,
+
         parent_id: &str,
+
         parent_title: &str,
+
         preview: Option<ParentRemovalPreview>,
     ) -> Self {
         let labels = RemovalLabels::for_media_type(item.media_type);
@@ -95,11 +108,13 @@ impl ItemRemoveForm {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RemovalLabels {
     pub item: &'static str,
     pub parent: &'static str,
 }
+
 impl RemovalLabels {
     pub const fn for_media_type(media_type: MediaType) -> Self {
         match media_type {
@@ -109,24 +124,29 @@ impl RemovalLabels {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, FromQueryResult)]
 pub struct ParentRemovalPreview {
     pub count: i64,
     pub watched_count: i64,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RemovalResult {
     pub removed_count: u64,
 }
+
 impl RemovalResult {
     pub const fn item_message() -> &'static str {
         "Removed item from watchlist."
     }
+
     pub fn parent_message(self) -> String {
         // v1 always uses plural "items", including 0 and 1.
         format!("Removed {} items from watchlist.", self.removed_count)
     }
 }
+
 impl Watchlists {
     pub(crate) async fn write_transaction<T>(
         &self,
@@ -140,10 +160,12 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(outcome)
     }
+
     pub async fn create_watchlist(&self, input: NewWatchlist) -> Result<WatchlistRecord, DbErr> {
         self.write_transaction(async move |transaction| Ok((create_watchlist_in(transaction, input).await?, None)))
             .await
     }
+
     pub async fn update_watchlist(&self, changes: WatchlistChanges) -> Result<UpdateOutcome, DbErr> {
         let id = changes.watchlist_id;
         self.write_transaction(async move |transaction| {
@@ -152,9 +174,11 @@ impl Watchlists {
         })
         .await
     }
+
     pub async fn delete_watchlist(&self, watchlist_id: i64) -> Result<DeleteOutcome, DbErr> {
         delete_watchlist_in(&self.0, watchlist_id).await
     }
+
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
         self.write_transaction(async move |transaction| {
             let outcome = set_watched_in(transaction, command).await?;
@@ -166,13 +190,16 @@ impl Watchlists {
         })
         .await
     }
+
     /// Leaves watchlist timestamps and `custom_rank` gaps untouched to match v1's SQLite state.
     pub async fn remove_item(&self, watchlist_id: i64, item_id: i64) -> Result<RemovalResult, DbErr> {
         self.delete_and_bump(watchlist_id, watchlist_items::Column::Id.eq(item_id)).await
     }
+
     pub async fn remove_parent(&self, watchlist_id: i64, parent_id: &str) -> Result<RemovalResult, DbErr> {
         self.delete_and_bump(watchlist_id, watchlist_items::Column::ParentId.eq(parent_id)).await
     }
+
     async fn delete_and_bump(&self, watchlist_id: i64, filter: SimpleExpr) -> Result<RemovalResult, DbErr> {
         self.write_transaction(async move |transaction| {
             let result = delete_matching(transaction, watchlist_id, filter).await?;
@@ -180,9 +207,12 @@ impl Watchlists {
         })
         .await
     }
+
     pub async fn parent_removal_preview(
         &self,
+
         watchlist_id: i64,
+
         parent_id: &str,
     ) -> Result<Option<ParentRemovalPreview>, DbErr> {
         let watched_case = Expr::case(Expr::col(watchlist_items::Column::IsWatched).eq(true), 1).finally(0);
@@ -198,8 +228,10 @@ impl Watchlists {
             .await
     }
 }
+
 pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
+
     input: NewWatchlist,
 ) -> Result<WatchlistRecord, DbErr> {
     use watchlists::Column;
@@ -235,8 +267,10 @@ pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
         .ok_or_else(|| DbErr::Custom("Missing created watchlist row".to_owned()))?;
     watchlists::Model::from_query_result(&row, "")
 }
+
 pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
+
     changes: WatchlistChanges,
 ) -> Result<UpdateOutcome, DbErr> {
     use watchlists::Column;
@@ -259,15 +293,19 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     update.exec(transaction).await?;
     Ok(UpdateOutcome::Updated)
 }
+
 pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
     connection: &C,
+
     watchlist_id: i64,
 ) -> Result<DeleteOutcome, DbErr> {
     let deleted = watchlists::Entity::delete_by_id(watchlist_id).exec(connection).await?;
     Ok(if deleted.rows_affected > 0 { DeleteOutcome::Deleted } else { DeleteOutcome::NotFound })
 }
+
 pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     transaction: &C,
+
     command: SetWatched,
 ) -> Result<SetWatchedOutcome, DbErr> {
     use watchlist_items::{Column, Entity};
@@ -300,9 +338,12 @@ pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     }
     Ok(SetWatchedOutcome::Updated { watchlist_id })
 }
+
 async fn delete_matching<C: ConnectionTrait>(
     transaction: &C,
+
     watchlist_id: i64,
+
     filter: SimpleExpr,
 ) -> Result<RemovalResult, DbErr> {
     let deleted = watchlist_items::Entity::delete_many()
@@ -312,20 +353,27 @@ async fn delete_matching<C: ConnectionTrait>(
         .await?;
     Ok(RemovalResult { removed_count: deleted.rows_affected })
 }
+
 pub(crate) async fn remove_item_in<C: ConnectionTrait>(
     transaction: &C,
+
     watchlist_id: i64,
+
     item_id: i64,
 ) -> Result<RemovalResult, DbErr> {
     delete_matching(transaction, watchlist_id, watchlist_items::Column::Id.eq(item_id)).await
 }
+
 pub(crate) async fn remove_parent_in<C: ConnectionTrait>(
     transaction: &C,
+
     watchlist_id: i64,
+
     parent_id: &str,
 ) -> Result<RemovalResult, DbErr> {
     delete_matching(transaction, watchlist_id, watchlist_items::Column::ParentId.eq(parent_id)).await
 }
+
 async fn backfill_custom_ranks<C: ConnectionTrait>(transaction: &C, watchlist_id: i64) -> Result<(), DbErr> {
     use watchlist_items::{Column, Entity};
     let has_unranked = Entity::find()
@@ -372,9 +420,11 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(transaction: &C, watchlist_id
     transaction.execute(&update).await?;
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn removal_labels_and_messages_match_v1() {
         assert_eq!(

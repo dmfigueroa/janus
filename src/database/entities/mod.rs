@@ -21,63 +21,81 @@ macro_rules! active_enum {
         }
     };
 }
+
 pub mod authors {
     use sea_orm::FromJsonQueryResult;
     use serde::{Deserialize, Serialize};
+
     #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FromJsonQueryResult)]
     #[serde(transparent)]
     pub struct Authors(pub Vec<String>);
+
     impl From<Vec<String>> for Authors {
         fn from(authors: Vec<String>) -> Self {
             Self(authors)
         }
     }
+
     impl std::ops::Deref for Authors {
         type Target = [String];
+
         fn deref(&self) -> &Self::Target {
             &self.0
         }
     }
 }
+
 active_enum!(item_order_mode, ItemOrderMode { Release => "release", Custom => "custom" });
+
 active_enum!(lineup_kind, LineupKind { System => "system", Custom => "custom" });
+
 active_enum!(media_type, MediaType {
     Movie => "movie", Episode => "episode", Game => "game", Book => "book",
     Comic => "comic", Anime => "anime", Manga => "manga",
 }
+
     impl MediaType {
         pub const ALL: [Self; 7] = [
             Self::Movie, Self::Episode, Self::Game, Self::Book, Self::Comic, Self::Anime, Self::Manga,
         ];
+
         pub fn all_as_str() -> [&'static str; 7] {
             Self::ALL.map(Self::as_str)
         }
     }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
         #[test]
         fn media_type_round_trips_every_stored_value() {
             for media_type in MediaType::ALL {
                 assert_eq!(MediaType::parse(media_type.as_str()).unwrap(), media_type);
             }
         }
+
         #[test]
         fn media_type_rejects_unknown_stored_values() {
             assert!(MediaType::parse("comic_issue").is_none());
         }
     }
+
 );
+
 active_enum!(system_lineup_key, SystemLineupKey {
     Movie => "movie", Television => "television", Game => "game", Book => "book", Comic => "comic",
 }
+
     impl SystemLineupKey {
         pub const ALL: [Self; 5] = [Self::Movie, Self::Television, Self::Game, Self::Book, Self::Comic];
         pub const DEFAULTS: [(Self, &'static str); 5] = [
             (Self::Movie, "Movies"), (Self::Television, "TV"), (Self::Game, "Games"),
             (Self::Book, "Books"), (Self::Comic, "Comics"),
         ];
+
         pub fn all_as_str() -> [&'static str; 5] { Self::ALL.map(Self::as_str) }
+
         pub fn for_media_type(media_type: super::media_type::MediaType) -> Self {
             use super::media_type::MediaType;
             match media_type {
@@ -89,7 +107,9 @@ active_enum!(system_lineup_key, SystemLineupKey {
             }
         }
     }
+
 );
+
 macro_rules! leaf_relation {
     () => {
         #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -97,9 +117,11 @@ macro_rules! leaf_relation {
         impl ActiveModelBehavior for ActiveModel {}
     };
 }
+
 pub mod watchlists {
     use sea_orm::entity::prelude::*;
     use serde::Serialize;
+
     #[derive(Clone, Debug, PartialEq, Eq, Serialize, DeriveEntityModel)]
     #[sea_orm(table_name = "watchlists")]
     #[serde(rename_all = "camelCase")]
@@ -117,11 +139,14 @@ pub mod watchlists {
         pub item_order_mode: super::item_order_mode::ItemOrderMode,
         pub paused_at: Option<String>,
     }
+
     leaf_relation!();
 }
+
 pub mod watchlist_items {
     use sea_orm::entity::prelude::*;
     use serde::Serialize;
+
     #[derive(Clone, Debug, PartialEq, Serialize, DeriveEntityModel)]
     #[sea_orm(table_name = "watchlist_items")]
     #[serde(rename_all = "camelCase")]
@@ -146,10 +171,13 @@ pub mod watchlist_items {
         pub authors: Option<super::authors::Authors>,
         pub added_at: String,
     }
+
     leaf_relation!();
 }
+
 pub mod watchlist_revisions {
     use sea_orm::entity::prelude::*;
+
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "watchlist_revisions")]
     pub struct Model {
@@ -157,10 +185,13 @@ pub mod watchlist_revisions {
         pub watchlist_id: i64,
         pub revision: i64,
     }
+
     leaf_relation!();
 }
+
 pub mod lineups {
     use sea_orm::entity::prelude::*;
+
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "lineups")]
     pub struct Model {
@@ -172,10 +203,13 @@ pub mod lineups {
         pub enabled: bool,
         pub rank: i64,
     }
+
     leaf_relation!();
 }
+
 pub mod lineup_watchlists {
     use sea_orm::entity::prelude::*;
+
     #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "lineup_watchlists")]
     pub struct Model {
@@ -184,5 +218,6 @@ pub mod lineup_watchlists {
         #[sea_orm(primary_key, auto_increment = false)]
         pub watchlist_id: i64,
     }
+
     leaf_relation!();
 }

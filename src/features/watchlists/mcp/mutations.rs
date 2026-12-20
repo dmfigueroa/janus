@@ -9,8 +9,10 @@ use crate::features::watchlists::{
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
+
 const TARGET_REQUIRED: &str = "Provide either an existing target watchlist ID or a new target name.";
 const MERGE_INTERNAL_ERROR: &str = "The merge failed. No changes were made for this operation.";
+
 #[derive(Clone, Copy)]
 pub(super) enum Op {
     RemoveItem,
@@ -19,6 +21,7 @@ pub(super) enum Op {
     MoveItem,
     MoveParent,
 }
+
 static TOOLS: LazyLock<[(Op, Tool); 5]> = LazyLock::new(|| {
     let destructive = ann(false, true, Some(false));
     let move_tool = |parent: bool| {
@@ -102,9 +105,11 @@ static TOOLS: LazyLock<[(Op, Tool); 5]> = LazyLock::new(|| {
         (Op::MoveParent, move_tool(true)),
     ]
 });
+
 pub(super) fn tools() -> &'static [(Op, Tool)] {
     &*TOOLS
 }
+
 pub(super) async fn call(lists: &Watchlists, op: Op, arguments: Map<String, Value>) -> Result<Value, String> {
     match op {
         Op::RemoveItem => call_remove(lists, false, arguments).await,
@@ -114,6 +119,7 @@ pub(super) async fn call(lists: &Watchlists, op: Op, arguments: Map<String, Valu
         Op::MoveParent => call_move(lists, true, arguments).await,
     }
 }
+
 async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, String> {
     enum Cmd {
         Item(i64, i64),
@@ -205,11 +211,13 @@ async fn call_remove(lists: &Watchlists, parent: bool, arguments: Map<String, Va
     .await;
     Ok(json!({"results": results}))
 }
+
 fn echo_number(row: &mut Value, key: &str, raw: Option<&Value>) {
     if let Some(value) = raw.filter(|value| value.is_number()) {
         row[key] = json_integer(value).map_or_else(|| value.clone(), |int| json!(int));
     }
 }
+
 async fn call_merge(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, String> {
     let merges = non_empty_array(&arguments, "merges", "Array must contain at least 1 element(s)")?;
     let mut results = Vec::with_capacity(merges.len());
@@ -238,6 +246,7 @@ async fn call_merge(lists: &Watchlists, arguments: Map<String, Value>) -> Result
     }
     Ok(json!({"results": results}))
 }
+
 fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
     let object = value.as_object().ok_or_else(|| expected("object", value))?;
     let sources: Vec<&Value> = match object.get("sourceWatchlistIds") {
@@ -274,6 +283,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
     };
     MergeRequest::try_from(MergeInput { source_watchlist_ids, target }).map_err(|rejection| rejection.message)
 }
+
 async fn call_move(lists: &Watchlists, parent: bool, arguments: Map<String, Value>) -> Result<Value, String> {
     let entries = non_empty_array(&arguments, "moves", "moves must be a non-empty array.")?;
     let echo: &[(&str, bool)] = if parent {
@@ -313,6 +323,7 @@ async fn call_move(lists: &Watchlists, parent: bool, arguments: Map<String, Valu
     }
     Ok(json!({"results": results}))
 }
+
 fn parse_move(entry: &Value, parent: bool) -> Result<(MoveSource<'_>, i64, Option<InsertionIntent>), String> {
     let required = if parent {
         "watchlistId, parentId, and destinationWatchlistId are required."
@@ -337,10 +348,12 @@ fn parse_move(entry: &Value, parent: bool) -> Result<(MoveSource<'_>, i64, Optio
     };
     Ok((source, destination, parse_insertion(object, "position", false, required, true)?))
 }
+
 #[cfg(test)]
 mod tests {
     use super::parse_merge_entry;
     use serde_json::json;
+
     #[test]
     fn first_issue_matches_zod() {
         for (input, message) in [

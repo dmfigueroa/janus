@@ -8,11 +8,13 @@ use form_urlencoded::parse;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
+
 const SOURCES_MESSAGE: &str = "At least one source watchlist must be selected";
 const FAILED_MESSAGE: &str = "Failed to merge watchlists";
 const REFRESH_TRIGGER: &str = r#"{"watchlist-saved":{"mode":"merge"}}"#;
 const FINISHED_TRIGGER: &str =
     r##"{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}"##;
+
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct MergeFields {
@@ -21,6 +23,7 @@ struct MergeFields {
     new_watchlist_name: String,
     target_watchlist_id: Option<i64>,
 }
+
 #[derive(Clone)]
 struct MergeRow {
     id: i64,
@@ -29,12 +32,14 @@ struct MergeRow {
     order_label: &'static str,
     item_count_label: String,
 }
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum MergeDestinationMode {
     #[default]
     New,
     Existing,
 }
+
 struct MergeForm {
     rows: Vec<MergeRow>,
     count: usize,
@@ -44,21 +49,27 @@ struct MergeForm {
     target_id: i64,
     error: Option<String>,
 }
+
 impl MergeForm {
     fn mode_new(&self) -> bool {
         self.destination == MergeDestinationMode::New
     }
+
     fn mode_existing(&self) -> bool {
         self.destination == MergeDestinationMode::Existing
     }
 }
+
 tpl!(MergeFormTemplate<'a>, "watchlist-merge-form.html", form: &'a MergeForm);
+
 tpl!(MergeShell, "watchlist-merge-shell.html");
+
 #[derive(Default)]
 struct Listed {
     rows: Vec<MergeRow>,
     missing: bool,
 }
+
 #[derive(Clone, Default)]
 struct Draft {
     sources: Vec<i64>,
@@ -66,6 +77,7 @@ struct Draft {
     new_name: String,
     target_id: i64,
 }
+
 impl Draft {
     fn web_error(&self) -> Option<&'static str> {
         match self.destination {
@@ -79,6 +91,7 @@ impl Draft {
             _ => None,
         }
     }
+
     fn input(&self) -> MergeInput {
         MergeInput {
             source_watchlist_ids: self.sources.clone(),
@@ -89,12 +102,16 @@ impl Draft {
         }
     }
 }
+
 fn destination_from_mode(mode: &str) -> MergeDestinationMode {
     if mode == "existing" { MergeDestinationMode::Existing } else { MergeDestinationMode::New }
 }
+
 pub async fn merge_form(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     RawQuery(query): RawQuery,
 ) -> Response {
     let ids: Vec<i64> = parse(query.as_deref().unwrap_or("").as_bytes())
@@ -128,6 +145,7 @@ pub async fn merge_form(
     }
     form_html(&listed, &Draft::default(), None, None)
 }
+
 pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseFormat, request: Request<Body>) -> Response {
     let json = is_json_content_type(request.headers());
     let bytes = http_body_util::BodyExt::collect(request.into_body())
@@ -200,12 +218,18 @@ pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseForma
         }
     }
 }
+
 async fn refuse_loading(
     lists: &Watchlists,
+
     format: ResponseFormat,
+
     draft: Draft,
+
     status: StatusCode,
+
     code: &'static str,
+
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
@@ -216,6 +240,7 @@ async fn refuse_loading(
         Err(error) => internal(format, error),
     }
 }
+
 async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm::DbErr> {
     let counted = lists.counted_records_by_ids(ids).await?;
     let by_id: HashMap<i64, &CountedWatchlist> = counted.iter().map(|entry| (entry.watchlist.id, entry)).collect();
@@ -245,12 +270,18 @@ async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm:
     }
     Ok(Listed { rows, missing })
 }
+
 fn refuse(
     format: ResponseFormat,
+
     listed: &Listed,
+
     draft: Draft,
+
     status: StatusCode,
+
     code: &'static str,
+
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
@@ -258,6 +289,7 @@ fn refuse(
     }
     form_html(listed, &draft, Some(message.to_owned()), (code == "not_found").then_some(REFRESH_TRIGGER))
 }
+
 fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) -> Response {
     if format.representation() == Representation::Json {
         return json_response(
@@ -276,6 +308,7 @@ fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) -> Response
         Err(error) => internal(format, error),
     }
 }
+
 fn form_html(listed: &Listed, draft: &Draft, error: Option<String>, trigger: Option<&str>) -> Response {
     let form = MergeForm {
         count: listed.rows.len(),
@@ -294,6 +327,7 @@ fn form_html(listed: &Listed, draft: &Draft, error: Option<String>, trigger: Opt
         }
     }
 }
+
 fn internal(format: ResponseFormat, error: impl std::fmt::Display) -> Response {
     eprintln!("Watchlist merge dialog failed: {error}");
     if format.representation() == Representation::Json {

@@ -1,1 +1,41 @@
-<form id="watchlist-merge-form" class="dialog-form merge-form" method="post" action="/watchlists/merge" hx-post="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-merge-form input:not([disabled]), #watchlist-merge-form button:not([disabled]), #watchlist-merge-form select:not([disabled])" data-merge-loaded><header class="dialog-header"><h2 id="watchlist-merge-title">Merge watchlists</h2> <p class="ui-mt1 ui-lh4 ui-wrap ui-sm ui-muted dialog-help">Merge {{form.count}} lists. All items will be combined into the target list.</p></header><button type="button" class="ui-icon dialog-close" commandfor="watchlist-merge-dialog" command="request-close" aria-label="Close dialog"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></button><div class="ui-p3 ui-stack ui-box merge-order"><p class="ui-min0 ui-sm ui-fw-m ui-wrap merge-order-title">Merge order</p><p class="ui-xs ui-muted merge-order-hint">{% if form.custom %}This order sets the final custom ranking when any selected list uses custom order.{% else %}This order is kept for the selected lists and release ordering still applies within each list.{% endif %}</p><ol class="ui-stack merge-order-list">{% for row in form.rows %}<li data-merge-row data-watchlist-id="{{row.id}}" data-watchlist-name="{{row.name}}" data-order-mode="{{row.order_mode}}"><input type="hidden" name="sourceWatchlistIds" value="{{row.id}}" /><span class="ui-min0 ui-sm ui-fw-m ui-wrap merge-order-name" dir="auto">{{row.name}}</span> <span class="ui-xs ui-muted merge-order-mode">{{row.order_label}} · {{row.item_count_label}}</span> <span class="merge-order-moves"><button type="button" data-merge-move="up" aria-label="Move {{row.name}} up" {% if loop.first %}disabled{% endif %}>Up</button> <button type="button" data-merge-move="down" aria-label="Move {{row.name}} down" {% if loop.last %}disabled{% endif %}>Down</button></span></li>{% endfor %}</ol></div><p class="ui-fg ui-sm merge-note merge-note-new" role="note" data-merge-note="new">Items will be combined into a new watchlist. All selected source watchlists will be removed.</p><p class="ui-fg ui-sm merge-note merge-note-existing" role="note" data-merge-note="existing">Items will be combined into the selected target. Other selected watchlists will be removed.</p><fieldset class="ui-g3 ui-stack merge-destination"><label><input type="radio" name="targetMode" value="new" {% if form.mode_new() %}checked{% endif %} /> Create a new watchlist</label><div class="ui-stack merge-new"><label for="new-watchlist-name">New watchlist name</label><input id="new-watchlist-name" name="newWatchlistName" type="text" value="{{form.new_name}}" maxlength="120" placeholder="New Watchlist Name" {% if form.mode_new() %}autofocus{% endif %} /></div><label><input type="radio" name="targetMode" value="existing" {% if form.mode_existing() %}checked{% endif %} /> Merge into existing watchlist</label><div class="ui-stack merge-existing"><label for="merge-target-watchlist">Target watchlist</label><select id="merge-target-watchlist" name="targetWatchlistId"><option value="">Select target watchlist</option>{% for row in form.rows %}<option value="{{row.id}}" {% if form.target_id == row.id %}selected{% endif %}>{{row.name}} ({{row.item_count_label}} · {{row.order_label}})</option>{% endfor %}</select><p class="ui-xs ui-muted merge-target-hint">The selected list will be kept. Other selected lists will be removed after merging.</p></div></fieldset><p class="ui-lh4 ui-danger ui-sm form-error" role="alert" data-merge-error {% if form.error.is_none() %}hidden{% endif %}>{% if let Some(error) = form.error %}{{error}}{% endif %}</p><footer class="ui-g3 ui-row dialog-footer" aria-live="polite" data-merge-footer><button type="button" class="ui-btn button-secondary" commandfor="watchlist-merge-dialog" command="request-close">Cancel</button><button type="submit" class="ui-btn ui-btn-accent button-primary"><span class="submit-label-idle">Merge watchlists</span> <span class="submit-label-busy">Merging...</span></button></footer></form>
+<form id="watchlist-merge-form" class="dialog-form merge-form" method="post" action="/watchlists/merge" hx-post="/watchlists/merge" hx-target="#watchlist-merge-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-merge-form input:not([disabled]), #watchlist-merge-form button:not([disabled]), #watchlist-merge-form select:not([disabled])" data-merge-loaded>
+  <header class="dialog-header">
+    <h2 id="watchlist-merge-title">Merge watchlists</h2>
+    <p class="ui-mt1 ui-lh4 ui-wrap ui-sm ui-muted dialog-help">Merge {{form.count}} lists. All items will be combined into the target list.</p>
+  </header>
+  <button type="button" class="ui-icon dialog-close" commandfor="watchlist-merge-dialog" command="request-close" aria-label="Close dialog"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></button>
+  <div class="ui-p3 ui-stack ui-box merge-order">
+    <p class="ui-min0 ui-sm ui-fw-m ui-wrap merge-order-title">Merge order</p>
+    <p class="ui-xs ui-muted merge-order-hint">{% if form.custom %}This order sets the final custom ranking when any selected list uses custom order.{% else %}This order is kept for the selected lists and release ordering still applies within each list.{% endif %}</p>
+    <ol class="ui-stack merge-order-list">
+      {% for row in form.rows %}
+        <li data-merge-row data-watchlist-id="{{row.id}}" data-watchlist-name="{{row.name}}" data-order-mode="{{row.order_mode}}">
+          <input type="hidden" name="sourceWatchlistIds" value="{{row.id}}" />
+          <span class="ui-min0 ui-sm ui-fw-m ui-wrap merge-order-name" dir="auto">{{row.name}}</span>
+          <span class="ui-xs ui-muted merge-order-mode">{{row.order_label}} · {{row.item_count_label}}</span>
+          <span class="merge-order-moves"><button type="button" data-merge-move="up" aria-label="Move {{row.name}} up" {% if loop.first %}disabled{% endif %}>Up</button> <button type="button" data-merge-move="down" aria-label="Move {{row.name}} down" {% if loop.last %}disabled{% endif %}>Down</button></span>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+  <p class="ui-fg ui-sm merge-note merge-note-new" role="note" data-merge-note="new">Items will be combined into a new watchlist. All selected source watchlists will be removed.</p>
+  <p class="ui-fg ui-sm merge-note merge-note-existing" role="note" data-merge-note="existing">Items will be combined into the selected target. Other selected watchlists will be removed.</p>
+  <fieldset class="ui-g3 ui-stack merge-destination">
+    <label><input type="radio" name="targetMode" value="new" {% if form.mode_new() %}checked{% endif %} /> Create a new watchlist</label>
+    <div class="ui-stack merge-new">
+      <label for="new-watchlist-name">New watchlist name</label>
+      <input id="new-watchlist-name" name="newWatchlistName" type="text" value="{{form.new_name}}" maxlength="120" placeholder="New Watchlist Name" {% if form.mode_new() %}autofocus{% endif %} />
+    </div>
+    <label><input type="radio" name="targetMode" value="existing" {% if form.mode_existing() %}checked{% endif %} /> Merge into existing watchlist</label>
+    <div class="ui-stack merge-existing">
+      <label for="merge-target-watchlist">Target watchlist</label>
+      <select id="merge-target-watchlist" name="targetWatchlistId"><option value="">Select target watchlist</option>{% for row in form.rows %}<option value="{{row.id}}" {% if form.target_id == row.id %}selected{% endif %}>{{row.name}} ({{row.item_count_label}} · {{row.order_label}})</option>{% endfor %}</select>
+      <p class="ui-xs ui-muted merge-target-hint">The selected list will be kept. Other selected lists will be removed after merging.</p>
+    </div>
+  </fieldset>
+  <p class="ui-lh4 ui-danger ui-sm form-error" role="alert" data-merge-error {% if form.error.is_none() %}hidden{% endif %}>{% if let Some(error) = form.error %}{{error}}{% endif %}</p>
+  <footer class="ui-g3 ui-row dialog-footer" aria-live="polite" data-merge-footer>
+    <button type="button" class="ui-btn button-secondary" commandfor="watchlist-merge-dialog" command="request-close">Cancel</button>
+    <button type="submit" class="ui-btn ui-btn-accent button-primary"><span class="submit-label-idle">Merge watchlists</span> <span class="submit-label-busy">Merging...</span></button>
+  </footer>
+</form>

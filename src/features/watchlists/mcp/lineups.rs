@@ -5,6 +5,7 @@ use paged::{summary_json, summary_schema};
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::future::Future;
+
 #[derive(Clone, Copy)]
 enum Op {
     List,
@@ -15,7 +16,9 @@ enum Op {
     SetWatchlists,
     Reorder,
 }
+
 contract_registry!(operation: Op);
+
 fn build_contracts() -> Vec<Contract> {
     let (media, keys) = (enm(&media_type_strings()), enm(&SystemLineupKey::all_as_str()));
     let reference = json!({"anyOf": [
@@ -48,9 +51,12 @@ fn build_contracts() -> Vec<Contract> {
         ("reorder_lineups", "Reorder lineups", "Replace the complete order of all lineups.", obj(json!({"lineups": arr(reference)}), r(&["lineups"])), cmd_out, ann(false, false, Some(true)), &["lineups"], Op::Reorder),
     ].into_iter().map(|(name, title, desc, input, out, a, accepted, operation)| Contract { name, tool: build_tool(name, title, desc, input, out, a), accepted, operation }).collect()
 }
+
 pub(super) async fn call(
     lists: &Watchlists,
+
     contract: &Contract,
+
     mut arguments: Map<String, Value>,
 ) -> Result<Value, String> {
     arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
@@ -120,10 +126,14 @@ pub(super) async fn call(
         }
     }
 }
+
 fn parse_list<T>(
     args: &Map<String, Value>,
+
     key: &str,
+
     parse: impl Fn(&Value) -> Option<T>,
+
     detail: &str,
 ) -> Result<Vec<T>, String> {
     args.get(key)
@@ -131,6 +141,7 @@ fn parse_list<T>(
         .and_then(|items| items.iter().map(parse).collect())
         .ok_or_else(|| format!("Invalid arguments for tool {detail}"))
 }
+
 fn parse_ref_value(value: &Value) -> Option<LineupReference> {
     let map = value.as_object()?;
     match map.get("kind")?.as_str()? {
@@ -139,9 +150,11 @@ fn parse_ref_value(value: &Value) -> Option<LineupReference> {
         _ => None,
     }
 }
+
 fn parse_ref(value: Option<&Value>, tool: &str) -> Result<LineupReference, String> {
     value.and_then(parse_ref_value).ok_or_else(|| format!("Invalid arguments for tool {tool}: invalid reference."))
 }
+
 fn run_cmd(tool: &str, outcome: Result<(), LineupError>) -> Value {
     match outcome {
         Ok(()) => command_envelope(Ok(())),
@@ -152,9 +165,12 @@ fn run_cmd(tool: &str, outcome: Result<(), LineupError>) -> Value {
         }
     }
 }
+
 async fn run_batch<'a, F: Fn(usize, &'a Value) -> Fut, Fut: Future<Output = Result<Value, LineupError>>>(
     tool: &str,
+
     arguments: &'a Map<String, Value>,
+
     run_entry: F,
 ) -> Result<Value, String> {
     let entries = non_empty_array(
@@ -175,33 +191,42 @@ async fn run_batch<'a, F: Fn(usize, &'a Value) -> Fut, Fut: Future<Output = Resu
     }
     Ok(batch_envelope(results))
 }
+
 pub fn list_envelope(lineups: &[Lineup]) -> Value {
     json!({"lineups": lineups.iter().map(lineup_json).collect::<Vec<_>>()})
 }
+
 pub fn get_envelope(lineup: Option<&Lineup>) -> Value {
     lineup.map_or_else(
         || json!({"success": false, "code": "not_found", "message": "Lineup not found."}),
         |l| json!({"success": true, "lineup": lineup_json(l)}),
     )
 }
+
 pub fn batch_envelope(results: Vec<Value>) -> Value {
     json!({"results": results})
 }
+
 pub fn batch_created_entry(index: usize, id: i64) -> Value {
     json!({"index": index, "success": true, "id": id, "code": "created", "message": "Lineup updated."})
 }
+
 pub fn batch_success_entry(index: usize, code: &'static str) -> Value {
     batch_row(index, true, code, "Lineup updated.")
 }
+
 pub fn batch_rejection_entry(index: usize, rejection: LineupRejection) -> Value {
     rejection_json(rejection, Some(index))
 }
+
 pub fn batch_invalid_entry(index: usize) -> Value {
     batch_row(index, false, "validation_error", "Invalid lineup input.")
 }
+
 pub fn command_envelope(outcome: Result<(), LineupRejection>) -> Value {
     outcome.map_or_else(|r| rejection_json(r, None), |()| json!({"success": true}))
 }
+
 fn rejection_json(rejection: LineupRejection, index: Option<usize>) -> Value {
     let mut v = json!({"success": false, "code": rejection.code, "message": rejection.message});
     if let Some(i) = index {
@@ -212,6 +237,7 @@ fn rejection_json(rejection: LineupRejection, index: Option<usize>) -> Value {
     }
     v
 }
+
 fn lineup_json(lineup: &Lineup) -> Value {
     let id = lineup.identity();
     let summaries =
@@ -228,6 +254,7 @@ fn lineup_json(lineup: &Lineup) -> Value {
         }),
     }
 }
+
 pub mod paged {
     use super::super::*;
     use crate::features::watchlists::{
@@ -239,7 +266,9 @@ pub mod paged {
     };
     use rmcp::model::Tool;
     use serde_json::{Map, Value, json};
+
     contract_registry!(operation: DiscoveryOperation);
+
     fn build_contracts() -> Vec<Contract> {
         let (media, non_empty, page_size) = (
             enm(&media_type_strings()),
@@ -283,6 +312,7 @@ pub mod paged {
             ("find_watchlist_items", "Find watchlist items", r#"Find watchlist items by a Janus watchlist item ID; explicit provider, provider ID, and media type; or case-insensitive title, parent-title, and episode text. Use resultView: "items" | "titles" to choose individual entries or collapsed titles; titles groups all matching episodes from the same TV show, or issues from the same series, into one title result with a matching-item count."#, find, json!(["watchlistId"]), item_page, &["watchlistId", "watchlistItemId", "provider", "providerId", "mediaType", "query", "pageSize", "cursor", "resultView"], DiscoveryOperation::Find),
         ].into_iter().map(|(name, title, desc, props, req, out, accepted, operation)| Contract { name, tool: build_tool(name, title, desc, obj(props, Some(req)), out, read.clone()), accepted, operation }).collect()
     }
+
     pub(crate) fn summary_schema(media: &Value) -> Value {
         let stored_item = req_obj(json!({
             "id": n(), "watchlistId": n(), "tmdbId": s(), "source": s(), "mediaType": media, "title": s(), "parentId": ns(),
@@ -296,9 +326,12 @@ pub mod paged {
             json!({"id": n(), "name": s(), "description": ns(), "itemOrderMode": enm(&["release", "custom"]), "createdAt": s(), "updatedAt": ns(), "lastWatchedAt": ns(), "lastItemAddedAt": ns(), "pausedAt": ns(), "stats": stats}),
         )
     }
+
     pub(crate) async fn call(
         lists: &Watchlists,
+
         contract: &Contract,
+
         mut arguments: Map<String, Value>,
     ) -> Result<Value, String> {
         arguments.retain(|key, _| contract.accepted.contains(&key.as_str()));
@@ -363,6 +396,7 @@ pub mod paged {
             }
         })
     }
+
     /// Only `get_watchlist` coerces its selector (v1's Zod schema used JS `Number`).
     fn coerced_number(value: &Value, in_array: bool) -> Option<f64> {
         match value {
@@ -381,6 +415,7 @@ pub mod paged {
             _ => None,
         }
     }
+
     pub fn summary_envelope(page: SummaryPage) -> Value {
         let mut value = json!({"watchlists": page.watchlists.iter().map(summary_json).collect::<Vec<_>>()});
         if let Some(cursor) = page.next_cursor {
@@ -388,6 +423,7 @@ pub mod paged {
         }
         value
     }
+
     pub fn item_envelope(page: ItemPage) -> Value {
         let mut value = match page.results() {
             ItemResults::Items(items) => json!({"items": items.iter().map(item_projection).collect::<Vec<_>>()}),
@@ -404,12 +440,15 @@ pub mod paged {
         }
         value
     }
+
     pub(crate) fn summary_json(summary: &WatchlistSummary) -> Value {
         serde_json::to_value(summary).expect("watchlist summary serializes")
     }
+
     fn item_projection(item: &WatchlistItem) -> Value {
         json!({"id": item.id, "watchlistId": item.watchlist_id, "provider": item.source, "providerId": item.tmdb_id, "mediaType": item.media_type.as_str(), "title": item.title, "parent": {"providerId": item.parent_id, "title": item.parent_title}, "episode": item.episode, "isWatched": item.is_watched})
     }
+
     fn title_json(title: &GroupedTitle) -> Value {
         json!({"provider": title.source, "providerId": title.provider_id, "mediaType": title.media_type.as_str(), "title": title.title, "matchingItemCount": title.matching_item_count})
     }

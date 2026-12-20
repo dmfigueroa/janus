@@ -1,14 +1,18 @@
 import { WatchlistReorderGroups } from "@janus/watchlist-reorder-groups";
+
 const REORDER_PHASE = { idle: "idle", dragging: "dragging", saving: "saving" };
+
 class WatchlistReorder extends HTMLElement {
   #events = null;
   #sortableReady = false;
   #openMenu = null;
+
   constructor() {
     super();
     this.phase = REORDER_PHASE.idle;
     this.state = this.attachInternals?.().states;
   }
+
   connectedCallback() {
     this.#events = new AbortController();
     const { signal } = this.#events;
@@ -27,20 +31,24 @@ class WatchlistReorder extends HTMLElement {
       signal,
     });
   }
+
   disconnectedCallback() {
     this.#events?.abort();
     this.#openMenu = null;
     this.destroyGroups();
   }
+
   get recovery() {
     return document.getElementById("reorder-recovery");
   }
+
   handlePointerStart({ target }) {
     if (!this.#sortableReady && !this.blocked() && target instanceof Element && target.closest(".reorder-handle")) {
       WatchlistReorderGroups.initialize(this);
       this.#sortableReady = true;
     }
   }
+
   handleClick(event) {
     const blockTrigger =
       this.phase === REORDER_PHASE.dragging &&
@@ -51,31 +59,38 @@ class WatchlistReorder extends HTMLElement {
       event.stopImmediatePropagation();
     }
   }
+
   handleMenuToggle({ target, newState }) {
     if (!(target instanceof Element) || !target.matches(".item-actions-menu")) return;
     if (newState === "open") this.#openMenu = target;
     else if (this.#openMenu === target) this.#openMenu = null;
   }
+
   isBusy() {
     return this.phase === REORDER_PHASE.saving || this.getAttribute("aria-busy") === "true";
   }
+
   blocked() {
     return this.phase !== REORDER_PHASE.idle || this.isBusy();
   }
+
   handleBeforeRequest(event) {
     const source = event.detail?.elt ?? event.detail?.requestConfig?.elt;
     if (source === this || source === this.recovery) this.pendingXhr = event.detail?.xhr;
     else if (this.blocked() && source instanceof Node && this.contains(source)) event.preventDefault();
   }
+
   handleBeforeSwap(event) {
     if (!this.swapAffectsTimeline(event)) return;
     if (this.isOwnRequest(event) || !this.blocked()) this.destroyGroups();
     else event.preventDefault();
   }
+
   swapAffectsTimeline({ detail }) {
     const target = detail?.target;
     return Boolean(target && (target === this || this.contains(target) || target.contains(this)));
   }
+
   setDragging(dragging) {
     if (this.phase !== REORDER_PHASE.saving) this.phase = dragging ? REORDER_PHASE.dragging : REORDER_PHASE.idle;
     this.toggleAttribute("data-dragging", dragging);
@@ -84,15 +99,18 @@ class WatchlistReorder extends HTMLElement {
       this.#openMenu = null;
     }
   }
+
   isOwnRequest({ detail }) {
     const source =
       detail?.requestConfig?.elt ?? (detail?.xhr && detail.xhr === this.pendingXhr ? this.pendingSource : null);
     return Boolean(source) && [this, this.recovery].includes(source) && detail?.target === this;
   }
+
   announce(message) {
     const status = this.querySelector("#reorder-status");
     if (status) status.textContent = message;
   }
+
   setSaving(saving) {
     this.phase = saving ? REORDER_PHASE.saving : REORDER_PHASE.idle;
     this.state?.[saving ? "add" : "delete"]("busy");
@@ -100,6 +118,7 @@ class WatchlistReorder extends HTMLElement {
     if (saving) this.setAttribute("aria-busy", "true");
     else this.removeAttribute("aria-busy");
   }
+
   async save(row, reference, position) {
     if (this.blocked() || !reference) return;
     this.setSaving(true);
@@ -136,15 +155,18 @@ class WatchlistReorder extends HTMLElement {
     window.scrollTo({ top: scroll });
     this.setSaving(false);
   }
+
   destroyGroups() {
     if (!this.#sortableReady) return;
     WatchlistReorderGroups.destroy(this);
     this.#sortableReady = false;
   }
+
   saveDrop(row) {
     const anchor = WatchlistReorderGroups.dropAnchor(this, row);
     if (anchor) this.save(row, anchor.reference, anchor.position);
   }
+
   handleKeydown(event) {
     if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
     const row = event.target.closest("article");
@@ -156,4 +178,5 @@ class WatchlistReorder extends HTMLElement {
     this.save(row, anchor.reference, anchor.position);
   }
 }
+
 if (!customElements.get("watchlist-reorder")) customElements.define("watchlist-reorder", WatchlistReorder);

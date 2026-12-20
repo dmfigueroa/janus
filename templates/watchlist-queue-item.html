@@ -1,1 +1,20 @@
-{% let is_up_next = row.is_up_next(&next_row) %}{% let has_reel_label = show_reel_label && row.media == "episode" && !row.sequence.is_empty() %}<div class="item-content{% if is_up_next %} is-up-next{% endif %}{% if has_reel_label %} has-reel-label{% endif %}" data-media="{{row.media}}">{% if is_up_next %}<span class="up-next">Up next</span>{% endif %}{% if has_reel_label %}<span class="reel-label">{% if row.numeric_sequence() %}Ep. {% endif %}{{row.sequence}}</span>{% endif %}{% if !row.parent.is_empty() %}<p class="item-parent">{{row.parent}}</p>{% endif %}<h3 dir="auto">{{row.title}}</h3>{% if !row.authors.is_empty() %}<p class="ui-clamp2 ui-xs ui-muted item-authors" title="{{row.authors_full}}">{{row.authors}}</p>{% endif %} {% if !row.sequence.is_empty() || !row.date.is_empty() || !row.runtime.is_empty() %}<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta">{% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if !row.date.is_empty() %}<span>{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty() %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}</p>{% endif %}</div>
+{% let is_up_next = row.is_up_next(&next_row) %}
+{% let has_reel_label = show_reel_label && row.media == "episode" && !row.sequence.is_empty() %}
+<div class="item-content{% if is_up_next %} is-up-next{% endif %}{% if has_reel_label %} has-reel-label{% endif %}" data-media="{{row.media}}">
+  {% if is_up_next %}
+    <span class="up-next">Up next</span>
+  {% endif %}
+  {% if has_reel_label %}
+    <span class="reel-label">{% if row.numeric_sequence() %}Ep. {% endif %}{{row.sequence}}</span>
+  {% endif %}
+  {% if !row.parent.is_empty() %}
+    <p class="item-parent">{{row.parent}}</p>
+  {% endif %}
+  <h3 dir="auto">{{row.title}}</h3>
+  {% if !row.authors.is_empty() %}
+    <p class="ui-clamp2 ui-xs ui-muted item-authors" title="{{row.authors_full}}">{{row.authors}}</p>
+  {% endif %}
+  {% if !row.sequence.is_empty() || !row.date.is_empty() || !row.runtime.is_empty() %}
+    <p class="ui-wrap-f ui-row ui-xs ui-muted item-meta">{% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if !row.date.is_empty() %}<span>{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty() %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}</p>
+  {% endif %}
+</div>

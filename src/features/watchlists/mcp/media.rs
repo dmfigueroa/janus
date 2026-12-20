@@ -14,14 +14,17 @@ use std::{
     sync::{Arc, LazyLock},
 };
 use tokio::sync::Mutex;
+
 const PROVIDERS: &[&str] = &["tmdb", "rawg", "google_books", "comicvine", "anilist"];
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
 #[derive(Clone, Copy)]
 pub(super) enum MediaTool {
     Search,
     Add,
     AddCustom,
 }
+
 static TOOLS: LazyLock<[(MediaTool, Tool); 3]> = LazyLock::new(|| {
     let (provider, search_media_t, custom_media_t, pos_enum) = (
         enm(PROVIDERS),
@@ -83,12 +86,15 @@ static TOOLS: LazyLock<[(MediaTool, Tool); 3]> = LazyLock::new(|| {
     );
     [(MediaTool::Search, search), (MediaTool::Add, add), (MediaTool::AddCustom, custom)]
 });
+
 pub(super) fn tools() -> &'static [(MediaTool, Tool)] {
     &*TOOLS
 }
+
 pub fn tool(name: &str) -> Option<Tool> {
     tools().iter().find(|(_, tool)| tool.name == name).map(|(_, tool)| tool.clone())
 }
+
 pub(super) async fn call_search(providers: &Providers, arguments: Map<String, Value>) -> Result<Value, String> {
     let query = arguments.get("query").and_then(Value::as_str).ok_or("Invalid query.")?;
     let media_type = arguments
@@ -108,6 +114,7 @@ pub(super) async fn call_search(providers: &Providers, arguments: Map<String, Va
         rejected => json!({"success": false, "code": rejected.status(), "message": rejected.message().unwrap_or("")}),
     })
 }
+
 fn hit_json(hit: UnifiedMedia) -> Value {
     let mut value = json!({"provider": hit.provider.as_str(), "providerId": hit.id, "mediaType": hit.media_type.as_str(), "title": hit.title, "posterImage": hit.poster});
     for (key, field) in [("releaseDate", hit.release_date), ("year", hit.year), ("overview", hit.overview)] {
@@ -117,9 +124,12 @@ fn hit_json(hit: UnifiedMedia) -> Value {
     }
     value
 }
+
 pub(super) async fn call_add(
     lists: &Watchlists,
+
     providers: &Providers,
+
     arguments: Map<String, Value>,
 ) -> Result<Value, String> {
     let additions = non_empty_array(&arguments, "additions", "additions must be a non-empty array")?;
@@ -153,6 +163,7 @@ pub(super) async fn call_add(
     }
     Ok(json!({"results": results}))
 }
+
 pub(super) async fn call_add_custom(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, String> {
     let items = non_empty_array(&arguments, "items", "items must be a non-empty array")?;
     let mut results = Vec::with_capacity(items.len());
@@ -179,11 +190,13 @@ pub(super) async fn call_add_custom(lists: &Watchlists, arguments: Map<String, V
     }
     Ok(json!({"results": results}))
 }
+
 fn write_row(index: usize, outcome: &WatchlistWriteResult) -> Value {
     let mut row = batch_row(index, outcome.success(), outcome.code(), outcome.message());
     row["affectedCount"] = json!(outcome.affected_count());
     row
 }
+
 pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, String> {
     let invalid = "Invalid media addition.";
     let watchlist_id = entry.get("watchlistId").and_then(Value::as_i64).filter(|id| *id > 0).ok_or(invalid)?;
@@ -232,11 +245,16 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
         _ => Err(invalid.into()),
     }
 }
+
 fn parse_comic(
     entry: &Map<String, Value>,
+
     watchlist_id: i64,
+
     provider_id: &str,
+
     media_type: &str,
+
     insertion: Result<Option<InsertionIntent>, String>,
 ) -> Result<MediaAddition, String> {
     let id = comicvine::validate_id(provider_id)?.to_owned();
@@ -260,12 +278,14 @@ fn parse_comic(
         Ok(MediaAddition::ComicIssue { watchlist_id, issue_id: id, parent, insertion: insertion? })
     }
 }
+
 fn tmdb_numeric_id(provider_id: &str) -> Result<u64, String> {
     (!provider_id.is_empty() && provider_id.bytes().all(|byte| byte.is_ascii_digit()))
         .then(|| provider_id.parse().ok())
         .flatten()
         .ok_or_else(|| "Provider ID must be a TMDB numeric ID.".to_owned())
 }
+
 fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), String> {
     let parent = entry.get("parent").and_then(Value::as_object);
     let trimmed = parent
@@ -290,6 +310,7 @@ fn parent_show(entry: &Map<String, Value>) -> Result<(u64, Option<String>), Stri
         .map(str::to_owned);
     Ok((show_id, title))
 }
+
 pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAddition, String> {
     let invalid = "Invalid custom item addition.";
     let watchlist_id = entry.get("watchlistId").and_then(Value::as_i64).filter(|id| *id > 0).ok_or(invalid)?;
@@ -328,7 +349,9 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
     };
     Ok(CustomItemAddition { watchlist_id, title, kind, release_date: release_date.or(year), draft_id: None, insertion })
 }
+
 type Cache<K, V> = Mutex<HashMap<K, V>>;
+
 fn wrap_providers_for_batch(providers: &Providers) -> Providers {
     Providers {
         tmdb: Arc::new(BatchTmdb {
@@ -347,9 +370,12 @@ fn wrap_providers_for_batch(providers: &Providers) -> Providers {
         }),
     }
 }
+
 async fn cached<K: Eq + Hash, V: Clone, E, F: Future<Output = Result<V, E>>>(
     cache: &Cache<K, V>,
+
     key: K,
+
     fetch: impl FnOnce() -> F,
 ) -> Result<V, E> {
     if let Some(hit) = cache.lock().await.get(&key).cloned() {
@@ -359,12 +385,14 @@ async fn cached<K: Eq + Hash, V: Clone, E, F: Future<Output = Result<V, E>>>(
     cache.lock().await.insert(key, value.clone());
     Ok(value)
 }
+
 struct BatchTmdb {
     inner: Arc<dyn TmdbCatalog>,
     movies: Cache<u64, TmdbMovie>,
     shows: Cache<u64, TmdbShow>,
     seasons: Cache<(u64, i64), Vec<TmdbEpisode>>,
 }
+
 impl TmdbCatalog for BatchTmdb {
     fn search<'a>(
         &'a self,
@@ -374,32 +402,40 @@ impl TmdbCatalog for BatchTmdb {
     ) -> BoxFuture<'a, Result<TmdbSearchPage, TmdbFailure>> {
         self.inner.search(kind, query, page)
     }
+
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>> {
         Box::pin(cached(&self.movies, id, move || self.inner.movie(id)))
     }
+
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>> {
         Box::pin(cached(&self.shows, id, move || self.inner.show(id)))
     }
+
     fn season<'a>(&'a self, id: u64, season: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
         Box::pin(cached(&self.seasons, (id, season), move || self.inner.season(id, season)))
     }
 }
+
 struct BatchComicvine {
     inner: Arc<dyn ComicvineCatalog>,
     volumes: Cache<String, ComicvineVolume>,
     issues: Cache<String, Vec<ComicIssue>>,
     single_issues: Cache<String, ComicvineIssueDetail>,
 }
+
 impl ComicvineCatalog for BatchComicvine {
     fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>> {
         self.inner.search(query, page)
     }
+
     fn volume<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
         Box::pin(cached(&self.volumes, id.to_owned(), || self.inner.volume(id)))
     }
+
     fn issues<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
         Box::pin(cached(&self.issues, id.to_owned(), || self.inner.issues(id)))
     }
+
     fn issue<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
         Box::pin(cached(&self.single_issues, id.to_owned(), || self.inner.issue(id)))
     }

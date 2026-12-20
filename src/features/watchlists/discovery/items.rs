@@ -4,6 +4,7 @@ use crate::features::watchlists::snapshot::{hydrate, order_token_from_ids};
 use crate::features::watchlists::{ItemOrderMode, MediaType, WatchlistItem, WatchlistSummary, Watchlists, storage};
 use sea_orm::{Condition, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 use std::collections::BTreeMap;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GetDiscoveryRequest {
     pub watchlist_id: Option<i64>,
@@ -11,6 +12,7 @@ pub struct GetDiscoveryRequest {
     pub cursor: Option<String>,
     pub result_view: Option<String>,
 }
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FindDiscoveryRequest {
     pub watchlist_id: Option<i64>,
@@ -23,35 +25,42 @@ pub struct FindDiscoveryRequest {
     pub cursor: Option<String>,
     pub result_view: Option<String>,
 }
+
 pub enum ItemQuery {
     Get(GetQuery),
     Find(FindQuery),
 }
+
 pub struct GetQuery {
     pub watchlist_id: i64,
     view: ResultView,
     page: Page,
 }
+
 pub enum FindQuery {
     Exact { selector: ExactSelector, watchlist_id: i64, view: ResultView },
     Text { query: String, watchlist_id: i64, view: ResultView, page: Page },
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExactSelector {
     Id(i64),
     Provider(ProviderIdentity),
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderIdentity {
     pub provider: String,
     pub provider_id: String,
     pub media_type: MediaType,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultView {
     Items,
     Titles,
 }
+
 impl ResultView {
     fn parse(value: Option<&str>) -> Result<Self, DiscoveryError> {
         match value.unwrap_or("items") {
@@ -61,6 +70,7 @@ impl ResultView {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemPage {
     Get {
@@ -74,23 +84,27 @@ pub enum ItemPage {
         next_cursor: Option<String>,
     },
 }
+
 impl ItemPage {
     pub fn results(&self) -> &ItemResults {
         match self {
             Self::Get { results, .. } | Self::Find { results, .. } => results,
         }
     }
+
     pub fn next_cursor(&self) -> Option<&String> {
         match self {
             Self::Get { next_cursor, .. } | Self::Find { next_cursor, .. } => next_cursor.as_ref(),
         }
     }
+
     pub fn watchlist(&self) -> Option<&WatchlistSummary> {
         match self {
             Self::Get { watchlist, .. } => Some(watchlist.as_ref()),
             Self::Find { .. } => None,
         }
     }
+
     pub fn order_token(&self) -> Option<&String> {
         match self {
             Self::Get { order_token, .. } => order_token.as_ref(),
@@ -98,11 +112,13 @@ impl ItemPage {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemResults {
     Items(Vec<WatchlistItem>),
     Titles(Vec<GroupedTitle>),
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupedTitle {
     pub source: String,
@@ -111,6 +127,7 @@ pub struct GroupedTitle {
     pub title: String,
     pub matching_item_count: usize,
 }
+
 impl ItemQuery {
     pub fn validate_get(request: GetDiscoveryRequest) -> Result<Self, DiscoveryError> {
         Ok(Self::Get(GetQuery {
@@ -120,6 +137,7 @@ impl ItemQuery {
             page: Page::new(request.page_size, request.cursor)?,
         }))
     }
+
     pub fn validate_find(request: FindDiscoveryRequest) -> Result<Self, DiscoveryError> {
         let view = ResultView::parse(request.result_view.as_deref())?;
         let media_type = request
@@ -155,9 +173,11 @@ impl ItemQuery {
         Ok(Self::Find(find))
     }
 }
+
 pub(crate) fn media_type_strings() -> [&'static str; 7] {
     MediaType::all_as_str()
 }
+
 impl Watchlists {
     pub async fn get_page(&self, request: GetDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
         let ItemQuery::Get(query) = ItemQuery::validate_get(request)? else {
@@ -204,6 +224,7 @@ impl Watchlists {
         let next_cursor = has_more.then(|| encode(&binding, offset.saturating_add(query.page.size()))).transpose()?;
         Ok(ItemPage::Get { watchlist: Box::new(watchlist), results, next_cursor, order_token })
     }
+
     pub async fn find_page(&self, request: FindDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
         let ItemQuery::Find(query) = ItemQuery::validate_find(request)? else {
             return Err(invalid("Invalid discovery operation."));
@@ -246,6 +267,7 @@ impl Watchlists {
         }
     }
 }
+
 fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
     let mut grouped = BTreeMap::<(&str, &str, &str, &str), (MediaType, usize)>::new();
     for item in items {
@@ -264,13 +286,20 @@ fn grouped_titles(items: &[WatchlistItem]) -> Vec<GroupedTitle> {
         })
         .collect()
 }
+
 async fn load_results_page<C: ConnectionTrait>(
     database: &C,
+
     watchlist_id: i64,
+
     mode: ItemOrderMode,
+
     normalized_query: &str,
+
     view: ResultView,
+
     offset: usize,
+
     page_size: usize,
 ) -> Result<(ItemResults, bool), DiscoveryError> {
     let page_vec = |len: usize, truncate: &mut dyn FnMut(usize)| {
@@ -296,9 +325,12 @@ async fn load_results_page<C: ConnectionTrait>(
         }
     }
 }
+
 async fn exact_items<C: ConnectionTrait>(
     database: &C,
+
     watchlist_id: i64,
+
     selector: &ExactSelector,
 ) -> Result<Vec<WatchlistItem>, DbErr> {
     match selector {
@@ -324,11 +356,16 @@ async fn exact_items<C: ConnectionTrait>(
         }
     }
 }
+
 async fn grouped_titles_page<C: ConnectionTrait>(
     database: &C,
+
     watchlist_id: i64,
+
     normalized_query: &str,
+
     offset: usize,
+
     limit: usize,
 ) -> Result<Vec<GroupedTitle>, DbErr> {
     use watchlist_items::Column;
@@ -370,10 +407,12 @@ async fn grouped_titles_page<C: ConnectionTrait>(
         })
         .collect()
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::watchlists::test_item;
+
     #[test]
     fn grouped_titles_sort_media_types_by_stored_spelling() {
         let make = |media_type| WatchlistItem {

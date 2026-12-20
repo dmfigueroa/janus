@@ -3,10 +3,13 @@ use super::format::{MAX_WATCHLIST_DESCRIPTION_CHARS, MAX_WATCHLIST_NAME_CHARS};
 pub use super::write::{NewWatchlist, WatchlistChanges};
 use super::{ItemOrderMode, WatchlistRecord};
 use serde::Deserialize;
+
 const NAME_REQUIRED: &str = "Name is required";
 const NAME_TOO_LONG: &str = "Name must be 120 characters or fewer";
 const DESCRIPTION_TOO_LONG: &str = "Description must be 2,000 characters or fewer";
+
 crate::http::str_enum!(pub enum WatchlistDialogMode { Create => "create", Edit => "edit" });
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistForm {
     pub mode: WatchlistDialogMode,
@@ -20,6 +23,7 @@ pub struct WatchlistForm {
     pub item_order_mode: String,
     pub failure: Option<DialogFailure>,
 }
+
 impl WatchlistForm {
     pub fn create() -> Self {
         Self {
@@ -35,6 +39,7 @@ impl WatchlistForm {
             failure: None,
         }
     }
+
     pub fn edit(record: &WatchlistRecord) -> Self {
         Self {
             name: record.name.clone(),
@@ -44,6 +49,7 @@ impl WatchlistForm {
             ..Self::missing(record.id)
         }
     }
+
     pub fn missing(id: i64) -> Self {
         Self {
             watchlist_id: Some(id),
@@ -56,24 +62,30 @@ impl WatchlistForm {
             ..Self::create()
         }
     }
+
     pub fn name_invalid(&self) -> bool {
         matches!(self.failure, Some(DialogFailure::Validation(NAME_REQUIRED | NAME_TOO_LONG)))
     }
+
     pub fn error_message(&self) -> Option<&'static str> {
         self.failure.map(|f| f.message(self.mode == WatchlistDialogMode::Create))
     }
+
     pub fn release_selected(&self) -> bool {
         self.item_order_mode == "release"
     }
+
     pub fn custom_selected(&self) -> bool {
         self.item_order_mode == "custom"
     }
 }
+
 #[derive(Clone, Copy)]
 pub enum DialogTarget<'a> {
     Create,
     Edit(&'a WatchlistRecord),
 }
+
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WatchlistDialogInput {
@@ -81,12 +93,14 @@ pub struct WatchlistDialogInput {
     pub description: FieldPatch<String>,
     pub item_order_mode: FieldPatch<String>,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogFailure {
     Validation(&'static str),
     NotFound,
     Internal,
 }
+
 impl DialogFailure {
     pub fn code(self) -> &'static str {
         match self {
@@ -95,6 +109,7 @@ impl DialogFailure {
             Self::Internal => "internal_error",
         }
     }
+
     fn message(self, create: bool) -> &'static str {
         match self {
             Self::Validation(message) => message,
@@ -104,15 +119,18 @@ impl DialogFailure {
         }
     }
 }
+
 pub struct DialogRejection {
     pub failure: DialogFailure,
     pub form: Box<WatchlistForm>,
 }
+
 impl DialogRejection {
     pub fn missing(watchlist_id: i64) -> Self {
         Self { failure: DialogFailure::NotFound, form: Box::new(WatchlistForm::missing(watchlist_id)) }
     }
 }
+
 fn parse_name(field: &FieldPatch<String>, required: bool) -> Result<Option<String>, DialogFailure> {
     match field {
         FieldPatch::Keep if !required => Ok(None),
@@ -120,6 +138,7 @@ fn parse_name(field: &FieldPatch<String>, required: bool) -> Result<Option<Strin
         _ => Err(DialogFailure::Validation(NAME_REQUIRED)),
     }
 }
+
 pub fn submit_create(input: &WatchlistDialogInput) -> Result<NewWatchlist, DialogRejection> {
     (|| -> Result<NewWatchlist, DialogFailure> {
         let name = parse_name(&input.name, true)?.ok_or(DialogFailure::Validation(NAME_REQUIRED))?;
@@ -136,8 +155,10 @@ pub fn submit_create(input: &WatchlistDialogInput) -> Result<NewWatchlist, Dialo
     })()
     .map_err(|failure| rejected(DialogTarget::Create, input, failure))
 }
+
 pub fn submit_edit(
     record: &WatchlistRecord,
+
     input: &WatchlistDialogInput,
 ) -> Result<WatchlistChanges, DialogRejection> {
     (|| -> Result<WatchlistChanges, DialogFailure> {
@@ -156,6 +177,7 @@ pub fn submit_edit(
     })()
     .map_err(|failure| rejected(DialogTarget::Edit(record), input, failure))
 }
+
 pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure: DialogFailure) -> DialogRejection {
     let mut form = match target {
         DialogTarget::Create => WatchlistForm::create(),
@@ -167,6 +189,7 @@ pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure:
     form.failure = Some(failure);
     DialogRejection { failure, form: Box::new(form) }
 }
+
 fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
     let (limit, msg, check) = if is_name {
         (MAX_WATCHLIST_NAME_CHARS, NAME_TOO_LONG, value.trim())
@@ -178,6 +201,7 @@ fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
     }
     Ok(value.to_owned())
 }
+
 fn parse_mode(value: Option<&str>) -> Result<Option<ItemOrderMode>, DialogFailure> {
     value.map(|m| ItemOrderMode::parse(m).ok_or(DialogFailure::Validation("Invalid order mode."))).transpose()
 }

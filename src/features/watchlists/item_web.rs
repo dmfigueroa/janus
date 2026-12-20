@@ -13,9 +13,11 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
 const ITEM_NOT_FOUND_MESSAGE: &str = "Watchlist item not found.";
 const PARENT_UNAVAILABLE_MESSAGE: &str = "Parent removal is unavailable for this item.";
 const NOT_FOUND_TRIGGER: &str = r##"{"dialog-close":"#item-remove-dialog","watchlist-item-removed":{}}"##;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MoveFields {
@@ -23,17 +25,20 @@ pub(crate) struct MoveFields {
     position: Option<String>,
     reference_item_id: Option<i64>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct MoveQuery {
     q: String,
     destination_watchlist_id: Option<i64>,
 }
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoveParentFields {
     parent_id: Option<String>,
 }
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Destination {
@@ -42,17 +47,23 @@ struct Destination {
     total_items: i64,
     custom: bool,
 }
+
 impl Destination {
     fn total_items_label(&self) -> String {
         format_count(self.total_items)
     }
+
     fn is_selected(&self, selected_id: &Option<i64>) -> bool {
         *selected_id == Some(self.id)
     }
 }
+
 tpl!(MoveOptions<'a>, "item-move-options.html", query: &'a str, selected_id: Option<i64>, destinations: &'a [Destination]);
+
 tpl!(MoveError<'a>, "item-move-error.html", message: &'a str);
+
 tpl!(ItemRemoveFormFragment<'a>, "item-remove-form.html", form: &'a ItemRemoveForm);
+
 #[derive(Template, Serialize)]
 #[template(path = "item-move-form.html")]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +80,7 @@ struct MoveForm {
     #[serde(skip)]
     selected_id: Option<i64>,
 }
+
 pub(super) const fn parent_label(media_type: MediaType) -> &'static str {
     match media_type {
         MediaType::Episode => "Move show",
@@ -76,11 +88,16 @@ pub(super) const fn parent_label(media_type: MediaType) -> &'static str {
         _ => "Move group",
     }
 }
+
 pub(crate) async fn move_form<const PARENT: bool>(
     State(lists): State<Watchlists>,
+
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
+
     Query(query): Query<MoveQuery>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
 ) -> Response {
     let item = match lists.item(watchlist_id, item_id).await {
@@ -147,11 +164,16 @@ pub(crate) async fn move_form<const PARENT: bool>(
         },
     )
 }
+
 pub(crate) async fn move_submit<const PARENT: bool>(
     State(lists): State<Watchlists>,
+
     Path((watchlist_id, item_id)): Path<(i64, i64)>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     FormOrJson(fields): FormOrJson<MoveFields>,
 ) -> Response {
     let position = match fields.position.as_deref().map(InsertionPosition::parse) {
@@ -206,11 +228,13 @@ pub(crate) async fn move_submit<const PARENT: bool>(
     };
     vary_response(format, response)
 }
+
 fn render_move(format: ResponseFormat, status: StatusCode, template: impl Template) -> Response {
     template
         .render()
         .map_or_else(|failure| move_internal(format, &failure), |markup| (status, Html(markup)).into_response())
 }
+
 fn move_internal(format: ResponseFormat, failure: &impl std::fmt::Display) -> Response {
     eprintln!("Watchlist move request failed: {failure}");
     move_error(
@@ -220,6 +244,7 @@ fn move_internal(format: ResponseFormat, failure: &impl std::fmt::Display) -> Re
         "Unable to move watchlist items. Please try again.",
     )
 }
+
 fn move_error(format: ResponseFormat, status: StatusCode, code: &str, message: &str) -> Response {
     vary_response(
         format,
@@ -231,12 +256,18 @@ fn move_error(format: ResponseFormat, status: StatusCode, code: &str, message: &
         },
     )
 }
+
 fn remove_error(
     client: WebClient,
+
     status: StatusCode,
+
     code: &'static str,
+
     message: &'static str,
+
     watchlist_id: i64,
+
     target: (Option<i64>, Option<&str>),
 ) -> Response {
     let mut body = json!({ "success": false, "code": code, "message": message, "watchlistId": watchlist_id });
@@ -256,20 +287,30 @@ fn remove_error(
         (status == StatusCode::NOT_FOUND).then_some(NOT_FOUND_TRIGGER),
     )
 }
+
 fn item_error(
     client: WebClient,
+
     status: StatusCode,
+
     code: &'static str,
+
     message: &'static str,
+
     ids: (i64, i64),
 ) -> Response {
     remove_error(client, status, code, message, ids.0, (Some(ids.1), None))
 }
+
 fn removed_response(
     client: WebClient,
+
     (watchlist_id, item_id): (i64, i64),
+
     parent_id: Option<&str>,
+
     removed_count: u64,
+
     message: &str,
 ) -> Response {
     if client.htmx {
@@ -293,10 +334,14 @@ fn removed_response(
     }
     json_response(StatusCode::OK, body)
 }
+
 async fn load_item(
     lists: &Watchlists,
+
     ids: (i64, i64),
+
     client: WebClient,
+
     error_message: &'static str,
 ) -> Result<WatchlistItem, Response> {
     lists
@@ -308,10 +353,14 @@ async fn load_item(
         })?
         .ok_or_else(|| item_error(client, StatusCode::NOT_FOUND, "not_found", ITEM_NOT_FOUND_MESSAGE, ids))
 }
+
 pub async fn remove_form<const PARENT: bool>(
     State(lists): State<Watchlists>,
+
     Path(ids): Path<(i64, i64)>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
 ) -> Result<Response, Response> {
     let client = WebClient::from(&headers, format);
@@ -354,11 +403,16 @@ pub async fn remove_form<const PARENT: bool>(
     };
     Ok(render_template(StatusCode::OK, ItemRemoveFormFragment { form: &form }, "Unable to load removal dialog."))
 }
+
 pub async fn remove_submit<const PARENT: bool>(
     State(lists): State<Watchlists>,
+
     Path(ids): Path<(i64, i64)>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     request: Request,
 ) -> Result<Response, Response> {
     let client = WebClient::from(&headers, format);

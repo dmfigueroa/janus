@@ -1,12 +1,15 @@
 //! External provider adapters. Feature operations depend on these traits.
+
 pub mod comicvine;
 pub mod provider;
 pub mod tmdb;
+
 pub use comicvine::ComicvineCatalog;
 pub use google_books::GoogleBooksCatalog;
 pub use rawg::RawgCatalog;
 use std::sync::Arc;
 pub use tmdb::TmdbCatalog;
+
 #[derive(Clone)]
 pub struct Providers {
     pub tmdb: Arc<dyn TmdbCatalog>,
@@ -14,6 +17,7 @@ pub struct Providers {
     pub google_books: Arc<dyn GoogleBooksCatalog>,
     pub comicvine: Arc<dyn ComicvineCatalog>,
 }
+
 impl Providers {
     pub fn from_env() -> Self {
         Self {
@@ -23,14 +27,19 @@ impl Providers {
             comicvine: Arc::new(comicvine::ComicvineClient::from_env()),
         }
     }
+
     pub fn new(
         tmdb: Arc<dyn TmdbCatalog>,
+
         rawg: Arc<dyn RawgCatalog>,
+
         google_books: Arc<dyn GoogleBooksCatalog>,
+
         comicvine: Arc<dyn ComicvineCatalog>,
     ) -> Self {
         Self { tmdb, rawg, google_books, comicvine }
     }
+
     pub fn tmdb_only(tmdb: Arc<dyn TmdbCatalog>) -> Self {
         Self {
             tmdb,
@@ -43,20 +52,24 @@ impl Providers {
         }
     }
 }
+
 pub mod rawg {
     use crate::integrations::provider::{
         ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, scale_rating,
         validate_positive_decimal, year_of,
     };
     use serde::Deserialize;
+
     pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
     pub const GAME_ID_DECIMAL_MESSAGE: &str = "Provider ID must be a positive decimal integer.";
     pub const GAME_ID_SAFE_MESSAGE: &str = "Provider ID must be a safe integer.";
+
     #[derive(Clone, Debug, PartialEq)]
     pub struct RawgSearchPage {
         pub hits: Vec<RawgGame>,
         pub total_results: u32,
     }
+
     #[derive(Clone, Debug, PartialEq)]
     pub struct RawgGame {
         pub id: String,
@@ -67,11 +80,15 @@ pub mod rawg {
         pub rating: Option<f64>,
         pub overview: Option<String>,
     }
+
     pub trait RawgCatalog: Send + Sync {
         fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>>;
+
         fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>>;
     }
+
     define_provider_client!(RawgClient, RawgFailure, LiveTransport::query("key"), ApiKey::Environment("RAWG_API_KEY"));
+
     impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
         fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>> {
             Box::pin(async move {
@@ -86,6 +103,7 @@ pub mod rawg {
                 })
             })
         }
+
         fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>> {
             Box::pin(async move {
                 let id = validate_id(id).map_err(|_| RawgFailure::Unavailable)?;
@@ -93,15 +111,18 @@ pub mod rawg {
             })
         }
     }
+
     pub fn validate_id(value: &str) -> Result<&str, &'static str> {
         validate_positive_decimal(value, PROVIDER_ID_REQUIRED, GAME_ID_DECIMAL_MESSAGE, GAME_ID_SAFE_MESSAGE)
     }
+
     #[derive(Deserialize)]
     struct SearchBody {
         #[serde(default)]
         results: Vec<GameBody>,
         count: Option<u32>,
     }
+
     #[derive(Deserialize)]
     struct GameBody {
         id: i64,
@@ -110,6 +131,7 @@ pub mod rawg {
         released: Option<String>,
         rating: Option<f64>,
     }
+
     impl From<GameBody> for RawgGame {
         fn from(game: GameBody) -> Self {
             let release_date = blank(game.released);
@@ -125,19 +147,23 @@ pub mod rawg {
         }
     }
 }
+
 pub mod google_books {
     use crate::integrations::provider::{
         ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, scale_rating, year_of,
     };
     use serde::Deserialize;
+
     pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
     pub const BOOK_ID_MESSAGE: &str = "Provider ID must be a Google Books volume id.";
     const PAGE_SIZE: u32 = 20;
+
     #[derive(Clone, Debug, PartialEq)]
     pub struct GoogleBooksSearchPage {
         pub hits: Vec<Book>,
         pub total_results: u32,
     }
+
     #[derive(Clone, Debug, PartialEq)]
     pub struct Book {
         pub id: String,
@@ -149,20 +175,24 @@ pub mod google_books {
         pub overview: Option<String>,
         pub authors: Option<Vec<String>>,
     }
+
     pub trait GoogleBooksCatalog: Send + Sync {
         fn search<'a>(
             &'a self,
             query: &'a str,
             page: u32,
         ) -> BoxFuture<'a, Result<GoogleBooksSearchPage, GoogleBooksFailure>>;
+
         fn book<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Book, GoogleBooksFailure>>;
     }
+
     define_provider_client!(
         GoogleBooksClient,
         GoogleBooksFailure,
         LiveTransport::query("key"),
         ApiKey::Environment("GOOGLE_BOOKS_API_KEY")
     );
+
     impl<T: JsonTransport> GoogleBooksCatalog for GoogleBooksClient<T> {
         fn search<'a>(
             &'a self,
@@ -182,6 +212,7 @@ pub mod google_books {
                 })
             })
         }
+
         fn book<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Book, GoogleBooksFailure>> {
             Box::pin(async move {
                 let id = validate_id(id).map_err(|_| GoogleBooksFailure::Unavailable)?;
@@ -192,6 +223,7 @@ pub mod google_books {
             })
         }
     }
+
     pub fn validate_id(value: &str) -> Result<&str, &'static str> {
         let value = value.trim();
         if value.is_empty() {
@@ -203,6 +235,7 @@ pub mod google_books {
             Err(BOOK_ID_MESSAGE)
         }
     }
+
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct SearchBody {
@@ -210,12 +243,14 @@ pub mod google_books {
         items: Vec<ItemBody>,
         total_items: Option<u32>,
     }
+
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct ItemBody {
         id: String,
         volume_info: VolumeInfoBody,
     }
+
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct VolumeInfoBody {
@@ -226,10 +261,12 @@ pub mod google_books {
         average_rating: Option<f64>,
         description: Option<String>,
     }
+
     #[derive(Deserialize)]
     struct ImageLinksBody {
         thumbnail: Option<String>,
     }
+
     impl From<ItemBody> for Book {
         fn from(item: ItemBody) -> Self {
             let info = item.volume_info;

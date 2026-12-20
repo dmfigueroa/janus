@@ -1,4 +1,5 @@
 import { createPageController } from "@janus/page-events";
+
 const menuReturnTargets = new WeakMap();
 let expandedWatchedIds = null;
 let savedBrowse = null;
@@ -8,17 +9,21 @@ const showRequestFailure = (message) => {
   banner.textContent = message;
   banner.removeAttribute("hidden");
 };
+
 const header = (xhr, name) => (typeof xhr?.getResponseHeader === "function" ? xhr.getResponseHeader(name) || "" : "");
+
 function guardNonHtmlErrorSwap({ detail }) {
   if (!detail?.isError || !detail.xhr || header(detail.xhr, "content-type").includes("text/html")) return;
   detail.shouldSwap = false;
   showRequestFailure(header(detail.xhr, "x-janus-message") || "Request failed. Please try again.");
 }
+
 // HTMX drains one queued callback after htmx:afterRequest; a detached trigger stops the queue early.
 function continueDetachedListQueue() {
   const state = document.getElementById("list-requests")?.["htmx-internal-data"];
   while (state?.queuedRequests?.length && !state.xhr) state.queuedRequests.shift()();
 }
+
 function handleBrokenImage({ target }) {
   if (!(target instanceof HTMLImageElement)) return;
   const wrap = target.closest(".cover-episode, [data-poster-preview-wrap]");
@@ -28,11 +33,13 @@ function handleBrokenImage({ target }) {
   target.closest("article.has-poster")?.classList.remove("has-poster");
   target.closest(".poster-frame, .card-cover, .item-move-preview")?.classList.add("is-broken-image");
 }
+
 const triggeredDialog = ({ detail }) => {
   const selector = detail?.value ?? detail;
   const dialog = typeof selector === "string" ? document.querySelector(selector) : null;
   return dialog instanceof HTMLDialogElement ? dialog : null;
 };
+
 function handleDialogClose({ target }) {
   if (!(target instanceof HTMLDialogElement)) return;
   if (target.hasAttribute("data-reset-on-close")) {
@@ -47,6 +54,7 @@ function handleDialogClose({ target }) {
   menuReturnTargets.delete(target);
   if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
 }
+
 async function copyText(button) {
   const status = document.querySelector(button.dataset.copyStatus || "");
   try {
@@ -59,6 +67,7 @@ async function copyText(button) {
     button.classList.remove("is-copied");
   }
 }
+
 function trackMenuReturn(opener) {
   const dialog = document.getElementById(opener.getAttribute("commandfor") || "");
   const trigger = opener
@@ -66,6 +75,7 @@ function trackMenuReturn(opener) {
     ?.querySelector("[data-item-actions-trigger], [data-watchlist-actions-trigger]");
   if (dialog instanceof HTMLDialogElement && trigger instanceof HTMLElement) menuReturnTargets.set(dialog, trigger);
 }
+
 function handleDocumentClick({ target }) {
   if (!(target instanceof Element)) return;
   const opener = target.closest('button[command="show-modal"][commandfor]');
@@ -84,10 +94,12 @@ function handleDocumentClick({ target }) {
     run.querySelector(":scope > summary")?.focus?.();
   }
 }
+
 const watchedRunItemIds = (group) => {
   const ids = [...group.querySelectorAll("article")].map((row) => row.dataset.itemId);
   return ids.length ? ids : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
 };
+
 function captureBeforeSwap({ detail }) {
   const target = detail?.target;
   if (!(target instanceof Element)) return;
@@ -103,6 +115,7 @@ function captureBeforeSwap({ detail }) {
           };
   }
 }
+
 function restoreAfterSwap({ detail, target }) {
   if (target.id === "queue-focus" && detail.requestConfig?.elt?.matches(".queue-pick")) {
     target.querySelector("dialog")?.showModal();
@@ -112,6 +125,7 @@ function restoreAfterSwap({ detail, target }) {
   const focusTarget = dialog?.querySelector('[aria-invalid="true"], [autofocus]');
   if (focusTarget instanceof HTMLElement) focusTarget.focus();
 }
+
 function restoreAfterSettle({ detail }) {
   if (savedBrowse) {
     const { scrollY, open } = savedBrowse;
@@ -129,8 +143,10 @@ function restoreAfterSettle({ detail }) {
     if (watchedRunItemIds(group).some((id) => ids.includes(id))) group.open = true;
   });
 }
+
 class LineupPicker extends HTMLElement {
   #events;
+
   connectedCallback() {
     this.#events = new AbortController();
     const field = this.querySelector("input");
@@ -145,22 +161,30 @@ class LineupPicker extends HTMLElement {
     field.addEventListener("input", filter, { signal: this.#events.signal });
     filter();
   }
+
   disconnectedCallback() {
     this.#events.abort();
   }
 }
+
 customElements.define("lineup-picker", LineupPicker);
 const { signal } = createPageController();
+
 document.addEventListener("error", handleBrokenImage, { capture: true, signal });
+
 document.addEventListener("click", handleDocumentClick, { signal });
+
 document.addEventListener(
   "cancel",
   (event) =>
     event.target instanceof HTMLDialogElement && event.target.querySelector(".htmx-request") && event.preventDefault(),
   { capture: true, signal },
 );
+
 document.addEventListener("close", handleDialogClose, { capture: true, signal });
+
 document.addEventListener("dialog-close", (event) => triggeredDialog(event)?.close(), { signal });
+
 document.addEventListener(
   "dialog-open",
   (event) => {
@@ -169,14 +193,21 @@ document.addEventListener(
   },
   { signal },
 );
+
 document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
+
 document.addEventListener("htmx:beforeSwap", captureBeforeSwap, { signal });
+
 document.addEventListener("htmx:afterSwap", restoreAfterSwap, { signal });
+
 document.addEventListener("htmx:afterSettle", restoreAfterSettle, { signal });
+
 document.addEventListener("htmx:sendError", () => showRequestFailure("Request failed. Please try again."), { signal });
+
 document.addEventListener(
   "htmx:afterRequest",
   ({ detail }) => detail?.successful && document.getElementById("request-error")?.setAttribute("hidden", ""),
   { signal },
 );
+
 document.addEventListener("htmx:afterRequest", () => queueMicrotask(continueDetachedListQueue), { signal });

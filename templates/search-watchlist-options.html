@@ -1,1 +1,9 @@
-<div id="{{ options_id }}" class="ui-b ui-rc ui-bg-surf ui-stack ui-scroll search-watchlist-options" role="radiogroup" aria-labelledby="{{ label_id }}">{% if watchlists.is_empty() %}<p class="ui-p23 ui-sm ui-muted search-watchlist-empty">No watchlists match.</p>{% else %} {% for list in watchlists %}<label class="ui-p23 ui-ptr ui-none ui-hm ui-row ui-sm search-watchlist-option"><input type="radio" name="watchlistId" value="{{ list.id }}" data-order="{% if list.custom %}custom{% else %}release{% endif %}" {% if list.is_anticipated(anticipated_id) %}data-anticipated{% endif %} required {% if list.is_selected(selected_id) %}checked{% endif %} /><span>{{ list.name }}</span></label>{% endfor %} {% endif %}</div>
+<div id="{{ options_id }}" class="ui-b ui-rc ui-bg-surf ui-stack ui-scroll search-watchlist-options" role="radiogroup" aria-labelledby="{{ label_id }}">
+  {% if watchlists.is_empty() %}
+    <p class="ui-p23 ui-sm ui-muted search-watchlist-empty">No watchlists match.</p>
+  {% else %}
+    {% for list in watchlists %}
+      <label class="ui-p23 ui-ptr ui-none ui-hm ui-row ui-sm search-watchlist-option"><input type="radio" name="watchlistId" value="{{ list.id }}" data-order="{% if list.custom %}custom{% else %}release{% endif %}" {% if list.is_anticipated(anticipated_id) %}data-anticipated{% endif %} required {% if list.is_selected(selected_id) %}checked{% endif %} /><span>{{ list.name }}</span></label>
+    {% endfor %}
+  {% endif %}
+</div>

@@ -16,29 +16,38 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
+
 pub(super) const GENERIC_SAVE_ERROR: &str = "Could not save lineup changes. Please try again.";
+
 pub(crate) struct WebFailure(StatusCode, &'static str);
+
 impl WebFailure {
     pub(super) const fn not_found() -> Self {
         Self(StatusCode::NOT_FOUND, "Lineup not found")
     }
+
     pub(super) fn internal(context: &str, error: impl std::fmt::Display, message: &'static str) -> Self {
         eprintln!("{context}: {error}");
         Self(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
 }
+
 impl IntoResponse for WebFailure {
     fn into_response(self) -> Response {
         (self.0, self.1).into_response()
     }
 }
+
 pub(super) fn render_html<T: Template>(
     template: &T,
+
     context: &str,
+
     msg: &'static str,
 ) -> Result<Html<String>, WebFailure> {
     template.render().map(Html).map_err(|error| WebFailure::internal(context, error, msg))
 }
+
 pub(super) fn render_htmx_fragment<T: Template>(template: &T, status: StatusCode, context: &str) -> Response {
     template.render().map_or_else(
         |error| {
@@ -48,6 +57,7 @@ pub(super) fn render_htmx_fragment<T: Template>(template: &T, status: StatusCode
         |html| with_api_vary((status, Html(html)).into_response()),
     )
 }
+
 fn rejection_status(code: LineupRejectionCode) -> StatusCode {
     match code {
         LineupRejectionCode::ValidationError => StatusCode::BAD_REQUEST,
@@ -55,6 +65,7 @@ fn rejection_status(code: LineupRejectionCode) -> StatusCode {
         LineupRejectionCode::Forbidden => StatusCode::FORBIDDEN,
     }
 }
+
 pub(super) fn rejection_json_response(rejection: &LineupRejection) -> Response {
     let mut body = json!({"success": false, "code": rejection.code, "message": rejection.message});
     if let Some(field) = rejection.field {
@@ -62,6 +73,7 @@ pub(super) fn rejection_json_response(rejection: &LineupRejection) -> Response {
     }
     json_response(rejection_status(rejection.code), body)
 }
+
 fn respond_error(client: WebClient, status: StatusCode, code: &str, message: &str) -> Response {
     if client.htmx {
         htmx_error_response(status, message)
@@ -71,6 +83,7 @@ fn respond_error(client: WebClient, status: StatusCode, code: &str, message: &st
         with_api_vary((status, message.to_owned()).into_response())
     }
 }
+
 fn rejection_response(client: WebClient, rejection: LineupRejection) -> Response {
     if client.is_json() {
         rejection_json_response(&rejection)
@@ -78,6 +91,7 @@ fn rejection_response(client: WebClient, rejection: LineupRejection) -> Response
         respond_error(client, rejection_status(rejection.code), "", &rejection.message)
     }
 }
+
 pub(super) fn failure_response(client: WebClient, status: StatusCode, message: &str) -> Response {
     respond_error(
         client,
@@ -86,34 +100,49 @@ pub(super) fn failure_response(client: WebClient, status: StatusCode, message: &
         message,
     )
 }
+
 pub(super) fn not_found_rejection(client: WebClient) -> Response {
     rejection_response(
         client,
         LineupRejection { code: LineupRejectionCode::NotFound, field: None, message: "Lineup not found.".into() },
     )
 }
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct WatchNowQuery {
     lineup: Option<String>,
 }
+
 #[derive(Deserialize)]
 pub(crate) struct MoveLineupFields {
     reference: String,
     direction: LineupMoveDirection,
 }
+
 tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav);
+
 tpl!(WatchNowFragment<'a>, "watch-now-list.html", view: &'a WatchNowView);
+
 tpl!(CustomLineupPage<'a>, "lineup-detail.html", view: &'a CustomLineupView, nav: PrimaryNav);
+
 tpl!(CustomLineupShell<'a>, "lineup-detail-shell.html", view: &'a CustomLineupView);
+
 tpl!(CustomLineupFragment<'a>, "lineup-detail-list.html", view: &'a CustomLineupView);
+
 tpl!(LineupDeleteFormFragment<'a>, "lineup-delete-form.html", form: &'a LineupDeleteView);
+
 tpl!(ManageLineupsPage<'a>, "rotations.html", view: &'a ManageLineupsView, nav: PrimaryNav);
+
 tpl!(ManageLineupsFragment<'a>, "rotations-list.html", view: &'a ManageLineupsView);
+
 tpl!(ReorderLineupsFragment<'a>, "rotations-reorder-response.html", view: &'a ManageLineupsView, status_message: Option<String>, reorder_error: Option<&'a str>);
+
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
+
     Query(query): Query<WatchNowQuery>,
+
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
     let selected = query.lineup.or_else(|| {
@@ -132,9 +161,12 @@ pub(crate) async fn watch_now_page(
     };
     Ok(with_api_vary(html.into_response()))
 }
+
 pub(crate) async fn custom_lineup_page(
     State(lists): State<Watchlists>,
+
     Path(raw_id): Path<String>,
+
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
     let msg = "Unable to load lineup. Please try again.";
@@ -151,8 +183,10 @@ pub(crate) async fn custom_lineup_page(
     };
     Ok(with_api_vary(html.into_response()))
 }
+
 pub(crate) async fn delete_lineup_form(
     State(lists): State<Watchlists>,
+
     Path(raw_id): Path<String>,
 ) -> Result<Html<String>, WebFailure> {
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
@@ -172,10 +206,14 @@ pub(crate) async fn delete_lineup_form(
         "Unable to load delete confirmation.",
     )
 }
+
 pub(crate) async fn delete_lineup_submit(
     State(lists): State<Watchlists>,
+
     Path(raw_id): Path<String>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -220,9 +258,12 @@ pub(crate) async fn delete_lineup_submit(
         }
     }
 }
+
 pub(crate) async fn manage_lineups_page(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -251,10 +292,14 @@ pub(crate) async fn manage_lineups_page(
         |html| with_api_vary(Html(html).into_response()),
     )
 }
+
 pub(crate) async fn enable_lineup_submit(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     body: Bytes,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -275,10 +320,14 @@ pub(crate) async fn enable_lineup_submit(
     })
     .await
 }
+
 pub(crate) async fn reorder_lineups_submit(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     body: Bytes,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -289,10 +338,14 @@ pub(crate) async fn reorder_lineups_submit(
         Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
     }
 }
+
 pub(crate) async fn move_lineup_submit(
     State(lists): State<Watchlists>,
+
     format: ResponseFormat,
+
     headers: HeaderMap,
+
     FormOrJson(fields): FormOrJson<MoveLineupFields>,
 ) -> Response {
     let client = WebClient::from(&headers, format);
@@ -309,10 +362,14 @@ pub(crate) async fn move_lineup_submit(
         Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
     }
 }
+
 async fn reorder_response(
     lists: &Watchlists,
+
     client: WebClient,
+
     moved: Option<&str>,
+
     outcome: Result<(), LineupError>,
 ) -> Response {
     if !client.htmx {
@@ -332,10 +389,14 @@ async fn reorder_response(
     })
     .await
 }
+
 async fn htmx_overviews(
     lists: &Watchlists,
+
     context: &str,
+
     outcome: Result<(), LineupError>,
+
     render: impl FnOnce(&mut ManageLineupsView, Option<&str>) -> Response,
 ) -> Response {
     let (status, error_msg) = match &outcome {
@@ -356,6 +417,7 @@ async fn htmx_overviews(
     }
     response
 }
+
 fn non_htmx_outcome(client: WebClient, context: &str, outcome: Result<(), LineupError>) -> Response {
     match outcome {
         Ok(()) if client.is_json() => json_response(StatusCode::OK, json!({"success": true})),
@@ -367,9 +429,11 @@ fn non_htmx_outcome(client: WebClient, context: &str, outcome: Result<(), Lineup
         }
     }
 }
+
 fn parse_json_object(body: &Bytes) -> Result<serde_json::Map<String, serde_json::Value>, &'static str> {
     serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")
 }
+
 fn parse_enable(headers: &HeaderMap, body: &Bytes) -> Result<(LineupReference, bool), &'static str> {
     if is_json_content_type(headers) {
         let map = parse_json_object(body)?;
@@ -386,6 +450,7 @@ fn parse_enable(headers: &HeaderMap, body: &Bytes) -> Result<(LineupReference, b
     }
     Ok((reference.ok_or("Invalid lineup reference.")?, enabled.ok_or("Invalid enabled state.")?))
 }
+
 fn parse_reorder(headers: &HeaderMap, body: &Bytes) -> Result<(Vec<LineupReference>, Option<String>), &'static str> {
     if is_json_content_type(headers) {
         let map = parse_json_object(body)?;
@@ -411,12 +476,15 @@ fn parse_reorder(headers: &HeaderMap, body: &Bytes) -> Result<(Vec<LineupReferen
     }
     Ok((refs, moved))
 }
+
 pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, askama::Error> {
     WatchNowFragment { view: &WatchNowView::new(watch_now) }.render()
 }
+
 pub(crate) fn render_custom_lineup_fragment(lineup: &CustomLineup) -> Result<String, askama::Error> {
     CustomLineupFragment { view: &CustomLineupView::from_lineup(lineup) }.render()
 }
+
 pub(crate) fn current_url_lineup(headers: &HeaderMap) -> Option<String> {
     let query = headers.get("hx-current-url")?.to_str().ok()?.split_once('?')?.1.split('#').next()?;
     form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == "lineup").map(|(_, value)| value.into_owned())
