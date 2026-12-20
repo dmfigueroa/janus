@@ -37,7 +37,7 @@ impl StoredLineup {
 }
 
 pub(super) fn has_all_system_lineups(configured: &[StoredLineup]) -> bool {
-    configured.iter().filter(|entry| entry.is_system()).count() == SystemLineupKey::ALL.len()
+    configured.iter().filter(|e| e.is_system()).count() == SystemLineupKey::ALL.len()
 }
 
 pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
@@ -131,15 +131,15 @@ pub(super) async fn insert_custom_lineup<C: ConnectionTrait>(
     name: &str,
     rank: i64,
 ) -> Result<i64, DbErr> {
-    let inserted = lineups::ActiveModel {
+    Ok(lineups::ActiveModel {
         kind: Set(LineupKind::Custom),
         name: Set(name.to_owned()),
         rank: Set(rank),
         ..Default::default()
     }
     .insert(connection)
-    .await?;
-    Ok(inserted.id)
+    .await?
+    .id)
 }
 
 pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
@@ -169,11 +169,9 @@ pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(
     if updates.is_empty() {
         return Ok(());
     }
-    let rank_case = updates
-        .iter()
-        .fold(CaseStatement::new(), |case, &(id, rank)| {
-            case.case(Expr::col(lineups::Column::Id).eq(id), rank)
-        });
+    let rank_case = updates.iter().fold(CaseStatement::new(), |c, &(id, rank)| {
+        c.case(Expr::col(lineups::Column::Id).eq(id), rank)
+    });
     lineups::Entity::update_many()
         .col_expr(lineups::Column::Rank, rank_case.into())
         .filter(lineups::Column::Id.is_in(updates.iter().map(|&(id, _)| id)))
@@ -186,11 +184,11 @@ pub(super) async fn memberships<C: ConnectionTrait>(
     database: &C,
 ) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
     let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
-    for membership in lineup_watchlists::Entity::find().all(database).await? {
+    for m in lineup_watchlists::Entity::find().all(database).await? {
         grouped
-            .entry(membership.lineup_id)
+            .entry(m.lineup_id)
             .or_default()
-            .insert(membership.watchlist_id);
+            .insert(m.watchlist_id);
     }
     Ok(grouped)
 }
@@ -237,28 +235,21 @@ pub(super) async fn custom_lineup_overview_counts<C: ConnectionTrait>(
     database: &C,
     cutoff: &CooldownCutoff,
 ) -> Result<HashMap<i64, (usize, usize)>, DbErr> {
+    use lineup_watchlists::{Column, Entity};
     let eligible_case = CaseStatement::new()
         .case(eligible_watchlist_condition(cutoff), 1_i64)
         .finally(0_i64);
     let select = Query::select()
-        .column((
-            lineup_watchlists::Entity,
-            lineup_watchlists::Column::LineupId,
-        ))
+        .column((Entity, Column::LineupId))
         .expr_as(Func::count(Expr::col(Asterisk)), Alias::new("configured"))
         .expr_as(Func::sum(eligible_case), Alias::new("eligible"))
-        .from(lineup_watchlists::Entity)
+        .from(Entity)
         .inner_join(
             watchlists::Entity,
-            Expr::col((watchlists::Entity, watchlists::Column::Id)).equals((
-                lineup_watchlists::Entity,
-                lineup_watchlists::Column::WatchlistId,
-            )),
+            Expr::col((watchlists::Entity, watchlists::Column::Id))
+                .equals((Entity, Column::WatchlistId)),
         )
-        .group_by_col((
-            lineup_watchlists::Entity,
-            lineup_watchlists::Column::LineupId,
-        ))
+        .group_by_col((Entity, Column::LineupId))
         .to_owned();
     let mut counts = HashMap::new();
     for row in database.query_all(&select).await? {

@@ -1,7 +1,7 @@
 mod batch_cache;
 mod payloads;
 
-use super::{McpCallError, batch::INTERNAL_ERROR_MESSAGE, parse::non_empty_array, schema::*};
+use super::{McpCallError, common::*, parse::non_empty_array};
 use crate::features::search::{
     MediaSearchOutcome, SearchableMediaType, UnifiedMedia, search_media,
 };
@@ -162,7 +162,7 @@ pub(super) async fn call_add(
         "additions",
         "additions must be a non-empty array",
     )?;
-    if additions.iter().any(|entry| !entry.is_object()) {
+    if additions.iter().any(|e| !e.is_object()) {
         return Err(McpCallError::InvalidRequest(
             "Invalid media addition input".into(),
         ));
@@ -173,32 +173,30 @@ pub(super) async fn call_add(
     for (index, entry) in additions.iter().enumerate() {
         let outcome = match entry.as_object().map(parse_addition) {
             Some(Ok(addition)) => add_provider_media(lists, active, &addition).await,
-            Some(Err(message)) => {
-                WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
-            }
+            Some(Err(msg)) => WatchlistWriteResult::failed(WriteFailure::ValidationError, msg),
             None => WatchlistWriteResult::failed(
                 WriteFailure::ValidationError,
                 "Invalid media addition.",
             ),
         };
         let mut row = write_row(index, &outcome);
-        if let Some(object) = entry.as_object() {
-            if let Some(id) = object
+        if let Some(obj) = entry.as_object() {
+            if let Some(id) = obj
                 .get("watchlistId")
                 .and_then(Value::as_i64)
                 .filter(|id| *id > 0)
             {
                 row["watchlistId"] = json!(id);
             }
-            if let Some(provider) = object
+            if let Some(p) = obj
                 .get("provider")
                 .and_then(Value::as_str)
                 .filter(|p| PROVIDERS.contains(p))
             {
-                row["provider"] = json!(provider);
+                row["provider"] = json!(p);
             }
-            if let Some(provider_id) = object.get("providerId").and_then(Value::as_str) {
-                row["providerId"] = json!(provider_id);
+            if let Some(pid) = obj.get("providerId").and_then(Value::as_str) {
+                row["providerId"] = json!(pid);
             }
         }
         results.push(row);
@@ -215,9 +213,7 @@ pub(super) async fn call_add_custom(
     for (index, entry) in items.iter().enumerate() {
         let outcome = match entry.as_object().map(parse_custom_addition) {
             Some(Ok(addition)) => add_custom_item(lists, &addition).await,
-            Some(Err(message)) => {
-                WatchlistWriteResult::failed(WriteFailure::ValidationError, message)
-            }
+            Some(Err(msg)) => WatchlistWriteResult::failed(WriteFailure::ValidationError, msg),
             None => WatchlistWriteResult::failed(
                 WriteFailure::ValidationError,
                 "Invalid custom item addition.",
@@ -230,19 +226,19 @@ pub(super) async fn call_add_custom(
                 ..
             }
         ) {
-            json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE})
+            internal_row(index)
         } else {
             let mut row = write_row(index, &outcome);
-            if let Some(object) = entry.as_object() {
-                if let Some(id) = object.get("watchlistId").filter(|value| value.is_number()) {
+            if let Some(obj) = entry.as_object() {
+                if let Some(id) = obj.get("watchlistId").filter(|v| v.is_number()) {
                     row["watchlistId"] = id.clone();
                 }
-                if let Some(media) = object
+                if let Some(m) = obj
                     .get("mediaType")
                     .and_then(Value::as_str)
                     .and_then(CustomMediaType::parse)
                 {
-                    row["mediaType"] = json!(media.as_str());
+                    row["mediaType"] = json!(m.as_str());
                 }
             }
             row
@@ -253,5 +249,7 @@ pub(super) async fn call_add_custom(
 }
 
 fn write_row(index: usize, outcome: &WatchlistWriteResult) -> Value {
-    json!({"index": index, "success": outcome.success(), "code": outcome.code(), "message": outcome.message(), "affectedCount": outcome.affected_count()})
+    let mut row = batch_row(index, outcome.success(), outcome.code(), outcome.message());
+    row["affectedCount"] = json!(outcome.affected_count());
+    row
 }

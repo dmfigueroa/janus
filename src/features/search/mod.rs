@@ -15,7 +15,6 @@ const PAGE_SIZE: u32 = 20;
 str_enum!(pub enum SearchableMediaType {
     Movie => "movie", Tv => "tv", Game => "game", Book => "book", Comic => "comic", Anime => "anime", Manga => "manga",
 });
-
 impl SearchableMediaType {
     pub fn label(self) -> &'static str {
         match self {
@@ -53,6 +52,29 @@ pub struct UnifiedMedia {
     pub backdrop: Option<String>,
     pub rating: Option<f64>,
     pub authors: Option<Vec<String>>,
+}
+
+impl UnifiedMedia {
+    fn base(
+        provider: MediaProvider,
+        id: String,
+        media_type: SearchableMediaType,
+        title: String,
+    ) -> Self {
+        Self {
+            provider,
+            id,
+            media_type,
+            title,
+            release_date: None,
+            year: None,
+            overview: None,
+            poster: None,
+            backdrop: None,
+            rating: None,
+            authors: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,21 +176,21 @@ pub async fn search_media(
             let hits = r
                 .hits
                 .into_iter()
-                .map(|h| UnifiedMedia {
-                    provider: MediaProvider::Tmdb,
-                    id: h.id,
-                    media_type: match h.media_type {
-                        TmdbKind::Movie => SearchableMediaType::Movie,
-                        TmdbKind::Tv => SearchableMediaType::Tv,
-                    },
-                    title: h.title,
-                    release_date: h.release_date,
-                    year: h.year,
-                    overview: h.overview,
-                    poster: h.poster,
-                    backdrop: h.backdrop,
-                    rating: h.rating,
-                    authors: None,
+                .map(|h| {
+                    let mt = if h.media_type == TmdbKind::Movie {
+                        SearchableMediaType::Movie
+                    } else {
+                        SearchableMediaType::Tv
+                    };
+                    UnifiedMedia {
+                        release_date: h.release_date,
+                        year: h.year,
+                        overview: h.overview,
+                        poster: h.poster,
+                        backdrop: h.backdrop,
+                        rating: h.rating,
+                        ..UnifiedMedia::base(MediaProvider::Tmdb, h.id, mt, h.title)
+                    }
                 })
                 .collect();
             ok(hits, r.total_pages, r.total_results)
@@ -181,17 +203,17 @@ pub async fn search_media(
                 .hits
                 .into_iter()
                 .map(|h| UnifiedMedia {
-                    provider: MediaProvider::Rawg,
-                    id: h.id,
-                    media_type: SearchableMediaType::Game,
-                    title: h.title,
                     release_date: h.release_date,
                     year: h.year,
                     overview: h.overview,
                     poster: h.poster,
-                    backdrop: None,
                     rating: h.rating,
-                    authors: None,
+                    ..UnifiedMedia::base(
+                        MediaProvider::Rawg,
+                        h.id,
+                        SearchableMediaType::Game,
+                        h.title,
+                    )
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -204,17 +226,18 @@ pub async fn search_media(
                 .hits
                 .into_iter()
                 .map(|h| UnifiedMedia {
-                    provider: MediaProvider::GoogleBooks,
-                    id: h.id,
-                    media_type: SearchableMediaType::Book,
-                    title: h.title,
                     release_date: h.release_date,
                     year: h.year,
                     overview: h.overview,
                     poster: h.poster,
-                    backdrop: None,
                     rating: h.rating,
                     authors: h.authors,
+                    ..UnifiedMedia::base(
+                        MediaProvider::GoogleBooks,
+                        h.id,
+                        SearchableMediaType::Book,
+                        h.title,
+                    )
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -227,17 +250,15 @@ pub async fn search_media(
                 .hits
                 .into_iter()
                 .map(|h| UnifiedMedia {
-                    provider: MediaProvider::Comicvine,
-                    id: h.id,
-                    media_type: SearchableMediaType::Comic,
-                    title: h.title,
-                    release_date: None,
                     year: h.year,
                     overview: h.overview,
                     poster: h.poster,
-                    backdrop: None,
-                    rating: None,
-                    authors: None,
+                    ..UnifiedMedia::base(
+                        MediaProvider::Comicvine,
+                        h.id,
+                        SearchableMediaType::Comic,
+                        h.title,
+                    )
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -252,13 +273,12 @@ pub(crate) struct ListChoice {
     pub(crate) name: String,
     pub(crate) custom: bool,
 }
-
 impl ListChoice {
-    pub(crate) fn from_record(record: &WatchlistRecord) -> Self {
+    pub(crate) fn from_record(r: &WatchlistRecord) -> Self {
         Self {
-            id: record.id,
-            name: record.name.clone(),
-            custom: record.item_order_mode == ItemOrderMode::Custom,
+            id: r.id,
+            name: r.name.clone(),
+            custom: r.item_order_mode == ItemOrderMode::Custom,
         }
     }
     pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {

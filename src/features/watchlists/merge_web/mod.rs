@@ -1,11 +1,8 @@
-//! Home merge dialog: confirmation fragment and one immediate merge.
-
 mod present;
 
 use super::Watchlists;
 use super::merge::{MergeOutcome, MergeRejection, MergeRequest};
-use crate::http::is_json_content_type;
-use crate::http::{Representation, ResponseFormat};
+use crate::http::{Representation, ResponseFormat, is_json_content_type};
 use axum::{
     body::Body,
     extract::{RawQuery, Request, State},
@@ -80,11 +77,11 @@ pub async fn merge_submit(
         .unwrap_or_default();
     let draft = if json {
         match serde_json::from_slice::<MergeFields>(&bytes) {
-            Ok(fields) => Draft::new(
-                fields.source_watchlist_ids,
-                destination_from_mode(&fields.target_mode),
-                fields.new_watchlist_name,
-                fields.target_watchlist_id.unwrap_or(0),
+            Ok(f) => Draft::new(
+                f.source_watchlist_ids,
+                destination_from_mode(&f.target_mode),
+                f.new_watchlist_name,
+                f.target_watchlist_id.unwrap_or(0),
             ),
             Err(error) => {
                 return refuse(
@@ -113,14 +110,14 @@ pub async fn merge_submit(
     }
     let request = match MergeRequest::try_from(draft.input()) {
         Ok(request) => request,
-        Err(rejection) => {
+        Err(r) => {
             return refuse_loading(
                 &lists,
                 format,
                 draft,
                 StatusCode::BAD_REQUEST,
-                rejection.code.as_str(),
-                &rejection.message,
+                r.code.as_str(),
+                &r.message,
             )
             .await;
         }
@@ -130,21 +127,13 @@ pub async fn merge_submit(
             target_id,
             deleted_source_ids,
         }) => merged(format, target_id, deleted_source_ids),
-        Ok(MergeOutcome::Rejected(rejection)) => {
-            let status = if rejection.code.as_str() == "not_found" {
+        Ok(MergeOutcome::Rejected(r)) => {
+            let status = if r.code.as_str() == "not_found" {
                 StatusCode::NOT_FOUND
             } else {
                 StatusCode::BAD_REQUEST
             };
-            refuse_loading(
-                &lists,
-                format,
-                draft,
-                status,
-                rejection.code.as_str(),
-                &rejection.message,
-            )
-            .await
+            refuse_loading(&lists, format, draft, status, r.code.as_str(), &r.message).await
         }
         Err(error) => {
             eprintln!("Watchlist merge failed: {error}");
@@ -172,25 +161,21 @@ async fn refuse_loading(
     if format.representation() == Representation::Json {
         return refuse(format, &Listed::default(), draft, status, code, message);
     }
-    let listed = match load_listed(lists, &draft.sources).await {
-        Ok(listed) => listed,
-        Err(error) => return internal(format, error),
-    };
-    refuse(format, &listed, draft, status, code, message)
+    match load_listed(lists, &draft.sources).await {
+        Ok(listed) => refuse(format, &listed, draft, status, code, message),
+        Err(error) => internal(format, error),
+    }
 }
 
 async fn load_listed(lists: &Watchlists, ids: &[i64]) -> Result<Listed, sea_orm::DbErr> {
     let counted = lists.counted_records_by_ids(ids).await?;
-    let by_id: HashMap<i64, _> = counted
-        .iter()
-        .map(|entry| (entry.watchlist.id, entry))
-        .collect();
+    let by_id: HashMap<i64, _> = counted.iter().map(|e| (e.watchlist.id, e)).collect();
     let (mut rows, mut missing, mut seen) = (Vec::new(), false, HashSet::new());
-    for id in ids {
-        if !seen.insert(*id) {
+    for &id in ids {
+        if !seen.insert(id) {
             continue;
         }
-        match by_id.get(id) {
+        match by_id.get(&id) {
             Some(entry) => rows.push(row_from(entry)),
             None => missing = true,
         }
@@ -202,14 +187,14 @@ fn draft_from_form(bytes: &[u8]) -> Draft {
     let pairs: Vec<_> = parse(bytes).collect();
     let sources = pairs
         .iter()
-        .filter(|(name, _)| name == "sourceWatchlistIds")
-        .filter_map(|(_, value)| value.parse().ok())
+        .filter(|(k, _)| k == "sourceWatchlistIds")
+        .filter_map(|(_, v)| v.parse().ok())
         .collect();
     let value = |key: &str| {
         pairs
             .iter()
-            .find(|(name, _)| name == key)
-            .map(|(_, value)| value.to_string())
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.to_string())
             .unwrap_or_default()
     };
     Draft::new(

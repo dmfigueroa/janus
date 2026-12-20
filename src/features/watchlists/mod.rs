@@ -96,7 +96,6 @@ pub use write::{DeleteOutcome, SetWatched, SetWatchedOutcome};
 pub mod addition;
 pub mod browse;
 mod cooldown;
-pub mod delete_web;
 pub mod dialog;
 pub mod discovery;
 pub(crate) mod format;

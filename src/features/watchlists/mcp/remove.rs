@@ -1,8 +1,10 @@
 use super::{
     McpCallError,
-    batch::{INTERNAL_ERROR_MESSAGE, run_transactional_batch},
+    common::{
+        ann, batch_in, batch_out, batch_row, build_tool, int, internal_row, n,
+        run_transactional_batch, s,
+    },
     parse::{json_integer, non_empty_array},
-    schema::*,
 };
 use crate::features::watchlists::{
     RemovalResult, Watchlists,
@@ -95,35 +97,67 @@ pub(super) async fn call(
         .map(|(i, e)| parse_entry(i, e, target))
         .collect();
     let results = run_transactional_batch(
-        lists, label, parsed,
-        |transaction, index, command, touched| Box::pin(async move {
-            let outcome = match command {
-                Command::Item { watchlist_id, item_id } => remove_item_in(transaction, watchlist_id, item_id).await.map(|r| {
-                    (watchlist_id, r.removed_count, RemovalResult::item_message().to_owned(), ("watchlistItemId", json!(item_id)))
-                }),
-                Command::Parent { watchlist_id, parent_id } => remove_parent_in(transaction, watchlist_id, &parent_id).await.map(|r| {
-                    (watchlist_id, r.removed_count, r.parent_message(), ("parentId", json!(parent_id)))
-                }),
-            };
-            match outcome {
-                Ok((watchlist_id, count, message, (key, value))) => {
-                    if count > 0 { touched.insert(watchlist_id); }
-                    let mut row = json!({"index": index, "success": true, "code": "removed", "message": message, "watchlistId": watchlist_id, "affectedCount": count});
-                    row[key] = value;
-                    row
+        lists,
+        label,
+        parsed,
+        |transaction, index, command, touched| {
+            Box::pin(async move {
+                let outcome = match command {
+                    Command::Item {
+                        watchlist_id,
+                        item_id,
+                    } => remove_item_in(transaction, watchlist_id, item_id)
+                        .await
+                        .map(|r| {
+                            (
+                                watchlist_id,
+                                r.removed_count,
+                                RemovalResult::item_message().to_owned(),
+                                ("watchlistItemId", json!(item_id)),
+                            )
+                        }),
+                    Command::Parent {
+                        watchlist_id,
+                        parent_id,
+                    } => remove_parent_in(transaction, watchlist_id, &parent_id)
+                        .await
+                        .map(|r| {
+                            (
+                                watchlist_id,
+                                r.removed_count,
+                                r.parent_message(),
+                                ("parentId", json!(parent_id)),
+                            )
+                        }),
+                };
+                match outcome {
+                    Ok((watchlist_id, count, message, (key, value))) => {
+                        if count > 0 {
+                            touched.insert(watchlist_id);
+                        }
+                        let mut row = batch_row(index, true, "removed", message);
+                        row["watchlistId"] = json!(watchlist_id);
+                        row["affectedCount"] = json!(count);
+                        row[key] = value;
+                        row
+                    }
+                    Err(error) => {
+                        eprintln!("MCP {label} database error at index {index}: {error}");
+                        internal_row(index)
+                    }
                 }
-                Err(error) => { eprintln!("MCP {label} database error at index {index}: {error}"); internal_error(index) }
-            }
-        }),
-        internal_error,
-        |index, outcome| *outcome = internal_error(index),
-    ).await;
+            })
+        },
+        internal_row,
+        |index, outcome| *outcome = internal_row(index),
+    )
+    .await;
     Ok(json!({"results": results}))
 }
 
 fn parse_entry(index: usize, entry: &Value, target: Target) -> Result<Command, Value> {
     if entry.is_null() {
-        return Err(internal_error(index));
+        return Err(internal_row(index));
     }
     let object = entry.as_object();
     let raw_watchlist = object.and_then(|m| m.get("watchlistId"));
@@ -131,47 +165,53 @@ fn parse_entry(index: usize, entry: &Value, target: Target) -> Result<Command, V
     match target {
         Target::Item => {
             let raw_item = object.and_then(|m| m.get("watchlistItemId"));
-            match (watchlist_id, raw_item.and_then(json_integer)) {
-                (Some(watchlist_id), Some(item_id)) => Ok(Command::Item {
+            if let (Some(watchlist_id), Some(item_id)) =
+                (watchlist_id, raw_item.and_then(json_integer))
+            {
+                return Ok(Command::Item {
                     watchlist_id,
                     item_id,
-                }),
-                _ => {
-                    let mut row = json!({"index": index, "success": false, "code": "validation_error", "message": "watchlistId and watchlistItemId are required.", "affectedCount": 0});
-                    echo_number(&mut row, "watchlistId", raw_watchlist);
-                    echo_number(&mut row, "watchlistItemId", raw_item);
-                    Err(row)
-                }
+                });
             }
+            let mut row = batch_row(
+                index,
+                false,
+                "validation_error",
+                "watchlistId and watchlistItemId are required.",
+            );
+            row["affectedCount"] = json!(0);
+            echo_number(&mut row, "watchlistId", raw_watchlist);
+            echo_number(&mut row, "watchlistItemId", raw_item);
+            Err(row)
         }
         Target::Parent => {
             let parent_id = object
                 .and_then(|m| m.get("parentId"))
                 .and_then(Value::as_str);
-            match (watchlist_id, parent_id) {
-                (Some(watchlist_id), Some(parent_id)) => Ok(Command::Parent {
+            if let (Some(watchlist_id), Some(parent_id)) = (watchlist_id, parent_id) {
+                return Ok(Command::Parent {
                     watchlist_id,
                     parent_id: parent_id.to_owned(),
-                }),
-                _ => {
-                    let mut row = json!({"index": index, "success": false, "code": "validation_error", "message": "watchlistId and parentId are required.", "affectedCount": 0});
-                    echo_number(&mut row, "watchlistId", raw_watchlist);
-                    if let Some(parent_id) = parent_id {
-                        row["parentId"] = json!(parent_id);
-                    }
-                    Err(row)
-                }
+                });
             }
+            let mut row = batch_row(
+                index,
+                false,
+                "validation_error",
+                "watchlistId and parentId are required.",
+            );
+            row["affectedCount"] = json!(0);
+            echo_number(&mut row, "watchlistId", raw_watchlist);
+            if let Some(parent_id) = parent_id {
+                row["parentId"] = json!(parent_id);
+            }
+            Err(row)
         }
     }
 }
 
 fn echo_number(row: &mut Value, key: &str, raw: Option<&Value>) {
     if let Some(value) = raw.filter(|v| v.is_number()) {
-        row[key] = json_integer(value).map_or_else(|| value.clone(), |integer| json!(integer));
+        row[key] = json_integer(value).map_or_else(|| value.clone(), |i| json!(i));
     }
-}
-
-fn internal_error(index: usize) -> Value {
-    json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE})
 }

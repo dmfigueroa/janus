@@ -1,7 +1,7 @@
 use super::{
     McpCallError,
+    common::{ann, arr, batch_in, batch_out, batch_row, build_tool, n, s},
     parse::{expected, non_empty_array, zod_positive_int},
-    schema::*,
 };
 use crate::features::watchlists::{
     Watchlists,
@@ -48,25 +48,30 @@ pub(super) async fn call(
     let mut results = Vec::with_capacity(merges.len());
     for (index, entry) in merges.iter().enumerate() {
         let row = match parse_merge_entry(entry) {
-            Err(message) => {
-                json!({"index": index, "success": false, "code": "validation_error", "message": message})
-            }
+            Err(message) => batch_row(index, false, "validation_error", message),
             Ok(request) => match lists.merge(request).await {
                 Ok(MergeOutcome::Merged {
                     target_id,
                     deleted_source_ids,
-                }) => json!({
-                    "index": index, "success": true, "code": "merged", "message": "Watchlists merged.",
-                    "targetWatchlistId": target_id, "deletedSourceWatchlistIds": deleted_source_ids,
-                }),
-                Ok(MergeOutcome::Rejected(rejection)) => json!({
-                    "index": index, "success": false,
-                    "code": if rejection.code.as_str() == "not_found" { "not_found" } else { "validation_error" },
-                    "message": rejection.message,
-                }),
+                }) => {
+                    let mut row = batch_row(index, true, "merged", "Watchlists merged.");
+                    row["targetWatchlistId"] = json!(target_id);
+                    row["deletedSourceWatchlistIds"] = json!(deleted_source_ids);
+                    row
+                }
+                Ok(MergeOutcome::Rejected(r)) => batch_row(
+                    index,
+                    false,
+                    if r.code.as_str() == "not_found" {
+                        "not_found"
+                    } else {
+                        "validation_error"
+                    },
+                    r.message,
+                ),
                 Err(error) => {
                     eprintln!("MCP merge_watchlists database error at index {index}: {error}");
-                    json!({"index": index, "success": false, "code": "internal_error", "message": MERGE_INTERNAL_ERROR})
+                    batch_row(index, false, "internal_error", MERGE_INTERNAL_ERROR)
                 }
             },
         };
@@ -93,7 +98,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
         .get("targetWatchlistId")
         .map(|raw| {
             raw.as_f64()
-                .filter(|num| num.is_finite())
+                .filter(|n| n.is_finite())
                 .map(|_| raw)
                 .ok_or_else(|| expected("number", raw))
         })

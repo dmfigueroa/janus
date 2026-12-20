@@ -42,11 +42,11 @@ impl<A, S: ToString, R: ToString, V: ToString> RawFields<A, S, R, V> {
             title: self.title,
             parent_title: self.parent_title,
             authors: self.authors.map(authors),
-            season: self.season.map(|value| value.to_string()),
+            season: self.season.map(|v| v.to_string()),
             episode: self.episode,
             release_date: self.release_date,
-            runtime: self.runtime.map(|value| value.to_string()),
-            vote_average: self.vote_average.map(|value| value.to_string()),
+            runtime: self.runtime.map(|v| v.to_string()),
+            vote_average: self.vote_average.map(|v| v.to_string()),
             poster_path: self.poster_path,
             encoding,
         }
@@ -54,10 +54,8 @@ impl<A, S: ToString, R: ToString, V: ToString> RawFields<A, S, R, V> {
 }
 
 pub struct ItemEditBody(ItemEditInput);
-
 impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
     type Rejection = Response;
-
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         if is_json_content_type(request.headers()) {
             let Json(fields) =
@@ -109,11 +107,8 @@ fn item_json(
     json_response(
         status,
         json!({
-            "success": success,
-            "code": code,
-            "message": message,
-            "watchlistId": watchlist_id,
-            "watchlistItemId": item_id,
+            "success": success, "code": code, "message": message,
+            "watchlistId": watchlist_id, "watchlistItemId": item_id,
         }),
     )
 }
@@ -126,8 +121,10 @@ fn render_form(status: StatusCode, form: &ItemEditForm) -> Response {
     )
 }
 
-fn item_rejection_response(client: WebClient, rejection: ItemEditRejection) -> Response {
-    let ItemEditRejection { failure, form } = rejection;
+fn item_rejection_response(
+    client: WebClient,
+    ItemEditRejection { failure, form }: ItemEditRejection,
+) -> Response {
     let status = match failure {
         ItemEditFailure::Validation(_, _) => StatusCode::BAD_REQUEST,
         ItemEditFailure::NotFound => StatusCode::NOT_FOUND,
@@ -174,18 +171,10 @@ pub async fn edit_item_form(
         return Ok(json_response(
             StatusCode::OK,
             json!({
-                "watchlistId": item.watchlist_id,
-                "watchlistItemId": item.id,
-                "mediaType": item.media_type.as_str(),
-                "title": item.title,
-                "parentTitle": item.parent_title,
-                "authors": item.authors,
-                "season": item.season,
-                "episode": item.episode,
-                "releaseDate": item.release_date,
-                "runtime": item.runtime,
-                "voteAverage": item.vote_average,
-                "posterPath": item.poster_path,
+                "watchlistId": item.watchlist_id, "watchlistItemId": item.id, "mediaType": item.media_type.as_str(),
+                "title": item.title, "parentTitle": item.parent_title, "authors": item.authors, "season": item.season,
+                "episode": item.episode, "releaseDate": item.release_date, "runtime": item.runtime,
+                "voteAverage": item.vote_average, "posterPath": item.poster_path,
             }),
         ));
     }
@@ -216,8 +205,7 @@ pub async fn edit_item(
             let trigger = json!({
                 "watchlist-item-saved": { "watchlistId": watchlist_id, "watchlistItemId": item_id, "message": message },
                 "dialog-close": "#item-edit-dialog"
-            })
-            .to_string();
+            }).to_string();
             htmx_notice_response(Some(&trigger), message)
         }
         Ok(UpdateOutcome::Updated) if client.is_html() => {

@@ -1,6 +1,6 @@
 use super::*;
 use crate::database::entities::{lineup_kind::LineupKind, lineups};
-use crate::features::watchlists::{ItemOrderMode, MediaType, WatchlistRecord};
+use crate::features::watchlists::{MediaType, WatchlistRecord, test_record};
 use proptest::prelude::*;
 
 const CUTOFF: &str = "2026-06-15 12:00:00.000";
@@ -18,7 +18,6 @@ fn system_entry(id: i64, system_key: SystemLineupKey) -> StoredLineup {
         system_key,
     }
 }
-
 fn custom_entry(id: i64, name: &str) -> StoredLineup {
     StoredLineup::Custom {
         identity: lineups::Model {
@@ -65,43 +64,37 @@ fn build_ranks(specs: &[Spec]) -> (Vec<WatchlistRank>, HashMap<i64, HashSet<i64>
     let mut members = HashSet::new();
     for (index, spec) in specs.iter().enumerate() {
         let id = i64::try_from(index + 1).unwrap();
-        let last_watched_at = if spec.cooling {
-            Some("2026-06-15 12:30:00.000".to_owned())
-        } else {
-            Some("2026-06-15 11:00:00.000".to_owned())
-        };
-        let rotation_entry_position = if spec.fresh_entry {
-            last_watched_at.clone()
-        } else {
-            None
-        };
+        let last_watched_at = Some(
+            if spec.cooling {
+                "2026-06-15 12:30:00.000"
+            } else {
+                "2026-06-15 11:00:00.000"
+            }
+            .to_owned(),
+        );
         if spec.in_custom {
             members.insert(id);
         }
         ranks.push(WatchlistRank {
             watchlist: WatchlistRecord {
-                id,
-                name: format!("List {id}"),
-                description: None,
                 created_at: format!("2024-01-{:02} 00:00:00", (index % 28) + 1),
-                updated_at: None,
+                rotation_entry_position: spec
+                    .fresh_entry
+                    .then(|| last_watched_at.clone())
+                    .flatten(),
                 last_watched_at,
-                rotation_entry_position,
-                last_item_added_at: None,
-                item_order_mode: ItemOrderMode::Release,
                 paused_at: spec.paused.then(|| "2026-06-14 00:00:00".to_owned()),
+                ..test_record(id, format!("List {id}"))
             },
             next_media_type: spec.media_type,
         });
     }
-    let mut memberships = HashMap::new();
-    memberships.insert(99, members);
-    (ranks, memberships)
+    (ranks, HashMap::from([(99, members)]))
 }
 
 fn is_subsequence(sub: &[i64], whole: &[i64]) -> bool {
     let mut cursor = whole.iter();
-    sub.iter().all(|id| cursor.any(|candidate| candidate == id))
+    sub.iter().all(|id| cursor.any(|c| c == id))
 }
 
 proptest! {
@@ -111,34 +104,19 @@ proptest! {
     ) {
         let cutoff = CooldownCutoff::from_timestamp(CUTOFF);
         let (ranks, memberships) = build_ranks(&specs);
-        let all_ids: Vec<i64> = ranks.iter().map(|rank| rank.watchlist.id).collect();
-        let expected_rotating: HashSet<i64> = ranks
-            .iter()
-            .filter(|rank| {
-                rank.next_media_type.is_some()
-                    && !rank.watchlist.is_paused()
-                    && !rank.watchlist.is_cooling_down(&cutoff)
-            })
-            .map(|rank| rank.watchlist.id)
+        let all_ids: Vec<i64> = ranks.iter().map(|r| r.watchlist.id).collect();
+        let expected_rotating: HashSet<i64> = ranks.iter()
+            .filter(|r| r.next_media_type.is_some() && !r.watchlist.is_paused() && !r.watchlist.is_cooling_down(&cutoff))
+            .map(|r| r.watchlist.id)
             .collect();
-
         let mut seen = HashSet::new();
-        for (index, key) in SystemLineupKey::ALL.into_iter().enumerate() {
-            let ranked = RankedLineup::build(
-                system_entry(i64::try_from(index + 1).unwrap(), key),
-                &ranks,
-                &memberships,
-                &cutoff,
-            );
+        for (i, key) in SystemLineupKey::ALL.into_iter().enumerate() {
+            let ranked = RankedLineup::build(system_entry(i64::try_from(i + 1).unwrap(), key), &ranks, &memberships, &cutoff);
             prop_assert!(ranked.configured.is_empty());
             prop_assert!(is_subsequence(&ranked.eligible, &all_ids));
             for id in ranked.eligible {
                 prop_assert!(seen.insert(id), "watchlist {id} appeared in two system lineups");
-                let rank = &ranks[usize::try_from(id - 1).unwrap()];
-                prop_assert_eq!(
-                    SystemLineupKey::for_media_type(rank.next_media_type.unwrap()),
-                    key
-                );
+                prop_assert_eq!(SystemLineupKey::for_media_type(ranks[usize::try_from(id - 1).unwrap()].next_media_type.unwrap()), key);
             }
         }
         prop_assert_eq!(seen, expected_rotating);
@@ -150,16 +128,13 @@ proptest! {
     ) {
         let cutoff = CooldownCutoff::from_timestamp(CUTOFF);
         let (ranks, memberships) = build_ranks(&specs);
-        let all_ids: Vec<i64> = ranks.iter().map(|rank| rank.watchlist.id).collect();
+        let all_ids: Vec<i64> = ranks.iter().map(|r| r.watchlist.id).collect();
         let ranked = RankedLineup::build(custom_entry(99, "Weekend"), &ranks, &memberships, &cutoff);
-
         prop_assert!(is_subsequence(&ranked.configured, &all_ids));
         prop_assert!(is_subsequence(&ranked.eligible, &ranked.configured));
         for &id in &ranked.eligible {
             let rank = &ranks[usize::try_from(id - 1).unwrap()];
-            prop_assert!(rank.next_media_type.is_some());
-            prop_assert!(!rank.watchlist.is_paused());
-            prop_assert!(!rank.watchlist.is_cooling_down(&cutoff));
+            prop_assert!(rank.next_media_type.is_some() && !rank.watchlist.is_paused() && !rank.watchlist.is_cooling_down(&cutoff));
         }
     }
 }

@@ -1,15 +1,10 @@
 use super::{
     McpCallError,
-    batch::INTERNAL_ERROR_MESSAGE,
+    common::*,
     paged::{summary_json, summary_schema},
     parse::{non_empty_array, positive_integer},
-    schema::*,
 };
-use crate::features::lineups::{
-    Lineup, LineupChanges, LineupError, LineupReference, LineupRejection, SystemLineupKey,
-    create_custom_lineup, delete_lineup, read_lineup, read_lineups, reorder_lineups,
-    set_lineup_watchlists, update_lineup,
-};
+use crate::features::lineups::*;
 use crate::features::watchlists::{Watchlists, discovery::media_type_strings};
 use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
@@ -125,21 +120,22 @@ pub(super) async fn call(
         }
         Op::Update => {
             run_batch("update_lineups", &arguments, |i, e| async move {
-                let parsed = (|| {
-                    let map = e.as_object()?;
-                    let name = match map.get("name") {
-                        None => None,
-                        Some(v) => Some(v.as_str()?.to_owned()),
-                    };
-                    let enabled = match map.get("enabled") {
-                        None => None,
-                        Some(v) => Some(v.as_bool()?),
-                    };
+                let parsed = e.as_object().and_then(|map| {
+                    let name = map
+                        .get("name")
+                        .map(|v| v.as_str().map(str::to_owned).ok_or(()))
+                        .transpose()
+                        .ok()?;
+                    let enabled = map
+                        .get("enabled")
+                        .map(|v| v.as_bool().ok_or(()))
+                        .transpose()
+                        .ok()?;
                     Some((
                         parse_ref_value(map.get("reference")?)?,
                         LineupChanges { name, enabled },
                     ))
-                })();
+                });
                 match parsed {
                     Some((r, changes)) => update_lineup(lists, r, changes)
                         .await
@@ -223,7 +219,7 @@ fn run_cmd(tool: &str, outcome: Result<(), LineupError>) -> Value {
         Err(LineupError::Rejected(r)) => command_envelope(Err(r)),
         Err(LineupError::Database(e)) => {
             eprintln!("MCP {tool} database error: {e}");
-            json!({"success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE})
+            json!({"success": false, "code": "internal_error", "message": super::common::INTERNAL_ERROR_MESSAGE})
         }
     }
 }
@@ -247,7 +243,10 @@ async fn run_batch<
         results.push(match run_entry(index, entry).await {
             Ok(value) => value,
             Err(LineupError::Rejected(r)) => batch_rejection_entry(index, r),
-            Err(LineupError::Database(e)) => { eprintln!("MCP {tool} database error at index {index}: {e}"); json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE}) }
+            Err(LineupError::Database(e)) => {
+                eprintln!("MCP {tool} database error at index {index}: {e}");
+                internal_row(index)
+            }
         });
     }
     Ok(batch_envelope(results))
@@ -269,13 +268,13 @@ pub fn batch_created_entry(index: usize, id: i64) -> Value {
     json!({"index": index, "success": true, "id": id, "code": "created", "message": "Lineup updated."})
 }
 pub fn batch_success_entry(index: usize, code: &'static str) -> Value {
-    json!({"index": index, "success": true, "code": code, "message": "Lineup updated."})
+    batch_row(index, true, code, "Lineup updated.")
 }
 pub fn batch_rejection_entry(index: usize, rejection: LineupRejection) -> Value {
     rejection_json(rejection, Some(index))
 }
 pub fn batch_invalid_entry(index: usize) -> Value {
-    json!({"index": index, "success": false, "code": "validation_error", "message": "Invalid lineup input."})
+    batch_row(index, false, "validation_error", "Invalid lineup input.")
 }
 pub fn command_envelope(outcome: Result<(), LineupRejection>) -> Value {
     outcome.map_or_else(|r| rejection_json(r, None), |()| json!({"success": true}))

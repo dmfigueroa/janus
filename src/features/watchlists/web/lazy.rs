@@ -123,10 +123,7 @@ pub async fn item_menu(
         query: params.query,
         unwatched: params.unwatched,
         watched: stored.is_watched,
-        has_parent: stored
-            .parent_id
-            .as_deref()
-            .is_some_and(|parent_id| !parent_id.is_empty()),
+        has_parent: stored.parent_id.as_deref().is_some_and(|id| !id.is_empty()),
         remove: RemovalLabels::for_media_type(stored.media_type),
         move_parent: move_web::parent_label(stored.media_type),
     };

@@ -1,4 +1,4 @@
-use super::super::batch::run_transactional_batch;
+use super::super::common::run_transactional_batch;
 use super::{BatchEntry, CreatedWatchlist, internal_error, parse::Attempt, render};
 use crate::features::watchlists::{
     DeleteOutcome, SkipOutcome, Watchlists,
@@ -60,39 +60,35 @@ async fn run_attempt<C: ConnectionTrait>(
             Err(error) => log_internal("create", index, error),
         },
         Attempt::Update(changes) => {
-            let watchlist_id = changes.watchlist_id;
+            let id = changes.watchlist_id;
             match update_watchlist_in(connection, changes).await {
                 Ok(UpdateOutcome::Updated) => {
-                    touched.insert(watchlist_id);
+                    touched.insert(id);
                     BatchEntry::done("updated", "Watchlist updated.")
-                        .with_watchlist_id(watchlist_id)
                 }
                 Ok(UpdateOutcome::NotFound) => {
                     BatchEntry::failed("not_found", "Watchlist not found.")
-                        .with_watchlist_id(watchlist_id)
                 }
-                Err(error) => log_internal("update", index, error),
+                Err(error) => return log_internal("update", index, error),
             }
+            .with_watchlist_id(id)
         }
         Attempt::Reorder {
             watchlist_id,
             reorder,
         } => {
             let (moved_id, ref_id) = (reorder.moved_item_id, reorder.reference_item_id);
-            let outcome = match reorder_in(connection, watchlist_id, reorder).await {
+            match reorder_in(connection, watchlist_id, reorder).await {
                 Ok(ReorderOutcome::Reordered) => {
                     touched.insert(watchlist_id);
                     BatchEntry::done("reordered", "Watchlist items reordered.")
                 }
-                Ok(ReorderOutcome::Rejected(failure)) => {
-                    BatchEntry::failed(failure.code(), failure.message())
-                }
+                Ok(ReorderOutcome::Rejected(f)) => BatchEntry::failed(f.code(), f.message()),
                 Err(error) => return log_internal("reorder", index, error),
-            };
-            outcome
-                .with_watchlist_id(watchlist_id)
-                .with_moved_item_id(moved_id)
-                .with_reference_item_id(ref_id)
+            }
+            .with_watchlist_id(watchlist_id)
+            .with_moved_item_id(moved_id)
+            .with_reference_item_id(ref_id)
         }
         Attempt::Edit(changes) => {
             let (watchlist_id, item_id) = (changes.watchlist_id(), changes.item_id());
@@ -100,16 +96,14 @@ async fn run_attempt<C: ConnectionTrait>(
                 Ok(UpdateOutcome::Updated) => {
                     touched.insert(watchlist_id);
                     BatchEntry::done("edited", "Watchlist item edited.")
-                        .with_watchlist_id(watchlist_id)
-                        .with_watchlist_item_id(item_id)
                 }
                 Ok(UpdateOutcome::NotFound) => {
                     BatchEntry::failed("not_found", "Watchlist item not found.")
-                        .with_watchlist_id(watchlist_id)
-                        .with_watchlist_item_id(item_id)
                 }
-                Err(error) => log_internal("edit", index, error),
+                Err(error) => return log_internal("edit", index, error),
             }
+            .with_watchlist_id(watchlist_id)
+            .with_watchlist_item_id(item_id)
         }
         Attempt::Watched(update) => {
             let item_id = update.item_id;
@@ -117,42 +111,34 @@ async fn run_attempt<C: ConnectionTrait>(
                 Ok(SetWatchedOutcome::Updated { watchlist_id }) => {
                     touched.insert(watchlist_id);
                     BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
-                        .with_watchlist_item_id(item_id)
                 }
                 Ok(SetWatchedOutcome::Unchanged { .. }) => {
                     BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
-                        .with_watchlist_item_id(item_id)
                 }
                 Ok(SetWatchedOutcome::NotFound) => {
                     BatchEntry::failed("not_found", "Item not found.")
-                        .with_watchlist_item_id(item_id)
                 }
-                Err(error) => log_internal("set watched", index, error),
+                Err(error) => return log_internal("set watched", index, error),
             }
+            .with_watchlist_item_id(item_id)
         }
-        Attempt::Skip(watchlist_id) => match skip_watchlist_in(connection, watchlist_id).await {
+        Attempt::Skip(id) => match skip_watchlist_in(connection, id).await {
             Ok(SkipOutcome::Skipped) => {
-                touched.insert(watchlist_id);
-                BatchEntry::done("skipped", "Watchlist skipped.").with_watchlist_id(watchlist_id)
+                touched.insert(id);
+                BatchEntry::done("skipped", "Watchlist skipped.")
             }
-            Ok(SkipOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found.")
-                .with_watchlist_id(watchlist_id),
+            Ok(SkipOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found."),
             Ok(SkipOutcome::Paused) => {
                 BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
-                    .with_watchlist_id(watchlist_id)
             }
-            Err(error) => log_internal("skip", index, error),
-        },
-        Attempt::Delete(watchlist_id) => {
-            match delete_watchlist_in(connection, watchlist_id).await {
-                Ok(DeleteOutcome::Deleted) => BatchEntry::done("deleted", "Watchlist deleted.")
-                    .with_watchlist_id(watchlist_id),
-                Ok(DeleteOutcome::NotFound) => {
-                    BatchEntry::failed("not_found", "Watchlist not found.")
-                        .with_watchlist_id(watchlist_id)
-                }
-                Err(error) => log_internal("delete", index, error),
-            }
+            Err(error) => return log_internal("skip", index, error),
         }
+        .with_watchlist_id(id),
+        Attempt::Delete(id) => match delete_watchlist_in(connection, id).await {
+            Ok(DeleteOutcome::Deleted) => BatchEntry::done("deleted", "Watchlist deleted."),
+            Ok(DeleteOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found."),
+            Err(error) => return log_internal("delete", index, error),
+        }
+        .with_watchlist_id(id),
     }
 }

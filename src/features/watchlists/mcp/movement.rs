@@ -1,8 +1,7 @@
 use super::{
     McpCallError,
-    batch::INTERNAL_ERROR_MESSAGE,
+    common::{ann, batch_in, batch_out, batch_row, build_tool, enm, int, internal_row, n, pos, s},
     parse::{json_integer, non_empty_array, parse_insertion, zod_positive_int},
-    schema::*,
 };
 use crate::features::watchlists::{
     Watchlists,
@@ -18,7 +17,6 @@ pub(super) enum Target {
     Item,
     Parent,
 }
-
 impl Target {
     fn echo_fields(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -91,18 +89,22 @@ pub(super) async fn call(
 
 async fn move_entry(lists: &Watchlists, index: usize, entry: &Value, target: Target) -> Value {
     if entry.is_null() {
-        return json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE});
+        return internal_row(index);
     }
     let mut result = match parse_command(entry, target) {
         Ok((source, destination, insertion)) => {
             let outcome = lists.move_items(source, destination, insertion).await;
             if matches!(outcome, MoveResult::Rejected(MoveFailure::InternalError)) {
-                return json!({"index": index, "success": false, "code": "internal_error", "message": INTERNAL_ERROR_MESSAGE});
+                return internal_row(index);
             }
-            json!({"index": index, "success": outcome.success(), "code": outcome.code(), "message": outcome.message(), "affectedCount": outcome.affected_count()})
+            let mut row = batch_row(index, outcome.success(), outcome.code(), outcome.message());
+            row["affectedCount"] = json!(outcome.affected_count());
+            row
         }
         Err(message) => {
-            json!({"index": index, "success": false, "code": "validation_error", "message": message, "affectedCount": 0})
+            let mut row = batch_row(index, false, "validation_error", message);
+            row["affectedCount"] = json!(0);
+            row
         }
     };
     for (key, kind) in target
@@ -111,14 +113,14 @@ async fn move_entry(lists: &Watchlists, index: usize, entry: &Value, target: Tar
         .copied()
         .chain([("destinationWatchlistId", "number")])
     {
-        if let Some(value) = entry.get(key).filter(|v| {
+        if let Some(v) = entry.get(key).filter(|v| {
             if kind == "number" {
                 v.is_number()
             } else {
                 v.is_string()
             }
         }) {
-            result[key] = value.clone();
+            result[key] = v.clone();
         }
     }
     result

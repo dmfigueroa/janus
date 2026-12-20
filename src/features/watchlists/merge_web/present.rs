@@ -1,8 +1,5 @@
-//! Rendered merge confirmation and the JSON envelope for the same inputs.
-
-use super::super::CountedWatchlist;
-use super::super::ItemOrderMode;
 use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
+use super::super::{CountedWatchlist, ItemOrderMode};
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
 use crate::http::{
     Representation, ResponseFormat, json_response, render_notification_oob, set_header, tpl,
@@ -45,7 +42,6 @@ struct MergeForm {
     target_id: i64,
     error: Option<String>,
 }
-
 impl MergeForm {
     fn mode_new(&self) -> bool {
         self.destination == MergeDestinationMode::New
@@ -86,7 +82,6 @@ impl Draft {
             target_id,
         }
     }
-
     pub(super) fn web_error(&self) -> Option<&'static str> {
         match self.destination {
             MergeDestinationMode::New if self.new_name.trim().is_empty() => {
@@ -103,7 +98,6 @@ impl Draft {
             _ => None,
         }
     }
-
     pub(super) fn input(&self) -> MergeInput {
         MergeInput {
             source_watchlist_ids: self.sources.clone(),
@@ -170,29 +164,25 @@ pub(super) fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) 
         return json_response(
             StatusCode::OK,
             json!({
-                "success": true,
-                "code": "merged",
-                "message": "Watchlists merged.",
-                "targetWatchlistId": target_id,
-                "deletedSourceWatchlistIds": deleted,
+                "success": true, "code": "merged", "message": "Watchlists merged.",
+                "targetWatchlistId": target_id, "deletedSourceWatchlistIds": deleted,
             }),
         );
     }
     let Ok(shell) = MergeShell {}.render() else {
         return internal_html("merge shell");
     };
-    let notice = match render_notification_oob("Watchlists merged successfully", None) {
-        Ok(notice) => notice,
-        Err(error) => return internal(format, error),
-    };
-    html_response(shell + &notice, Some(FINISHED_TRIGGER))
+    match render_notification_oob("Watchlists merged successfully", None) {
+        Ok(notice) => html_response(shell + &notice, Some(FINISHED_TRIGGER)),
+        Err(error) => internal(format, error),
+    }
 }
 
 pub(super) fn dialog_json(listed: &Listed) -> Response {
     let watchlists: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| json!({ "id": row.id, "name": row.name, "itemOrderMode": row.order_mode }))
+        .map(|r| json!({ "id": r.id, "name": r.name, "itemOrderMode": r.order_mode }))
         .collect();
     json_response(StatusCode::OK, json!({ "watchlists": watchlists }))
 }
@@ -205,7 +195,7 @@ pub(super) fn form_html(
 ) -> Response {
     let form = MergeForm {
         count: listed.rows.len(),
-        custom: listed.rows.iter().any(|row| row.order_mode == "custom"),
+        custom: listed.rows.iter().any(|r| r.order_mode == "custom"),
         destination: draft.destination,
         rows: listed.rows.clone(),
         new_name: draft.new_name.clone(),

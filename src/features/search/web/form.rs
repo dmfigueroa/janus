@@ -60,6 +60,24 @@ pub(super) fn normalize_creatable_media_type(value: &str) -> Option<&'static str
     }
 }
 
+pub(super) fn build_custom_kind(
+    media_type: CustomMediaType,
+    parent_title: Option<String>,
+    episode: Option<String>,
+) -> Result<CustomItemKind, WatchlistWriteResult> {
+    Ok(match media_type {
+        CustomMediaType::Movie => CustomItemKind::Movie,
+        CustomMediaType::Book => CustomItemKind::Book,
+        CustomMediaType::Game => CustomItemKind::Game,
+        CustomMediaType::Comic => CustomItemKind::Comic,
+        CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
+        CustomMediaType::Episode => CustomItemKind::Episode {
+            parent_title: parent_title.ok_or_else(|| validation("Series title is required."))?,
+            episode: episode.ok_or_else(|| validation("Episode label is required."))?,
+        },
+    })
+}
+
 pub(super) fn parse_custom_web_addition(
     form: AddForm,
 ) -> Result<CustomItemAddition, WatchlistWriteResult> {
@@ -99,19 +117,11 @@ pub(super) fn parse_custom_web_addition(
         _ => {}
     }
     let trim_opt = |raw: &str| (!raw.trim().is_empty()).then(|| raw.trim().to_owned());
-    let kind = match media_type {
-        CustomMediaType::Movie => CustomItemKind::Movie,
-        CustomMediaType::Book => CustomItemKind::Book,
-        CustomMediaType::Game => CustomItemKind::Game,
-        CustomMediaType::Comic => CustomItemKind::Comic,
-        CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
-        CustomMediaType::Episode => CustomItemKind::Episode {
-            parent_title: trim_opt(&form.parent_title)
-                .ok_or_else(|| validation("Series title is required."))?,
-            episode: trim_opt(&form.episode)
-                .ok_or_else(|| validation("Episode label is required."))?,
-        },
-    };
+    let kind = build_custom_kind(
+        media_type,
+        trim_opt(&form.parent_title),
+        trim_opt(&form.episode),
+    )?;
     Ok(CustomItemAddition {
         watchlist_id: form.watchlist_id,
         title,

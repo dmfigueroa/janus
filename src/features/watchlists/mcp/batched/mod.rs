@@ -1,12 +1,7 @@
 mod parse;
 mod run;
 
-use super::{
-    McpCallError,
-    batch::{BatchEnvelope, INTERNAL_ERROR_MESSAGE, IndexedResult},
-    parse::non_empty_array,
-    schema::*,
-};
+use super::{McpCallError, common::*, parse::non_empty_array};
 use crate::features::watchlists::Watchlists;
 use parse::{BatchTool, parse_entries};
 use rmcp::model::Tool;
@@ -22,9 +17,8 @@ pub struct Contract {
 }
 
 static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(build_contracts);
-
 pub fn contract(name: &str) -> Option<&'static Contract> {
-    CONTRACTS.iter().find(|contract| contract.name == name)
+    CONTRACTS.iter().find(|c| c.name == name)
 }
 pub fn contracts() -> &'static [Contract] {
     &CONTRACTS
@@ -43,11 +37,6 @@ fn build_contracts() -> Vec<Contract> {
         "watchlistIds",
         json!({"type": "integer", "exclusiveMinimum": 0}),
     );
-    let desc = |mut schema: Value, text: &str| {
-        schema["description"] = json!(text);
-        schema
-    };
-
     [
         ("reorder_watchlist_items", "Reorder watchlist items",
          "Reorder one or more watchlist items within a custom-ordered watchlist, moving each item before or after a reference item. Each reorder targets an explicit watchlist, moved item ID, reference item ID, and before-or-after position, is processed independently, and returns an ordered result. Only custom-ordered watchlists accept reorders. This changes the order of items and is consequential, so confirm before applying.",
@@ -98,10 +87,7 @@ fn build_contracts() -> Vec<Contract> {
     ]
     .into_iter()
     .map(|(name, title, description, input, out, annotations, accepted, kind)| Contract {
-        name,
-        tool: build_tool(name, title, description, input, out, annotations),
-        accepted,
-        kind,
+        name, tool: build_tool(name, title, description, input, out, annotations), accepted, kind,
     })
     .collect()
 }
@@ -171,20 +157,20 @@ impl BatchEntry {
         self.watchlist_id = watchlist_id;
         self
     }
-    pub fn with_watchlist_item_id(mut self, watchlist_item_id: impl Into<Option<i64>>) -> Self {
-        self.watchlist_item_id = watchlist_item_id.into();
+    pub fn with_watchlist_item_id(mut self, v: impl Into<Option<i64>>) -> Self {
+        self.watchlist_item_id = v.into();
         self
     }
-    pub fn with_moved_item_id(mut self, moved_item_id: impl Into<Option<i64>>) -> Self {
-        self.moved_item_id = moved_item_id.into();
+    pub fn with_moved_item_id(mut self, v: impl Into<Option<i64>>) -> Self {
+        self.moved_item_id = v.into();
         self
     }
-    pub fn with_reference_item_id(mut self, reference_item_id: impl Into<Option<i64>>) -> Self {
-        self.reference_item_id = reference_item_id.into();
+    pub fn with_reference_item_id(mut self, v: impl Into<Option<i64>>) -> Self {
+        self.reference_item_id = v.into();
         self
     }
-    pub fn with_watchlist(mut self, watchlist: CreatedWatchlist) -> Self {
-        self.watchlist = Some(Box::new(watchlist));
+    pub fn with_watchlist(mut self, w: CreatedWatchlist) -> Self {
+        self.watchlist = Some(Box::new(w));
         self
     }
 }

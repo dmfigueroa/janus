@@ -21,14 +21,12 @@ pub(super) struct Saved {
     pub(super) notice: String,
     pub(super) undo: Option<StoredUndo>,
 }
-
 pub(super) struct StoredUndo {
     pub(super) item_id: i64,
     pub(super) action_name: &'static str,
     pub(super) previous_position: String,
     pub(super) applied_position: String,
 }
-
 pub(super) enum Rejection {
     NotFound,
     Conflict(&'static str, &'static str),
@@ -67,10 +65,10 @@ pub(super) async fn respond(
     if format.representation() == Representation::Html {
         return match WatchlistSurface::from_lifecycle(&body.surface) {
             WatchlistSurface::WatchNow => see_other("/"),
-            WatchlistSurface::Lineup => match parse_positive_id(&body.lineup_id) {
-                Some(lineup_id) => see_other_owned(format!("/rotations/custom/{lineup_id}")),
-                None => see_other("/"),
-            },
+            WatchlistSurface::Lineup => parse_positive_id(&body.lineup_id).map_or_else(
+                || see_other("/"),
+                |lid| see_other_owned(format!("/rotations/custom/{lid}")),
+            ),
             _ => see_other("/watchlists"),
         };
     }
@@ -98,8 +96,8 @@ async fn render_surface(
             let selected = lineups::web::current_url_lineup(headers);
             let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
                 .await
-                .map_err(|error| {
-                    eprintln!("Watch Now lifecycle refresh failed: {error}");
+                .map_err(|e| {
+                    eprintln!("Watch Now lifecycle refresh failed: {e}");
                     Rejection::Internal
                 })?;
             (
@@ -113,8 +111,8 @@ async fn render_surface(
                 .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
             let custom = lineups::read_custom_lineup_eligible(lists, lineup_id)
                 .await
-                .map_err(|error| {
-                    eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {error}");
+                .map_err(|e| {
+                    eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {e}");
                     Rejection::Internal
                 })?
                 .ok_or(Rejection::NotFound)?;
@@ -139,18 +137,17 @@ async fn render_surface(
                 loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
                 append: false,
             };
-            let view =
-                BrowseView::load(lists, &browse_filters)
-                    .await
-                    .map_err(|error| match error {
-                        BrowseLoadError::InvalidCursor => {
-                            Rejection::BadRequest("Invalid watchlist cursor.")
-                        }
-                        BrowseLoadError::Database(error) => {
-                            eprintln!("Lifecycle refresh failed: {error}");
-                            Rejection::Internal
-                        }
-                    })?;
+            let view = BrowseView::load(lists, &browse_filters)
+                .await
+                .map_err(|e| match e {
+                    BrowseLoadError::InvalidCursor => {
+                        Rejection::BadRequest("Invalid watchlist cursor.")
+                    }
+                    BrowseLoadError::Database(e) => {
+                        eprintln!("Lifecycle refresh failed: {e}");
+                        Rejection::Internal
+                    }
+                })?;
             (
                 web::render_browse(&view).map_err(|_| Rejection::Internal)?,
                 "#watchlist-browse",
@@ -163,19 +160,19 @@ async fn render_surface(
     let href = saved
         .receipt
         .as_ref()
-        .map(|(watchlist_id, _)| format!("/watchlists/{watchlist_id}/undo"))
+        .map(|(id, _)| format!("/watchlists/{id}/undo"))
         .unwrap_or_default();
-    let undo = saved.undo.as_ref().map(|undo| UndoNotice {
+    let undo = saved.undo.as_ref().map(|u| UndoNotice {
         href: &href,
         target,
         surface: surface.as_str(),
         lineup_id: &body.lineup_id,
         query: &body.query,
         cursor: &body.cursor,
-        item_id: undo.item_id,
-        action_name: undo.action_name,
-        previous_position: &undo.previous_position,
-        applied_position: &undo.applied_position,
+        item_id: u.item_id,
+        action_name: u.action_name,
+        previous_position: &u.previous_position,
+        applied_position: &u.applied_position,
     });
     let extra = render_notification_oob(&saved.notice, undo).map_err(|_| Rejection::Internal)?;
     Ok(format!("{markup}{extra}"))

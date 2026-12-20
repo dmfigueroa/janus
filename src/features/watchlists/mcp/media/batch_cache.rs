@@ -50,7 +50,6 @@ struct BatchTmdb {
     shows: Cache<u64, TmdbShow>,
     seasons: Cache<(u64, i64), Vec<TmdbEpisode>>,
 }
-
 impl TmdbCatalog for BatchTmdb {
     fn search<'a>(
         &'a self,
@@ -83,7 +82,6 @@ struct BatchComicvine {
     issues: Cache<String, Vec<ComicIssue>>,
     single_issues: Cache<String, ComicvineIssueDetail>,
 }
-
 impl ComicvineCatalog for BatchComicvine {
     fn search<'a>(
         &'a self,

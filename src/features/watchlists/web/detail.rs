@@ -11,7 +11,6 @@ use axum::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const VIEW_COOKIE_NAME: &str = "janus_watchlist_view";
 const INDEX_COOKIE: &str = "janus_watchlist_view=index; Path=/; Max-Age=31536000; SameSite=Lax";
 const REEL_COOKIE: &str = "janus_watchlist_view=reel; Path=/; Max-Age=31536000; SameSite=Lax";
 
@@ -21,11 +20,11 @@ pub(super) fn resolve_mode(explicit: Option<TimelineMode>, headers: &HeaderMap) 
             headers
                 .get_all(header::COOKIE)
                 .iter()
-                .filter_map(|value| value.to_str().ok())
-                .flat_map(|header_value| header_value.split(';'))
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|v| v.split(';'))
                 .find_map(|pair| {
                     let (name, value) = pair.split_once('=')?;
-                    (name.trim() == VIEW_COOKIE_NAME)
+                    (name.trim() == "janus_watchlist_view")
                         .then(|| TimelineMode::parse(value))
                         .flatten()
                 })
@@ -73,12 +72,12 @@ pub async fn detail(
             id,
             headers.get(header::IF_NONE_MATCH),
             initial_rows,
-            |watchlist, counts, revision| {
+            |w, counts, rev| {
                 detail_etag(
                     crate::RENDER_VERSION,
-                    watchlist,
+                    w,
                     counts,
-                    revision,
+                    rev,
                     &timeline_filters,
                     expand,
                 )
@@ -108,13 +107,12 @@ pub async fn select_focus(
     let mut filters = filters.timeline(&headers);
     let previous_focus = filters.focus;
     filters.focus = Some(item_id);
-    let normalized_query = filters.query.trim().to_ascii_lowercase();
     let snapshot = lists
         .focus_snapshot(
             watchlist_id,
             item_id,
             previous_focus,
-            &normalized_query,
+            &filters.query.trim().to_ascii_lowercase(),
             filters.unwatched,
         )
         .await
@@ -147,10 +145,11 @@ pub async fn set_view(
         .await?
         .render_view_switch()
         .map_err(failure)?;
-    let cookie = match fields.view {
-        TimelineMode::Index => HeaderValue::from_static(INDEX_COOKIE),
-        TimelineMode::Reel => HeaderValue::from_static(REEL_COOKIE),
-    };
+    let cookie = HeaderValue::from_static(if fields.view == TimelineMode::Index {
+        INDEX_COOKIE
+    } else {
+        REEL_COOKIE
+    });
     Ok((
         [
             (header::SET_COOKIE, cookie),
@@ -163,31 +162,31 @@ pub async fn set_view(
 
 fn detail_etag(
     render_version: &str,
-    watchlist: &WatchlistRecord,
+    w: &WatchlistRecord,
     counts: ItemCounts,
     revision: i64,
-    filters: &TimelineFilters,
+    f: &TimelineFilters,
     expand: Option<i64>,
 ) -> String {
     let payload = serde_json::json!([
         "watchlist-detail-v1",
         render_version,
-        watchlist.id,
-        watchlist.name,
-        watchlist.description,
-        watchlist.item_order_mode.as_str(),
-        watchlist.paused_at,
-        watchlist.updated_at,
-        watchlist.last_watched_at,
-        watchlist.last_item_added_at,
+        w.id,
+        w.name,
+        w.description,
+        w.item_order_mode.as_str(),
+        w.paused_at,
+        w.updated_at,
+        w.last_watched_at,
+        w.last_item_added_at,
         counts.total_items,
         counts.watched_items,
         revision,
-        filters.query,
-        filters.unwatched,
-        filters.focus,
+        f.query,
+        f.unwatched,
+        f.focus,
         expand,
-        filters.mode.as_str(),
+        f.mode.as_str(),
     ]);
     format!("\"{:x}\"", Sha256::digest(payload.to_string().as_bytes()))
 }

@@ -5,49 +5,32 @@ use crate::database::entities::{
 use proptest::prelude::*;
 
 fn sample_existing() -> Vec<storage::StoredLineup> {
+    let sys = |id, key, name: &str, rank| storage::StoredLineup::System {
+        identity: lineups::Model {
+            id,
+            kind: LineupKind::System,
+            system_key: Some(key),
+            name: name.into(),
+            enabled: true,
+            rank,
+        },
+        system_key: key,
+    };
+    let custom = |id, name: &str, enabled, rank| storage::StoredLineup::Custom {
+        identity: lineups::Model {
+            id,
+            kind: LineupKind::Custom,
+            system_key: None,
+            name: name.into(),
+            enabled,
+            rank,
+        },
+    };
     vec![
-        storage::StoredLineup::System {
-            identity: lineups::Model {
-                id: 1,
-                kind: LineupKind::System,
-                system_key: Some(SystemLineupKey::Movie),
-                name: "Movies".into(),
-                enabled: true,
-                rank: 0,
-            },
-            system_key: SystemLineupKey::Movie,
-        },
-        storage::StoredLineup::System {
-            identity: lineups::Model {
-                id: 2,
-                kind: LineupKind::System,
-                system_key: Some(SystemLineupKey::Television),
-                name: "TV".into(),
-                enabled: true,
-                rank: 1,
-            },
-            system_key: SystemLineupKey::Television,
-        },
-        storage::StoredLineup::Custom {
-            identity: lineups::Model {
-                id: 10,
-                kind: LineupKind::Custom,
-                system_key: None,
-                name: "Café Nights".into(),
-                enabled: true,
-                rank: 2,
-            },
-        },
-        storage::StoredLineup::Custom {
-            identity: lineups::Model {
-                id: 11,
-                kind: LineupKind::Custom,
-                system_key: None,
-                name: "Sci-Fi".into(),
-                enabled: false,
-                rank: 3,
-            },
-        },
+        sys(1, SystemLineupKey::Movie, "Movies", 0),
+        sys(2, SystemLineupKey::Television, "TV", 1),
+        custom(10, "Café Nights", true, 2),
+        custom(11, "Sci-Fi", false, 3),
     ]
 }
 
@@ -60,8 +43,7 @@ fn validate_custom_name_rejects_blank_and_overlong_names() {
             .field,
         Some(LineupErrorField::Name)
     );
-    let too_long = "a".repeat(MAX_LINEUP_NAME_CHARS + 1);
-    assert!(validate_custom_name(&too_long, &existing, None).is_err());
+    assert!(validate_custom_name(&"a".repeat(MAX_LINEUP_NAME_CHARS + 1), &existing, None).is_err());
     let exact = "a".repeat(MAX_LINEUP_NAME_CHARS);
     assert_eq!(
         validate_custom_name(&exact, &existing, None).unwrap(),
@@ -72,12 +54,18 @@ fn validate_custom_name_rejects_blank_and_overlong_names() {
 #[test]
 fn validate_custom_name_rejects_reserved_and_unicode_folded_duplicates() {
     let existing = sample_existing();
-    let reserved = validate_custom_name("  movies  ", &existing, None).unwrap_err();
-    assert!(reserved.message.contains("reserved"));
-    // Decomposed NFD "Cafe\u{0301} nights" collides with NFC "Café Nights".
-    let duplicate = validate_custom_name("Cafe\u{0301} nights", &existing, None).unwrap_err();
-    assert_eq!(duplicate.message, "That lineup name is already used.");
-    // Editing the same lineup allows preserving its own name with different casing.
+    assert!(
+        validate_custom_name("  movies  ", &existing, None)
+            .unwrap_err()
+            .message
+            .contains("reserved")
+    );
+    assert_eq!(
+        validate_custom_name("Cafe\u{0301} nights", &existing, None)
+            .unwrap_err()
+            .message,
+        "That lineup name is already used."
+    );
     assert_eq!(
         validate_custom_name("  CAFE\u{0301} NIGHTS ", &existing, Some(10)).unwrap(),
         "CAFE\u{0301} NIGHTS"
@@ -87,21 +75,15 @@ fn validate_custom_name_rejects_reserved_and_unicode_folded_duplicates() {
 #[test]
 fn resolve_complete_order_rejects_duplicates_and_incomplete_lists() {
     let existing = sample_existing();
-    let dup = [
-        LineupReference::System(SystemLineupKey::Movie),
-        LineupReference::System(SystemLineupKey::Movie),
-        LineupReference::Custom(10),
-        LineupReference::Custom(11),
-    ];
-    assert!(resolve_complete_order(&existing, &dup).is_none());
-    assert!(resolve_complete_order(&existing, &dup[..3]).is_none());
-    let invalid_id = [
+    let (m, t, c10, c11) = (
         LineupReference::System(SystemLineupKey::Movie),
         LineupReference::System(SystemLineupKey::Television),
-        LineupReference::Custom(0),
+        LineupReference::Custom(10),
         LineupReference::Custom(11),
-    ];
-    assert!(resolve_complete_order(&existing, &invalid_id).is_none());
+    );
+    assert!(resolve_complete_order(&existing, &[m, m, c10, c11]).is_none());
+    assert!(resolve_complete_order(&existing, &[m, m, c10]).is_none());
+    assert!(resolve_complete_order(&existing, &[m, t, LineupReference::Custom(0), c11]).is_none());
 }
 
 proptest! {

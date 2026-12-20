@@ -5,8 +5,8 @@ use axum::response::IntoResponse;
 use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
 use serde_json::Value;
 
-mod batch;
 pub mod batched;
+mod common;
 pub mod lineups;
 pub mod media;
 mod merge;
@@ -14,7 +14,6 @@ mod movement;
 pub mod paged;
 mod parse;
 mod remove;
-mod schema;
 
 #[derive(Clone)]
 pub struct WatchlistMcp {
@@ -80,7 +79,7 @@ fn routes() -> impl Iterator<Item = Route> {
 }
 
 fn route(name: &str) -> Option<Route> {
-    routes().find(|route| route.tool().name == name)
+    routes().find(|r| r.tool().name == name)
 }
 
 impl ServerHandler for WatchlistMcp {
@@ -138,8 +137,8 @@ impl ServerHandler for WatchlistMcp {
                 result.is_error = None;
                 result
             }
-            Err(McpCallError::InvalidRequest(message) | McpCallError::Failure(message)) => {
-                CallToolResult::error(vec![ContentBlock::text(message)])
+            Err(McpCallError::InvalidRequest(msg) | McpCallError::Failure(msg)) => {
+                CallToolResult::error(vec![ContentBlock::text(msg)])
             }
         };
         response.result_type = None;

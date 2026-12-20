@@ -144,10 +144,8 @@ pub async fn remove_item_form(
         return Ok(json_response(
             StatusCode::OK,
             json!({
-                "watchlistId": item.watchlist_id,
-                "watchlistItemId": item.id,
-                "title": item.title,
-                "label": RemovalLabels::for_media_type(item.media_type).item,
+                "watchlistId": item.watchlist_id, "watchlistItemId": item.id,
+                "title": item.title, "label": RemovalLabels::for_media_type(item.media_type).item,
             }),
         ));
     }
@@ -178,14 +176,14 @@ pub async fn remove_parent_form(
     let parent_title = item
         .parent_title
         .as_deref()
-        .filter(|title| !title.is_empty())
+        .filter(|t| !t.is_empty())
         .unwrap_or(&item.title);
     let preview = lists
         .parent_removal_preview(ids.0, parent_id)
         .await
-        .inspect_err(|error| {
+        .inspect_err(|e| {
             eprintln!(
-                "Parent removal preview failed for {}/{parent_id}: {error}",
+                "Parent removal preview failed for {}/{parent_id}: {e}",
                 ids.0
             )
         })
@@ -195,13 +193,10 @@ pub async fn remove_parent_form(
         return Ok(json_response(
             StatusCode::OK,
             json!({
-                "watchlistId": item.watchlist_id,
-                "watchlistItemId": item.id,
-                "parentId": parent_id,
-                "parentTitle": parent_title,
+                "watchlistId": item.watchlist_id, "watchlistItemId": item.id,
+                "parentId": parent_id, "parentTitle": parent_title,
                 "label": RemovalLabels::for_media_type(item.media_type).parent,
-                "count": preview.map(|value| value.count),
-                "watchedCount": preview.map(|value| value.watched_count),
+                "count": preview.map(|v| v.count), "watchedCount": preview.map(|v| v.watched_count),
             }),
         ));
     }

@@ -1,6 +1,7 @@
 use super::DetailQuery;
 use super::form::{
-    deserialize_optional_i64, normalize_creatable_media_type, parse_position, validation,
+    build_custom_kind, deserialize_optional_i64, normalize_creatable_media_type, parse_position,
+    validation,
 };
 use super::respond::{
     add_response, custom_saved_response, detail_json, render, render_status, resolve_scoped_context,
@@ -9,8 +10,7 @@ use super::view::{CustomFormView, detail_view};
 use crate::AppState;
 use crate::features::search::{ListChoice, SearchableMediaType, last_added_choices};
 use crate::features::watchlists::addition::{
-    CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, add_custom_item,
-    new_custom_id,
+    CustomItemAddition, CustomMediaType, InsertionIntent, add_custom_item, new_custom_id,
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::http::{FormOrJson, Representation, ResponseFormat, tpl, vary_response};
@@ -142,8 +142,12 @@ pub(crate) async fn submit_custom_item(
                 } else {
                     "Choose a watchlist."
                 };
-                let form = error_view(input, media_type, watchlists, ("", "", message));
-                render(format, &CustomItemFormTemplate { custom_form: &form })
+                render(
+                    format,
+                    &CustomItemFormTemplate {
+                        custom_form: &error_view(input, media_type, watchlists, ("", "", message)),
+                    },
+                )
             }
             Err(()) => load_error_response(format, input),
         };
@@ -154,16 +158,12 @@ pub(crate) async fn submit_custom_item(
         }
         let position = parse_position(&input.insertion_position, "Invalid custom item addition.")?;
         let insertion = InsertionIntent::from_parts(position, None).map_err(validation)?;
-        let kind = match CustomMediaType::parse(media_type)
-            .ok_or_else(|| validation("Invalid custom item addition."))?
-        {
-            CustomMediaType::Movie => CustomItemKind::Movie,
-            CustomMediaType::Book => CustomItemKind::Book,
-            CustomMediaType::Game => CustomItemKind::Game,
-            CustomMediaType::Comic => CustomItemKind::Comic,
-            CustomMediaType::Tv => CustomItemKind::UnsupportedTelevision,
-            CustomMediaType::Episode => return Err(validation("Series title is required.")),
-        };
+        let kind = build_custom_kind(
+            CustomMediaType::parse(media_type)
+                .ok_or_else(|| validation("Invalid custom item addition."))?,
+            None,
+            None,
+        )?;
         Ok(CustomItemAddition {
             watchlist_id,
             title,

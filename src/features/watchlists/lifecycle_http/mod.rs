@@ -152,67 +152,59 @@ pub(crate) async fn rotate(
     FormOrJson(body): FormOrJson<LifecycleBody>,
 ) -> Response {
     let result = match parse_card_action(&body) {
-        Err(rejection) => Err(rejection),
-        Ok((item_id, action, action_name)) => {
-            match lists
-                .rotate_card(RotateCard {
-                    watchlist_id: id,
-                    item_id,
-                    action,
-                })
-                .await
-            {
-                Ok(RotateOutcome::Applied(RotatedCard {
-                    receipt,
-                    item,
-                    watchlist_name,
-                })) => {
-                    let notice = match action {
-                        CardAction::Watched => {
-                            format!("Marked {} watched", browse::next_item_label(&item))
-                        }
-                        CardAction::Skip => format!("{watchlist_name} moved to back of rotation"),
-                    };
-                    Ok(Saved {
-                        code: "rotated",
-                        message: notice.clone(),
-                        item_id: Some(item_id),
-                        notice,
-                        undo: Some(StoredUndo {
-                            item_id,
-                            action_name,
-                            previous_position: receipt
-                                .previous_position
-                                .clone()
-                                .unwrap_or_default(),
-                            applied_position: receipt.applied_position.clone(),
+        Err(r) => Err(r),
+        Ok((item_id, action, action_name)) => match lists
+            .rotate_card(RotateCard {
+                watchlist_id: id,
+                item_id,
+                action,
+            })
+            .await
+        {
+            Ok(RotateOutcome::Applied(RotatedCard {
+                receipt,
+                item,
+                watchlist_name,
+            })) => {
+                let notice = match action {
+                    CardAction::Watched => {
+                        format!("Marked {} watched", browse::next_item_label(&item))
+                    }
+                    CardAction::Skip => format!("{watchlist_name} moved to back of rotation"),
+                };
+                Ok(Saved {
+                    code: "rotated",
+                    message: notice.clone(),
+                    item_id: Some(item_id),
+                    notice,
+                    undo: Some(StoredUndo {
+                        item_id,
+                        action_name,
+                        previous_position: receipt.previous_position.clone().unwrap_or_default(),
+                        applied_position: receipt.applied_position.clone(),
+                    }),
+                    receipt: Some((
+                        id,
+                        json!({
+                            "watchlistId": id, "itemId": item_id, "action": action_name,
+                            "previousPosition": receipt.previous_position, "appliedPosition": receipt.applied_position,
                         }),
-                        receipt: Some((
-                            id,
-                            json!({
-                                "watchlistId": id,
-                                "itemId": item_id,
-                                "action": action_name,
-                                "previousPosition": receipt.previous_position,
-                                "appliedPosition": receipt.applied_position,
-                            }),
-                        )),
-                    })
-                }
-                Ok(RotateOutcome::Inactive) => Err(Rejection::Conflict(
-                    "inactive",
-                    "This watchlist is no longer active.",
-                )),
-                Ok(RotateOutcome::Stale) => Err(Rejection::Conflict(
-                    "stale",
-                    "The next item changed. Refresh and try again.",
-                )),
-                Err(error) => {
-                    eprintln!("Card rotation failed for watchlist {id}, item {item_id}: {error}");
-                    Err(Rejection::Internal)
-                }
+                    )),
+                })
             }
-        }
+            Ok(RotateOutcome::Inactive) => Err(Rejection::Conflict(
+                "inactive",
+                "This watchlist is no longer active.",
+            )),
+            Ok(RotateOutcome::Stale) => Err(Rejection::Conflict(
+                "stale",
+                "The next item changed. Refresh and try again.",
+            )),
+            Err(error) => {
+                eprintln!("Card rotation failed for watchlist {id}, item {item_id}: {error}");
+                Err(Rejection::Internal)
+            }
+        },
     };
     finish(lists, id, filters, body, headers, format, result).await
 }
@@ -226,7 +218,7 @@ pub(crate) async fn undo(
     FormOrJson(body): FormOrJson<LifecycleBody>,
 ) -> Response {
     let result = match parse_card_action(&body) {
-        Err(rejection) => Err(rejection),
+        Err(r) => Err(r),
         Ok(_) if body.applied_position.is_empty() => {
             Err(Rejection::BadRequest("appliedPosition is required."))
         }
@@ -235,10 +227,7 @@ pub(crate) async fn undo(
                 watchlist_id: id,
                 item_id,
                 action,
-                previous_position: body
-                    .previous_position
-                    .clone()
-                    .filter(|position| !position.is_empty()),
+                previous_position: body.previous_position.clone().filter(|p| !p.is_empty()),
                 applied_position: body.applied_position.clone(),
             };
             match lists.undo_card(receipt).await {

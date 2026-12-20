@@ -21,7 +21,6 @@ pub struct WatchedFields {
     update_watchlist_recency: bool,
     focus: Option<i64>,
 }
-
 fn recency_enabled() -> bool {
     true
 }
@@ -37,11 +36,8 @@ fn watched_json(
     json_response(
         status,
         json!({
-            "success": success,
-            "code": code,
-            "message": message,
-            "watchlistId": watchlist_id,
-            "watchlistItemId": item_id,
+            "success": success, "code": code, "message": message,
+            "watchlistId": watchlist_id, "watchlistItemId": item_id,
         }),
     )
 }

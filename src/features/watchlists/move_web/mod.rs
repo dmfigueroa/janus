@@ -42,7 +42,6 @@ struct Destination {
     total_items: i64,
     custom: bool,
 }
-
 impl Destination {
     fn total_items_label(&self) -> String {
         format_count(self.total_items)
@@ -114,18 +113,18 @@ pub(crate) async fn form<const PARENT: bool>(
         Ok(summaries) => summaries,
         Err(failure) => return internal_error(format, &failure),
     };
-    let destinations: Vec<Destination> = summaries
+    let destinations: Vec<_> = summaries
         .into_iter()
-        .map(|summary| Destination {
-            id: summary.watchlist.id,
-            name: summary.watchlist.name,
-            total_items: summary.total_items,
-            custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
+        .map(|s| Destination {
+            id: s.watchlist.id,
+            name: s.watchlist.name,
+            total_items: s.total_items,
+            custom: s.watchlist.item_order_mode == ItemOrderMode::Custom,
         })
         .collect();
     if headers
         .get("hx-target")
-        .is_some_and(|value| value == "item-move-options-wrap")
+        .is_some_and(|v| v == "item-move-options-wrap")
     {
         return vary_response(
             format,
@@ -167,11 +166,13 @@ pub(crate) async fn form<const PARENT: bool>(
         query: query.q,
         selected_id: query.destination_watchlist_id,
     };
-    let response = match format.representation() {
-        Representation::Json => Json(form).into_response(),
-        _ => render_status(format, StatusCode::OK, form),
-    };
-    vary_response(format, response)
+    vary_response(
+        format,
+        match format.representation() {
+            Representation::Json => Json(form).into_response(),
+            _ => render_status(format, StatusCode::OK, form),
+        },
+    )
 }
 
 pub(crate) async fn submit<const PARENT: bool>(
@@ -190,19 +191,12 @@ pub(crate) async fn submit<const PARENT: bool>(
                 "Invalid insertion position.",
             );
         }
-        Some(Some(position)) => Some(position),
+        Some(Some(pos)) => Some(pos),
         None => None,
     };
     let insertion = match InsertionIntent::from_parts(position, fields.reference_item_id) {
-        Ok(insertion) => insertion,
-        Err(message) => {
-            return error(
-                format,
-                StatusCode::BAD_REQUEST,
-                "invalid_reference",
-                message,
-            );
-        }
+        Ok(ins) => ins,
+        Err(msg) => return error(format, StatusCode::BAD_REQUEST, "invalid_reference", msg),
     };
     let source = if PARENT {
         MoveSource::ParentFromItem {
@@ -226,16 +220,15 @@ pub(crate) async fn submit<const PARENT: bool>(
             _ => StatusCode::BAD_REQUEST,
         };
         if is_htmx_request(&headers) {
-            let html_status = if status.is_server_error() {
-                status
-            } else {
-                StatusCode::OK
-            };
             return vary_response(
                 format,
                 render_status(
                     format,
-                    html_status,
+                    if status.is_server_error() {
+                        status
+                    } else {
+                        StatusCode::OK
+                    },
                     MoveError {
                         message: &result.message(),
                     },
@@ -245,13 +238,9 @@ pub(crate) async fn submit<const PARENT: bool>(
         return error(format, status, result.code(), &result.message());
     }
     let outcome = json!({
-        "success": true,
-        "code": result.code(),
-        "message": result.message(),
-        "watchlistId": watchlist_id,
-        "watchlistItemId": item_id,
-        "destinationWatchlistId": fields.destination_watchlist_id,
-        "affectedCount": result.affected_count(),
+        "success": true, "code": result.code(), "message": result.message(),
+        "watchlistId": watchlist_id, "watchlistItemId": item_id,
+        "destinationWatchlistId": fields.destination_watchlist_id, "affectedCount": result.affected_count(),
     });
     let response = if is_htmx_request(&headers) {
         let event = json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" })
@@ -283,13 +272,15 @@ fn internal_error(format: ResponseFormat, failure: &impl std::fmt::Display) -> R
 }
 
 fn error(format: ResponseFormat, status: StatusCode, code: &str, message: &str) -> Response {
-    let response = match format.representation() {
-        Representation::Json => (
-            status,
-            Json(json!({ "success": false, "code": code, "message": message })),
-        )
-            .into_response(),
-        _ => (status, message.to_owned()).into_response(),
-    };
-    vary_response(format, response)
+    vary_response(
+        format,
+        match format.representation() {
+            Representation::Json => (
+                status,
+                Json(json!({ "success": false, "code": code, "message": message })),
+            )
+                .into_response(),
+            _ => (status, message.to_owned()).into_response(),
+        },
+    )
 }

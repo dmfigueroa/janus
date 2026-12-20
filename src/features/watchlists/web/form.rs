@@ -1,34 +1,55 @@
-use super::super::Watchlists;
 use super::super::dialog::{
     self, DialogFailure, DialogRejection, DialogTarget, WatchlistDialogInput, WatchlistDialogMode,
     WatchlistForm,
 };
 use super::super::write::UpdateOutcome;
+use super::super::{DeleteOutcome, WatchlistSurface, Watchlists};
 use super::failure;
 use crate::http::{
-    FormOrJson, ResponseFormat, WebClient, htmx_notice_response, json_response,
-    render_api_template as render_template, see_other, see_other_owned, tpl,
+    FormOrJson, ResponseFormat, WebClient, htmx_notice_response, htmx_oob_error, json_response,
+    render_api_template as render_template, see_other, see_other_owned, set_header, tpl,
+    with_api_vary,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::Response,
+    response::{IntoResponse, Response},
 };
+use serde::Deserialize;
 use serde_json::json;
 
+const DELETED_NOTICE: &str = "Watchlist deleted";
+const NOT_FOUND_MESSAGE: &str = "Watchlist not found.";
+const DELETE_FAILED_MESSAGE: &str = "Failed to delete watchlist. Please try again.";
+
 tpl!(FormFragment<'a>, "watchlist-form.html", form: &'a WatchlistForm);
+tpl!(DeleteFormFragment<'a>, "watchlist-delete-form.html", form: &'a DeleteWatchlistForm);
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct DeleteFields {
+    surface: String,
+    #[serde(rename = "lineupId")]
+    lineup_id: String,
+}
+
+struct DeleteWatchlistForm {
+    action: String,
+    name: String,
+    confirm_pattern: String,
+    surface: WatchlistSurface,
+    lineup_id: String,
+}
 
 fn saved_response(title: &'static str, mode: WatchlistDialogMode) -> Response {
-    let trigger = json!({
-        "watchlist-saved": { "mode": mode.as_str(), "message": title },
-        "dialog-close": "#watchlist-dialog"
-    })
-    .to_string();
+    let trigger = json!({ "watchlist-saved": { "mode": mode.as_str(), "message": title }, "dialog-close": "#watchlist-dialog" }).to_string();
     htmx_notice_response(Some(&trigger), title)
 }
 
-fn rejection_response(client: WebClient, rejection: DialogRejection) -> Response {
-    let DialogRejection { failure, form } = rejection;
+fn rejection_response(
+    client: WebClient,
+    DialogRejection { failure, form }: DialogRejection,
+) -> Response {
     if client.htmx || client.is_html() {
         return render_template(
             StatusCode::OK,
@@ -43,8 +64,8 @@ fn rejection_response(client: WebClient, rejection: DialogRejection) -> Response
     };
     let mut body =
         json!({ "success": false, "code": failure.code(), "message": form.error_message() });
-    if let Some(watchlist_id) = form.watchlist_id {
-        body["watchlistId"] = json!(watchlist_id);
+    if let Some(id) = form.watchlist_id {
+        body["watchlistId"] = json!(id);
     }
     json_response(status, body)
 }
@@ -57,7 +78,7 @@ pub async fn create(
 ) -> Response {
     let client = WebClient::from(&headers, format);
     let new_watchlist = match dialog::submit_create(&input) {
-        Ok(new_watchlist) => new_watchlist,
+        Ok(value) => value,
         Err(rejection) => return rejection_response(client, rejection),
     };
     match lists.create_watchlist(new_watchlist).await {
@@ -66,18 +87,11 @@ pub async fn create(
             WatchlistDialogMode::Create,
         ),
         Ok(_) if client.is_html() => see_other("/watchlists"),
-        Ok(record) => json_response(
+        Ok(r) => json_response(
             StatusCode::OK,
             json!({
-                "success": true,
-                "code": "created",
-                "message": "Watchlist created.",
-                "watchlist": {
-                    "id": record.id,
-                    "name": record.name,
-                    "description": record.description,
-                    "itemOrderMode": record.item_order_mode.as_str(),
-                },
+                "success": true, "code": "created", "message": "Watchlist created.",
+                "watchlist": { "id": r.id, "name": r.name, "description": r.description, "itemOrderMode": r.item_order_mode.as_str() },
             }),
         ),
         Err(error) => {
@@ -129,4 +143,122 @@ pub async fn update(
             )
         }
     })
+}
+
+fn delete_failure(
+    client: WebClient,
+    status: StatusCode,
+    code: &'static str,
+    message: &'static str,
+) -> Response {
+    htmx_oob_error(
+        client,
+        status,
+        json!({ "success": false, "code": code, "message": message }),
+        "watchlist-delete-error",
+        "data-watchlist-delete-error",
+        message,
+        None,
+    )
+}
+
+pub async fn delete_watchlist_form(
+    State(lists): State<Watchlists>,
+    Path(watchlist_id): Path<i64>,
+    Query(fields): Query<DeleteFields>,
+    format: ResponseFormat,
+    headers: HeaderMap,
+) -> Response {
+    let client = WebClient::from(&headers, format);
+    let record = match lists.record(watchlist_id).await {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            return delete_failure(
+                client,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                NOT_FOUND_MESSAGE,
+            );
+        }
+        Err(error) => {
+            eprintln!("Delete dialog read failed for watchlist {watchlist_id}: {error}");
+            return delete_failure(
+                client,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                DELETE_FAILED_MESSAGE,
+            );
+        }
+    };
+    if client.is_json() {
+        return json_response(
+            StatusCode::OK,
+            json!({ "watchlistId": record.id, "name": record.name }),
+        );
+    }
+    let mut confirm_pattern = String::from(r"\s*");
+    for ch in record.name.trim().chars() {
+        if r"\^$.|?*+()[]{}".contains(ch) {
+            confirm_pattern.push('\\');
+        }
+        confirm_pattern.push(ch);
+    }
+    confirm_pattern.push_str(r"\s*");
+    let form = DeleteWatchlistForm {
+        action: format!("/watchlists/{watchlist_id}/delete"),
+        confirm_pattern,
+        name: record.name,
+        surface: WatchlistSurface::from_delete(&fields.surface),
+        lineup_id: fields.lineup_id,
+    };
+    render_template(
+        StatusCode::OK,
+        DeleteFormFragment { form: &form },
+        "Unable to load delete dialog.",
+    )
+}
+
+pub async fn delete_watchlist_submit(
+    State(lists): State<Watchlists>,
+    Path(watchlist_id): Path<i64>,
+    format: ResponseFormat,
+    headers: HeaderMap,
+    FormOrJson(fields): FormOrJson<DeleteFields>,
+) -> Response {
+    let client = WebClient::from(&headers, format);
+    match lists.delete_watchlist(watchlist_id).await {
+        Ok(DeleteOutcome::Deleted) if client.htmx => {
+            let surface = WatchlistSurface::from_delete(&fields.surface);
+            if surface == WatchlistSurface::Detail {
+                let mut response = StatusCode::OK.into_response();
+                set_header(&mut response, "hx-redirect", "/watchlists");
+                return with_api_vary(response);
+            }
+            let mut trigger = json!({ "watchlist-deleted": { "message": DELETED_NOTICE }, "dialog-close": "#watchlist-delete-dialog" });
+            if surface == WatchlistSurface::Home {
+                trigger["watchlist-saved"] = json!({ "message": DELETED_NOTICE });
+            }
+            htmx_notice_response(Some(&trigger.to_string()), DELETED_NOTICE)
+        }
+        Ok(DeleteOutcome::Deleted) if client.is_html() => with_api_vary(see_other("/watchlists")),
+        Ok(DeleteOutcome::Deleted) => json_response(
+            StatusCode::OK,
+            json!({ "success": true, "code": "deleted", "message": "Watchlist deleted.", "watchlistId": watchlist_id }),
+        ),
+        Ok(DeleteOutcome::NotFound) => delete_failure(
+            client,
+            StatusCode::NOT_FOUND,
+            "not_found",
+            NOT_FOUND_MESSAGE,
+        ),
+        Err(error) => {
+            eprintln!("Delete failed for watchlist {watchlist_id}: {error}");
+            delete_failure(
+                client,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                DELETE_FAILED_MESSAGE,
+            )
+        }
+    }
 }

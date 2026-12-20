@@ -93,12 +93,12 @@ impl MediaEditSpec {
             };
         Self {
             media_label,
-            parent_title_label: parent.map(|(label, _)| label),
-            parent_title_placeholder: parent.map_or("", |(_, hint)| hint),
+            parent_title_label: parent.map(|(l, _)| l),
+            parent_title_placeholder: parent.map_or("", |(_, h)| h),
             authors: flags.0,
             season: flags.1,
-            episode_label: episode.map(|(label, _)| label),
-            episode_placeholder: episode.map_or("", |(_, hint)| hint),
+            episode_label: episode.map(|(l, _)| l),
+            episode_placeholder: episode.map_or("", |(_, h)| h),
             release_date_label,
             runtime: flags.2,
             rating: flags.3,
@@ -119,8 +119,8 @@ pub(super) fn parse_changes(
                 Some(ItemInvalidField::Title),
             ));
         }
-        FieldPatch::Replace(raw) => Some(ItemTitle::parse(raw).map_err(|error| {
-            ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Title))
+        FieldPatch::Replace(raw) => Some(ItemTitle::parse(raw).map_err(|e| {
+            ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Title))
         })?),
     };
     let enc = input.encoding;
@@ -171,7 +171,7 @@ pub(super) fn parse_changes(
         )?,
     };
     WatchlistItemChanges::new(item.watchlist_id, item.id, updates)
-        .map_err(|error| ItemEditFailure::Validation(error.message(), None))
+        .map_err(|e| ItemEditFailure::Validation(e.message(), None))
 }
 
 fn parse_opt<T>(
@@ -181,14 +181,11 @@ fn parse_opt<T>(
     parse: impl FnOnce(&str) -> Result<T, ItemMetadataError>,
 ) -> Result<FieldPatch<T>, ItemEditFailure> {
     match field.as_ref() {
-        FieldPatch::Replace(value)
-            if encoding == ItemEditEncoding::Form && value.trim().is_empty() =>
-        {
+        FieldPatch::Replace(v) if encoding == ItemEditEncoding::Form && v.trim().is_empty() => {
             Ok(FieldPatch::Clear)
         }
-        field => field.try_map(|value| {
-            parse(value)
-                .map_err(|error| ItemEditFailure::Validation(error.message(), Some(invalid_field)))
+        field => field.try_map(|v| {
+            parse(v).map_err(|e| ItemEditFailure::Validation(e.message(), Some(invalid_field)))
         }),
     }
 }
@@ -197,8 +194,8 @@ fn parse_authors(
     field: &FieldPatch<AuthorsDraft>,
     encoding: ItemEditEncoding,
 ) -> Result<FieldPatch<ItemAuthors>, ItemEditFailure> {
-    let invalid = |error: ItemMetadataError| {
-        ItemEditFailure::Validation(error.message(), Some(ItemInvalidField::Authors))
+    let invalid = |e: ItemMetadataError| {
+        ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Authors))
     };
     match field {
         FieldPatch::Keep => Ok(FieldPatch::Keep),
@@ -222,29 +219,29 @@ pub(super) fn retained_form(
     failure: ItemEditFailure,
 ) -> ItemEditForm {
     let mut form = ItemEditForm::for_item(item);
-    apply_retained(&input.title, &mut form.title);
-    apply_retained(&input.parent_title, &mut form.parent_title);
+    for (patch, slot) in [
+        (&input.title, &mut form.title),
+        (&input.parent_title, &mut form.parent_title),
+        (&input.season, &mut form.season),
+        (&input.episode, &mut form.episode),
+        (&input.release_date, &mut form.release_date),
+        (&input.runtime, &mut form.runtime),
+        (&input.vote_average, &mut form.vote_average),
+        (&input.poster_path, &mut form.poster_path),
+    ] {
+        match patch {
+            FieldPatch::Keep => {}
+            FieldPatch::Clear => slot.clear(),
+            FieldPatch::Replace(v) => *slot = v.clone(),
+        }
+    }
     match &input.authors {
         FieldPatch::Keep => {}
         FieldPatch::Clear => form.authors.clear(),
         FieldPatch::Replace(draft) => form.authors = draft.display_value(),
     }
-    apply_retained(&input.season, &mut form.season);
-    apply_retained(&input.episode, &mut form.episode);
-    apply_retained(&input.release_date, &mut form.release_date);
-    apply_retained(&input.runtime, &mut form.runtime);
-    apply_retained(&input.vote_average, &mut form.vote_average);
-    apply_retained(&input.poster_path, &mut form.poster_path);
     form.poster_preview_url = preview_url_for(&form.poster_path);
     form.error = Some(failure.message().into());
     form.invalid_field = failure.invalid_field();
     form
-}
-
-fn apply_retained(submitted: &FieldPatch<String>, slot: &mut String) {
-    match submitted {
-        FieldPatch::Keep => {}
-        FieldPatch::Clear => slot.clear(),
-        FieldPatch::Replace(value) => *slot = value.clone(),
-    }
 }

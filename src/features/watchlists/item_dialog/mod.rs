@@ -31,7 +31,6 @@ pub enum AuthorsDraft {
     Text(String),
     List(Vec<String>),
 }
-
 impl AuthorsDraft {
     pub fn display_value(&self) -> String {
         match self {
@@ -81,16 +80,13 @@ impl ItemEditForm {
             title: item.title.clone(),
             parent_title: item.parent_title.clone().unwrap_or_default(),
             authors: item.authors.as_deref().unwrap_or(&[]).join("\n"),
-            season: item
-                .season
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
+            season: item.season.map(|v| v.to_string()).unwrap_or_default(),
             episode: item.episode.clone().unwrap_or_default(),
             release_date: item.release_date.clone().unwrap_or_default(),
             runtime: item
                 .runtime
-                .filter(|&value| value > 0)
-                .map(|value| value.to_string())
+                .filter(|&v| v > 0)
+                .map(|v| v.to_string())
                 .unwrap_or_default(),
             vote_average: format_vote_average(item.vote_average),
             poster_path,
@@ -99,7 +95,6 @@ impl ItemEditForm {
             invalid_field: None,
         }
     }
-
     pub fn missing(watchlist_id: i64, item_id: i64) -> Self {
         Self {
             watchlist_id,
@@ -109,23 +104,14 @@ impl ItemEditForm {
             ..Self::default()
         }
     }
-
     invalid_check!(
-        title_invalid => Title,
-        parent_title_invalid => ParentTitle,
-        authors_invalid => Authors,
-        season_invalid => Season,
-        episode_invalid => Episode,
-        release_date_invalid => ReleaseDate,
-        runtime_invalid => Runtime,
-        vote_average_invalid => VoteAverage,
-        poster_invalid => PosterPath,
+        title_invalid => Title, parent_title_invalid => ParentTitle, authors_invalid => Authors,
+        season_invalid => Season, episode_invalid => Episode, release_date_invalid => ReleaseDate,
+        runtime_invalid => Runtime, vote_average_invalid => VoteAverage, poster_invalid => PosterPath,
     );
-
     pub fn show_sequence_row(&self) -> bool {
         self.spec.season && self.spec.episode_label.is_some()
     }
-
     pub fn show_metrics_row(&self) -> bool {
         self.spec.runtime && self.spec.rating
     }
@@ -149,7 +135,6 @@ impl ItemEditInput {
     pub fn form() -> Self {
         Self::default()
     }
-
     pub fn json() -> Self {
         Self {
             encoding: ItemEditEncoding::Json,
@@ -173,7 +158,6 @@ impl ItemEditFailure {
             Self::Internal => "internal_error",
         }
     }
-
     pub fn message(self) -> &'static str {
         match self {
             Self::Validation(message, _) => message,
@@ -181,7 +165,6 @@ impl ItemEditFailure {
             Self::Internal => "Failed to save changes. Please try again.",
         }
     }
-
     pub(super) fn invalid_field(self) -> Option<ItemInvalidField> {
         match self {
             Self::Validation(_, field) => field,
@@ -195,7 +178,6 @@ pub struct ItemEditRejection {
     pub failure: ItemEditFailure,
     pub form: Box<ItemEditForm>,
 }
-
 impl ItemEditRejection {
     pub fn missing(watchlist_id: i64, item_id: i64) -> Self {
         Self {
@@ -211,7 +193,6 @@ pub fn submit(
 ) -> Result<WatchlistItemChanges, ItemEditRejection> {
     parse::parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
 }
-
 pub fn rejected(
     item: &WatchlistItem,
     input: &ItemEditInput,
@@ -222,9 +203,6 @@ pub fn rejected(
         form: Box::new(parse::retained_form(item, input, failure)),
     }
 }
-
 pub fn preview_url_for(poster_path: &str) -> Option<String> {
-    PosterPath::parse(poster_path)
-        .ok()
-        .map(|parsed| parsed.preview_url())
+    PosterPath::parse(poster_path).ok().map(|p| p.preview_url())
 }

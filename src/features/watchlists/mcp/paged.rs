@@ -1,4 +1,4 @@
-use super::{McpCallError, parse::positive_integer, schema::*};
+use super::{McpCallError, common::*, parse::positive_integer};
 use crate::features::watchlists::{
     WatchlistItem, WatchlistSummary, Watchlists,
     discovery::{
@@ -19,9 +19,8 @@ pub struct Contract {
 }
 
 static CONTRACTS: LazyLock<Vec<Contract>> = LazyLock::new(build_contracts);
-
 pub fn contract(name: &str) -> Option<&'static Contract> {
-    CONTRACTS.iter().find(|contract| contract.name == name)
+    CONTRACTS.iter().find(|c| c.name == name)
 }
 pub fn contracts() -> &'static [Contract] {
     &CONTRACTS
@@ -36,14 +35,14 @@ fn build_contracts() -> Vec<Contract> {
     search["query"] = non_empty.clone();
     let detail = json!({"watchlistId": pos(), "pageSize": page_size, "cursor": s(), "resultView": enm(&["items", "titles"])});
     let mut find = detail.clone();
-    for (key, value) in [
+    for (k, v) in [
         ("watchlistItemId", pos()),
         ("provider", non_empty.clone()),
         ("providerId", non_empty.clone()),
         ("mediaType", media.clone()),
         ("query", non_empty),
     ] {
-        find[key] = value;
+        find[k] = v;
     }
     let item = req_obj(json!({
         "id": n(), "watchlistId": n(), "provider": s(), "providerId": s(), "mediaType": media,
@@ -65,7 +64,6 @@ fn build_contracts() -> Vec<Contract> {
     detail_props["orderToken"] = s();
     let detail_page = output(detail_props, Some(json!(["watchlist"])));
     let read = ann(true, false, None);
-
     [
         ("list_watchlists", "List watchlists", "List watchlist summaries using Janus's supported sort order.", page, json!([]), summary_page.clone(), &["orderBy", "order", "pageSize", "cursor"][..], DiscoveryOperation::List),
         ("search_watchlists", "Search watchlists", "Find watchlist summaries by a case-insensitive partial name.", search, json!(["query"]), summary_page, &["query", "orderBy", "order", "pageSize", "cursor"], DiscoveryOperation::Search),
@@ -73,12 +71,7 @@ fn build_contracts() -> Vec<Contract> {
         ("find_watchlist_items", "Find watchlist items", r#"Find watchlist items by a Janus watchlist item ID; explicit provider, provider ID, and media type; or case-insensitive title, parent-title, and episode text. Use resultView: "items" | "titles" to choose individual entries or collapsed titles; titles groups all matching episodes from the same TV show, or issues from the same series, into one title result with a matching-item count."#, find, json!(["watchlistId"]), item_page, &["watchlistId", "watchlistItemId", "provider", "providerId", "mediaType", "query", "pageSize", "cursor", "resultView"], DiscoveryOperation::Find),
     ]
     .into_iter()
-    .map(|(name, title, description, properties, required, out, accepted, operation)| Contract {
-        name,
-        tool: build_tool(name, title, description, obj(properties, Some(required)), out, read.clone()),
-        accepted,
-        operation,
-    })
+    .map(|(name, title, desc, props, req, out, accepted, operation)| Contract { name, tool: build_tool(name, title, desc, obj(props, Some(req)), out, read.clone()), accepted, operation })
     .collect()
 }
 
@@ -114,23 +107,21 @@ pub(super) async fn call(
     {
         *value = Value::Number(number);
     }
-    let text = |key| -> Result<Option<String>, McpCallError> {
+    let text = |key| {
         arguments
             .get(key)
-            .map(|value| {
-                value
-                    .as_str()
+            .map(|v| {
+                v.as_str()
                     .map(str::to_owned)
                     .ok_or_else(|| McpCallError::Failure(format!("Invalid {key}.")))
             })
             .transpose()
     };
-    let num = |key| -> Result<Option<i64>, McpCallError> {
+    let num = |key| {
         arguments
             .get(key)
-            .map(|value| {
-                positive_integer(value)
-                    .ok_or_else(|| McpCallError::Failure(format!("Invalid {key}.")))
+            .map(|v| {
+                positive_integer(v).ok_or_else(|| McpCallError::Failure(format!("Invalid {key}.")))
             })
             .transpose()
     };
@@ -192,10 +183,7 @@ pub(super) async fn call(
 /// Only `get_watchlist` coerces its selector (v1's Zod schema used JS `Number`).
 fn coerced_number(value: &Value, in_array: bool) -> Option<f64> {
     match value {
-        Value::Number(number) => number
-            .as_i64()
-            .map(|n| n as f64)
-            .or_else(|| number.as_f64()),
+        Value::Number(n) => n.as_i64().map(|n| n as f64).or_else(|| n.as_f64()),
         Value::Bool(true) if !in_array => Some(1.0),
         Value::String(text) => {
             let text = text.trim();

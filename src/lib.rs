@@ -5,19 +5,20 @@ mod database;
 mod features;
 pub mod http;
 pub mod integrations;
-mod pwa;
-mod redirects;
 mod seed;
 mod sync;
 
-pub use assets::{EmbeddedAsset, RENDER_VERSION, asset_url, static_assets};
+pub use assets::{
+    EmbeddedAsset, MANIFEST_PATH, PWA_VERSION, RENDER_VERSION, SERVICE_WORKER_PATH, asset_url,
+    static_assets,
+};
 pub use database::{
     entities::{authors::Authors, lineup_kind::LineupKind, lineups::Model as LineupModel},
     open_database, open_in_memory_database,
 };
-pub use pwa::{MANIFEST_PATH, PWA_VERSION, SERVICE_WORKER_PATH};
 pub use seed::{SeedOutcome, SeededWatchlist, seed_preview};
 
+use assets::with_legacy_v2_redirects;
 use axum::{
     Router,
     extract::FromRef,
@@ -25,7 +26,6 @@ use axum::{
     routing::{get, post},
 };
 use integrations::{Providers, tmdb::TmdbCatalog};
-use redirects::with_legacy_v2_redirects;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
@@ -72,8 +72,8 @@ fn base_router(ready: bool) -> Router {
             }),
         )
         .route("/static/{*path}", get(assets::serve))
-        .route(pwa::MANIFEST_PATH, get(pwa::manifest))
-        .route(pwa::SERVICE_WORKER_PATH, get(pwa::service_worker))
+        .route(MANIFEST_PATH, get(assets::manifest))
+        .route(SERVICE_WORKER_PATH, get(assets::service_worker))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
     if ready {
         router
@@ -118,9 +118,7 @@ pub fn database_router_with_providers(
 ) -> Router {
     use features::lineups::web as lw;
     use features::search::web as sw;
-    use features::watchlists::{
-        delete_web, lifecycle_http as lh, merge_web, move_web, remove_web, web as ww,
-    };
+    use features::watchlists::{lifecycle_http as lh, merge_web, move_web, remove_web, web as ww};
     let state = AppState {
         lists: features::watchlists::Watchlists(database),
         providers,
@@ -185,7 +183,7 @@ pub fn database_router_with_providers(
         .route("/{id}/skip", post(lh::skip))
         .route(
             "/{id}/delete",
-            get(delete_web::delete_watchlist_form).post(delete_web::delete_watchlist_submit),
+            get(ww::delete_watchlist_form).post(ww::delete_watchlist_submit),
         )
         .route("/{id}/rotate", post(lh::rotate))
         .route("/{id}/undo", post(lh::undo));
