@@ -51,6 +51,10 @@
     object-fit: cover;
   }
   .placeholder {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
     color: var(--fg-muted);
   }
   .poster-label {

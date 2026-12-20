@@ -9,6 +9,7 @@
 .lineups-manage {
   max-width: 56rem;
   padding-block: calc(var(--size-8) + var(--safe-t)) calc(6rem + var(--safe-b));
+  padding-inline: max(var(--size-4), var(--safe-l)) max(var(--size-4), var(--safe-r));
 }
 .lineup-detail-edit {
   margin-bottom: var(--size-6);

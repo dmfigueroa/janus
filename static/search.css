@@ -3,7 +3,6 @@
   gap: var(--size-5);
   width: min(var(--measure-page), 100%);
   padding-block: calc(var(--size-7) + var(--safe-t)) calc(var(--size-9) + var(--size-5) + var(--safe-b));
-  padding-inline: max(var(--size-3), var(--safe-l)) max(var(--size-3), var(--safe-r));
 }
 .search-heading {
   justify-items: center;
@@ -77,14 +76,15 @@
     border-color: var(--accent);
   }
 }
-:is(.search-form button, #search-dialog .button-primary.search-add-submit) {
+.search-form button,
+#search-dialog .button-primary.search-add-submit {
   display: inline-grid;
   place-items: center;
   flex: none;
   min-height: var(--control-size);
   height: var(--control-size);
   padding: 0 var(--size-3);
-  border: var(--border-size-1) solid var(--accent-strong);
+  border: var(--border-size-1) solid transparent;
   border-radius: var(--radius-control);
   background: var(--accent-strong);
   color: var(--fg-on-accent);
@@ -94,20 +94,25 @@
 }
 #search-dialog .button-primary.search-add-submit {
   min-width: var(--control-min-inline);
+  border-color: var(--accent-strong);
 }
-:is(.search-form button, #search-dialog .search-add-submit) > span {
+.search-form button > span,
+#search-dialog .search-add-submit > span {
   grid-area: 1 / 1;
   transition: var(--t-blur);
 }
-:is(.search-form, #search-dialog .search-add-submit) .htmx-indicator,
-:is(.search-form, .search-add-form) button:has(.htmx-indicator.htmx-request) .search-submit-label {
+.search-form .htmx-indicator,
+#search-dialog .search-add-submit .htmx-indicator,
+.search-form button:has(.htmx-indicator.htmx-request) .search-submit-label,
+.search-add-form button:has(.htmx-indicator.htmx-request) .search-submit-label {
   display: inline;
   visibility: hidden;
   opacity: 0;
   filter: blur(0.125rem);
   color: inherit;
 }
-:is(.search-form, #search-dialog .search-add-submit) .htmx-indicator.htmx-request {
+.search-form .htmx-indicator.htmx-request,
+#search-dialog .search-add-submit .htmx-indicator.htmx-request {
   visibility: visible;
   opacity: 1;
   filter: blur(0);
@@ -177,11 +182,9 @@
   box-shadow: var(--shadow-card);
   transition: var(--t-press), var(--t-op);
 }
-:is(
-  .search-quick-add-button.htmx-request,
-  .search-quick-add-button:disabled,
-  #search-add-form:not(:has(input[name="watchlistId"]:checked)) .search-add-submit
-) {
+.search-quick-add-button.htmx-request,
+.search-quick-add-button:disabled,
+#search-add-form:not(:has(input[name="watchlistId"]:checked)) .search-add-submit {
   opacity: var(--opacity-disabled);
 }
 .search-poster {
@@ -238,7 +241,8 @@
 :is(.search-target-single, .search-target-label) strong {
   color: var(--fg-default);
 }
-:is(.custom-item-insertion, #search-dialog fieldset) {
+.custom-item-insertion,
+#search-dialog fieldset {
   padding: var(--size-3);
   label {
     display: flex;
@@ -250,27 +254,23 @@
 #search-dialog fieldset label {
   min-height: var(--control-size-lg);
 }
-:is(
-  .search-target-changed,
-  .search-target-none,
-  .search-add-alert:empty,
-  .search-target-toggle .is-open,
-  .search-watchlist-picker[open] .search-target-toggle .is-closed,
-  :is(#search-add-form, #custom-item-form):has(input[name="watchlistId"]:not([data-anticipated]):checked)
-    .search-watchlist-picker:not([data-target-synced])
-    .search-target-default,
-  :is(#search-add-form, #custom-item-form):not(:has(input[name="watchlistId"]:checked)) .search-target-default,
-  #search-add-form:not(:has(input[name="watchlistId"][data-order="custom"]:checked)) #search-insertion,
-  #custom-item-form:not(:has(input[name="watchlistId"][data-order="custom"]:checked)) #custom-item-insertion
-) {
+.search-target-changed,
+.search-target-none,
+.search-add-alert:empty,
+.search-target-toggle .is-open,
+.search-watchlist-picker[open] .search-target-toggle .is-closed,
+:is(#search-add-form, #custom-item-form):has(input[name="watchlistId"]:not([data-anticipated]):checked)
+  .search-watchlist-picker:not([data-target-synced])
+  .search-target-default,
+:is(#search-add-form, #custom-item-form):not(:has(input[name="watchlistId"]:checked)) .search-target-default,
+#search-add-form:not(:has(input[name="watchlistId"][data-order="custom"]:checked)) #search-insertion,
+#custom-item-form:not(:has(input[name="watchlistId"][data-order="custom"]:checked)) #custom-item-insertion {
   display: none;
 }
-:is(
-  :is(#search-add-form, #custom-item-form):has(input[name="watchlistId"]:not([data-anticipated]):checked)
-    .search-watchlist-picker:not([data-target-synced])
-    .search-target-changed,
-  :is(#search-add-form, #custom-item-form):not(:has(input[name="watchlistId"]:checked)) .search-target-none
-) {
+:is(#search-add-form, #custom-item-form):has(input[name="watchlistId"]:not([data-anticipated]):checked)
+  .search-watchlist-picker:not([data-target-synced])
+  .search-target-changed,
+:is(#search-add-form, #custom-item-form):not(:has(input[name="watchlistId"]:checked)) .search-target-none {
   display: inline;
   color: var(--fg-default);
   font-weight: var(--font-weight-medium);
@@ -510,11 +510,13 @@
   ) {
     min-height: var(--control-size-lg);
   }
-  :is(.search-form button, #search-dialog .button-primary.search-add-submit) {
+  .search-form button,
+  #search-dialog .button-primary.search-add-submit {
     min-height: var(--control-size-lg);
     height: var(--control-size-lg);
   }
-  :is(.search-quick-add-button, #search-dialog .dialog-close) {
+  .search-quick-add-button,
+  #search-dialog .dialog-close {
     width: var(--control-size-lg);
     height: var(--control-size-lg);
   }
