@@ -39,12 +39,18 @@
   --duration-drawer: 280ms;
   --t-press: transform var(--motion-duration-fast) var(--ease-out);
   --t-bg: background-color var(--motion-duration) var(--ease-out);
-  --t-press-bg:
-    transform var(--motion-duration-fast) var(--ease-out),
-    background-color var(--motion-duration) var(--ease-out);
-  --t-field:
-    border-color var(--motion-duration) var(--ease-out),
-    background-color var(--motion-duration) var(--ease-out);
+  --t-op: opacity var(--motion-duration) var(--ease-out);
+  --t-op-fast: opacity var(--motion-duration-fast) var(--ease-out);
+  --t-color: color var(--motion-duration) var(--ease-out);
+  --t-border: border-color var(--motion-duration) var(--ease-out);
+  --t-vis: var(--t-op), visibility var(--motion-duration) allow-discrete;
+  --t-blur:
+    var(--t-op), filter var(--motion-duration) var(--ease-out),
+    visibility var(--motion-duration) allow-discrete;
+  --t-press-bg: var(--t-press), var(--t-bg);
+  --t-press-field: var(--t-press-bg), var(--t-border);
+  --t-field: var(--t-border), var(--t-bg);
+  --bg-dark-grad: linear-gradient(to bottom right, #1f2937, #111827);
   --press-scale: 0.97;
   --popover-scale: 0.96;
   --hover-lift: 1.02;
@@ -279,10 +285,7 @@ textarea {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
-  transition:
-    var(--t-press-bg),
-    border-color var(--motion-duration) var(--ease-out),
-    color var(--motion-duration) var(--ease-out);
+  transition: var(--t-press-field), var(--t-color);
 }
 .merge-lists-button:disabled {
   opacity: var(--opacity-disabled);
@@ -340,7 +343,7 @@ textarea {
   inset-inline-start: 0.85rem;
   color: var(--fg-muted);
   pointer-events: none;
-  transition: color var(--motion-duration) var(--ease-out);
+  transition: var(--t-color);
 }
 .search-field:focus-within .search-icon,
 .item-search:focus-within .search-icon {
@@ -372,9 +375,7 @@ textarea {
   border-radius: var(--radius-control);
   background: var(--bg-surface);
   text-decoration: none;
-  transition:
-    var(--t-press-bg),
-    opacity var(--motion-duration) ease;
+  transition: var(--t-press-bg), var(--t-op);
 }
 :is(
   .watchlist-search button,
@@ -419,9 +420,7 @@ textarea {
   transform: translateY(-50%);
   visibility: hidden;
   opacity: 0;
-  transition:
-    opacity var(--motion-duration) var(--ease-out),
-    visibility var(--motion-duration) allow-discrete;
+  transition: var(--t-vis);
 }
 #browse-indicator.htmx-request {
   visibility: visible;
@@ -442,7 +441,7 @@ textarea {
   line-height: 1.25;
 }
 .watchlist-browse {
-  transition: opacity var(--motion-duration) var(--ease-out);
+  transition: var(--t-op);
 }
 .watchlist-browse.htmx-request,
 .watchlist-card.htmx-request {
@@ -496,7 +495,7 @@ watchlist-merge[data-selecting] .watchlist-card:has(.merge-toggle-input:checked)
   overflow: hidden;
   border: var(--border-size-1) solid color-mix(in srgb, var(--fg-default) 12%, transparent);
   border-radius: 1.125rem;
-  background: linear-gradient(to bottom right, #1f2937, #111827);
+  background: var(--bg-dark-grad);
   box-shadow: var(--shadow-card);
   text-decoration: none;
   transition: var(--t-press);
@@ -526,9 +525,7 @@ button.card-menu-trigger {
   inset-inline-end: var(--size-2);
   z-index: 2;
   background: rgb(0 0 0 / 0.6);
-  transition:
-    var(--t-press-bg),
-    opacity var(--motion-duration) var(--ease-out);
+  transition: var(--t-press-bg), var(--t-op);
 }
 button.card-rotation-button {
   background: transparent;
@@ -644,7 +641,7 @@ button.card-rotation-button.is-watch {
   transition: transform var(--duration-motion) var(--ease-out);
 }
 .cover-placeholder {
-  background: linear-gradient(to bottom right, #1f2937, #111827);
+  background: var(--bg-dark-grad);
 }
 .cover-episode {
   display: flex;
@@ -680,7 +677,7 @@ button.card-rotation-button.is-watch {
   display: block;
   padding: 0 0.25rem;
   text-decoration: none;
-  transition: opacity var(--motion-duration-fast) var(--ease-out);
+  transition: var(--t-op-fast);
 }
 .card-info:active {
   opacity: var(--opacity-muted);
@@ -847,9 +844,7 @@ button.watchlist-action-button:active:not(:disabled) {
   color: var(--fg-muted);
   text-align: center;
   text-decoration: none;
-  transition:
-    var(--t-press-bg),
-    color var(--motion-duration-nav) ease;
+  transition: var(--t-press-bg), var(--t-color);
 }
 .nav-item span {
   font-size: var(--font-size-0);
@@ -915,10 +910,7 @@ button.watchlist-action-button {
   color: var(--fg-muted);
   text-align: center;
   text-decoration: none;
-  transition:
-    var(--t-press),
-    var(--t-field),
-    color var(--motion-duration) var(--ease-out);
+  transition: var(--t-press), var(--t-field), var(--t-color);
 }
 .create-tile-art {
   display: grid;
@@ -1052,12 +1044,11 @@ button.watchlist-action-button {
   }
   .item-move-poster-placeholder {
     flex: none;
-    display: block;
     width: var(--size-7);
     height: var(--size-8);
     overflow: hidden;
     border-radius: var(--size-1);
-    background-color: var(--bg-subtle);
+    background: var(--bg-subtle);
   }
   .item-move-poster-placeholder img {
     display: block;
@@ -1165,7 +1156,7 @@ button.watchlist-action-button {
     padding: 0 0 var(--size-3);
   }
   .dialog-header h2 {
-    font-size: 1.125rem;
+    font-size: var(--font-size-lg);
     font-weight: var(--font-weight-semibold);
     letter-spacing: var(--letter-spacing-tight);
     line-height: var(--size-6);
@@ -1233,7 +1224,7 @@ button.watchlist-action-button {
     width: var(--size-4);
     height: var(--size-4);
     transition:
-      opacity var(--motion-duration) var(--ease-out),
+      var(--t-op),
       transform var(--motion-duration) var(--ease-out),
       filter var(--motion-duration) var(--ease-out);
   }
@@ -1342,10 +1333,7 @@ button.watchlist-action-button {
   }
   button:has(> .submit-label-busy) > span {
     grid-area: 1 / 1;
-    transition:
-      opacity var(--motion-duration) var(--ease-out),
-      filter var(--motion-duration) var(--ease-out),
-      visibility var(--motion-duration) allow-discrete;
+    transition: var(--t-blur);
   }
   .dialog-form:not(.htmx-request) .submit-label-busy,
   .dialog-form.htmx-request .submit-label-idle {
@@ -1354,7 +1342,7 @@ button.watchlist-action-button {
     filter: blur(0.125rem);
   }
   .dialog-fields {
-    transition: opacity var(--motion-duration) ease;
+    transition: var(--t-op);
   }
   .form-field {
     gap: calc(var(--size-2) * 0.75);
@@ -1415,7 +1403,7 @@ button.watchlist-action-button {
     font-size: var(--font-size-sm);
     transition:
       var(--t-press-bg),
-      opacity var(--motion-duration-fast) var(--ease-out),
+      var(--t-op-fast),
       visibility var(--motion-duration-fast) allow-discrete;
   }
   .poster-preview-wrap {
@@ -1465,9 +1453,7 @@ button.watchlist-action-button {
     opacity: 1;
   }
   button {
-    transition:
-      var(--t-press-bg),
-      border-color var(--motion-duration) var(--ease-out);
+    transition: var(--t-press-field);
   }
   button:active:not(:disabled) {
     transform: scale(var(--press-scale));
@@ -1515,9 +1501,9 @@ button.watchlist-action-button {
     .dialog-footer:is(.item-move-footer, .item-remove-footer, .watchlist-delete-footer) {
       flex-direction: column-reverse;
       align-items: stretch;
-    }
-    .dialog-footer:is(.item-move-footer, .item-remove-footer, .watchlist-delete-footer) button {
-      width: 100%;
+      button {
+        width: 100%;
+      }
     }
   }
   @media (hover: hover) and (pointer: fine) {

@@ -28,7 +28,7 @@
 }
 .watchlist-description-summary {
   display: block;
-  transition: opacity var(--motion-duration-fast) var(--ease-out);
+  transition: var(--t-op-fast);
 }
 .watchlist-description-summary:active {
   opacity: var(--opacity-muted);
@@ -279,7 +279,7 @@ button.watchlist-actions-trigger {
     overflow-wrap: anywhere;
     border-block-end: var(--b);
     border-radius: var(--radius-control);
-    transition: opacity var(--motion-duration) var(--ease-out);
+    transition: var(--t-op);
   }
   .timeline-year-group.is-deferred {
     content-visibility: auto;
@@ -349,8 +349,7 @@ button.watchlist-actions-trigger {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: var(--size-2);
-    row-gap: var(--size-1);
+    gap: var(--size-1) var(--size-2);
   }
   .item-content,
   .watched-run-body {
@@ -483,17 +482,13 @@ button.watchlist-actions-trigger {
     color: var(--fg-muted);
   }
   .reorder-handle {
-    flex-shrink: 0;
+    flex: none;
     width: var(--size-7);
     height: var(--size-7);
-    min-width: var(--size-7);
-    min-height: var(--size-7);
     border-radius: var(--radius-popover);
     cursor: grab;
     touch-action: none;
-    transition:
-      var(--t-bg),
-      color var(--motion-duration) ease;
+    transition: var(--t-bg), var(--t-color);
   }
   .reorder-handle:active {
     cursor: grabbing;
@@ -520,17 +515,14 @@ button.watchlist-actions-trigger {
     border-radius: var(--radius-control);
     color: transparent;
     background: transparent;
-    transition:
-      var(--t-press),
-      var(--t-field),
-      color var(--motion-duration) var(--ease-out);
+    transition: var(--t-press), var(--t-field), var(--t-color);
   }
   .item-status svg {
     opacity: 0;
     transform: scale(0.85);
     transition:
       transform var(--motion-duration) var(--ease-out),
-      opacity var(--motion-duration) var(--ease-out);
+      var(--t-op);
   }
   .item-status.is-watched {
     border-color: var(--accent);
@@ -609,8 +601,6 @@ button.watchlist-actions-trigger {
     .reorder-handle {
       width: var(--size-6);
       height: var(--size-6);
-      min-width: var(--size-6);
-      min-height: var(--size-6);
     }
     .item-status {
       margin-inline: var(--size-1);
@@ -713,6 +703,6 @@ watchlist-reorder[data-dragging] button.item-actions-trigger {
   }
   .timeline .item-status svg {
     transform: none;
-    transition: opacity var(--motion-duration) var(--ease-out);
+    transition: var(--t-op);
   }
 }

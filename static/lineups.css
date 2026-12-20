@@ -1,5 +1,4 @@
 .home-header.watch-now-header {
-  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -54,9 +53,7 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
-  transition:
-    var(--t-press-bg),
-    border-color var(--motion-duration) var(--ease-out);
+  transition: var(--t-press-field);
 }
 .watch-now-customize,
 .lineup-detail-edit,
@@ -124,17 +121,16 @@
 .lineup-manage-row {
   display: grid;
   grid-template-columns: var(--control-size-lg) minmax(0, 1fr) auto;
-  column-gap: var(--size-2);
-  row-gap: var(--size-1);
+  gap: var(--size-1) var(--size-2);
   align-items: start;
   padding: var(--size-3);
   border: var(--b);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   transition:
-    border-color var(--motion-duration) var(--ease-out),
+    var(--t-border),
     box-shadow var(--motion-duration) var(--ease-out),
-    opacity var(--motion-duration) var(--ease-out);
+    var(--t-op);
 }
 .lineup-manage-item.sortable-ghost {
   opacity: var(--opacity-ghost);
@@ -415,11 +411,10 @@ lineup-picker {
 .watch-now-choice-art {
   align-self: start;
   position: relative;
-  display: block;
   aspect-ratio: 2 / 3;
   overflow: hidden;
   border-radius: var(--radius-control);
-  background: linear-gradient(to bottom right, #1f2937, #111827);
+  background: var(--bg-dark-grad);
   text-decoration: none;
 }
 .watch-now-item-link {
@@ -513,9 +508,7 @@ lineup-picker {
   min-width: 0;
   min-height: var(--control-size-lg);
   text-decoration: none;
-  transition:
-    opacity var(--motion-duration-fast) var(--ease-out),
-    color var(--motion-duration) var(--ease-out);
+  transition: var(--t-op-fast), var(--t-color);
 }
 .lineup-heading-link:active {
   color: var(--accent);
@@ -570,10 +563,7 @@ lineup-picker {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
-  transition:
-    var(--t-press),
-    border-color var(--motion-duration) var(--ease-out),
-    color var(--motion-duration) var(--ease-out);
+  transition: var(--t-press), var(--t-border), var(--t-color);
 }
 .lineup-chip:active {
   border-color: var(--accent);
