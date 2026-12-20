@@ -183,7 +183,7 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
     client.goto(&format!("{base}/watchlists")).await.unwrap();
     let initial_cards = client
         .execute(
-            "return document.querySelectorAll('#watchlist-grid .watchlist-card').length;",
+            "return document.querySelectorAll('#watchlist-grid .watchlist-card[data-watchlist-id]').length;",
             vec![],
         )
         .await
@@ -210,7 +210,7 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
             async move {
                 client
                 .execute(
-                    "return document.querySelectorAll('#watchlist-grid .watchlist-card').length;",
+                    "return document.querySelectorAll('#watchlist-grid .watchlist-card[data-watchlist-id]').length;",
                     vec![],
                 )
                 .await

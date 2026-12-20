@@ -14,19 +14,17 @@ cargo test --locked
 cargo build --locked --release
 ```
 
-Tests require root `pnpm install --frozen-lockfile` under a supported Node version because some
-fixture helpers still seed rows through Node. Schema creation uses the v2 SeaORM migrator
-(`open_database`). From the repository root, `pnpm run test:v2` runs `cargo test --locked`
-under the `.tool-versions` Node (through `tools/pinned-node.sh`), so fixture helpers find that
-Node on `PATH` and need no manual `JANUS_TEST_NODE`; extra arguments are appended to the cargo
-command. Set `JANUS_TEST_NODE` yourself to override that choice, and point it at the same Node
-(`bash tools/pinned-node.sh node -p process.execPath`). Node is a test fixture dependency only.
-Rust integration tests live as modules under `tests/integration/` and compile into one binary via
-`tests/integration/main.rs`. `.cargo/config.toml` shares Cargo intermediate artifacts across git
-worktrees in `{cargo-cache-home}/build/janus` while keeping each worktree's uplifted binary in
-`target/debug/janus-v2`; CI overrides `CARGO_BUILD_BUILD_DIR=target` for `Swatinem/rust-cache`,
-and `[profile.dev]` sets `debug = 0` (override with `CARGO_PROFILE_DEV_DEBUG=2` when a debugger
-needs DWARF info).
+`cargo test --locked` is 100% hermetic in Rust with no Node runtime or external fixture scripts.
+Tests follow Functional Core, Imperative Shell and strict Test Sizes:
+
+- **Small (`src/**/\*.rs`, `cargo test --locked --lib`)**: pure-Rust unit tests and `proptest` property-based tests for domain invariants (rotation, cooldowns, custom-rank renumbering, timeline grouping/chunking, watched-patch planning, and browse/discovery pagination).
+- **Medium (`tests/integration/`, `cargo test --locked --test integration`)**: single compiled binary using Rust Fresh Fixtures backed by `open_in_memory_database()` (`sqlite::memory:`) everywhere except file-locking, journal-mode, reopen, and process-shutdown tests (`TempDb`), plus subcutaneous `Router::oneshot` and `insta` snapshot contracts for Askama HTML/HTMX fragments and MCP envelopes.
+- **Large (`tests/browser/`, `cargo test --locked --test browser -- --ignored --test-threads=1`)**: shared in-process server WebDriver (`fantoccini`) smoke suite covering only CSS layout, browser gestures/custom-element lifecycles, and PWA service-worker behavior.
+  `.cargo/config.toml` shares Cargo intermediate artifacts across git
+  worktrees in `{cargo-cache-home}/build/janus` while keeping each worktree's uplifted binary in
+  `target/debug/janus-v2`; CI overrides `CARGO_BUILD_BUILD_DIR=target` for `Swatinem/rust-cache`,
+  and `[profile.dev]` sets `debug = 0` (override with `CARGO_PROFILE_DEV_DEBUG=2` when a debugger
+  needs DWARF info).
 
 `JANUS_V2_BIND` defaults to `127.0.0.1:3001`. `DATABASE_URL` is a required filesystem path,
 Missing files are created and baselined. Incompatible schema and unsupported stored
@@ -126,9 +124,8 @@ Detail pages and reorder fragments share one feature-owned presentation module,
 the page or fragment with no Axum or database access, leaving HTTP extraction, content
 negotiation, failures and response selection in the web adapter. Focused unit tests cover
 title matching, release years and missing dates, poster resolution, custom/release ordering,
-watched runs spanning years, empty results and unwatched-only filtering; HTTP regressions
-remain covered by the fixture-backed `cargo test` suite, and `pnpm run test:v2:dom` covers the
-HTMX and reorder DOM behavior.
+watched runs spanning years, empty results and unwatched-only filtering; HTTP and HTMX fragment
+contracts are verified by subcutaneous `Router::oneshot` + `insta` snapshot tests in `tests/integration/`.
 
 Custom-order detail pages render their timeline as a Light DOM `<watchlist-reorder>` element.
 HTMX owns row rendering and recovery responses; the element owns drag/keyboard interaction,
@@ -188,53 +185,22 @@ guards, form resets on close, and popover menu trigger focus return. Web dialogs
 announce pending/failed requests, restore focus and refresh their list or detail surface
 through HTMX.
 
-V2 DOM regressions: `pnpm run test:v2:dom` runs the jsdom suites with Node's test runner.
-The files are `tests/htmx-browser.cjs`, `tests/reorder-browser.cjs`,
-`tests/item-edit-browser.cjs`, `tests/item-edit-concurrency-browser.cjs`,
-`tests/item-remove-browser.cjs`, `tests/browse-browser.cjs`,
-`tests/watchlist-form-browser.cjs`, `tests/watched-browser.cjs`,
-`tests/custom-item-browser.cjs`, `tests/lineups-browser.cjs`, and
-`tests/watchlist-merge-browser.cjs`. The suites exercise real HTMX requests and swaps, optimistic
-keyboard reorder, drop anchors, blocked swaps during drags and saves, failed-save
-reconciliation, filter/scroll/focus restoration, browse card sizing, watchlist-dialog open,
-cancel, focus restoration, validation, and pending or error states, and watched-state clicks
-that send an explicit flag, swap progress out of band, and preserve the previous state on failure. `tests/live-sync-browser.cjs` checks that an invalidate frame, a refresh frame, a persisted `pageshow`, a visible document, and a `resume` event each re-GET the refresh fragment, and that hiding the document or a non-persisted `pageshow` does not. They need the `.tool-versions` Node (`bash tools/pinned-node.sh pnpm run test:v2:dom`
-on the host) and root `pnpm install --frozen-lockfile`, but no downloaded browser. Every pull
-request runs the same command in the V2 DOM Tests job, so a failing DOM regression fails the
-check.
+Large browser smoke suite: `cargo test --locked --test browser -- --ignored --test-threads=1`
+(also `pnpm run test:v2:browser`) drives a single shared in-process `janus-v2` server via Rust
+WebDriver (`fantoccini`). Set `WEBDRIVER_URL` to connect to a running WebDriver endpoint, or leave
+it unset to auto-launch `chromedriver` (`geckodriver` when `WEBDRIVER_BROWSER=firefox`). The suite
+covers only real-browser concerns:
 
-V2 browser regressions: `pnpm run test:v2:browser` runs `tests/dialog-layout-browser.cjs`,
-`tests/layout-shift-browser.cjs`, `tests/watchlists-home-browser.cjs`,
-`tests/reorder-lifecycle-browser.cjs`, `tests/pwa-browser.cjs`,
-`tests/focus-selection-browser.cjs`, and `tests/mobile-native-browser.cjs`. Each suite
-reads `PLAYWRIGHT_BROWSERS` and defaults to `chromium`. Set `PLAYWRIGHT_BROWSERS=chromium,webkit` to also cover WebKit. When
-`PLAYWRIGHT_CHROMIUM` is set, Chromium launches that executable. Otherwise Chromium launches
-the executable pinned by the checked-in `playwright-core` version. WebKit and Firefox launch
-with the playwright-core default executable. Install those browsers once with
-`pnpm exec playwright-core install chromium webkit`. The Rust Tests job runs this script from
-the repository root with `PLAYWRIGHT_BROWSERS=chromium,webkit`.
-
-PWA install and update (`pwa-browser.cjs`) checks the manifest link and fields, the `/`
-worker scope, content-addressed static precaching without page caching, an emulated waiting
-update that shows the prompt and activates on `Update`, and prompt containment at `390x844`
-and `1280x800`. It runs in a secure localhost context and does not claim physical-device or
-deployed install evidence.
-
-Dialog viewport layout (`dialog-layout-browser.cjs`) checks that the dialog stays inside the
-viewport at `1280x900` and `390x844` after the page scrolls.
-
-Reorder custom-element lifecycle (`reorder-lifecycle-browser.cjs`) checks that
-`<watchlist-reorder>` upgrades, rebinds after an inner fragment swap, and releases listeners
-after the element is removed.
-
-Watchlists home layout (`watchlists-home-browser.cjs`, also `pnpm run test:v2:home`) boots a
-disposable fixture database and v2 process, then renders `/watchlists` at `320x568`,
-`390x844`, `768x1024`, and `1280x800`. It fails with measured and expected values when the grid
-density per width (two phone columns and four tablet/desktop columns, with the expected rows),
-horizontal overflow, a sort control, the hidden empty-search clear control, or the populated
-clear control's placement inside the search field regresses. Failed viewports write full-page
-screenshots to `tests/artifacts/watchlists-home` (override the directory with
-`JANUS_VISUAL_ARTIFACTS`), and CI uploads them as artifacts.
+- **CSS layout (`tests/browser/layout.rs`)**: `/watchlists` responsive grid columns (`320x568`,
+  `390x844`, `768x1024`, `1280x800`), horizontal overflow, search clear placement, scrolled modal
+  dialog viewport containment (`1280x900`, `390x844`), mobile-native CSS/viewport invariants, and
+  Index watched-toggle vertical centering + contrast.
+- **Browser gestures & custom-element lifecycles (`tests/browser/gestures.rs`)**: `<watchlist-reorder>`
+  Light DOM upgrade, lazy Sortable init, drag guards and listener cleanup on disconnect, search
+  detail sheet `touch-action` / swipe surface state, and `/watchlists` infinite scroll appending.
+- **PWA behavior (`tests/browser/pwa.rs`)**: manifest link & fields, `/` service-worker scope,
+  content-addressed `/static/*` precaching without caching HTML pages, and emulated waiting-update
+  prompt containment inside the viewport.
 
 For isolated end-to-end verification of Janus against a disposable SQLite database
 with saved transcripts, ARIA snapshots, and screenshots, use the `verify` skill

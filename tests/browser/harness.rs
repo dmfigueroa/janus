@@ -5,12 +5,12 @@ use std::{
     net::TcpListener,
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, OnceLock, mpsc},
+    thread,
     time::Duration,
 };
-use tokio::sync::OnceCell;
 
-static SHARED_SERVER: OnceCell<String> = OnceCell::const_new();
+static SHARED_SERVER: OnceLock<String> = OnceLock::new();
 static MANAGED_DRIVER: OnceLock<Mutex<Option<ManagedDriver>>> = OnceLock::new();
 
 struct ManagedDriver {
@@ -25,26 +25,34 @@ impl Drop for ManagedDriver {
     }
 }
 
-/// Boots one shared in-process `janus-v2` HTTP server backed by an in-memory
-/// SQLite database seeded with layout, custom-reorder, and infinite-scroll data.
+/// Boots one shared in-process `janus-v2` HTTP server on a dedicated background
+/// thread/runtime so it stays alive across all `#[tokio::test]` runtimes.
 pub async fn base_url() -> &'static str {
     SHARED_SERVER
-        .get_or_init(|| async {
-            let database = janus_v2::open_in_memory_database()
-                .await
-                .expect("open in-memory browser smoke db");
-            seed_browser_fixture(&database).await;
-            let app = janus_v2::database_router(database);
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                .await
-                .expect("bind browser smoke port");
-            let address = listener.local_addr().expect("browser smoke local addr");
-            tokio::spawn(async move {
-                let _ = axum::serve(listener, app).await;
+        .get_or_init(|| {
+            let (ready_tx, ready_rx) = mpsc::channel();
+            thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .expect("shared browser smoke runtime");
+                runtime.block_on(async move {
+                    let database = janus_v2::open_in_memory_database()
+                        .await
+                        .expect("open in-memory browser smoke db");
+                    seed_browser_fixture(&database).await;
+                    let app = janus_v2::database_router(database);
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                        .await
+                        .expect("bind browser smoke port");
+                    let address = listener.local_addr().expect("browser smoke local addr");
+                    let _ = ready_tx.send(format!("http://127.0.0.1:{}", address.port()));
+                    let _ = axum::serve(listener, app).await;
+                });
             });
-            format!("http://127.0.0.1:{}", address.port())
+            ready_rx.recv().expect("shared browser smoke server ready")
         })
-        .await
         .as_str()
 }
 
@@ -55,8 +63,7 @@ pub async fn open_client() -> Client {
         "firefox" => firefox_capabilities(),
         _ => chrome_capabilities(),
     };
-    ClientBuilder::rustls()
-        .expect("rustls connector")
+    ClientBuilder::new(hyper_util::client::legacy::connect::HttpConnector::new())
         .capabilities(capabilities)
         .connect(&driver_url)
         .await

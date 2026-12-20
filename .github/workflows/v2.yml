@@ -7,19 +7,6 @@ on:
 env:
   CARGO_BUILD_BUILD_DIR: target
 jobs:
-  dom:
-    name: V2 DOM Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:v2:dom
-
   format:
     name: Rust Format
     runs-on: ubuntu-latest
@@ -55,30 +42,7 @@ jobs:
         with:
           workspaces: ". -> target"
           shared-key: v2-debug
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        working-directory: .
       - run: cargo test --locked
-      - name: Install browsers
-        working-directory: .
-        run: pnpm exec playwright-core install --with-deps chromium webkit
-      - name: Browser tests
-        working-directory: .
-        env:
-          PLAYWRIGHT_BROWSERS: chromium,webkit
-        run: pnpm run test:v2:browser
-      - name: Upload browser failure screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: v2-browser-failure-screenshots
-          path: tests/artifacts
-          if-no-files-found: ignore
-          retention-days: 7
       - uses: Swatinem/rust-cache@v2
         if: github.event_name == 'push'
         with:
@@ -86,6 +50,22 @@ jobs:
           shared-key: v2-release
       - run: cargo build --locked --release
         if: github.event_name == 'push'
+
+  browser:
+    name: Browser Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: v2-debug
+          save-if: "false"
+      - uses: browser-actions/setup-chrome@v1
+        with:
+          install-chromedriver: true
+      - run: cargo test --locked --test browser -- --ignored --test-threads=1
 
   image:
     name: Rust Docker Image
