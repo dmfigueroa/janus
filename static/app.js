@@ -3,6 +3,7 @@ import { createPageController } from "@janus/page-events";
 const COPY_RESET_MS = 2000;
 const menuReturnTargets = new WeakMap();
 let expandedWatchedIds = null;
+let savedBrowse = null;
 
 const requestError = () => document.getElementById("request-error");
 const showRequestFailure = (message) => {
@@ -101,6 +102,12 @@ function handleDocumentClick({ target }) {
       field.focus();
     }
   }
+  const run = target.closest("[data-watched-run-collapse]")?.closest("details.watched-run");
+  if (run instanceof HTMLDetailsElement) {
+    run.open = false;
+    const summary = run.querySelector(":scope > summary");
+    if (summary instanceof HTMLElement) summary.focus();
+  }
 }
 
 const watchedRunItemIds = (group) => {
@@ -108,18 +115,46 @@ const watchedRunItemIds = (group) => {
   return articleIds.length > 0 ? articleIds : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
 };
 
-function captureExpandedRuns({ detail }) {
-  if (!(detail?.target instanceof Element) || !detail.target.matches(".watchlist")) return;
-  expandedWatchedIds = [...detail.target.querySelectorAll("details.watched-run[open]")].flatMap(watchedRunItemIds);
+function captureBeforeSwap({ detail }) {
+  const target = detail?.target;
+  if (!(target instanceof Element)) return;
+  if (target.matches(".watchlist")) {
+    expandedWatchedIds = [...target.querySelectorAll("details.watched-run[open]")].flatMap(watchedRunItemIds);
+  } else if (detail.shouldSwap !== false && target.id === "watchlist-browse") {
+    savedBrowse =
+      detail.elt?.id === "watchlist-search"
+        ? null
+        : {
+            scrollY: window.scrollY,
+            open: [...target.querySelectorAll("details.watchlist-section[open]")].map(({ id }) => id),
+          };
+  }
 }
 
-function restoreAfterSwap({ detail }) {
-  const dialog = detail?.target instanceof Element ? detail.target.closest("dialog[open]") : null;
+const openReel = ({ detail, target }) =>
+  target.id === "queue-focus" &&
+  detail.requestConfig?.elt?.matches(".queue-pick") &&
+  target.querySelector("dialog")?.showModal();
+
+function restoreAfterSwap(event) {
+  openReel(event);
+  if (savedBrowse) window.scrollTo(0, savedBrowse.scrollY);
+  const swapTarget = event.detail?.target;
+  const dialog = swapTarget instanceof Element ? swapTarget.closest("dialog[open]") : null;
   const focusTarget = dialog?.querySelector('[aria-invalid="true"], [autofocus]');
   if (focusTarget instanceof HTMLElement) focusTarget.focus();
 }
 
-function restoreExpandedRuns({ detail }) {
+function restoreAfterSettle({ detail }) {
+  if (savedBrowse) {
+    const { scrollY, open } = savedBrowse;
+    savedBrowse = null;
+    for (const id of open) {
+      const section = document.getElementById(id);
+      if (section instanceof HTMLDetailsElement) section.open = true;
+    }
+    window.scrollTo(0, scrollY);
+  }
   if (!expandedWatchedIds || !(detail?.target instanceof Element) || !detail.target.matches(".watchlist")) return;
   const ids = expandedWatchedIds;
   expandedWatchedIds = null;
@@ -127,6 +162,29 @@ function restoreExpandedRuns({ detail }) {
     if (watchedRunItemIds(group).some((id) => ids.includes(id))) group.open = true;
   });
 }
+
+class LineupPicker extends HTMLElement {
+  #events;
+  connectedCallback() {
+    this.#events = new AbortController();
+    const field = this.querySelector("input");
+    const stacks = [...this.querySelectorAll("[data-watch-now-pick]")];
+    const empty = this.querySelector('[role="status"]');
+    const filter = () => {
+      const query = field.value.trim().toLocaleLowerCase();
+      for (const stack of stacks) {
+        stack.hidden = !stack.querySelector(".watch-now-picker-name").textContent.toLocaleLowerCase().includes(query);
+      }
+      empty.hidden = stacks.some((stack) => !stack.hidden);
+    };
+    field.addEventListener("input", filter, { signal: this.#events.signal });
+    filter();
+  }
+  disconnectedCallback() {
+    this.#events.abort();
+  }
+}
+customElements.define("lineup-picker", LineupPicker);
 
 const { signal } = createPageController();
 document.addEventListener("error", handleBrokenImage, { capture: true, signal });
@@ -151,9 +209,9 @@ document.addEventListener(
   { signal },
 );
 document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
-document.addEventListener("htmx:beforeSwap", captureExpandedRuns, { signal });
+document.addEventListener("htmx:beforeSwap", captureBeforeSwap, { signal });
 document.addEventListener("htmx:afterSwap", restoreAfterSwap, { signal });
-document.addEventListener("htmx:afterSettle", restoreExpandedRuns, { signal });
+document.addEventListener("htmx:afterSettle", restoreAfterSettle, { signal });
 document.addEventListener("htmx:sendError", () => showRequestFailure("Request failed. Please try again."), { signal });
 document.addEventListener(
   "htmx:afterRequest",
