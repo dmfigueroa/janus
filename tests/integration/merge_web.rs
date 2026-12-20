@@ -4,14 +4,14 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::Fixture;
+use common::seeded_memory_db;
 use http_body_util::BodyExt;
 use janus_v2::Watchlists;
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use tower::ServiceExt;
 
-async fn open(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn open() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn text(response: axum::response::Response) -> String {
@@ -56,8 +56,7 @@ fn post(uri: &str, content_type: &str, accept: &str, htmx: bool, body: &str) -> 
 
 #[tokio::test]
 async fn merge_dialog_negotiates_html_and_json() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let app = janus_v2::database_router(lists.0.clone());
 
     let html = app
@@ -109,8 +108,7 @@ async fn merge_dialog_negotiates_html_and_json() {
 
 #[tokio::test]
 async fn merge_submit_reports_validation_success_and_not_found() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let app = janus_v2::database_router(lists.0.clone());
 
     let unnamed = app

@@ -5,14 +5,13 @@ use axum::{
     http::{Request, StatusCode, header},
     response::Response,
 };
-use common::Fixture;
+use common::empty_memory_db;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn database_router_serves_sync_as_an_event_stream() {
-    let fixture = Fixture::empty();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = empty_memory_db().await;
     let response = janus_v2::database_router(database)
         .oneshot(Request::builder().uri("/sync").body(Body::empty()).unwrap())
         .await
@@ -29,8 +28,7 @@ async fn database_router_serves_sync_as_an_event_stream() {
 
 #[tokio::test]
 async fn creating_a_watchlist_publishes_an_invalidation() {
-    let fixture = Fixture::empty();
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(empty_memory_db().await);
     let stream = app
         .clone()
         .oneshot(sync_request(None, "/sync"))
@@ -52,8 +50,7 @@ async fn creating_a_watchlist_publishes_an_invalidation() {
 
 #[tokio::test]
 async fn reconnecting_replays_a_missed_watchlist_write() {
-    let fixture = Fixture::empty();
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(empty_memory_db().await);
     assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
 
     let header = app
@@ -86,8 +83,7 @@ async fn reconnecting_replays_a_missed_watchlist_write() {
 
 #[tokio::test]
 async fn a_caught_up_client_waits_for_the_next_write() {
-    let fixture = Fixture::empty();
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(empty_memory_db().await);
     assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
 
     let stream = app
@@ -108,8 +104,7 @@ async fn a_caught_up_client_waits_for_the_next_write() {
 
 #[tokio::test]
 async fn saving_a_lineup_publishes_and_a_rejected_name_does_not() {
-    let fixture = Fixture::empty();
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(empty_memory_db().await);
     let stream = app
         .clone()
         .oneshot(sync_request(None, "/sync"))

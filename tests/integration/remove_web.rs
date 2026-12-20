@@ -1,3 +1,4 @@
+use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -6,48 +7,7 @@ use http_body_util::BodyExt;
 use janus_v2::Watchlists;
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value as Json, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-remove-web-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
 
 async fn body_text(response: axum::response::Response) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -56,8 +16,7 @@ async fn body_text(response: axum::response::Response) -> String {
 
 #[tokio::test]
 async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     database
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
@@ -144,8 +103,7 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
 
 #[tokio::test]
 async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -262,8 +220,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
 
 #[tokio::test]
 async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 

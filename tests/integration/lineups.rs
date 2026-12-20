@@ -1,3 +1,4 @@
+use crate::common::{TempDb, empty_memory_db, seeded_memory_db};
 use janus_v2::{
     CardAction, CardReceipt, FieldPatch, ItemTitle, LifecycleOutcome, Lineup, LineupChanges,
     LineupErrorField, LineupReference, LineupRejectionCode, RotateCard, RotateOutcome,
@@ -11,53 +12,9 @@ use janus_v2::{
     set_lineup_watchlists, update_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn empty() -> Self {
-        Self(std::env::temp_dir().join(format!(
-            "janus-v2-lineups-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        )))
-    }
-
-    fn v1() -> Self {
-        let fixture = Self::empty();
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&fixture.0)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        fixture
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        for suffix in ["-wal", "-shm"] {
-            let mut sidecar = self.0.as_os_str().to_os_string();
-            sidecar.push(suffix);
-            let _ = std::fs::remove_file(sidecar);
-        }
-    }
-}
-
-async fn lists(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn lists() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
@@ -119,8 +76,7 @@ async fn insert_item(
 
 #[tokio::test]
 async fn starts_with_five_enabled_automatic_lineups_in_default_order_idempotently() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
 
     let first = read_lineups(&lists).await.unwrap();
     let second = read_lineups(&lists).await.unwrap();
@@ -177,8 +133,7 @@ async fn starts_with_five_enabled_automatic_lineups_in_default_order_idempotentl
 
 #[tokio::test]
 async fn maps_all_seven_media_types_to_their_automatic_lineup() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
     execute(&lists, "DELETE FROM watchlists", vec![]).await;
 
@@ -216,8 +171,7 @@ async fn maps_all_seven_media_types_to_their_automatic_lineup() {
 
 #[tokio::test]
 async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
     execute(&lists, "DELETE FROM watchlists", vec![]).await;
     execute(
@@ -268,8 +222,7 @@ async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
 
 #[tokio::test]
 async fn preserves_custom_membership_enabled_state_names_display_order_and_eligibility() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
     execute(&lists, "DELETE FROM watchlists", vec![]).await;
 
@@ -436,8 +389,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
 
 #[tokio::test]
 async fn read_lineup_rejects_missing_non_positive_and_system_id_as_custom() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
 
     let seeded = read_lineups(&lists).await.unwrap();
     let movie_id = seeded
@@ -482,8 +434,7 @@ async fn database_constraints_reject_invalid_lineup_inserts() {
         "INSERT INTO lineups(id, kind, system_key, name, enabled, rank) VALUES(1, 'custom', NULL, 'Broken', 2, 0)",
     ];
     for sql in invalid_rows {
-        let fixture = Fixture::v1();
-        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = seeded_memory_db().await;
         assert!(
             database
                 .execute_raw(Statement::from_string(DbBackend::Sqlite, sql.to_owned()))
@@ -496,8 +447,8 @@ async fn database_constraints_reject_invalid_lineup_inserts() {
 
 #[tokio::test]
 async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let fixture = TempDb::seeded().await;
+    let lists = Watchlists(fixture.open().await);
     execute(&lists, "DELETE FROM watchlist_items", vec![]).await;
     execute(&lists, "DELETE FROM watchlists", vec![]).await;
 
@@ -961,8 +912,7 @@ async fn create_movie_list(lists: &Watchlists, first_item_id: i64) -> i64 {
 
 #[tokio::test]
 async fn skip_hides_the_watchlist_from_its_lineups() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
 
@@ -978,8 +928,7 @@ async fn skip_hides_the_watchlist_from_its_lineups() {
 
 #[tokio::test]
 async fn card_watch_hides_a_watchlist_that_still_has_unwatched_items() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
 
     rotate(&lists, 1, CardAction::Watched).await;
@@ -990,8 +939,7 @@ async fn card_watch_hides_a_watchlist_that_still_has_unwatched_items() {
 
 #[tokio::test]
 async fn marking_watched_with_recency_hides_and_quiet_watch_does_not() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     let watch = |item_id, watchlist_id, update_watchlist_recency| SetWatched {
         item_id,
@@ -1009,8 +957,7 @@ async fn marking_watched_with_recency_hides_and_quiet_watch_does_not() {
 
 #[tokio::test]
 async fn a_cooling_watchlist_returns_at_the_back_after_a_full_day() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
 
@@ -1023,8 +970,7 @@ async fn a_cooling_watchlist_returns_at_the_back_after_a_full_day() {
 
 #[tokio::test]
 async fn a_new_watchlist_is_immediately_eligible_at_the_back_and_cools_after_first_turn() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
 
     let fresh = create_movie_list(&lists, 30).await;
@@ -1042,8 +988,7 @@ async fn a_new_watchlist_is_immediately_eligible_at_the_back_and_cools_after_fir
 
 #[tokio::test]
 async fn undo_returns_the_watchlist_to_its_place() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     let receipt = rotate(&lists, 1, CardAction::Watched).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![2]);
@@ -1058,8 +1003,7 @@ async fn undo_returns_the_watchlist_to_its_place() {
 
 #[tokio::test]
 async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
     age_rotation(&lists, "-1 hour").await;
@@ -1077,8 +1021,7 @@ async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
 
 #[tokio::test]
 async fn undo_of_a_first_turn_on_a_new_watchlist_restores_immediate_eligibility() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     let fresh = create_movie_list(&lists, 30).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
@@ -1096,8 +1039,7 @@ async fn undo_of_a_first_turn_on_a_new_watchlist_restores_immediate_eligibility(
 
 #[tokio::test]
 async fn newly_created_watchlists_on_an_empty_database_appear_immediately_in_creation_order() {
-    let fixture = Fixture::empty();
-    let lists = lists(&fixture).await;
+    let lists = Watchlists(empty_memory_db().await);
 
     let first = create_movie_list(&lists, 10).await;
     let second = create_movie_list(&lists, 20).await;
@@ -1116,8 +1058,7 @@ async fn newly_created_watchlists_on_an_empty_database_appear_immediately_in_cre
 
 #[tokio::test]
 async fn pause_and_resume_do_not_end_a_cool_down() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
 
@@ -1135,8 +1076,7 @@ async fn pause_and_resume_do_not_end_a_cool_down() {
 
 #[tokio::test]
 async fn a_watched_mixed_list_is_hidden_from_every_automatic_lineup() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
     insert_watchlist(&lists, 3, "Mixed", Some("2024-01-01 00:00:00"), None).await;
     insert_item(&lists, 30, 3, "movie", "Mixed Film", false).await;
@@ -1153,8 +1093,7 @@ async fn a_watched_mixed_list_is_hidden_from_every_automatic_lineup() {
 
 #[tokio::test]
 async fn routine_edits_leave_a_ready_watchlist_on_watch_now() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_two_movie_lists(&lists).await;
 
     lists

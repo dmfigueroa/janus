@@ -160,15 +160,17 @@ fn migrated_database() -> Database {
             .expect("clock")
             .as_nanos()
     ));
-    let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or_else(|_| "node".into()))
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/create_v1_fixture.cjs"
-        ))
-        .arg(&path)
-        .status()
-        .expect("run v1 fixture migration");
-    assert!(status.success(), "v1 fixture migration failed");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("shutdown fixture runtime");
+    runtime.block_on(async {
+        let database = janus_v2::open_database(&path)
+            .await
+            .expect("open shutdown fixture database");
+        crate::common::seed_baseline(&database).await;
+        database.close().await.expect("close shutdown fixture");
+    });
     Database(path)
 }
 

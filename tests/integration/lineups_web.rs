@@ -1,3 +1,4 @@
+use crate::common::{empty_memory_db, seeded_memory_db};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -5,51 +6,7 @@ use axum::{
 use http_body_util::BodyExt;
 use janus_v2::Watchlists;
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn empty() -> Self {
-        Self(std::env::temp_dir().join(format!(
-            "janus-v2-lineups-web-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        )))
-    }
-
-    fn v1() -> Self {
-        let fixture = Self::empty();
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&fixture.0)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        fixture
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        for suffix in ["-wal", "-shm"] {
-            let mut sidecar = self.0.as_os_str().to_os_string();
-            sidecar.push(suffix);
-            let _ = std::fs::remove_file(sidecar);
-        }
-    }
-}
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
     lists
@@ -180,8 +137,7 @@ async fn seed_seven_watchlists(lists: &Watchlists) {
 
 #[tokio::test]
 async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_menu_ids() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
 
@@ -241,8 +197,7 @@ async fn watch_now_renders_ordered_lineups_featured_chips_view_all_and_unique_me
 
 #[tokio::test]
 async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
 
@@ -344,8 +299,7 @@ async fn watch_now_honors_lineup_query_htmx_navigation_and_rotation() {
 
 #[tokio::test]
 async fn watch_now_watched_rotation_names_the_offered_item() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
 
@@ -372,8 +326,7 @@ async fn watch_now_watched_rotation_names_the_offered_item() {
 
 #[tokio::test]
 async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system_ids() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     execute(
@@ -456,8 +409,7 @@ async fn custom_lineup_detail_renders_all_eligible_and_rejects_invalid_or_system
 
 #[tokio::test]
 async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect_non_htmx() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
 
@@ -529,8 +481,7 @@ async fn custom_lineup_card_rotation_and_undo_refresh_lineup_detail_and_redirect
 
 #[tokio::test]
 async fn watch_now_links_to_manage_lineups_and_custom_detail_offers_edit_lineup() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     let app = janus_v2::database_router(database);
@@ -567,8 +518,7 @@ async fn watch_now_links_to_manage_lineups_and_custom_detail_offers_edit_lineup(
 
 #[tokio::test]
 async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reconcile() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     let app = janus_v2::database_router(database);
@@ -821,8 +771,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
 
 #[tokio::test]
 async fn editor_watchlists_filters_and_clears_via_htmx() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let filtered = app
@@ -862,8 +811,7 @@ async fn editor_watchlists_filters_and_clears_via_htmx() {
 
 #[tokio::test]
 async fn arrow_moves_use_current_order_and_keep_boundaries_stable() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     let original = janus_v2::read_lineups(&lists).await.unwrap();
     let reference = original[0].reference();
@@ -959,8 +907,7 @@ async fn skip_on_watch_now(app: &axum::Router, watchlist_id: i64, item_id: i64) 
 
 #[tokio::test]
 async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     let app = janus_v2::database_router(database);
@@ -1006,8 +953,7 @@ async fn watch_now_skip_removes_the_card_and_undo_restores_it() {
 
 #[tokio::test]
 async fn watch_now_shows_the_empty_state_when_every_list_is_cooling() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     execute(&lists, "DELETE FROM watchlists WHERE id != 1", vec![]).await;
@@ -1025,8 +971,7 @@ async fn watch_now_shows_the_empty_state_when_every_list_is_cooling() {
 
 #[tokio::test]
 async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database.clone());
     seed_seven_watchlists(&lists).await;
     execute(
@@ -1082,8 +1027,7 @@ async fn a_custom_lineup_whose_only_member_cools_leaves_watch_now() {
 
 #[tokio::test]
 async fn new_watchlist_appears_immediately_on_watch_now_cools_on_skip_and_returns_on_undo() {
-    let fixture = Fixture::empty();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = empty_memory_db().await;
     let lists = Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 

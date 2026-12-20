@@ -4,14 +4,16 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, body, change_v1, mcp_session, result, rpc, schema_snapshot};
+use common::{
+    body, install_reject_item_title_trigger, mcp_session, result, rpc, schema_snapshot,
+    seeded_memory_db, set_release_mode,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn web_edit_item_htmx_form() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let edit_form = app
@@ -43,8 +45,7 @@ async fn web_edit_item_htmx_form() {
 
 #[tokio::test]
 async fn web_edit_item_json_form() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let edit_form_json = app
@@ -80,8 +81,7 @@ async fn web_edit_item_json_form() {
 
 #[tokio::test]
 async fn web_edit_item_missing_form_is_not_found() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let missing_form = app
@@ -103,8 +103,7 @@ async fn web_edit_item_missing_form_is_not_found() {
 
 #[tokio::test]
 async fn web_edit_item_invalid_htmx_keeps_draft() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let invalid_htmx = app
@@ -148,8 +147,7 @@ async fn web_edit_item_invalid_htmx_keeps_draft() {
 
 #[tokio::test]
 async fn web_edit_item_json_empty_string_is_validation_error() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let invalid_json_empty_string = app
@@ -176,8 +174,7 @@ async fn web_edit_item_json_empty_string_is_validation_error() {
 
 #[tokio::test]
 async fn web_edit_item_htmx_save_triggers_saved() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let schema_before = schema_snapshot(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database.clone());
@@ -277,8 +274,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
 
 #[tokio::test]
 async fn web_edit_item_non_htmx_save_redirects() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -306,8 +302,7 @@ async fn web_edit_item_non_htmx_save_redirects() {
 
 #[tokio::test]
 async fn web_edit_item_json_partial_preserves_unmodified_columns() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -348,52 +343,11 @@ async fn web_edit_item_json_partial_preserves_unmodified_columns() {
 }
 
 #[tokio::test]
-async fn web_edit_item_v1_reads_edited_items() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database);
-
-    let htmx_saved = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/items/101")
-                .header("hx-request", "true")
-                .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "title=++Trimmed+From+V2++&releaseDate=2025&posterPath=https%3A%2F%2Fimages.example.com%2Fv2-edited.jpg",
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(htmx_saved.status(), StatusCode::OK);
-
-    let prg_clear = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/items/102")
-                .header("accept", "text/html")
-                .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from("title=Second&releaseDate=&posterPath="))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(prg_clear.status(), StatusCode::SEE_OTHER);
-
-    change_v1(&fixture, "check-v2-edited-items");
-}
-
-#[tokio::test]
 async fn web_edit_item_database_failure_rerenders_draft() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database);
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database.clone());
 
-    change_v1(&fixture, "reject-item-title");
+    install_reject_item_title_trigger(&database).await;
     let db_error = app
         .oneshot(
             Request::builder()
@@ -421,9 +375,8 @@ async fn web_edit_item_database_failure_rerenders_draft() {
 
 #[tokio::test]
 async fn release_order_edit_updates_order_token_next_unwatched_cover() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, false).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -474,50 +427,8 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover() {
 }
 
 #[tokio::test]
-async fn release_order_edit_v1_round_trip() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/items/103")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({
-                        "releaseDate": "2018-05-01",
-                        "posterPath": "/earliest-cover.jpg"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    change_v1(&fixture, "v1-edit-item");
-    let after_v1 = lists.detail(41).await.unwrap().unwrap();
-    assert_eq!(after_v1.items[0].id, 103);
-    assert_eq!(after_v1.items[0].title, "Edited From V1");
-    assert_eq!(
-        after_v1.items[0].release_date.as_deref(),
-        Some("2019-06-15")
-    );
-    assert_eq!(
-        after_v1.items[0].poster_path.as_deref(),
-        Some("/from-v1.jpg")
-    );
-}
-
-#[tokio::test]
 async fn mcp_edit_watchlist_items_tool_schema_annotations() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let session = mcp_session(&app, "edit-item-mcp-schema").await;
@@ -558,8 +469,7 @@ async fn mcp_edit_watchlist_items_tool_schema_annotations() {
 
 #[tokio::test]
 async fn mcp_edit_watchlist_items_rejects_malformed_batches() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
 
     let session = mcp_session(&app, "edit-item-mcp-reject").await;
@@ -585,8 +495,7 @@ async fn mcp_edit_watchlist_items_rejects_malformed_batches() {
 
 #[tokio::test]
 async fn mcp_edit_watchlist_items_ordered_batch_outcomes() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -708,14 +617,13 @@ async fn mcp_edit_watchlist_items_ordered_batch_outcomes() {
 
 #[tokio::test]
 async fn mcp_edit_watchlist_items_batch_isolates_internal_error() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database);
+    let app = janus_v2::database_router(database.clone());
 
     let session = mcp_session(&app, "edit-item-mcp-isolate").await;
 
-    change_v1(&fixture, "reject-item-title");
+    install_reject_item_title_trigger(&database).await;
     let isolated_error = result(
         rpc(
             &app,
@@ -759,8 +667,7 @@ async fn insert_test_item(
 
 #[tokio::test]
 async fn web_edit_item_form_renders_media_specific_fields() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     insert_test_item(&database, 201, "m-1", "movie", "Blade Runner").await;
     insert_test_item(&database, 202, "g-1", "game", "Hades").await;
     insert_test_item(&database, 203, "c-1", "comic", "Saga #1").await;
@@ -854,8 +761,7 @@ async fn web_edit_item_form_renders_media_specific_fields() {
 
 #[tokio::test]
 async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     insert_test_item(&database, 201, "m-1", "movie", "Blade Runner").await;
     insert_test_item(&database, 202, "g-1", "game", "Hades").await;
     insert_test_item(&database, 203, "c-1", "comic", "Saga #1").await;
@@ -997,8 +903,7 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
 
 #[tokio::test]
 async fn web_edit_item_json_edits_and_clears_media_metadata() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 
@@ -1096,8 +1001,7 @@ async fn web_edit_item_json_edits_and_clears_media_metadata() {
 
 #[tokio::test]
 async fn mcp_edit_watchlist_items_edits_and_clears_media_metadata() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
 

@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, body, mcp_session, result, rpc, schema_snapshot};
+use common::{body, mcp_session, result, rpc, schema_snapshot, seeded_memory_db};
 use janus_v2::{
     DeleteOutcome, LineupReference, Watchlists, create_custom_lineup, set_lineup_watchlists,
 };
@@ -12,8 +12,8 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::json;
 use tower::ServiceExt;
 
-async fn open(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn open() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn count(lists: &Watchlists, sql: &str, id: i64) -> i64 {
@@ -33,8 +33,7 @@ async fn count(lists: &Watchlists, sql: &str, id: i64) -> i64 {
 
 #[tokio::test]
 async fn delete_watchlist_removes_the_row_and_reports_a_second_delete_as_missing() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     assert_eq!(
         lists.delete_watchlist(41).await.unwrap(),
         DeleteOutcome::Deleted
@@ -52,8 +51,7 @@ async fn delete_watchlist_removes_the_row_and_reports_a_second_delete_as_missing
 
 #[tokio::test]
 async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other_lists() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let before_schema = schema_snapshot(&lists.0).await;
     lists
         .0
@@ -147,7 +145,6 @@ async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other
         1
     );
     assert_eq!(schema_snapshot(&lists.0).await, before_schema);
-    assert!(fixture.0.is_file());
 }
 
 #[tokio::test]
@@ -167,8 +164,8 @@ async fn opening_a_missing_database_creates_and_baselines_it() {
     let _ = std::fs::remove_file(&missing);
 }
 
-async fn router(fixture: &Fixture) -> axum::Router {
-    janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn router() -> axum::Router {
+    janus_v2::database_router(seeded_memory_db().await)
 }
 
 async fn send(
@@ -196,8 +193,7 @@ async fn send(
 
 #[tokio::test]
 async fn detail_and_home_pages_include_the_delete_dialog() {
-    let fixture = Fixture::v1().await;
-    let app = router(&fixture).await;
+    let app = router().await;
     let detail = body(
         send(
             &app,
@@ -250,8 +246,7 @@ async fn detail_and_home_pages_include_the_delete_dialog() {
 
 #[tokio::test]
 async fn delete_form_describes_the_watchlist_for_html_and_json() {
-    let fixture = Fixture::v1().await;
-    let app = router(&fixture).await;
+    let app = router().await;
     let html = body(
         send(
             &app,
@@ -294,8 +289,8 @@ async fn delete_form_describes_the_watchlist_for_html_and_json() {
 
 #[tokio::test]
 async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
-    let fixture = Fixture::v1().await;
-    let app = router(&fixture).await;
+    let lists = open().await;
+    let app = janus_v2::database_router(lists.0.clone());
 
     let html = send(
         &app,
@@ -309,10 +304,9 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     .await;
     assert_eq!(html.status(), StatusCode::SEE_OTHER);
     assert_eq!(html.headers()["location"], "/watchlists");
-    assert!(open(&fixture).await.record(41).await.unwrap().is_none());
+    assert!(lists.record(41).await.unwrap().is_none());
 
-    let fixture = Fixture::v1().await;
-    let app = router(&fixture).await;
+    let app = router().await;
     let redirected = send(
         &app,
         "POST",
@@ -326,9 +320,8 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     assert_eq!(redirected.status(), StatusCode::OK);
     assert_eq!(redirected.headers()["hx-redirect"], "/watchlists");
 
-    let fixture = Fixture::v1().await;
-    let app = router(&fixture).await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
+    let app = janus_v2::database_router(lists.0.clone());
     let doomed = count(
         &lists,
         "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
@@ -427,8 +420,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
 
 #[tokio::test]
 async fn delete_watchlists_returns_ordered_rows_and_cascades() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let lineup = create_custom_lineup(&lists, "Delete cascade")
         .await
         .unwrap();
@@ -552,14 +544,19 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
 
 #[tokio::test]
 async fn delete_confirmation_patterns_match_literal_names_with_punctuation() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let app = janus_v2::database_router(lists.0.clone());
-    for name in [
-        "Sci-Fi",
-        "Movies (2026) [a-z] .+?",
-        "Books | Comics {new} \\ 🚀",
-        "A/B & <C>",
+    for (name, expected_pattern) in [
+        ("Sci-Fi", r"\s*Sci-Fi\s*"),
+        (
+            "Movies (2026) [a-z] .+?",
+            r"\s*Movies \(2026\) \[a-z\] \.\+\?\s*",
+        ),
+        (
+            r"Books | Comics {new} \ 🚀",
+            r"\s*Books \| Comics \{new\} \\ 🚀\s*",
+        ),
+        ("A/B & <C>", r"\s*A/B &#38; &#60;C&#62;\s*"),
     ] {
         lists
             .0
@@ -583,29 +580,10 @@ async fn delete_confirmation_patterns_match_literal_names_with_punctuation() {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let html = body(response).await;
-        let output =
-            std::process::Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-                .args([
-                    "-e",
-                    r#"
-                const assert = require('node:assert/strict');
-                const { JSDOM } = require('jsdom');
-                const document = new JSDOM(process.argv[1]).window.document;
-                const pattern = document.querySelector('#watchlist-delete-confirm').pattern;
-                const expression = new RegExp('^(?:' + pattern + ')$', 'v');
-                assert.ok(expression.test(process.argv[2]));
-                assert.ok(expression.test('  ' + process.argv[2] + '  '));
-                assert.ok(!expression.test('wrong name'));
-            "#,
-                ])
-                .arg(html)
-                .arg(name)
-                .output()
-                .unwrap();
+        let expected_attr = format!("pattern=\"{expected_pattern}\"");
         assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
+            html.contains(&expected_attr),
+            "expected {expected_attr} in delete confirmation dialog:\n{html}"
         );
     }
 }

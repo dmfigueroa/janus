@@ -4,6 +4,7 @@
 //! are already stored are skipped, and the write runs only after every season
 //! response has returned.
 
+use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -15,51 +16,8 @@ use janus_v2::integrations::Providers;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-tv-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
 
 fn show(name: Option<&str>, seasons: &[i64], poster: Option<&str>) -> Value {
     json!({
@@ -193,14 +151,12 @@ struct Harness {
     catalog: Arc<TmdbClient<FixtureTransport>>,
     app: axum::Router,
     session: String,
-    _fixture: Fixture,
 }
 
 impl Harness {
     async fn new(api_key: Option<String>) -> Self {
-        let fixture = Fixture::v1();
         let transport = FixtureTransport::new(routes());
-        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = seeded_memory_db().await;
         let catalog = Arc::new(TmdbClient::with_key(transport.clone(), api_key));
         let app = janus_v2::database_router_with(database.clone(), catalog.clone());
         let session = init_session(&app).await;
@@ -210,7 +166,6 @@ impl Harness {
             catalog,
             app,
             session,
-            _fixture: fixture,
         }
     }
 }

@@ -1,3 +1,4 @@
+use crate::common::seeded_memory_db;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
@@ -6,51 +7,10 @@ use janus_v2::{
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-remove-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
-
-async fn lists(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn lists() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
@@ -153,8 +113,7 @@ async fn call_mcp(app: &axum::Router, session: &str, name: &str, arguments: Json
 
 #[tokio::test]
 async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_lifecycle() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
 
     let lineup_id = create_custom_lineup(&lists, "Evening").await.unwrap();
     set_lineup_watchlists(&lists, LineupReference::Custom(lineup_id), &[41])
@@ -237,8 +196,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
 
 #[tokio::test]
 async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_custom_parents() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
 
     let custom_parent = "custom:caf%C3%A9%20chronicles";
     execute(
@@ -313,8 +271,7 @@ async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_cus
 
 #[tokio::test]
 async fn mcp_remove_tools_preserve_batch_order_and_isolate_malformed_entries() {
-    let fixture = Fixture::v1();
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let session = initialize_mcp(&app).await;
 

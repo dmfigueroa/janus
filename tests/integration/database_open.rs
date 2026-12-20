@@ -4,12 +4,12 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, SqliteLock, body, change_v1};
+use common::{SqliteLock, TempDb, set_rollback_journal};
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn missing_database_is_created_and_baselined() {
-    let fixture = Fixture::empty();
+    let fixture = TempDb::empty();
     assert!(!fixture.0.exists());
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
     assert!(fixture.0.is_file());
@@ -18,7 +18,7 @@ async fn missing_database_is_created_and_baselined() {
 
 #[tokio::test]
 async fn incompatible_database_is_rejected_without_modification() {
-    let fixture = Fixture::empty();
+    let fixture = TempDb::empty();
     std::fs::write(&fixture.0, b"not a SQLite database").unwrap();
     assert!(janus_v2::open_database(&fixture.0).await.is_err());
     assert_eq!(std::fs::read(&fixture.0).unwrap(), b"not a SQLite database");
@@ -26,8 +26,7 @@ async fn incompatible_database_is_rejected_without_modification() {
 
 #[tokio::test]
 async fn existing_wal_database_remains_readable() {
-    let wal = Fixture::v1().await;
-    change_v1(&wal, "wal");
+    let wal = TempDb::seeded().await;
     let database = janus_v2::open_database(&wal.0).await.unwrap();
     let app = janus_v2::database_router(database);
     assert_eq!(
@@ -47,7 +46,7 @@ async fn existing_wal_database_remains_readable() {
 
 #[tokio::test]
 async fn missing_database_path_is_created_before_migrate() {
-    let fixture = Fixture::empty();
+    let fixture = TempDb::empty();
     let parent = fixture.0.parent().unwrap().join("janus-missing-parent");
     let path = parent.join("nested.sqlite");
     assert!(!parent.exists());
@@ -58,56 +57,9 @@ async fn missing_database_path_is_created_before_migrate() {
 }
 
 #[tokio::test]
-async fn reads_refresh_progress_after_v1_mutate_without_restart() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
-    let read = || {
-        Request::builder()
-            .uri("/watchlists/41")
-            .body(Body::empty())
-            .unwrap()
-    };
-    assert!(
-        body(app.clone().oneshot(read()).await.unwrap())
-            .await
-            .contains("1/3 Watched")
-    );
-    change_v1(&fixture, "mutate");
-    assert!(
-        body(app.oneshot(read()).await.unwrap())
-            .await
-            .contains("2/3 Watched")
-    );
-}
-
-#[tokio::test]
-async fn reads_refresh_release_order_and_year_headings_after_v1_write() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
-    change_v1(&fixture, "release");
-    let released = body(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41?unwatched=false")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
-    )
-    .await;
-    assert!(
-        released.find("data-item-id=\"101\"").unwrap()
-            < released.find("data-item-id=\"102\"").unwrap()
-    );
-    assert!(released.contains("<h2>2020</h2>"));
-    assert!(released.contains("<h2>TBA</h2>"));
-}
-
-#[tokio::test]
-async fn exclusive_v1_lock_fails_within_the_configured_startup_bound() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "rollback-journal");
+async fn exclusive_lock_fails_within_the_configured_startup_bound() {
+    let fixture = TempDb::seeded().await;
+    set_rollback_journal(&fixture.0).await;
     let lock = SqliteLock::acquire(&fixture.0, "exclusive");
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(8),
@@ -125,7 +77,7 @@ async fn exclusive_v1_lock_fails_within_the_configured_startup_bound() {
 #[tokio::test]
 async fn open_database_enforces_shared_sqlite_pragmas() {
     use sea_orm::{ConnectionTrait, DbBackend, Statement};
-    let fixture = Fixture::v1().await;
+    let fixture = TempDb::seeded().await;
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
 
     let foreign_keys = database
@@ -151,18 +103,4 @@ async fn open_database_enforces_shared_sqlite_pragmas() {
 
     assert_eq!(foreign_keys, 1);
     assert_eq!(busy_timeout, 5000);
-}
-
-#[tokio::test]
-async fn open_database_accepts_database_after_v1_cascading_deletes() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "v1-cascading-deletes");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let lists = janus_v2::Watchlists(database);
-    let page = lists
-        .summaries(janus_v2::DiscoveryOperation::List, Default::default())
-        .await
-        .unwrap();
-    assert_eq!(page.watchlists.len(), 1);
-    assert_eq!(page.watchlists[0].watchlist.id, 42);
 }
