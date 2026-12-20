@@ -1,26 +1,14 @@
-mod constrained_tables;
-mod m20251205_baseline;
-mod m20261210_constraints;
-mod m20261214_rotation_entry_position;
-mod m20261216_watchlist_revisions;
-mod m20261219_performance_indexes;
+mod steps;
 
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, Set};
-use sea_orm_migration::prelude::*;
-use sea_orm_migration::seaql_migrations;
+use sea_orm_migration::{prelude::*, seaql_migrations};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![
-            Box::new(m20251205_baseline::Migration),
-            Box::new(m20261210_constraints::Migration),
-            Box::new(m20261214_rotation_entry_position::Migration),
-            Box::new(m20261216_watchlist_revisions::Migration),
-            Box::new(m20261219_performance_indexes::Migration),
-        ]
+        steps::all()
     }
 }
 
@@ -33,16 +21,23 @@ const BASELINE_TABLES: [&str; 4] = [
 
 pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
-    let pending = Migrator::get_pending_migrations(database).await?;
-    if pending.is_empty() {
+    if Migrator::get_pending_migrations(database).await?.is_empty() {
         return Ok(());
     }
-    let applied = Migrator::get_applied_migrations(database).await?;
-    if applied.is_empty() {
+    if Migrator::get_applied_migrations(database).await?.is_empty() {
         match application_table_count(database).await? {
             0 => {}
             count if count == BASELINE_TABLES.len() => {
-                stamp(database, m20251205_baseline::Migration.name()).await?;
+                let applied_at = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|error| DbErr::Custom(error.to_string()))?
+                    .as_secs() as i64;
+                seaql_migrations::ActiveModel {
+                    version: Set(steps::BASELINE_NAME.to_owned()),
+                    applied_at: Set(applied_at),
+                }
+                .insert(database)
+                .await?;
             }
             _ => {
                 return Err(DbErr::Custom(
@@ -52,20 +47,6 @@ pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
         }
     }
     Migrator::up(database, None).await
-}
-
-async fn stamp(database: &DatabaseConnection, version: &str) -> Result<(), DbErr> {
-    let applied_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| DbErr::Custom(error.to_string()))?
-        .as_secs() as i64;
-    seaql_migrations::ActiveModel {
-        version: Set(version.to_owned()),
-        applied_at: Set(applied_at),
-    }
-    .insert(database)
-    .await?;
-    Ok(())
 }
 
 async fn application_table_count(database: &DatabaseConnection) -> Result<usize, DbErr> {
@@ -110,7 +91,7 @@ mod tests {
         std::env::temp_dir().join(format!(
             "janus-migrate-{}-{}.db",
             std::process::id(),
-            std::time::SystemTime::now()
+            SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
@@ -126,8 +107,13 @@ mod tests {
             application_table_count(&database).await.unwrap(),
             BASELINE_TABLES.len()
         );
-        let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 5);
+        assert_eq!(
+            Migrator::get_applied_migrations(&database)
+                .await
+                .unwrap()
+                .len(),
+            5
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -141,8 +127,13 @@ mod tests {
             .unwrap();
         run(&database).await.unwrap();
         run(&database).await.unwrap();
-        let applied = Migrator::get_applied_migrations(&database).await.unwrap();
-        assert_eq!(applied.len(), 5);
+        assert_eq!(
+            Migrator::get_applied_migrations(&database)
+                .await
+                .unwrap()
+                .len(),
+            5
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

@@ -1,14 +1,12 @@
-use super::model::{EventId, Invalidation, LiveFrame, Scope};
+use super::{Invalidation, LiveFrame, Scope};
+use futures::Stream;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard},
 };
-
-use futures::Stream;
 use tokio::sync::broadcast;
 
 pub(crate) const RING_CAPACITY: usize = 256;
-const LIVE_CAPACITY: usize = 64;
 
 #[derive(Clone)]
 pub(crate) struct InvalidationHub {
@@ -21,7 +19,6 @@ struct HubInner {
 }
 
 struct HubState {
-    next: u64,
     published: u64,
     recent: VecDeque<Invalidation>,
 }
@@ -35,12 +32,11 @@ struct Cursor {
 
 impl InvalidationHub {
     pub(crate) fn new() -> Self {
-        let (live, _) = broadcast::channel(LIVE_CAPACITY);
+        let (live, _) = broadcast::channel(64);
         Self {
             inner: Arc::new(HubInner {
                 live,
                 state: Mutex::new(HubState {
-                    next: 1,
                     published: 0,
                     recent: VecDeque::with_capacity(RING_CAPACITY),
                 }),
@@ -48,22 +44,21 @@ impl InvalidationHub {
         }
     }
 
-    pub(crate) fn publish(&self, scopes: &[Scope]) -> Option<EventId> {
+    pub(crate) fn publish(&self, scopes: &[Scope]) -> Option<u64> {
         if scopes.is_empty() {
             return None;
         }
         let mut state = self.lock();
-        let id = EventId::new(state.next);
-        state.next += 1;
+        state.published += 1;
+        let id = state.published;
         let event = Invalidation {
             id,
             scopes: scopes.to_vec(),
         };
         state.recent.push_back(event.clone());
-        while state.recent.len() > RING_CAPACITY {
+        if state.recent.len() > RING_CAPACITY {
             state.recent.pop_front();
         }
-        state.published = id.get();
         let _ = self.inner.live.send(event);
         Some(id)
     }
@@ -72,43 +67,35 @@ impl InvalidationHub {
         &self,
         last_event_id: Option<u64>,
     ) -> impl Stream<Item = LiveFrame> + Send + use<> {
-        let cursor = self.open(last_event_id);
+        let receiver = self.inner.live.subscribe();
+        let state = self.lock();
+        let (prelude, skip_through) = replay(&state.recent, state.published, last_event_id);
+        drop(state);
+        let cursor = Cursor {
+            prelude: prelude.into_iter(),
+            receiver,
+            skip_through,
+            hub: self.clone(),
+        };
         futures::stream::unfold(cursor, |mut cursor| async move {
             loop {
                 if let Some(frame) = cursor.prelude.next() {
                     return Some((frame, cursor));
                 }
                 match cursor.receiver.recv().await {
-                    Ok(event) if event.id.get() > cursor.skip_through => {
+                    Ok(event) if event.id > cursor.skip_through => {
                         return Some((LiveFrame::Invalidate(event), cursor));
                     }
                     Ok(_) => {}
                     Err(broadcast::error::RecvError::Lagged(_)) => {
-                        let id = cursor.hub.latest();
-                        cursor.skip_through = id.get();
+                        let id = cursor.hub.lock().published;
+                        cursor.skip_through = id;
                         return Some((LiveFrame::Refresh { id }, cursor));
                     }
                     Err(broadcast::error::RecvError::Closed) => return None,
                 }
             }
         })
-    }
-
-    fn open(&self, last_event_id: Option<u64>) -> Cursor {
-        let receiver = self.inner.live.subscribe();
-        let state = self.lock();
-        let (prelude, skip_through) = replay(&state.recent, state.published, last_event_id);
-        drop(state);
-        Cursor {
-            prelude: prelude.into_iter(),
-            receiver,
-            skip_through,
-            hub: self.clone(),
-        }
-    }
-
-    fn latest(&self) -> EventId {
-        EventId::new(self.lock().published)
     }
 
     fn lock(&self) -> MutexGuard<'_, HubState> {
@@ -127,62 +114,40 @@ fn replay(
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
     };
-    if last > latest {
-        return (
-            vec![LiveFrame::Refresh {
-                id: EventId::new(latest),
-            }],
-            latest,
-        );
-    }
     if last == latest {
         return (Vec::new(), latest);
     }
-    let missed = last.saturating_add(1);
-    let gap = recent.front().is_none_or(|oldest| oldest.id.get() > missed);
-    if gap {
-        return (
-            vec![LiveFrame::Refresh {
-                id: EventId::new(latest),
-            }],
-            latest,
-        );
+    if last > latest
+        || recent
+            .front()
+            .is_none_or(|oldest| oldest.id > last.saturating_add(1))
+    {
+        return (vec![LiveFrame::Refresh { id: latest }], latest);
     }
-    let prelude = recent
+    let prelude: Vec<_> = recent
         .iter()
-        .filter(|event| event.id.get() > last)
+        .filter(|event| event.id > last)
         .cloned()
         .map(LiveFrame::Invalidate)
-        .collect::<Vec<_>>();
-    let skip_through = prelude
-        .iter()
-        .map(LiveFrame::id)
-        .map(EventId::get)
-        .max()
-        .unwrap_or(last);
+        .collect();
+    let skip_through = prelude.iter().map(LiveFrame::id).max().unwrap_or(last);
     (prelude, skip_through)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{InvalidationHub, RING_CAPACITY};
-    use crate::sync::model::{EventId, Invalidation, LiveFrame, Scope};
+    use crate::sync::{Invalidation, LiveFrame, Scope};
     use futures::StreamExt;
-
-    fn watch_now() -> Scope {
-        Scope::WatchNow
-    }
 
     #[test]
     fn publish_assigns_monotonic_ids_and_ignores_an_empty_scope_list() {
         let hub = InvalidationHub::new();
         assert_eq!(hub.publish(&[]), None);
-        assert_eq!(hub.publish(&[Scope::Watchlists]).unwrap().get(), 1);
+        assert_eq!(hub.publish(&[Scope::Watchlists]), Some(1));
         assert_eq!(
-            hub.publish(&[Scope::Watchlist(4), watch_now()])
-                .unwrap()
-                .get(),
-            2
+            hub.publish(&[Scope::Watchlist { id: 4 }, Scope::WatchNow]),
+            Some(2)
         );
     }
 
@@ -191,13 +156,12 @@ mod tests {
         let hub = InvalidationHub::new();
         hub.publish(&[Scope::Watchlists]);
         let mut stream = std::pin::pin!(hub.subscribe(None));
-        let id = hub.publish(&[watch_now()]).unwrap();
-
+        let id = hub.publish(&[Scope::WatchNow]).unwrap();
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
                 id,
-                scopes: vec![watch_now()],
+                scopes: vec![Scope::WatchNow]
             }))
         );
     }
@@ -207,30 +171,28 @@ mod tests {
         let hub = InvalidationHub::new();
         hub.publish(&[Scope::Watchlists]);
         hub.publish(&[Scope::Lineups]);
-        hub.publish(&[watch_now()]);
+        hub.publish(&[Scope::WatchNow]);
         let mut stream = std::pin::pin!(hub.subscribe(Some(1)));
-
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
-                id: EventId::new(2),
-                scopes: vec![Scope::Lineups],
+                id: 2,
+                scopes: vec![Scope::Lineups]
             }))
         );
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
-                id: EventId::new(3),
-                scopes: vec![watch_now()],
+                id: 3,
+                scopes: vec![Scope::WatchNow]
             }))
         );
-
-        hub.publish(&[Scope::LineupCustom(9)]);
+        hub.publish(&[Scope::LineupCustom { id: 9 }]);
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
-                id: EventId::new(4),
-                scopes: vec![Scope::LineupCustom(9)],
+                id: 4,
+                scopes: vec![Scope::LineupCustom { id: 9 }]
             }))
         );
     }
@@ -243,20 +205,18 @@ mod tests {
             hub.publish(&[Scope::Watchlists]);
         }
         let mut stream = std::pin::pin!(hub.subscribe(Some(1)));
-
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Refresh {
-                id: EventId::new(published as u64),
+                id: published as u64
             })
         );
-
-        hub.publish(&[watch_now()]);
+        hub.publish(&[Scope::WatchNow]);
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
-                id: EventId::new(published as u64 + 1),
-                scopes: vec![watch_now()],
+                id: published as u64 + 1,
+                scopes: vec![Scope::WatchNow]
             }))
         );
     }
@@ -267,20 +227,13 @@ mod tests {
         hub.publish(&[Scope::Watchlists]);
         hub.publish(&[Scope::Lineups]);
         let mut stream = std::pin::pin!(hub.subscribe(Some(40)));
-
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Refresh {
-                id: EventId::new(2)
-            })
-        );
-
-        hub.publish(&[watch_now()]);
+        assert_eq!(stream.next().await, Some(LiveFrame::Refresh { id: 2 }));
+        hub.publish(&[Scope::WatchNow]);
         assert_eq!(
             stream.next().await,
             Some(LiveFrame::Invalidate(Invalidation {
-                id: EventId::new(3),
-                scopes: vec![watch_now()],
+                id: 3,
+                scopes: vec![Scope::WatchNow]
             }))
         );
     }

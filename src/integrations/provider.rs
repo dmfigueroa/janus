@@ -1,40 +1,30 @@
-//! Shared provider transport, retry policy, and API-key handling.
-//!
-//! Every provider client opens HTTP through [`JsonTransport`]. Tests inject
-//! [`FixtureTransport`] so provider HTTP never leaves the process.
-
-mod fixture;
-
-pub use fixture::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport};
+//! Shared provider transport, retry policy, fixtures, and parsing helpers.
 
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Why a provider call did not return usable JSON.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderFailure {
-    /// The provider's API key is missing or empty.
     NotConfigured,
-    /// The provider returned an error, timed out, or sent a body this client rejects.
     Unavailable,
 }
 
 impl std::fmt::Display for ProviderFailure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotConfigured => write!(formatter, "provider is not configured"),
-            Self::Unavailable => write!(formatter, "provider is unavailable"),
-        }
+        formatter.write_str(match self {
+            Self::NotConfigured => "provider is not configured",
+            Self::Unavailable => "provider is unavailable",
+        })
     }
 }
 
 impl std::error::Error for ProviderFailure {}
 
-/// One failed HTTP attempt: retry it or give up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Attempt {
     Transient,
@@ -47,18 +37,15 @@ const TOTAL_BUDGET: Duration = Duration::from_secs(20);
 const RETRY_STATUS: &[u16] = &[408, 429, 500, 502, 503, 504];
 const RETRY_DELAY: Duration = Duration::from_millis(300);
 const RETRY_DELAY_LIMIT: Duration = Duration::from_secs(2);
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
-/// Runs `attempt_fn` with three attempts and a 20s budget. Retry delays follow
-/// v1's ky policy: 300ms, then 600ms, capped at 2s.
 pub async fn with_retries<T, F, Fut>(mut attempt_fn: F) -> Result<T, ProviderFailure>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, Attempt>>,
 {
     let started = Instant::now();
-    let mut attempt = 0;
-    loop {
-        attempt += 1;
+    for attempt in 1..=ATTEMPTS {
         match attempt_fn().await {
             Ok(value) => return Ok(value),
             Err(Attempt::Permanent) => return Err(ProviderFailure::Unavailable),
@@ -73,11 +60,11 @@ where
             }
         }
     }
+    Err(ProviderFailure::Unavailable)
 }
 
-/// Percent-encodes everything outside RFC 3986's unreserved set.
 pub fn encode_component(value: &str) -> String {
-    let mut encoded = String::new();
+    let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -89,14 +76,12 @@ pub fn encode_component(value: &str) -> String {
     encoded
 }
 
-/// How a provider expects its API key: a bearer header or a query parameter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Auth {
     Bearer,
     Query(&'static str),
 }
 
-/// Live HTTP transport. The retry and timeout policy lives here.
 #[derive(Clone)]
 pub struct LiveTransport {
     client: reqwest::Client,
@@ -105,12 +90,10 @@ pub struct LiveTransport {
 }
 
 impl LiveTransport {
-    /// Sends the key as `Authorization: Bearer <key>`.
     pub fn bearer() -> Self {
         Self::with_auth(Auth::Bearer)
     }
 
-    /// Appends the key as `<param>=<encoded key>` to the request URL.
     pub fn query(param: &'static str) -> Self {
         Self::with_auth(Auth::Query(param))
     }
@@ -127,30 +110,31 @@ impl LiveTransport {
         }
     }
 
-    /// Sends a fixed `User-Agent`. ComicVine rejects requests without one.
     pub fn user_agent(mut self, value: &'static str) -> Self {
         self.user_agent = Some(value);
         self
     }
 
     async fn once(&self, url: &str, api_key: &str) -> Result<Value, Attempt> {
-        let mut request = self.client.get(auth_url(url, self.auth, api_key));
+        let target = match self.auth {
+            Auth::Bearer => url.to_owned(),
+            Auth::Query(param) => {
+                let separator = if url.contains('?') { '&' } else { '?' };
+                format!("{url}{separator}{param}={}", encode_component(api_key))
+            }
+        };
+        let mut request = self.client.get(target).header("accept", "application/json");
         if let Some(user_agent) = self.user_agent {
             request = request.header("user-agent", user_agent);
         }
         if self.auth == Auth::Bearer {
             request = request.header("Authorization", format!("Bearer {api_key}"));
         }
-        let response = request
-            .header("accept", "application/json")
-            .send()
-            .await
-            .map_err(|_| Attempt::Transient)?;
-        let status = response.status().as_u16();
+        let response = request.send().await.map_err(|_| Attempt::Transient)?;
         if response.status().is_success() {
             return response.json().await.map_err(|_| Attempt::Permanent);
         }
-        if RETRY_STATUS.contains(&status) {
+        if RETRY_STATUS.contains(&response.status().as_u16()) {
             Err(Attempt::Transient)
         } else {
             Err(Attempt::Permanent)
@@ -164,17 +148,6 @@ impl Default for LiveTransport {
     }
 }
 
-fn auth_url(url: &str, auth: Auth, api_key: &str) -> String {
-    match auth {
-        Auth::Bearer => url.to_owned(),
-        Auth::Query(param) => {
-            let separator = if url.contains('?') { '&' } else { '?' };
-            format!("{url}{separator}{param}={}", encode_component(api_key))
-        }
-    }
-}
-
-/// Fetches provider JSON. Implementations must be safe to call concurrently.
 pub trait JsonTransport: Send + Sync {
     fn get_json<'a>(
         &'a self,
@@ -193,7 +166,6 @@ impl JsonTransport for LiveTransport {
     }
 }
 
-/// A provider API key: read from the environment or fixed by the caller.
 #[derive(Clone)]
 pub enum ApiKey {
     Environment(&'static str),
@@ -201,7 +173,6 @@ pub enum ApiKey {
 }
 
 impl ApiKey {
-    /// Returns the key, treating an empty value as not configured.
     pub fn current(&self) -> Result<String, ProviderFailure> {
         let value = match self {
             Self::Environment(name) => std::env::var(name).ok(),
@@ -212,3 +183,149 @@ impl ApiKey {
             .ok_or(ProviderFailure::NotConfigured)
     }
 }
+
+#[derive(Clone)]
+pub struct FixtureRoute {
+    pub path_contains: String,
+    pub body: FixtureBody,
+}
+
+#[derive(Clone)]
+pub enum FixtureBody {
+    Json(Value),
+    Unavailable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FixtureCall {
+    pub url: String,
+    pub api_key: String,
+}
+
+#[derive(Clone, Default)]
+pub struct FixtureTransport {
+    routes: Arc<Vec<FixtureRoute>>,
+    calls: Arc<Mutex<Vec<FixtureCall>>>,
+}
+
+impl FixtureTransport {
+    pub fn new(routes: Vec<FixtureRoute>) -> Self {
+        Self {
+            routes: Arc::new(routes),
+            calls: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    pub fn calls(&self) -> Vec<FixtureCall> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
+impl JsonTransport for FixtureTransport {
+    fn get_json<'a>(
+        &'a self,
+        url: &'a str,
+        api_key: &'a str,
+    ) -> BoxFuture<'a, Result<Value, ProviderFailure>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(FixtureCall {
+                    url: url.to_owned(),
+                    api_key: api_key.to_owned(),
+                });
+            match self
+                .routes
+                .iter()
+                .find(|route| url.contains(&route.path_contains))
+                .map(|route| &route.body)
+            {
+                Some(FixtureBody::Json(body)) => Ok(body.clone()),
+                _ => Err(ProviderFailure::Unavailable),
+            }
+        })
+    }
+}
+
+pub(super) fn blank(value: Option<String>) -> Option<String> {
+    value.filter(|text| !text.is_empty())
+}
+
+pub(super) fn first_text(primary: Option<String>, fallback: Option<String>) -> Option<String> {
+    blank(primary).or_else(|| blank(fallback))
+}
+
+pub(super) fn year_of(date: Option<&str>) -> Option<String> {
+    date.and_then(|date| date.split('-').next())
+        .filter(|year| !year.is_empty())
+        .map(str::to_owned)
+}
+
+pub(super) fn scale_rating(rating: Option<f64>) -> Option<f64> {
+    rating
+        .filter(|rating| *rating != 0.0)
+        .map(|rating| rating * 2.0)
+}
+
+pub(super) fn validate_positive_decimal<'a>(
+    value: &'a str,
+    required_msg: &'static str,
+    decimal_msg: &'static str,
+    safe_msg: &'static str,
+) -> Result<&'a str, &'static str> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(required_msg);
+    }
+    let mut bytes = value.bytes();
+    if !matches!(bytes.next(), Some(b'1'..=b'9')) || !bytes.all(|byte| byte.is_ascii_digit()) {
+        return Err(decimal_msg);
+    }
+    match value.parse::<u64>() {
+        Ok(number) if number <= MAX_SAFE_INTEGER => Ok(value),
+        _ => Err(safe_msg),
+    }
+}
+
+macro_rules! define_provider_client {
+    ($client:ident, $transport:expr, $api_key:expr) => {
+        #[derive(Clone)]
+        pub struct $client<T> {
+            transport: T,
+            api_key: crate::integrations::provider::ApiKey,
+        }
+
+        impl $client<crate::integrations::provider::LiveTransport> {
+            pub fn from_env() -> Self {
+                Self {
+                    transport: $transport,
+                    api_key: $api_key,
+                }
+            }
+        }
+
+        impl<T> $client<T> {
+            pub fn with_key(transport: T, api_key: Option<String>) -> Self {
+                Self {
+                    transport,
+                    api_key: crate::integrations::provider::ApiKey::Fixed(api_key),
+                }
+            }
+        }
+
+        impl<T: crate::integrations::provider::JsonTransport> $client<T> {
+            async fn get(
+                &self,
+                url: &str,
+            ) -> Result<serde_json::Value, crate::integrations::provider::ProviderFailure> {
+                let api_key = self.api_key.current()?;
+                self.transport.get_json(url, &api_key).await
+            }
+        }
+    };
+}
+pub(super) use define_provider_client;

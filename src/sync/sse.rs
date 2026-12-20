@@ -1,5 +1,4 @@
-use super::hub::InvalidationHub;
-use super::model::{Invalidation, LiveFrame, Scope};
+use super::{InvalidationHub, LiveFrame};
 use axum::{
     extract::{RawQuery, State},
     http::{HeaderMap, HeaderName, HeaderValue},
@@ -9,7 +8,6 @@ use axum::{
     },
 };
 use futures::StreamExt;
-use serde::Serialize;
 use std::{convert::Infallible, time::Duration};
 
 pub(crate) async fn events(
@@ -17,8 +15,19 @@ pub(crate) async fn events(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
+    let last_query = query.as_deref().and_then(|raw| {
+        raw.split('&').find_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            (name == "last" && !value.is_empty()).then_some(value)
+        })
+    });
+    let cursor = headers
+        .get("last-event-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .or_else(|| last_query.and_then(|value| value.parse().ok()));
     let stream = hub
-        .subscribe(cursor(&headers, query_last(query.as_deref())))
+        .subscribe(cursor)
         .map(|frame| Ok::<_, Infallible>(frame_event(frame)));
     let mut response = Sse::new(stream)
         .keep_alive(
@@ -34,77 +43,23 @@ pub(crate) async fn events(
     response
 }
 
-// A new EventSource cannot set Last-Event-ID. `last` is that cursor in the URL.
-// The header wins when the browser reconnects the same stream.
-fn query_last(query: Option<&str>) -> Option<&str> {
-    query?.split('&').find_map(|pair| {
-        let (name, value) = pair.split_once('=')?;
-        (name == "last" && !value.is_empty()).then_some(value)
-    })
-}
-
-fn cursor(headers: &HeaderMap, last: Option<&str>) -> Option<u64> {
-    headers
-        .get("last-event-id")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse().ok())
-        .or_else(|| last.and_then(|value| value.parse().ok()))
-}
-
 fn frame_event(frame: LiveFrame) -> Event {
     match frame {
         LiveFrame::Invalidate(event) => Event::default()
             .event("invalidate")
-            .id(event.id.get().to_string())
-            .data(invalidate_data(&event)),
+            .id(event.id.to_string())
+            .data(serde_json::to_string(&event).unwrap_or_else(|_| "{\"scopes\":[]}".to_owned())),
         LiveFrame::Refresh { id } => Event::default()
             .event("refresh")
-            .id(id.get().to_string())
+            .id(id.to_string())
             .data("{\"full\":true}"),
-    }
-}
-
-fn invalidate_data(event: &Invalidation) -> String {
-    let body = InvalidateBody {
-        id: event.id.get(),
-        scopes: event.scopes.iter().map(ScopeBody::from).collect(),
-    };
-    serde_json::to_string(&body).unwrap_or_else(|_| "{\"scopes\":[]}".to_owned())
-}
-
-#[derive(Serialize)]
-struct InvalidateBody {
-    id: u64,
-    scopes: Vec<ScopeBody>,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-enum ScopeBody {
-    Watchlists,
-    Watchlist { id: i64 },
-    Lineups,
-    LineupCustom { id: i64 },
-    WatchNow,
-}
-
-impl From<&Scope> for ScopeBody {
-    fn from(scope: &Scope) -> Self {
-        match scope {
-            Scope::Watchlists => Self::Watchlists,
-            Scope::Watchlist(id) => Self::Watchlist { id: *id },
-            Scope::Lineups => Self::Lineups,
-            Scope::LineupCustom(id) => Self::LineupCustom { id: *id },
-            Scope::WatchNow => Self::WatchNow,
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::events;
-    use crate::sync::hub::{InvalidationHub, RING_CAPACITY};
-    use crate::sync::model::Scope;
+    use crate::sync::{InvalidationHub, Scope, hub::RING_CAPACITY};
     use axum::{
         Router,
         body::Body,
@@ -115,15 +70,16 @@ mod tests {
     use std::time::Duration;
     use tower::ServiceExt;
 
-    fn router(hub: InvalidationHub) -> Router {
-        Router::new().route("/sync", get(events)).with_state(hub)
-    }
-
-    async fn open(app: Router, uri: &str, last_event_id: Option<&str>) -> axum::response::Response {
+    async fn open(
+        hub: InvalidationHub,
+        uri: &str,
+        last_event_id: Option<&str>,
+    ) -> axum::response::Response {
         let mut request = Request::builder().uri(uri);
         if let Some(last_event_id) = last_event_id {
             request = request.header("last-event-id", last_event_id);
         }
+        let app = Router::new().route("/sync", get(events)).with_state(hub);
         let response = app
             .oneshot(request.body(Body::empty()).unwrap())
             .await
@@ -143,9 +99,9 @@ mod tests {
         while !collected.contains("\n\n") {
             let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
                 .await
-                .expect("timed out waiting for an SSE frame")
-                .expect("SSE body closed")
-                .expect("SSE frame");
+                .expect("timed out")
+                .expect("closed")
+                .expect("frame");
             if let Ok(bytes) = frame.into_data() {
                 collected.push_str(std::str::from_utf8(&bytes).unwrap());
             }
@@ -156,14 +112,13 @@ mod tests {
     #[tokio::test]
     async fn client_receives_a_later_invalidation_when_last_event_id_is_not_a_number() {
         let hub = InvalidationHub::new();
-        let response = open(router(hub.clone()), "/sync", Some("later")).await;
+        let response = open(hub.clone(), "/sync", Some("later")).await;
         hub.publish(&[Scope::WatchNow]);
         let body = next_event(&mut response.into_body()).await;
-
-        assert!(body.contains("event: invalidate\n"), "{body}");
-        assert!(body.contains("id: 1\n"), "{body}");
         assert!(
-            body.contains(r#"{"id":1,"scopes":[{"kind":"watch-now"}]}"#),
+            body.contains("event: invalidate\n")
+                && body.contains("id: 1\n")
+                && body.contains(r#"{"id":1,"scopes":[{"kind":"watch-now"}]}"#),
             "{body}"
         );
     }
@@ -172,17 +127,16 @@ mod tests {
     async fn client_replays_events_after_its_last_event_id() {
         let hub = InvalidationHub::new();
         hub.publish(&[Scope::Watchlists]);
-        hub.publish(&[Scope::LineupCustom(9)]);
-        let response = open(router(hub), "/sync", Some("1")).await;
+        hub.publish(&[Scope::LineupCustom { id: 9 }]);
+        let response = open(hub, "/sync", Some("1")).await;
         let body = next_event(&mut response.into_body()).await;
-
-        assert!(body.contains("event: invalidate\n"), "{body}");
-        assert!(body.contains("id: 2\n"), "{body}");
         assert!(
-            body.contains(r#"{"id":2,"scopes":[{"kind":"lineup-custom","id":9}]}"#),
+            body.contains("event: invalidate\n")
+                && body.contains("id: 2\n")
+                && body.contains(r#"{"id":2,"scopes":[{"kind":"lineup-custom","id":9}]}"#)
+                && !body.contains("watchlists"),
             "{body}"
         );
-        assert!(!body.contains("watchlists"), "{body}");
     }
 
     #[tokio::test]
@@ -192,14 +146,15 @@ mod tests {
         for _ in 0..published {
             hub.publish(&[Scope::Watchlists]);
         }
-        let response = open(router(hub), "/sync", Some("1")).await;
+        let response = open(hub, "/sync", Some("1")).await;
         let body = next_event(&mut response.into_body()).await;
-        let latest = published as u64;
-
-        assert!(body.contains("event: refresh\n"), "{body}");
-        assert!(body.contains(&format!("id: {latest}\n")), "{body}");
-        assert!(body.contains("data: {\"full\":true}\n"), "{body}");
-        assert!(!body.contains("event: invalidate"), "{body}");
+        assert!(
+            body.contains("event: refresh\n")
+                && body.contains(&format!("id: {published}\n"))
+                && body.contains("data: {\"full\":true}\n")
+                && !body.contains("event: invalidate"),
+            "{body}"
+        );
     }
 
     #[tokio::test]
@@ -208,42 +163,50 @@ mod tests {
         hub.publish(&[Scope::Watchlists]);
         hub.publish(&[Scope::Lineups]);
         hub.publish(&[Scope::WatchNow]);
-
-        let query_only = open(router(hub.clone()), "/sync?last=1", None).await;
-        let query_body = next_event(&mut query_only.into_body()).await;
-        assert!(query_body.contains("id: 2\n"), "{query_body}");
-        assert!(query_body.contains("lineups"), "{query_body}");
-        assert!(!query_body.contains("watch-now"), "{query_body}");
-
-        let header_wins = open(router(hub), "/sync?last=0", Some("2")).await;
-        let header_body = next_event(&mut header_wins.into_body()).await;
-        assert!(header_body.contains("id: 3\n"), "{header_body}");
-        assert!(header_body.contains("watch-now"), "{header_body}");
-        assert!(!header_body.contains("lineups"), "{header_body}");
+        let query_body =
+            next_event(&mut open(hub.clone(), "/sync?last=1", None).await.into_body()).await;
+        assert!(
+            query_body.contains("id: 2\n")
+                && query_body.contains("lineups")
+                && !query_body.contains("watch-now"),
+            "{query_body}"
+        );
+        let header_body =
+            next_event(&mut open(hub, "/sync?last=0", Some("2")).await.into_body()).await;
+        assert!(
+            header_body.contains("id: 3\n")
+                && header_body.contains("watch-now")
+                && !header_body.contains("lineups"),
+            "{header_body}"
+        );
     }
 
     #[tokio::test]
     async fn a_non_numeric_last_query_tails_new_events() {
         let hub = InvalidationHub::new();
-        let response = open(router(hub.clone()), "/sync?last=later", None).await;
+        let response = open(hub.clone(), "/sync?last=later", None).await;
         hub.publish(&[Scope::WatchNow]);
         let body = next_event(&mut response.into_body()).await;
-
-        assert!(body.contains("event: invalidate\n"), "{body}");
-        assert!(body.contains("id: 1\n"), "{body}");
-        assert!(!body.contains("event: refresh"), "{body}");
+        assert!(
+            body.contains("event: invalidate\n")
+                && body.contains("id: 1\n")
+                && !body.contains("event: refresh"),
+            "{body}"
+        );
     }
 
     #[tokio::test]
     async fn a_cursor_ahead_of_this_process_receives_a_full_refresh() {
         let hub = InvalidationHub::new();
         hub.publish(&[Scope::Watchlists]);
-        let response = open(router(hub), "/sync", Some("40")).await;
+        let response = open(hub, "/sync", Some("40")).await;
         let body = next_event(&mut response.into_body()).await;
-
-        assert!(body.contains("event: refresh\n"), "{body}");
-        assert!(body.contains("id: 1\n"), "{body}");
-        assert!(body.contains("data: {\"full\":true}\n"), "{body}");
-        assert!(!body.contains("event: invalidate"), "{body}");
+        assert!(
+            body.contains("event: refresh\n")
+                && body.contains("id: 1\n")
+                && body.contains("data: {\"full\":true}\n")
+                && !body.contains("event: invalidate"),
+            "{body}"
+        );
     }
 }
