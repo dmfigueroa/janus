@@ -1120,12 +1120,13 @@ async fn web_order_mode_release_page_groups_by_year_without_reorder() {
     assert!(release_page.contains("hx-select-oob=\"#watchlist-form\""));
     assert!(release_page.contains("value=\"A Show\""));
     assert!(release_page.contains("<h2>2020</h2>"));
-    assert!(release_page.contains("<h2>2021</h2>"));
+    assert!(!release_page.contains("<h2>2021</h2>"));
+    assert!(release_page.contains("<span class=\"watched-run-range\">2020–2021</span>"));
     assert_eq!(
         release_page
-            .matches("<details class=\"watched-run\"")
+            .matches("<details class=\"watched-run is-span\"")
             .count(),
-        2
+        1
     );
     assert!(release_page.contains("<div class=\"timeline\""));
     assert!(!release_page.contains("<watchlist-reorder"));

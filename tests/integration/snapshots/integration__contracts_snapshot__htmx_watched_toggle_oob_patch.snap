@@ -32,17 +32,19 @@ hx-get="/watchlists/41/watched-run?start=102&amp;query="
       >
         <path d="m9 18 6-6-6-6"></path>
       </svg>
-      <span class="watched-run-label is-collapsed">
+
+<span class="watched-run-label is-collapsed">
 
 2 watched items hidden
 
 </span>
-      <span class="watched-run-label is-expanded">
+        <span class="watched-run-label is-expanded">
 
 2 watched items — collapse
 
 </span>
-    </summary>
+
+</summary>
 
 <p id="watched-run-loading-102" class="watched-run-loading" role="status">Loading…</p>
 

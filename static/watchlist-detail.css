@@ -563,6 +563,166 @@ button.watchlist-actions-trigger {
     background: var(--bg-subtle);
   }
 
+  .watched-run.is-span {
+    margin-block: var(--size-2);
+  }
+
+  .watched-run.is-span > summary {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--size-2);
+    width: 100%;
+    min-height: var(--control-size-lg);
+    padding: var(--size-2) var(--size-3);
+    border: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-surface) 65%, transparent);
+    transition:
+      background-color var(--motion-duration) var(--ease-out),
+      border-color var(--motion-duration) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .watched-run.is-span > summary:hover {
+      background: var(--bg-surface);
+      border-color: color-mix(in srgb, var(--fg-muted) 35%, var(--border));
+    }
+  }
+
+  details.watched-run.is-span[open] > summary {
+    background: var(--bg-surface);
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  }
+
+  .watched-run.is-span .watched-run-chevron {
+    margin-block-start: var(--size-1);
+  }
+
+  details.watched-run.is-span[open] > summary .watched-run-chevron {
+    color: var(--accent-fg);
+  }
+
+  .watched-run-body {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--size-1);
+  }
+
+  .watched-run-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--size-2);
+  }
+
+  .watched-run-range {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-5);
+    padding: 0 var(--size-2);
+    border: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-round);
+    background: var(--bg-canvas);
+    color: var(--fg-muted);
+    font-size: var(--font-size-0);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  details.watched-run.is-span[open] > summary .watched-run-range {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+    color: var(--accent-fg);
+  }
+
+  .watched-run-count {
+    color: var(--fg-default);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .watched-run-years {
+    color: var(--fg-muted);
+    font-size: var(--font-size-0);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .watched-run-bookends {
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-size: var(--font-size-0);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  details.watched-run.is-span[open] > summary .watched-run-bookends {
+    display: none;
+  }
+
+  .watched-run-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-1);
+    margin-block-start: var(--size-2);
+    margin-inline-start: var(--size-2);
+    padding-inline-start: var(--size-3);
+    border-inline-start: var(--border-size-2) solid
+      color-mix(in srgb, var(--accent) 32%, var(--border));
+  }
+
+  .watched-run-subyear-row {
+    display: flex;
+    align-items: center;
+    gap: var(--size-2);
+    margin-block-start: var(--size-2);
+  }
+
+  .watched-run-subyear-row:first-child {
+    margin-block-start: 0;
+  }
+
+  .watched-run-subyear {
+    display: inline-flex;
+    align-items: center;
+    padding: calc(var(--size-1) / 2) var(--size-2);
+    border: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-round);
+    background: var(--bg-canvas);
+    color: var(--fg-muted);
+    font-size: var(--font-size-0);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .watched-run-subyear-hint {
+    color: var(--fg-muted);
+    font-size: var(--font-size-0);
+  }
+
+  .watched-run-collapse {
+    align-self: flex-start;
+    min-height: var(--control-size);
+    margin-block-start: var(--size-2);
+    padding: 0 var(--size-3);
+    border: var(--border-size-1) solid var(--border);
+    border-radius: var(--radius-round);
+    background: var(--bg-surface);
+    color: var(--accent-fg);
+    font-size: var(--font-size-0);
+    font-weight: var(--font-weight-medium);
+    transition:
+      background-color var(--motion-duration) var(--ease-out),
+      transform var(--motion-duration-fast) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .watched-run-collapse:hover {
+      background: var(--bg-subtle);
+    }
+  }
+
   .watched-run-chevron {
     flex-shrink: 0;
     transition: transform var(--motion-duration) var(--ease-out);

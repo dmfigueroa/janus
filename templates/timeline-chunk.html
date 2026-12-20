@@ -4,21 +4,26 @@
 {% for run in view.custom_runs() %}
   {% include "timeline-run.html" %}
 {% endfor %}
-{% for group in view.year_groups() %}
-  {% if loop.first && view.continues_year %}
-    <div hx-swap-oob="beforeend:.timeline-year-group:has(+ #timeline-more)">
-  {% else %}
-    <div class="timeline-year-group{% if group.deferred %} is-deferred{% endif %}"
-      {%- if group.deferred %} style="--group-rows: {{group.estimated_rows}}"{% endif -%}
-    >
-      <div class="timeline-year">
-        <h2>{{group.year}}</h2>
+{% for section in view.release_sections() %}
+  {% match section %}
+    {% when ReleaseSection::Year(group) %}
+      {% if loop.first && view.continues_year %}
+        <div hx-swap-oob="beforeend:.timeline-year-group:has(+ #timeline-more)">
+      {% else %}
+        <div class="timeline-year-group{% if group.deferred %} is-deferred{% endif %}"
+          {%- if group.deferred %} style="--group-rows: {{group.estimated_rows}}"{% endif -%}
+        >
+          <div class="timeline-year">
+            <h2>{{group.year}}</h2>
+          </div>
+      {% endif %}
+        {% for run in group.runs %}
+          {% include "timeline-run.html" %}
+        {% endfor %}
       </div>
-  {% endif %}
-    {% for run in group.runs %}
+    {% when ReleaseSection::WatchedSpan(run) %}
       {% include "timeline-run.html" %}
-    {% endfor %}
-  </div>
+  {% endmatch %}
 {% endfor %}
 {% if let Some(after) = view.next_after %}
   <div

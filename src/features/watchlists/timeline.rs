@@ -10,11 +10,13 @@ mod focus;
 mod mode;
 mod row;
 mod runs;
+mod span;
 mod watched_patch;
 mod watched_run;
 
 pub(super) const INITIAL_ROWS: usize = 25;
 pub(super) use chunk::CHUNK_SIZE;
+pub(super) use span::previous_chunk_ends_in_year;
 
 pub use mode::{TimelineFilters, TimelineMode};
 
@@ -25,7 +27,7 @@ use super::{
 };
 use askama::Template;
 use row::{Row, poster};
-use runs::{Run, TimelineSections, YearGroup};
+use runs::{ReleaseSection, Run, TimelineSections};
 
 /// A detail snapshot rendered as release-year or custom-order timeline runs.
 #[derive(Debug)]
@@ -137,7 +139,7 @@ impl TimelineView {
             default_focus,
             next_after: chunk.next_after,
             continues_year: chunk.continues_year,
-            sections: runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
+            sections: span::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
             shared_episode_parent,
             focus,
             paused: list.paused_at.is_some(),
@@ -153,8 +155,8 @@ impl TimelineView {
         self.sections.custom_runs()
     }
 
-    fn year_groups(&self) -> &[YearGroup] {
-        self.sections.year_groups()
+    fn release_sections(&self) -> &[ReleaseSection] {
+        self.sections.release_sections()
     }
 
     fn mode_str(&self) -> &'static str {

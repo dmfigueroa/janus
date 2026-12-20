@@ -94,8 +94,12 @@ impl Watchlists {
                 .remove(&watchlist_id)
                 .unwrap_or_default()
         };
-        let planned =
-            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed);
+        let Some(planned) =
+            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed)
+        else {
+            transaction.commit().await?;
+            return Ok(Some(WatchedPatchSnapshot::FullReload));
+        };
         let needed_ids = planned.needed_ids();
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &needed_ids).await?;
         transaction.commit().await?;

@@ -48,8 +48,14 @@ pub(super) fn plan_watched_patch(
     filters: &TimelineFilters,
     old_focus: Option<i64>,
     changed: bool,
-) -> PatchPlan {
+) -> Option<PatchPlan> {
     let position = stubs.iter().position(|stub| stub.id == item_id);
+    if !custom_order
+        && filters.unwatched
+        && position.is_some_and(|index| release_toggle_alters_year_groups(stubs, index))
+    {
+        return None;
+    }
     let was_watched = |stub: &ItemStub| (changed && stub.id == item_id) ^ stub.is_watched;
     let old_up_next_id = stubs
         .iter()
@@ -109,7 +115,7 @@ pub(super) fn plan_watched_patch(
         Vec::new()
     };
 
-    PatchPlan {
+    Some(PatchPlan {
         item_id,
         unwatched: filters.unwatched,
         matched: position.is_some(),
@@ -120,7 +126,7 @@ pub(super) fn plan_watched_patch(
         default_focused_id,
         focus_pick_ids,
         rendered_article_ids,
-    }
+    })
 }
 
 pub(super) fn build_edit(
@@ -170,24 +176,8 @@ pub(super) fn build_edit(
         );
     }
     let old_first_id = neighbors.left_ids.first().copied().unwrap_or(plan.item_id);
-    let left = if neighbors.left_ids.is_empty() {
-        None
-    } else {
-        Some(build_run(
-            neighbors.left_ids.clone(),
-            plan.focus_param,
-            items,
-        )?)
-    };
-    let right = if neighbors.right_ids.is_empty() {
-        None
-    } else {
-        Some(build_run(
-            neighbors.right_ids.clone(),
-            plan.focus_param,
-            items,
-        )?)
-    };
+    let left = build_side_run(&neighbors.left_ids, plan.focus_param, items).ok()?;
+    let right = build_side_run(&neighbors.right_ids, plan.focus_param, items).ok()?;
     Some(TimelineEdit::SplitRun {
         old_first_id,
         left,
@@ -198,20 +188,9 @@ pub(super) fn build_edit(
 
 fn find_neighbors(stubs: &[ItemStub], index: usize, custom_order: bool) -> WatchedNeighbors {
     let target = &stubs[index];
-    let mut left_start = index;
-    while left_start > 0
-        && stubs[left_start - 1].is_watched
-        && same_container(&stubs[left_start - 1], target, custom_order)
-    {
-        left_start -= 1;
-    }
-    let mut right_end = index + 1;
-    while right_end < stubs.len()
-        && stubs[right_end].is_watched
-        && same_container(&stubs[right_end], target, custom_order)
-    {
-        right_end += 1;
-    }
+    let (left_start, right_end) = watched_bounds(stubs, index, |stub| {
+        custom_order || stub_year(stub) == stub_year(target)
+    });
     WatchedNeighbors {
         target_watched: target.is_watched,
         left_ids: stubs[left_start..index]
@@ -223,6 +202,22 @@ fn find_neighbors(stubs: &[ItemStub], index: usize, custom_order: bool) -> Watch
             .map(|stub| stub.id)
             .collect(),
     }
+}
+
+fn watched_bounds(
+    stubs: &[ItemStub],
+    index: usize,
+    predicate: impl Fn(&ItemStub) -> bool,
+) -> (usize, usize) {
+    let mut left = index;
+    while left > 0 && stubs[left - 1].is_watched && predicate(&stubs[left - 1]) {
+        left -= 1;
+    }
+    let mut right = index + 1;
+    while right < stubs.len() && stubs[right].is_watched && predicate(&stubs[right]) {
+        right += 1;
+    }
+    (left, right)
 }
 
 fn rendered_ids(
@@ -259,6 +254,20 @@ fn rendered_ids(
     ids
 }
 
+fn build_side_run(
+    item_ids: &[i64],
+    focus_param: Option<i64>,
+    items: &HashMap<i64, WatchlistItem>,
+) -> Result<Option<WatchedRunItems>, ()> {
+    if item_ids.is_empty() {
+        Ok(None)
+    } else {
+        build_run(item_ids.to_vec(), focus_param, items)
+            .map(Some)
+            .ok_or(())
+    }
+}
+
 fn build_run(
     item_ids: Vec<i64>,
     focus_param: Option<i64>,
@@ -282,10 +291,26 @@ fn build_run(
     })
 }
 
-fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool {
-    custom_order
-        || display_year_str(left.release_date.as_deref().unwrap_or(""))
-            == display_year_str(right.release_date.as_deref().unwrap_or(""))
+fn stub_year(stub: &ItemStub) -> &str {
+    display_year_str(stub.release_date.as_deref().unwrap_or(""))
+}
+
+/// Returns true when toggling `stubs[index]` in release+unwatched mode would create, remove,
+/// merge, or split a top-level year group or cross-year watched span (requiring a full timeline
+/// reload instead of a single-container OOB patch).
+fn release_toggle_alters_year_groups(stubs: &[ItemStub], index: usize) -> bool {
+    let target_year = stub_year(&stubs[index]);
+    let (left, right) = watched_bounds(stubs, index, |_| true);
+    let crosses_year = stubs[left..index]
+        .iter()
+        .chain(&stubs[index + 1..right])
+        .any(|stub| stub_year(stub) != target_year);
+    if crosses_year {
+        return true;
+    }
+    let prev_same = left > 0 && stub_year(&stubs[left - 1]) == target_year;
+    let next_same = right < stubs.len() && stub_year(&stubs[right]) == target_year;
+    !(prev_same || next_same)
 }
 
 #[cfg(test)]

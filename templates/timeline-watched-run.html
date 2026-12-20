@@ -1,6 +1,27 @@
 {% let next_row = view.next_row() %}
 {% let focused_id = view.focused_id() %}
 {% let row_oob = "" %}
-{% for row in view.rows %}
-  {% include "timeline-item-row.html" %}
-{% endfor %}
+{% if view.is_span() %}
+  <div class="watched-run-rail">
+    {% for sub in view.sub_groups() %}
+      <div class="watched-run-subyear-row">
+        <span class="watched-run-subyear">{{sub.year}}</span>
+        {% if sub.continues_below %}
+          <span class="watched-run-subyear-hint">unwatched below</span>
+        {% endif %}
+      </div>
+      {% for row in sub.rows %}
+        {% include "timeline-item-row.html" %}
+      {% endfor %}
+    {% endfor %}
+    {% if view.has_collapse_footer() %}
+      <button type="button" class="watched-run-collapse" data-watched-run-collapse>
+        Collapse {{view.range_label()}}
+      </button>
+    {% endif %}
+  </div>
+{% else %}
+  {% for row in view.rows() %}
+    {% include "timeline-item-row.html" %}
+  {% endfor %}
+{% endif %}

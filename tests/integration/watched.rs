@@ -1118,22 +1118,56 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
         ],
     )
     .await;
-    let (_headers, release_collapse) = post_htmx(
+    let (release_headers, release_collapse) = post_htmx(
         &app,
         "/watchlists/93/items/9302/watched?unwatched=true",
         "isWatched=true",
         None,
     )
     .await;
+    assert_eq!(
+        release_headers
+            .get("hx-retarget")
+            .and_then(|value| value.to_str().ok()),
+        Some(".timeline")
+    );
     assert!(
-        release_collapse.contains(
-            "id=\"watched-run-9302\" data-watched-run-ids=\"9302\" hx-swap-oob=\"outerHTML:#timeline-item-9302\""
-        ),
+        release_collapse.contains("id=\"watched-run-9301\" data-watched-run-ids=\"9301,9302\""),
         "{release_collapse}"
     );
     assert!(
-        !release_collapse.contains("watched-run-9301"),
+        release_collapse.contains("<span class=\"watched-run-range\">2020–2021</span>"),
         "{release_collapse}"
+    );
+    assert!(
+        release_collapse.contains("Old → NextYear"),
+        "{release_collapse}"
+    );
+
+    seed_list(
+        &lists,
+        96,
+        "release",
+        &[
+            (9601, "Early", "2020-01-01", false),
+            (9602, "Middle", "2020-06-01", false),
+            (9603, "Late", "2020-12-01", false),
+        ],
+    )
+    .await;
+    let (interior_headers, interior_collapse) = post_htmx(
+        &app,
+        "/watchlists/96/items/9602/watched?unwatched=true",
+        "isWatched=true",
+        None,
+    )
+    .await;
+    assert!(interior_headers.get("hx-retarget").is_none());
+    assert!(
+        interior_collapse.contains(
+            "id=\"watched-run-9602\" data-watched-run-ids=\"9602\" hx-swap-oob=\"outerHTML:#timeline-item-9602\""
+        ),
+        "{interior_collapse}"
     );
 }
 

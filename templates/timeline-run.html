@@ -1,5 +1,5 @@
 {% if run.is_watched() %}
-  <details class="watched-run"
+  <details class="watched-run{% if run.is_span() %} is-span{% endif %}"
     id="watched-run-{{run.first_id()}}" data-watched-run-ids="{{run.item_ids_csv()}}"
     {%- if !run_oob.is_empty() %} hx-swap-oob="{{run_oob}}"{% endif %}
     {%- if run.is_open() %} open
@@ -26,23 +26,63 @@
       >
         <path d="m9 18 6-6-6-6"></path>
       </svg>
-      <span class="watched-run-label is-collapsed">
-        {% if run.item_count() == 1 %}
-          1 watched item hidden
-        {% else %}
-          {{run.count_label()}} watched items hidden
-        {% endif %}
-      </span>
-      <span class="watched-run-label is-expanded">
-        {% if run.item_count() == 1 %}
-          1 watched item — collapse
-        {% else %}
-          {{run.count_label()}} watched items — collapse
-        {% endif %}
-      </span>
+      {% if run.is_span() %}
+        <span class="watched-run-body">
+          <span class="watched-run-header">
+            <span class="watched-run-range">{{run.range_label()}}</span>
+            <span class="watched-run-label is-collapsed">
+              <span class="watched-run-count">{{run.count_label()}} watched</span>
+              {% if run.year_count() > 1 %}
+                <span class="watched-run-years">· {{run.year_count()}} years</span>
+              {% endif %}
+            </span>
+            <span class="watched-run-label is-expanded">
+              <span class="watched-run-count">{{run.count_label()}} watched — collapse</span>
+            </span>
+          </span>
+          {% if !run.bookends().is_empty() %}
+            <span class="watched-run-bookends" dir="auto">{{run.bookends()}}</span>
+          {% endif %}
+        </span>
+      {% else %}
+        <span class="watched-run-label is-collapsed">
+          {% if run.item_count() == 1 %}
+            1 watched item hidden
+          {% else %}
+            {{run.count_label()}} watched items hidden
+          {% endif %}
+        </span>
+        <span class="watched-run-label is-expanded">
+          {% if run.item_count() == 1 %}
+            1 watched item — collapse
+          {% else %}
+            {{run.count_label()}} watched items — collapse
+          {% endif %}
+        </span>
+      {% endif %}
     </summary>
     {% if run.is_lazy() %}
       <p id="watched-run-loading-{{run.first_id()}}" class="watched-run-loading" role="status">Loading…</p>
+    {% else if run.is_span() %}
+      <div class="watched-run-rail">
+        {% let row_oob = "" %}
+        {% for sub in run.sub_groups() %}
+          <div class="watched-run-subyear-row">
+            <span class="watched-run-subyear">{{sub.year}}</span>
+            {% if sub.continues_below %}
+              <span class="watched-run-subyear-hint">unwatched below</span>
+            {% endif %}
+          </div>
+          {% for row in sub.rows %}
+            {% include "timeline-item-row.html" %}
+          {% endfor %}
+        {% endfor %}
+        {% if run.has_collapse_footer() %}
+          <button type="button" class="watched-run-collapse" data-watched-run-collapse>
+            Collapse {{run.range_label()}}
+          </button>
+        {% endif %}
+      </div>
     {% else %}
       {% let row_oob = "" %}
       {% for row in run.rows() %}

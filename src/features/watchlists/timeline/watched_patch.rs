@@ -1,6 +1,6 @@
 use super::super::format::format_count;
 use super::super::{SurgicalWatchedSnapshot, TimelineEdit, WatchedRunItems};
-use super::runs::{Run, RunKind, WatchedRun};
+use super::runs::{ReleaseSection, Run, RunKind, WatchedRun, WatchedRunBody};
 use super::{Row, TimelineFilters, TimelineMode, TimelineView};
 use askama::Template;
 
@@ -28,7 +28,7 @@ enum PatchEdit {
     SplitRun {
         old_first_id: i64,
         left: Option<Run>,
-        item: Row,
+        item: Box<Row>,
         right: Option<Run>,
     },
 }
@@ -209,7 +209,7 @@ fn build_patch_edit(edit: &TimelineEdit, custom: bool) -> PatchEdit {
             left: left
                 .as_ref()
                 .map(|run| build_run(run.first_id, run, custom)),
-            item: Row::from_item(item, custom, false),
+            item: Box::new(Row::from_item(item, custom, false)),
             right: right
                 .as_ref()
                 .map(|run| build_run(run.first_id, run, custom)),
@@ -218,17 +218,21 @@ fn build_patch_edit(edit: &TimelineEdit, custom: bool) -> PatchEdit {
 }
 
 fn build_run(first_id: i64, run: &WatchedRunItems, custom: bool) -> Run {
-    let rows = run.eager_items.as_ref().map(|items| {
-        items
-            .iter()
-            .map(|item| Row::from_item(item, custom, false))
-            .collect()
-    });
+    let body = match run.eager_items.as_ref() {
+        Some(items) => WatchedRunBody::Rows(
+            items
+                .iter()
+                .map(|item| Row::from_item(item, custom, false))
+                .collect(),
+        ),
+        None => WatchedRunBody::Lazy,
+    };
     Run {
         kind: RunKind::Watched(WatchedRun {
             first_id,
             item_ids: run.item_ids.clone(),
-            rows,
+            span: None,
+            body,
         }),
     }
 }

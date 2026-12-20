@@ -27,8 +27,8 @@ expression: html
     <link rel="stylesheet" href="/static/vendor/open-props.min.css?v=4bc9bec663eb7fef2cb7680d2983e21f0f79778a61a77bee74224030dc981f5c" />
     <link rel="stylesheet" href="/static/app.css?v=d28d963f5db1f0a060c78b6f924f5a1411cbe78380e2015e586e7350277c4742" />
 
-<link rel="stylesheet" href="/static/watchlist-detail.css?v=a692d448a31c360bf60e31810c10024e7051b40f11df75ed4aedd617193e0c1c" />
-<link rel="stylesheet" href="/static/watchlist-queue.css?v=6a71478acf2068ec58302fd407d02dfc179bd80314106ba39cdfffae36972b61" />
+<link rel="stylesheet" href="/static/watchlist-detail.css?v=83c81002015269234dc914a5b9362663d81ff5840dd36e8ad303772a54b5d7f3" />
+<link rel="stylesheet" href="/static/watchlist-queue.css?v=a202072681a002c33f3eb77822d8dabd88418394ac7c3dfcc10bff2a82b81b4b" />
 
 <script defer src="/static/vendor/htmx.min.js?v=22283ef68cb7545914f0a88a1bdedc7256a703d1d580c1d255217d0a50d31313"></script>
     <script type="importmap">
@@ -43,7 +43,7 @@ expression: html
     <script type="module" src="/static/pwa.js?v=4c2e4f74a2109e3b264fc467b07c7b30c71800141c144024a40af73d80f0fd31"></script>
     <script type="module" src="/static/live-sync.js?v=af0b547271e87b5c85fb8c0e76e48946a3752ffbbbefc2b18b1d97af413b8067"></script>
 
-<script type="module" src="/static/watchlist-view.js?v=787d6293d0f5111997d33296b1852de68a222df351808612519667f220095e3e"></script>
+<script type="module" src="/static/watchlist-view.js?v=fb874c7a64480ef584ca676fcc507387a8edd9a69d766501836e592819e29b26"></script>
 
 </head>
   <body>
@@ -450,17 +450,19 @@ hx-get="/watchlists/41/watched-run?start=102&amp;query="
       >
         <path d="m9 18 6-6-6-6"></path>
       </svg>
-      <span class="watched-run-label is-collapsed">
+
+<span class="watched-run-label is-collapsed">
 
 1 watched item hidden
 
 </span>
-      <span class="watched-run-label is-expanded">
+        <span class="watched-run-label is-expanded">
 
 1 watched item — collapse
 
 </span>
-    </summary>
+
+</summary>
 
 <p id="watched-run-loading-102" class="watched-run-loading" role="status">Loading…</p>
 
