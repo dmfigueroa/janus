@@ -1,3 +1,4 @@
+use crate::common::seeded_memory_db;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
@@ -6,51 +7,10 @@ use janus_v2::{
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-lifecycle-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
-
-async fn lists(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn lists() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
@@ -105,8 +65,7 @@ fn rotate(item_id: i64, action: CardAction) -> RotateCard {
 
 #[tokio::test]
 async fn pause_resume_and_skip_reject_missing_watchlists() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     assert_eq!(
         lists.pause_watchlist(999_999).await.unwrap(),
         LifecycleOutcome::NotFound
@@ -123,8 +82,7 @@ async fn pause_resume_and_skip_reject_missing_watchlists() {
 
 #[tokio::test]
 async fn pause_stamps_once_and_resume_clears_without_moving_rotation() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
 
     assert_eq!(
@@ -172,8 +130,7 @@ async fn pause_stamps_once_and_resume_clears_without_moving_rotation() {
 
 #[tokio::test]
 async fn skip_rejects_paused_lists_and_moves_unpaused_lists_to_the_back() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(
         &lists,
         41,
@@ -216,8 +173,7 @@ async fn skip_rejects_paused_lists_and_moves_unpaused_lists_to_the_back() {
 
 #[tokio::test]
 async fn skip_and_watch_keep_rotation_order_strictly_increasing() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
     stamp(&lists, 42, "2000-01-02 00:00:00", None).await;
 
@@ -257,8 +213,7 @@ async fn skip_and_watch_keep_rotation_order_strictly_increasing() {
 
 #[tokio::test]
 async fn eligibility_follows_pause_completion_and_emptying_without_moving_pause() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let original = position(&lists, 41).await;
     let summary = |lists: &Watchlists| {
         let lists = lists.clone();
@@ -334,8 +289,7 @@ async fn eligibility_follows_pause_completion_and_emptying_without_moving_pause(
 
 #[tokio::test]
 async fn card_watch_restores_the_item_and_rotation_on_undo() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let original = position(&lists, 41).await;
     let name = lists.record(41).await.unwrap().unwrap().name;
     let outcome = lists
@@ -379,8 +333,7 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
 
 #[tokio::test]
 async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     assert!(matches!(
         lists
             .rotate_card(rotate(999_999, CardAction::Watched))
@@ -427,8 +380,7 @@ async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
 
 #[tokio::test]
 async fn card_rotation_rejects_a_paused_watchlist_without_writing() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(
         &lists,
         41,
@@ -479,8 +431,7 @@ async fn text(response: axum::response::Response) -> String {
 
 #[tokio::test]
 async fn json_pause_skip_and_resume_report_durable_outcomes() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
     let app = janus_v2::database_router(lists.0.clone());
 
@@ -556,8 +507,7 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
 
 #[tokio::test]
 async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .clone()
@@ -611,8 +561,7 @@ async fn htmx_pause_refreshes_browse_and_drops_the_list_from_watch_now() {
 
 #[tokio::test]
 async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let rotated = app
         .clone()
@@ -656,8 +605,7 @@ async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
 
 #[tokio::test]
 async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
@@ -678,8 +626,7 @@ async fn htmx_card_skip_offers_undo_and_leaves_the_item_unwatched() {
 
 #[tokio::test]
 async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
     let app = janus_v2::database_router(lists.0.clone());
     let rotated = app
@@ -739,8 +686,7 @@ async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
 
 #[tokio::test]
 async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let watch_now = app
         .clone()
@@ -837,8 +783,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
 
 #[tokio::test]
 async fn htmx_browse_rotate_and_undo_preserve_loaded_watermark() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     execute(
         &lists,
         "WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 54)

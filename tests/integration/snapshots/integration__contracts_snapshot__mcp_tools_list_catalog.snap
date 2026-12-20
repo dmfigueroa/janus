@@ -1,0 +1,244 @@
+---
+source: tests/integration/contracts_snapshot.rs
+expression: catalog
+---
+- annotations:
+    destructiveHint: false
+    idempotentHint: false
+    readOnlyHint: false
+  name: add_custom_items_to_watchlists
+  properties:
+    - items
+  required:
+    - items
+- annotations:
+    destructiveHint: false
+    idempotentHint: false
+    readOnlyHint: false
+  name: add_media_to_watchlists
+  properties:
+    - additions
+  required:
+    - additions
+- annotations:
+    destructiveHint: false
+    readOnlyHint: false
+  name: create_lineups
+  properties:
+    - lineups
+  required:
+    - lineups
+- annotations:
+    destructiveHint: false
+    readOnlyHint: false
+  name: create_watchlists
+  properties:
+    - watchlists
+  required:
+    - watchlists
+- annotations:
+    destructiveHint: true
+    readOnlyHint: false
+  name: delete_lineups
+  properties:
+    - lineups
+  required:
+    - lineups
+- annotations:
+    destructiveHint: true
+    readOnlyHint: false
+  name: delete_watchlists
+  properties:
+    - watchlistIds
+  required:
+    - watchlistIds
+- annotations:
+    destructiveHint: false
+    idempotentHint: false
+    readOnlyHint: false
+  name: edit_watchlist_items
+  properties:
+    - edits
+  required:
+    - edits
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: find_watchlist_items
+  properties:
+    - cursor
+    - mediaType
+    - pageSize
+    - provider
+    - providerId
+    - query
+    - resultView
+    - watchlistId
+    - watchlistItemId
+  required:
+    - watchlistId
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: get_lineup
+  properties:
+    - reference
+  required:
+    - reference
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: get_watchlist
+  properties:
+    - cursor
+    - pageSize
+    - resultView
+    - watchlistId
+  required:
+    - watchlistId
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: list_lineups
+  properties: []
+  required: []
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: list_watchlists
+  properties:
+    - cursor
+    - order
+    - orderBy
+    - pageSize
+  required: []
+- annotations:
+    destructiveHint: true
+    idempotentHint: false
+    readOnlyHint: false
+  name: merge_watchlists
+  properties:
+    - merges
+  required:
+    - merges
+- annotations:
+    destructiveHint: false
+    idempotentHint: false
+    readOnlyHint: false
+  name: move_watchlist_items
+  properties:
+    - moves
+  required:
+    - moves
+- annotations:
+    destructiveHint: true
+    idempotentHint: false
+    readOnlyHint: false
+  name: move_watchlist_parents
+  properties:
+    - moves
+  required:
+    - moves
+- annotations:
+    destructiveHint: true
+    idempotentHint: false
+    readOnlyHint: false
+  name: remove_watchlist_items
+  properties:
+    - removals
+  required:
+    - removals
+- annotations:
+    destructiveHint: true
+    idempotentHint: false
+    readOnlyHint: false
+  name: remove_watchlist_parents
+  properties:
+    - removals
+  required:
+    - removals
+- annotations:
+    destructiveHint: false
+    idempotentHint: true
+    readOnlyHint: false
+  name: reorder_lineups
+  properties:
+    - lineups
+  required:
+    - lineups
+- annotations:
+    destructiveHint: true
+    idempotentHint: false
+    readOnlyHint: false
+  name: reorder_watchlist_items
+  properties:
+    - reorders
+  required:
+    - reorders
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: search_media
+  properties:
+    - mediaType
+    - page
+    - query
+  required:
+    - mediaType
+    - query
+- annotations:
+    destructiveHint: false
+    readOnlyHint: true
+  name: search_watchlists
+  properties:
+    - cursor
+    - order
+    - orderBy
+    - pageSize
+    - query
+  required:
+    - query
+- annotations:
+    destructiveHint: true
+    idempotentHint: true
+    readOnlyHint: false
+  name: set_lineup_watchlists
+  properties:
+    - reference
+    - watchlistIds
+  required:
+    - reference
+    - watchlistIds
+- annotations:
+    destructiveHint: false
+    idempotentHint: false
+    readOnlyHint: false
+  name: set_watchlist_items_watched
+  properties:
+    - updates
+  required:
+    - updates
+- annotations:
+    destructiveHint: false
+    readOnlyHint: false
+  name: skip_watchlists
+  properties:
+    - watchlistIds
+  required:
+    - watchlistIds
+- annotations:
+    destructiveHint: false
+    readOnlyHint: false
+  name: update_lineups
+  properties:
+    - lineups
+  required:
+    - lineups
+- annotations:
+    destructiveHint: false
+    readOnlyHint: false
+  name: update_watchlists
+  properties:
+    - watchlists
+  required:
+    - watchlists

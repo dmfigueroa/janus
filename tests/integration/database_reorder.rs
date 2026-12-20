@@ -4,7 +4,10 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, SqliteLock, body, change_v1, mcp_session, result, rpc};
+use common::{
+    SqliteLock, TempDb, body, install_reject_rank_trigger, mcp_session, result, rpc,
+    seed_gapped_watchlist, seeded_memory_db, set_release_mode,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -28,8 +31,7 @@ fn json_reorder_body(moved: i64, reference: i64, position: &str) -> Body {
 
 #[tokio::test]
 async fn reorder_after_valid_reference_succeeds() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
     let response = app
@@ -50,8 +52,7 @@ async fn reorder_after_valid_reference_succeeds() {
 
 #[tokio::test]
 async fn reorder_invalid_reference_keeps_existing_order() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
     let _ = app
@@ -83,10 +84,9 @@ async fn reorder_invalid_reference_keeps_existing_order() {
 }
 
 #[tokio::test]
-async fn reorder_renumbers_the_complete_order_when_v1_ranks_have_gaps() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "gapped");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+async fn reorder_renumbers_the_complete_order_when_ranks_have_gaps() {
+    let database = seeded_memory_db().await;
+    seed_gapped_watchlist(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     assert_eq!(ordered_item_ids(&lists, 43).await, vec![201, 202, 203, 204]);
     let app = janus_v2::database_router(database);
@@ -105,19 +105,26 @@ async fn reorder_renumbers_the_complete_order_when_v1_ranks_have_gaps() {
         serde_json::from_str::<Value>(&body(response).await).unwrap(),
         json!({"success":true})
     );
-    change_v1(&fixture, "check-gapped-reorder");
-    let reopened = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let detail = lists.detail(43).await.unwrap().unwrap();
     assert_eq!(
-        ordered_item_ids(&reopened, 43).await,
-        vec![201, 202, 204, 203]
+        detail
+            .items
+            .iter()
+            .map(|item| (item.id, item.custom_rank))
+            .collect::<Vec<_>>(),
+        vec![
+            (201, Some(1)),
+            (202, Some(2)),
+            (204, Some(3)),
+            (203, Some(4)),
+        ]
     );
 }
 
 #[tokio::test]
 async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "gapped");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
+    seed_gapped_watchlist(&database).await;
     let app = janus_v2::database_router(database.clone());
 
     let response = app
@@ -155,8 +162,7 @@ async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
 
 #[tokio::test]
 async fn mcp_reorder_batch_isolates_invalid_reference() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "reorder-batch").await;
     let response = result(
@@ -180,8 +186,8 @@ async fn mcp_reorder_batch_isolates_invalid_reference() {
 
 #[tokio::test]
 async fn mcp_reorder_is_visible_after_reopen() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let fixture = TempDb::seeded().await;
+    let database = fixture.open().await;
     let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "reorder-reopen").await;
     let _ = result(
@@ -193,15 +199,14 @@ async fn mcp_reorder_is_visible_after_reopen() {
         .await,
     )
     .await;
-    let reopened = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let reopened = janus_v2::Watchlists(fixture.open().await);
     assert_eq!(ordered_item_ids(&reopened, 41).await, vec![101, 103, 102]);
 }
 
 #[tokio::test]
 async fn mcp_reorder_internal_error_isolates_later_validation() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database);
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database.clone());
     let session = mcp_session(&app, "reorder-internal").await;
     let _ = result(
         rpc(
@@ -212,7 +217,7 @@ async fn mcp_reorder_internal_error_isolates_later_validation() {
         .await,
     )
     .await;
-    change_v1(&fixture, "reject-rank");
+    install_reject_rank_trigger(&database).await;
     let failed = result(
         rpc(
             &app,
@@ -243,8 +248,7 @@ async fn mcp_reorder_internal_error_isolates_later_validation() {
 
 #[tokio::test]
 async fn mcp_reorder_malformed_position_is_tool_error() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "reorder-malformed").await;
     let malformed = result(
@@ -260,34 +264,8 @@ async fn mcp_reorder_malformed_position_is_tool_error() {
 }
 
 #[tokio::test]
-async fn successful_reorder_round_trips_through_v1() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
-    let app = janus_v2::database_router(database.clone());
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/reorder")
-                .header("content-type", "application/json")
-                .body(json_reorder_body(102, 103, "after"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&body(response).await).unwrap()["success"],
-        true
-    );
-    change_v1(&fixture, "check-reorder");
-    let lists = janus_v2::Watchlists(database);
-    assert_eq!(lists.detail(41).await.unwrap().unwrap().items[0].id, 102);
-}
-
-#[tokio::test]
 async fn failed_rank_write_rolls_back_to_prior_order() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database.clone());
     let request = || {
         Request::builder()
@@ -299,15 +277,9 @@ async fn failed_rank_write_rolls_back_to_prior_order() {
             ))
             .unwrap()
     };
-    assert_eq!(
-        serde_json::from_str::<Value>(&body(app.clone().oneshot(request()).await.unwrap()).await)
-            .unwrap()["success"],
-        true
-    );
-    change_v1(&fixture, "check-reorder");
-    let lists = janus_v2::Watchlists(database);
+    let lists = janus_v2::Watchlists(database.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
-    change_v1(&fixture, "reject-rank");
+    install_reject_rank_trigger(&database).await;
     assert_eq!(
         serde_json::from_str::<Value>(&body(app.oneshot(request()).await.unwrap()).await).unwrap()
             ["success"],
@@ -318,8 +290,8 @@ async fn failed_rank_write_rolls_back_to_prior_order() {
 
 #[tokio::test]
 async fn reorder_writer_contention_is_bounded() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let fixture = TempDb::seeded().await;
+    let database = fixture.open().await;
     let lists = janus_v2::Watchlists(database.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
     let app = janus_v2::database_router(database);
@@ -347,9 +319,8 @@ async fn reorder_writer_contention_is_bounded() {
 
 #[tokio::test]
 async fn release_mode_rejects_reorder() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, false).await;
     let app = janus_v2::database_router(database);
     let result: Value = serde_json::from_str(
         &body(
@@ -379,8 +350,7 @@ async fn assert_web_reorder_failure(
     code: &str,
     message: &str,
 ) {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
     let app = janus_v2::database_router(database);
@@ -434,8 +404,7 @@ async fn web_reorder_foreign_item_is_invalid_item() {
 
 #[tokio::test]
 async fn htmx_reorder_returns_html_with_authoritative_order() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let response = app
         .oneshot(
@@ -468,8 +437,7 @@ async fn htmx_reorder_returns_html_with_authoritative_order() {
 
 #[tokio::test]
 async fn htmx_reorder_domain_error_keeps_authoritative_order() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let _ = app
         .clone()
@@ -514,8 +482,7 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
 
 #[tokio::test]
 async fn json_input_can_request_filtered_html_with_accept_header() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
     let response = app
         .oneshot(

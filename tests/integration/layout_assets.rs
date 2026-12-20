@@ -1,7 +1,7 @@
 use crate::common;
 
 use axum::{body::Body, http::Request};
-use common::{Fixture, body};
+use common::{body, seeded_memory_db};
 use tower::ServiceExt;
 
 const ENTRY_ASSET_PATHS: &[&str] = &[
@@ -160,8 +160,7 @@ fn embedded_css_preserves_original_source_bytes() {
 }
 
 async fn page_html(uri: &str) -> String {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let response = janus_v2::database_router(database)
         .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await

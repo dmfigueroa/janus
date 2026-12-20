@@ -1,0 +1,76 @@
+---
+source: tests/integration/contracts_snapshot.rs
+expression: "response[\"structuredContent\"]"
+---
+items:
+  - episode: "2"
+    id: 102
+    isWatched: true
+    mediaType: episode
+    parent:
+      providerId: show-1
+      title: A Show
+    provider: tmdb
+    providerId: ep-2
+    title: Second
+    watchlistId: 41
+  - episode: "1"
+    id: 101
+    isWatched: false
+    mediaType: episode
+    parent:
+      providerId: show-1
+      title: A Show
+    provider: tmdb
+    providerId: ep-1
+    title: Opening <script>
+    watchlistId: 41
+  - episode: ~
+    id: 103
+    isWatched: false
+    mediaType: book
+    parent:
+      providerId: ~
+      title: ~
+    provider: google_books
+    providerId: book-1
+    title: Last
+    watchlistId: 41
+orderToken: "sha256:ce9b1d84c7ca0623380b8e2cb789f812334604e53245204fd25c9214d3fd1a7b"
+watchlist:
+  createdAt: "2020-01-01 12:30:00"
+  description: Existing collection
+  id: 41
+  itemOrderMode: custom
+  lastItemAddedAt: ~
+  lastWatchedAt: ~
+  name: Café 東京 <collection>
+  pausedAt: ~
+  stats:
+    coverImage: ~
+    coverMediaType: episode
+    nextUnwatched:
+      addedAt: "[timestamp]"
+      authors:
+        - Écrivain
+        - 著者
+      customRank: 2
+      episode: "1"
+      id: 101
+      isWatched: false
+      mediaType: episode
+      parentId: show-1
+      parentTitle: A Show
+      posterPath: ~
+      releaseDate: 2020-01-02
+      runtime: ~
+      season: ~
+      source: tmdb
+      title: Opening <script>
+      tmdbId: ep-1
+      voteAverage: ~
+      watchlistId: 41
+    progress: 33
+    totalItems: 3
+    watchedItems: 1
+  updatedAt: "2020-01-01T12:30:00.000Z"

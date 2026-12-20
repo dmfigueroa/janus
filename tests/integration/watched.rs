@@ -1,56 +1,16 @@
+use crate::common::seeded_memory_db;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{SetWatched, SetWatchedOutcome, Watchlists};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-watched-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
 
 const ORIGINAL_RECENCY: &str = "2024-01-10 00:00:00";
 const ORIGINAL_UPDATED: &str = "2024-01-09 00:00:00";
 
-async fn lists(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn lists() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
@@ -108,8 +68,7 @@ async fn updated_at(lists: &Watchlists) -> Option<String> {
 
 #[tokio::test]
 async fn set_watched_fixture_baseline_stats() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let before = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(before.watchlist.stats.watched_items, 1);
     assert_eq!(before.watchlist.stats.total_items, 3);
@@ -117,8 +76,7 @@ async fn set_watched_fixture_baseline_stats() {
 
 #[tokio::test]
 async fn set_watched_marks_remaining_items_and_recomputes_progress() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
 
     let first = lists
         .set_watched(command(101, true, true, Some(41)))
@@ -149,8 +107,7 @@ async fn set_watched_changes_recency_only_on_a_rising_edge_when_requested() {
         (false, true, false, false),
     ];
     for (stored, target, recency, changes_recency) in cases {
-        let fixture = Fixture::v1();
-        let lists = lists(&fixture).await;
+        let lists = lists().await;
         seed_item(&lists, 101, stored).await;
 
         let outcome = lists
@@ -202,8 +159,7 @@ async fn set_watched_changes_recency_only_on_a_rising_edge_when_requested() {
 
 #[tokio::test]
 async fn set_watched_returns_not_found_for_a_missing_item() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let before = last_watched_at(&lists).await;
     let outcome = lists
         .set_watched(command(999_999, true, true, None))
@@ -216,8 +172,7 @@ async fn set_watched_returns_not_found_for_a_missing_item() {
 
 #[tokio::test]
 async fn set_watched_returns_not_found_when_the_item_belongs_to_another_watchlist() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let outcome = lists
         .set_watched(command(101, true, true, Some(42)))
@@ -233,8 +188,7 @@ async fn set_watched_returns_not_found_when_the_item_belongs_to_another_watchlis
 
 #[tokio::test]
 async fn set_watched_rolls_back_the_item_when_the_recency_write_aborts() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     execute(
         &lists,
@@ -258,8 +212,7 @@ async fn set_watched_rolls_back_the_item_when_the_recency_write_aborts() {
 
 #[tokio::test]
 async fn set_watched_keeps_last_watched_at_strictly_increasing_across_rising_edges() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     seed_item(&lists, 103, false).await;
 
@@ -349,8 +302,7 @@ async fn call_watched(app: &axum::Router, session: &str, id: i64, arguments: Jso
 
 #[tokio::test]
 async fn mcp_set_watched_tool_schema() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
     let tools = mcp_result(
@@ -380,8 +332,7 @@ async fn mcp_set_watched_tool_schema() {
 
 #[tokio::test]
 async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
@@ -417,8 +368,7 @@ async fn mcp_sets_explicit_watched_state_through_an_ordered_batch() {
 
 #[tokio::test]
 async fn mcp_rejects_a_watched_update_without_an_explicit_flag() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
@@ -449,8 +399,7 @@ async fn mcp_rejects_a_watched_update_without_an_explicit_flag() {
 
 #[tokio::test]
 async fn mcp_returns_ordered_not_found_results_for_missing_items() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
     let called = call_watched(
@@ -487,8 +436,7 @@ async fn mcp_returns_ordered_not_found_results_for_missing_items() {
 
 #[tokio::test]
 async fn mcp_quiet_watch_skips_recency() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 103, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
@@ -514,8 +462,7 @@ async fn mcp_quiet_watch_skips_recency() {
 
 #[tokio::test]
 async fn mcp_batch_continues_after_not_found() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     seed_item(&lists, 103, false).await;
     let app = janus_v2::database_router(lists.0.clone());
@@ -541,8 +488,7 @@ async fn mcp_batch_continues_after_not_found() {
 
 #[tokio::test]
 async fn mcp_rejects_a_wrong_watched_flag_type_before_any_entry_runs() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app).await;
@@ -590,8 +536,7 @@ fn post(uri: &str, content_type: &str, htmx: bool, body: String) -> Request<Body
 
 #[tokio::test]
 async fn detail_page_renders_watch_controls() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .clone()
@@ -686,8 +631,7 @@ async fn detail_page_renders_watch_controls() {
 
 #[tokio::test]
 async fn detail_page_shares_a_timeline_queue() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(
@@ -710,8 +654,7 @@ async fn detail_page_shares_a_timeline_queue() {
 
 #[tokio::test]
 async fn htmx_watch_returns_the_timeline_fragment() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
@@ -739,8 +682,7 @@ async fn htmx_watch_returns_the_timeline_fragment() {
 
 #[tokio::test]
 async fn htmx_watch_returns_out_of_band_progress() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
         .oneshot(post(
@@ -761,8 +703,7 @@ async fn htmx_watch_returns_out_of_band_progress() {
 
 #[tokio::test]
 async fn json_watch_reports_watched_updated_for_a_change() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let response = app
@@ -795,8 +736,7 @@ async fn json_watch_reports_watched_updated_for_a_change() {
 
 #[tokio::test]
 async fn json_watch_repeat_keeps_recency() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 101, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let first = app
@@ -832,8 +772,7 @@ async fn json_watch_repeat_keeps_recency() {
 
 #[tokio::test]
 async fn htmx_quiet_watch_keeps_recency() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_item(&lists, 103, false).await;
     let app = janus_v2::database_router(lists.0.clone());
     let quiet = app
@@ -855,8 +794,7 @@ async fn htmx_quiet_watch_keeps_recency() {
 
 #[tokio::test]
 async fn json_watch_foreign_item_is_not_found() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let app = janus_v2::database_router(lists.0.clone());
     let foreign = app
         .oneshot(post(
@@ -876,8 +814,7 @@ async fn json_watch_foreign_item_is_not_found() {
 
 #[tokio::test]
 async fn json_watch_missing_item_is_not_found() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     let missing = janus_v2::database_router(lists.0.clone())
         .oneshot(post(
             "/watchlists/41/items/999999/watched",
@@ -955,8 +892,7 @@ async fn post_htmx(
 
 #[tokio::test]
 async fn htmx_watch_returns_surgical_single_row_on_large_list() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     execute(
         &lists,
         "INSERT INTO watchlists(id, name, item_order_mode) VALUES(90, 'Large', 'custom')",
@@ -998,8 +934,7 @@ async fn htmx_watch_returns_surgical_single_row_on_large_list() {
 
 #[tokio::test]
 async fn htmx_watch_up_next_shift_updates_only_the_one_other_affected_row() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_list(
         &lists,
         91,
@@ -1078,8 +1013,7 @@ async fn htmx_watch_up_next_shift_updates_only_the_one_other_affected_row() {
 
 #[tokio::test]
 async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundaries() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_list(
         &lists,
         92,
@@ -1205,8 +1139,7 @@ async fn htmx_watch_handles_watched_run_collapse_merges_bridges_and_year_boundar
 
 #[tokio::test]
 async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_list(
         &lists,
         94,
@@ -1319,8 +1252,7 @@ async fn htmx_watch_splits_watched_runs_for_middle_end_start_and_sole() {
 
 #[tokio::test]
 async fn htmx_watch_handles_reel_focus_picks_eager_run_and_unchanged_full_reload() {
-    let fixture = Fixture::v1();
-    let lists = lists(&fixture).await;
+    let lists = lists().await;
     seed_list(
         &lists,
         95,

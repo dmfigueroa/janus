@@ -208,3 +208,7 @@ fn totals_text(watchlists: usize, items: i64) -> String {
         if items == 1 { "" } else { "s" }
     )
 }
+
+#[cfg(test)]
+#[path = "plan_tests.rs"]
+mod tests;

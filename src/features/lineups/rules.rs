@@ -217,3 +217,7 @@ pub(super) fn resolve_complete_order(
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "rules_tests.rs"]
+mod tests;

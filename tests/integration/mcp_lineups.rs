@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
-use common::{Fixture, mcp_session, result, rpc};
+use common::{mcp_session, result, rpc, seeded_memory_db};
 use janus_v2::mcp::lineups::{
     batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry,
     batch_success_entry, command_envelope, contract, contracts, get_envelope, list_envelope,
@@ -187,8 +187,7 @@ fn eligible_ids(lineup: &Value) -> Vec<i64> {
 
 #[tokio::test]
 async fn lineup_envelopes_omit_cooling_watchlists() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
     let session = mcp_session(&app, "lineup-cool-down").await;
     let before = call_tool(&app, &session, "list_lineups", json!({})).await;
     let before = television_lineup(&before);

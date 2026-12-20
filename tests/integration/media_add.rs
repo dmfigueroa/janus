@@ -3,6 +3,7 @@
 //! Movie fetches finish before any write. A failed fetch leaves the watchlist
 //! unchanged. Other providers stay configuration stubs and never leave the process.
 
+use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -17,51 +18,8 @@ use janus_v2::integrations::rawg::RawgClient;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-add-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
 
 fn canonical_movie() -> Value {
     json!({
@@ -88,14 +46,12 @@ struct Harness {
     transport: FixtureTransport,
     app: axum::Router,
     session: String,
-    _fixture: Fixture,
 }
 
 impl Harness {
     async fn new(routes: Vec<FixtureRoute>, api_key: Option<String>) -> Self {
-        let fixture = Fixture::v1();
         let transport = FixtureTransport::new(routes);
-        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = seeded_memory_db().await;
         let app = janus_v2::database_router_with(
             database.clone(),
             Arc::new(TmdbClient::with_key(transport.clone(), api_key)),
@@ -106,7 +62,6 @@ impl Harness {
             transport,
             app,
             session,
-            _fixture: fixture,
         }
     }
 }
@@ -830,9 +785,8 @@ fn bare_insertion() -> Option<InsertionIntent> {
 
 #[tokio::test]
 async fn media_add_other_providers_not_configured() {
-    let fixture = Fixture::v1();
     let transport = FixtureTransport::new(vec![]);
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
     let providers = Providers::tmdb_only(Arc::new(catalog));
@@ -878,11 +832,10 @@ async fn media_add_other_providers_not_configured() {
 
 #[tokio::test]
 async fn media_add_other_providers_unavailable() {
-    let fixture = Fixture::v1();
     let tmdb_transport = FixtureTransport::new(vec![]);
     let rawg_transport = FixtureTransport::new(vec![]);
     let books_transport = FixtureTransport::new(vec![]);
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let lists = Watchlists(database);
     let providers = Providers::new(
         Arc::new(TmdbClient::with_key(
@@ -946,9 +899,8 @@ async fn media_add_other_providers_unavailable() {
 
 #[tokio::test]
 async fn media_add_deprecated_unsupported() {
-    let fixture = Fixture::v1();
     let transport = FixtureTransport::new(vec![]);
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
     let providers = Providers::tmdb_only(Arc::new(catalog));
@@ -972,9 +924,8 @@ async fn media_add_deprecated_unsupported() {
 
 #[tokio::test]
 async fn media_add_deprecated_custom_insertion_choice() {
-    let fixture = Fixture::v1();
     let transport = FixtureTransport::new(vec![]);
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let catalog = TmdbClient::with_key(transport.clone(), Some("unused".into()));
     let lists = Watchlists(database);
     let providers = Providers::tmdb_only(Arc::new(catalog));

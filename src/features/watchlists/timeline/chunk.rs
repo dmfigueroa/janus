@@ -104,3 +104,98 @@ impl TimelineView {
         Chunk { view: &view }.render().map(Some)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::watchlists::MediaType;
+    use proptest::prelude::*;
+
+    fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
+        WatchlistItem {
+            id,
+            watchlist_id: 1,
+            tmdb_id: format!("id-{id}"),
+            source: "tmdb".into(),
+            media_type: MediaType::Movie,
+            title: format!("Item {id}"),
+            parent_id: None,
+            parent_title: None,
+            season: None,
+            episode: None,
+            poster_path: None,
+            release_date,
+            vote_average: None,
+            runtime: None,
+            custom_rank: Some(id),
+            is_watched,
+            authors: None,
+            added_at: "2024-01-01 00:00:00".into(),
+        }
+    }
+
+    fn item_list_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
+        let dates = prop_oneof![
+            Just(None),
+            Just(Some("2020-01-01".to_owned())),
+            Just(Some("2021-06-01".to_owned())),
+            Just(Some("2022-12-01".to_owned())),
+        ];
+        prop::collection::vec((any::<bool>(), dates), 0..160).prop_map(|specs| {
+            specs
+                .into_iter()
+                .enumerate()
+                .map(|(index, (watched, date))| {
+                    make_item(i64::try_from(index + 1).unwrap(), watched, date)
+                })
+                .collect()
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn walking_chunks_partitions_every_item_and_breaks_only_before_unwatched_rows(
+            items in item_list_strategy(),
+            unwatched in any::<bool>(),
+            eager_index in prop::option::of(0_usize..160),
+        ) {
+            let refs: Vec<&WatchlistItem> = items.iter().collect();
+            let eager_ids: Vec<i64> = eager_index
+                .and_then(|index| items.get(index % items.len().max(1)))
+                .map(|item| vec![item.id])
+                .unwrap_or_default();
+
+            let mut collected = Vec::new();
+            let mut after = None;
+            let mut first_chunk = true;
+            loop {
+                let slice = window(&refs, unwatched, &eager_ids, after);
+                if first_chunk {
+                    prop_assert!(!slice.continues_year);
+                    for eager_id in &eager_ids {
+                        prop_assert!(slice.items.iter().any(|item| item.id == *eager_id));
+                    }
+                    first_chunk = false;
+                } else if let Some(first) = slice.items.first() {
+                    let prev_id = after.unwrap();
+                    let prev = items.iter().find(|item| item.id == prev_id).unwrap();
+                    prop_assert_eq!(slice.continues_year, year(first) == year(prev));
+                }
+                collected.extend(slice.items.iter().map(|item| item.id));
+                match slice.next_after {
+                    Some(last_id) => {
+                        prop_assert_eq!(slice.items.last().map(|item| item.id), Some(last_id));
+                        let next_pos = items.iter().position(|item| item.id == last_id).unwrap() + 1;
+                        if unwatched {
+                            prop_assert!(!items[next_pos].is_watched);
+                        }
+                        after = Some(last_id);
+                    }
+                    None => break,
+                }
+            }
+            let expected: Vec<i64> = items.iter().map(|item| item.id).collect();
+            prop_assert_eq!(collected, expected);
+        }
+    }
+}

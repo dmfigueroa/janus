@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, body, change_v1};
+use common::{TempDb, body, seed_many_watchlists, seeded_memory_db};
 use janus_v2::{
     LineupReference, SkipOutcome, SystemLineupKey, Watchlists,
     browse::{BrowseFilters, BrowseView},
@@ -13,14 +13,14 @@ use janus_v2::{
 use sea_orm::ConnectionTrait;
 use tower::ServiceExt;
 
-async fn detail_app(fixture: &Fixture) -> axum::Router {
-    janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn detail_app(database: sea_orm::DatabaseConnection) -> axum::Router {
+    janus_v2::database_router(database)
 }
 
 #[tokio::test]
 async fn existing_watchlist_escapes_titles() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let html = body(
         app.oneshot(
             Request::builder()
@@ -39,8 +39,8 @@ async fn existing_watchlist_escapes_titles() {
 
 #[tokio::test]
 async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     for (item_id, poster_url) in [
         (102, "https://image.tmdb.org/t/p/w200/poster.jpg"),
         (103, "https://images.example/poster.jpg"),
@@ -64,8 +64,8 @@ async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
 
 #[tokio::test]
 async fn existing_watchlist_renders_timeline_reorder_chrome() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let html = body(
         app.oneshot(
             Request::builder()
@@ -104,8 +104,8 @@ async fn existing_watchlist_renders_timeline_reorder_chrome() {
 
 #[tokio::test]
 async fn existing_watchlist_keeps_release_item_order() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let html = body(
         app.oneshot(
             Request::builder()
@@ -133,8 +133,8 @@ async fn existing_watchlist_keeps_release_item_order() {
 
 #[tokio::test]
 async fn existing_watchlist_filters_unwatched_query() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let filtered = body(
         app.oneshot(
             Request::builder()
@@ -154,8 +154,8 @@ async fn existing_watchlist_filters_unwatched_query() {
 
 #[tokio::test]
 async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
 
     let run = app
         .clone()
@@ -235,8 +235,8 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
 
 #[tokio::test]
 async fn missing_watchlist_detail_is_not_found() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let response = app
         .oneshot(
             Request::builder()
@@ -251,9 +251,9 @@ async fn missing_watchlist_detail_is_not_found() {
 
 #[tokio::test]
 async fn watchlist_detail_reads_do_not_write_database_bytes() {
-    let fixture = Fixture::v1().await;
+    let fixture = TempDb::seeded().await;
     let before = std::fs::read(&fixture.0).unwrap();
-    let app = detail_app(&fixture).await;
+    let app = detail_app(fixture.open().await).await;
     let _ = body(
         app.clone()
             .oneshot(
@@ -284,8 +284,8 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
 
 #[tokio::test]
 async fn watchlist_home_renders_v1_cards_and_create_dialog() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let response = app
         .oneshot(
             Request::builder()
@@ -333,8 +333,8 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
 
 #[tokio::test]
 async fn watchlist_home_honors_etag_not_modified() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let response = app
         .clone()
         .oneshot(
@@ -361,8 +361,8 @@ async fn watchlist_home_honors_etag_not_modified() {
 
 #[tokio::test]
 async fn watchlist_home_json_search_returns_matching_cards() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let json_response = app
         .oneshot(
             Request::builder()
@@ -382,8 +382,8 @@ async fn watchlist_home_json_search_returns_matching_cards() {
 
 #[tokio::test]
 async fn watchlist_detail_shares_primary_navigation() {
-    let fixture = Fixture::v1().await;
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    let app = detail_app(database).await;
     let detail = body(
         app.oneshot(
             Request::builder()
@@ -404,9 +404,9 @@ async fn watchlist_detail_shares_primary_navigation() {
 
 #[tokio::test]
 async fn watchlist_home_search_matches_unicode_nfc() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "many");
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    seed_many_watchlists(&database, 60).await;
+    let app = detail_app(database).await;
     let response = app
         .oneshot(
             Request::builder()
@@ -426,9 +426,9 @@ async fn watchlist_home_search_matches_unicode_nfc() {
 
 #[tokio::test]
 async fn watchlist_home_htmx_search_pages_browse_fragment() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "many");
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    seed_many_watchlists(&database, 60).await;
+    let app = detail_app(database).await;
     let fragment = body(
         app.oneshot(
             Request::builder()
@@ -452,9 +452,9 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
 
 #[tokio::test]
 async fn watchlist_home_history_restore_returns_full_document() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "many");
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    seed_many_watchlists(&database, 60).await;
+    let app = detail_app(database).await;
     let restored = body(
         app.oneshot(
             Request::builder()
@@ -479,9 +479,9 @@ async fn watchlist_home_history_restore_returns_full_document() {
 
 #[tokio::test]
 async fn watchlist_home_empty_search_shows_clear_affordance() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "many");
-    let app = detail_app(&fixture).await;
+    let database = seeded_memory_db().await;
+    seed_many_watchlists(&database, 60).await;
+    let app = detail_app(database).await;
     let empty = body(
         app.oneshot(
             Request::builder()
@@ -502,8 +502,7 @@ async fn watchlist_home_empty_search_shows_clear_affordance() {
 
 #[tokio::test]
 async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_covers() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     database
         .execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101")
         .await
@@ -574,8 +573,7 @@ async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_c
 
 #[tokio::test]
 async fn home_still_lists_a_cooling_watchlist_in_rotation() {
-    let fixture = Fixture::v1().await;
-    let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let lists = Watchlists(seeded_memory_db().await);
     assert_eq!(
         lists.skip_watchlist(41).await.unwrap(),
         SkipOutcome::Skipped
@@ -609,8 +607,7 @@ async fn home_still_lists_a_cooling_watchlist_in_rotation() {
 
 #[tokio::test]
 async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     database
         .execute_unprepared(
             "WITH RECURSIVE seq(n) AS (

@@ -43,7 +43,11 @@ sha2 = "0.10"
 
 [dev-dependencies]
 brotli = "9"
+fantoccini = { version = "0.22", default-features = false }
 flate2 = "1"
+hyper-util = { version = "0.1", features = ["client-legacy", "tokio"] }
+insta = { version = "1.49", features = ["yaml", "json", "filters", "redactions"] }
+proptest = "1.12"
 tower = { version = "0.5", features = ["util"] }
 
 [profile.dev]

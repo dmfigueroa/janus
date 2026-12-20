@@ -49,6 +49,30 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
     Ok(database)
 }
 
+/// Open a private, migrated in-memory SQLite database.
+pub async fn open_in_memory_database() -> Result<DatabaseConnection, DbErr> {
+    let mut options = ConnectOptions::new("sqlite::memory:");
+    options
+        .max_connections(1)
+        .min_connections(1)
+        .connect_timeout(Duration::from_secs(5))
+        .acquire_timeout(Duration::from_secs(5))
+        .sqlx_logging(false)
+        .map_sqlx_sqlite_opts(|options| {
+            options
+                .in_memory(true)
+                .shared_cache(false)
+                .foreign_keys(true)
+                .busy_timeout(Duration::from_secs(5))
+        });
+    let database = Database::connect(options).await?;
+    if let Err(error) = migrate::run(&database).await {
+        database.close().await?;
+        return Err(error);
+    }
+    Ok(database)
+}
+
 async fn enable_write_ahead_log(database: &DatabaseConnection) -> Result<(), DbErr> {
     let mode = database
         .query_one_raw(Statement::from_string(

@@ -1,3 +1,4 @@
+use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -10,66 +11,23 @@ use janus_v2::addition::{
 use janus_v2::{ItemTitle, ReleaseDate, Watchlists};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-custom-add-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        for suffix in ["-wal", "-shm"] {
-            let mut sidecar = self.0.as_os_str().to_os_string();
-            sidecar.push(suffix);
-            let _ = std::fs::remove_file(sidecar);
-        }
-    }
-}
 
 struct Harness {
     database: DatabaseConnection,
     app: axum::Router,
     session: String,
-    _fixture: Fixture,
 }
 
 impl Harness {
     async fn new() -> Self {
-        let fixture = Fixture::v1();
-        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = seeded_memory_db().await;
         let app = janus_v2::database_router(database.clone());
         let session = init_session(&app).await;
         Self {
             database,
             app,
             session,
-            _fixture: fixture,
         }
     }
 }

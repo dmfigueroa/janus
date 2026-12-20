@@ -1,9 +1,9 @@
-use crate::common::{Fixture, body, mcp_session, result, rpc};
+use crate::common::{body, empty_memory_db, mcp_session, result, rpc};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use janus_v2::{
     FindDiscoveryRequest, GetDiscoveryRequest, ItemOrderMode, Watchlists, database_router,
-    database_router_with_providers, open_database,
+    database_router_with_providers,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use std::sync::Arc;
@@ -86,8 +86,7 @@ async fn seed_large_dataset(database: &sea_orm::DatabaseConnection) -> (i64, i64
 
 #[tokio::test]
 async fn expression_and_composite_indexes_eliminate_temp_btrees() {
-    let fixture = Fixture::empty();
-    let database = open_database(&fixture.0).await.expect("open database");
+    let database = empty_memory_db().await;
 
     let release_plan = explain_plan(
         &database,
@@ -156,8 +155,7 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
 
 #[tokio::test]
 async fn endpoints_and_writes_stay_fast_on_large_dataset() {
-    let fixture = Fixture::empty();
-    let database = open_database(&fixture.0).await.expect("open database");
+    let database = empty_memory_db().await;
     let (release_list_id, custom_list_id, lineup_id) = seed_large_dataset(&database).await;
     let lists = Watchlists(database.clone());
     let app = database_router(database.clone());
@@ -292,8 +290,7 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
     };
     use serde_json::json;
 
-    let fixture = Fixture::empty();
-    let database = open_database(&fixture.0).await.expect("open database");
+    let database = empty_memory_db().await;
     let lists = Watchlists(database.clone());
     database
         .execute_unprepared("INSERT INTO watchlists (id, name) VALUES (1, 'Shows')")

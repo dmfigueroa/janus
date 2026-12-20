@@ -92,3 +92,27 @@ pub(crate) async fn assign_chunked<C: ConnectionTrait>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn empty_sequence_is_dense() {
+        assert!(is_dense(std::iter::empty()));
+    }
+
+    proptest! {
+        #[test]
+        fn is_dense_holds_iff_ranks_equal_one_through_len(
+            ranks in prop::collection::vec(prop::option::of(-5_i64..20), 0..25),
+        ) {
+            let expected = ranks
+                .iter()
+                .enumerate()
+                .all(|(index, &rank)| rank == Some(i64::try_from(index + 1).unwrap()));
+            prop_assert_eq!(is_dense(ranks), expected);
+        }
+    }
+}

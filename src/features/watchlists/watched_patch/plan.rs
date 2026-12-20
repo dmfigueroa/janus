@@ -287,3 +287,7 @@ fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool
         || display_year_str(left.release_date.as_deref().unwrap_or(""))
             == display_year_str(right.release_date.as_deref().unwrap_or(""))
 }
+
+#[cfg(test)]
+#[path = "plan_tests.rs"]
+mod tests;

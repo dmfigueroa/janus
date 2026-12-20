@@ -4,14 +4,17 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Fixture, body, change_v1, mcp_session, result, rpc, schema_snapshot};
+use common::{
+    TempDb, body, install_reject_rank_trigger, mcp_session, result, rpc, schema_snapshot,
+    seed_release_tie_breaks, seed_unranked_in_release, seeded_memory_db, set_release_mode,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn web_create_missing_name_is_validation_error() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let invalid = app
         .oneshot(
@@ -33,8 +36,8 @@ async fn web_create_missing_name_is_validation_error() {
 
 #[tokio::test]
 async fn web_create_null_description_is_validation_error() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let null_description = app
         .oneshot(
@@ -58,8 +61,7 @@ async fn web_create_null_description_is_validation_error() {
 
 #[tokio::test]
 async fn web_create_json_stores_release_defaults_and_timestamps() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let schema = schema_snapshot(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database);
@@ -103,8 +105,8 @@ async fn web_create_json_stores_release_defaults_and_timestamps() {
 
 #[tokio::test]
 async fn web_create_htmx_is_no_content() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let htmx = app
         .oneshot(
@@ -135,8 +137,8 @@ async fn web_create_htmx_is_no_content() {
 
 #[tokio::test]
 async fn web_create_htmx_validation_keeps_description() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let invalid_html = app
         .oneshot(
@@ -158,49 +160,8 @@ async fn web_create_htmx_validation_keeps_description() {
 }
 
 #[tokio::test]
-async fn web_create_v1_reads_created_lists() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
-
-    let created = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({"name":"From v2","description":""}).to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(created.status(), StatusCode::OK);
-
-    let htmx = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists")
-                .header("hx-request", "true")
-                .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "name=HTMX+created&description=&itemOrderMode=custom",
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(htmx.status(), StatusCode::OK);
-
-    change_v1(&fixture, "check-web-created");
-}
-
-#[tokio::test]
 async fn web_update_partial_changes_only_submitted_fields() {
-    let fixture = Fixture::v1().await;
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let lists = janus_v2::Watchlists(seeded_memory_db().await);
     let before = lists.detail(41).await.unwrap().unwrap().watchlist.watchlist;
     let app = janus_v2::database_router(lists.0.clone());
 
@@ -237,8 +198,8 @@ async fn web_update_partial_changes_only_submitted_fields() {
 
 #[tokio::test]
 async fn web_update_missing_watchlist_is_not_found() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let missing = app
         .oneshot(
@@ -260,8 +221,8 @@ async fn web_update_missing_watchlist_is_not_found() {
 
 #[tokio::test]
 async fn web_update_htmx_empty_body_is_no_content() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     // Match prior renamed state so the form submit is a no-op save.
     let _ = app
@@ -307,8 +268,8 @@ async fn web_update_htmx_empty_body_is_no_content() {
 
 #[tokio::test]
 async fn web_update_htmx_validation_page() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
 
     let validation = app
         .oneshot(
@@ -351,9 +312,9 @@ async fn switch_item_order_mode(app: &axum::Router, mode: &str) -> axum::http::R
 
 #[tokio::test]
 async fn switching_to_custom_order_initializes_release_ranks() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-no-ranks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, true).await;
+    let lists = janus_v2::Watchlists(database);
     let app = janus_v2::database_router(lists.0.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
     let release_ids = before.items.iter().map(|item| item.id).collect::<Vec<_>>();
@@ -381,9 +342,9 @@ async fn switching_to_custom_order_initializes_release_ranks() {
 
 #[tokio::test]
 async fn switching_to_custom_order_allows_manual_reorder() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-no-ranks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, true).await;
+    let lists = janus_v2::Watchlists(database);
     let app = janus_v2::database_router(lists.0.clone());
     let release_ids = lists
         .detail(41)
@@ -431,9 +392,9 @@ async fn switching_to_custom_order_allows_manual_reorder() {
 
 #[tokio::test]
 async fn switching_back_to_release_restores_release_ids() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-no-ranks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, true).await;
+    let lists = janus_v2::Watchlists(database);
     let app = janus_v2::database_router(lists.0.clone());
     let release_ids = lists
         .detail(41)
@@ -483,9 +444,9 @@ async fn switching_back_to_release_restores_release_ids() {
 
 #[tokio::test]
 async fn switching_to_custom_again_restores_manual_ranks() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-no-ranks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, true).await;
+    let lists = janus_v2::Watchlists(database);
     let app = janus_v2::database_router(lists.0.clone());
     let release_ids = lists
         .detail(41)
@@ -558,8 +519,8 @@ async fn switching_to_custom_again_restores_manual_ranks() {
 
 #[tokio::test]
 async fn mcp_create_and_update_tool_annotations() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "write-annotations").await;
     let tools = result(
         rpc(
@@ -595,8 +556,7 @@ async fn mcp_create_and_update_tool_annotations() {
 
 #[tokio::test]
 async fn mcp_create_watchlists_ordered_batch_outcomes() {
-    let fixture = Fixture::v1().await;
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let lists = janus_v2::Watchlists(seeded_memory_db().await);
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app, "create-batch").await;
 
@@ -649,8 +609,7 @@ async fn mcp_create_watchlists_ordered_batch_outcomes() {
 
 #[tokio::test]
 async fn mcp_update_watchlists_ordered_batch_outcomes() {
-    let fixture = Fixture::v1().await;
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let lists = janus_v2::Watchlists(seeded_memory_db().await);
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app, "update-batch").await;
 
@@ -706,14 +665,13 @@ async fn mcp_update_watchlists_ordered_batch_outcomes() {
         janus_v2::ItemOrderMode::Release
     );
     assert!(detail.watchlist.watchlist.updated_at.is_some());
-    change_v1(&fixture, "check-mcp-created");
 }
 
 #[tokio::test]
 async fn mcp_update_watchlists_switch_to_custom_preserves_release_ranks() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, false).await;
+    let lists = janus_v2::Watchlists(database);
     let release_items = lists
         .detail(41)
         .await
@@ -754,9 +712,9 @@ async fn mcp_update_watchlists_switch_to_custom_preserves_release_ranks() {
 
 #[tokio::test]
 async fn mcp_update_watchlists_custom_ranks_survive_release_round_trip() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    set_release_mode(&database, 41, false).await;
+    let lists = janus_v2::Watchlists(database);
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app, "order-mode-round-trip").await;
 
@@ -785,9 +743,9 @@ async fn mcp_update_watchlists_custom_ranks_survive_release_round_trip() {
 
 #[tokio::test]
 async fn order_mode_switch_to_custom_assigns_release_ranks() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
 
     let initial = lists.detail(41).await.unwrap().unwrap();
@@ -824,9 +782,9 @@ async fn order_mode_switch_to_custom_assigns_release_ranks() {
 
 #[tokio::test]
 async fn order_mode_reorder_in_custom() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
     assert_eq!(
         switch_item_order_mode(&app, "custom").await.status(),
@@ -855,9 +813,9 @@ async fn order_mode_reorder_in_custom() {
 
 #[tokio::test]
 async fn order_mode_switch_to_release() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
     assert_eq!(
         switch_item_order_mode(&app, "custom").await.status(),
@@ -893,10 +851,10 @@ async fn order_mode_switch_to_release() {
 }
 
 #[tokio::test]
-async fn order_mode_v1_insert_sorts_into_release_order() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let lists = janus_v2::Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+async fn order_mode_unranked_insert_sorts_into_release_order() {
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
     assert_eq!(
         switch_item_order_mode(&app, "custom").await.status(),
@@ -922,7 +880,7 @@ async fn order_mode_v1_insert_sorts_into_release_order() {
         StatusCode::OK
     );
 
-    change_v1(&fixture, "add-unranked-in-release");
+    seed_unranked_in_release(&lists.0).await;
     let release_with_new = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
         release_with_new
@@ -936,9 +894,8 @@ async fn order_mode_v1_insert_sorts_into_release_order() {
 
 #[tokio::test]
 async fn order_mode_switch_back_to_custom_applies_tie_break() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
     let schema_before = schema_snapshot(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database.clone());
@@ -965,7 +922,7 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
         switch_item_order_mode(&app, "release").await.status(),
         StatusCode::OK
     );
-    change_v1(&fixture, "add-unranked-in-release");
+    seed_unranked_in_release(&lists.0).await;
 
     let back_to_custom = switch_item_order_mode(&app, "custom").await;
     assert_eq!(back_to_custom.status(), StatusCode::OK);
@@ -987,7 +944,6 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
         ]
     );
     assert_eq!(schema_before, schema_snapshot(&database).await);
-    change_v1(&fixture, "check-order-mode-v1-read");
 
     let anchored = janus_v2::addition::add_custom_item(
         &lists,
@@ -1022,8 +978,8 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
 
 #[tokio::test]
 async fn open_database_handles_concurrent_reads_and_writes_without_shared_cache_deadlock() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let fixture = TempDb::seeded().await;
+    let database = fixture.open().await;
     let lists = janus_v2::Watchlists(database);
 
     for round in 0..25 {
@@ -1054,10 +1010,9 @@ async fn open_database_handles_concurrent_reads_and_writes_without_shared_cache_
 
 #[tokio::test]
 async fn order_mode_rejected_rank_write_rolls_back() {
-    let rollback_fixture = Fixture::v1().await;
-    change_v1(&rollback_fixture, "release-no-ranks");
-    change_v1(&rollback_fixture, "reject-rank");
-    let rollback_database = janus_v2::open_database(&rollback_fixture.0).await.unwrap();
+    let rollback_database = seeded_memory_db().await;
+    set_release_mode(&rollback_database, 41, true).await;
+    install_reject_rank_trigger(&rollback_database).await;
     let rollback_lists = janus_v2::Watchlists(rollback_database.clone());
     let rollback_app = janus_v2::database_router(rollback_database);
     let before_rollback = rollback_lists.detail(41).await.unwrap().unwrap();
@@ -1086,9 +1041,9 @@ async fn order_mode_rejected_rank_write_rolls_back() {
 
 #[tokio::test]
 async fn web_order_mode_invalid_json_is_validation_error() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
 
     let invalid_json = app
         .oneshot(
@@ -1117,9 +1072,9 @@ async fn web_order_mode_invalid_json_is_validation_error() {
 
 #[tokio::test]
 async fn web_order_mode_invalid_htmx_rerenders_form() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
 
     let invalid_htmx = app
         .oneshot(
@@ -1147,9 +1102,9 @@ async fn web_order_mode_invalid_htmx_rerenders_form() {
 
 #[tokio::test]
 async fn web_order_mode_release_page_groups_by_year_without_reorder() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
 
     let release_page = body(
         app.oneshot(
@@ -1179,9 +1134,9 @@ async fn web_order_mode_release_page_groups_by_year_without_reorder() {
 
 #[tokio::test]
 async fn web_order_mode_reorder_in_release_is_rejected() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
 
     let blocked_reorder = app
         .oneshot(
@@ -1205,9 +1160,9 @@ async fn web_order_mode_reorder_in_release_is_rejected() {
 
 #[tokio::test]
 async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
 
     let to_custom = app
         .clone()
@@ -1256,9 +1211,9 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
 
 #[tokio::test]
 async fn web_order_mode_custom_reorder_drops_watched_run_group() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let to_custom = app
         .clone()
         .oneshot(
@@ -1314,9 +1269,9 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
 
 #[tokio::test]
 async fn web_order_mode_switch_back_to_release_restores_year_groups() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let to_custom = app
         .clone()
         .oneshot(
@@ -1383,9 +1338,9 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
 
 #[tokio::test]
 async fn mcp_order_mode_invalid_mode_is_json_rpc_error() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-invalid").await;
 
     for invalid_mode in [json!("sideways"), Value::Null] {
@@ -1404,9 +1359,9 @@ async fn mcp_order_mode_invalid_mode_is_json_rpc_error() {
 
 #[tokio::test]
 async fn mcp_order_mode_batch_updated_not_found_validation() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-batch").await;
 
     let batch = result(
@@ -1433,9 +1388,9 @@ async fn mcp_order_mode_batch_updated_not_found_validation() {
 
 #[tokio::test]
 async fn mcp_get_watchlist_after_custom_batch_shows_new_order_token() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-token").await;
 
     let before_get = result(
@@ -1491,9 +1446,9 @@ async fn mcp_get_watchlist_after_custom_batch_shows_new_order_token() {
 
 #[tokio::test]
 async fn mcp_order_mode_reorder_in_custom_updates_next_unwatched() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-reorder").await;
     let _ = result(
         rpc(
@@ -1536,9 +1491,9 @@ async fn mcp_order_mode_reorder_in_custom_updates_next_unwatched() {
 
 #[tokio::test]
 async fn mcp_order_mode_switch_back_to_release_restores_token() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-release").await;
 
     let before_get = result(
@@ -1610,9 +1565,9 @@ async fn mcp_order_mode_switch_back_to_release_restores_token() {
 
 #[tokio::test]
 async fn mcp_order_mode_reorder_in_release_is_not_custom_mode() {
-    let fixture = Fixture::v1().await;
-    change_v1(&fixture, "release-tie-breaks");
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let database = seeded_memory_db().await;
+    seed_release_tie_breaks(&database).await;
+    let app = janus_v2::database_router(database);
     let session = mcp_session(&app, "order-mode-release-reorder").await;
 
     let reorder_in_release = result(

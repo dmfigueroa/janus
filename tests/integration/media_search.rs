@@ -1,5 +1,6 @@
 //! Public `search_media` envelopes over a fixture TMDB transport and a v1 database.
 
+use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -7,51 +8,8 @@ use axum::{
 use http_body_util::BodyExt;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn v1() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "janus-v2-search-{}-{}.db",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let status = Command::new(std::env::var("JANUS_TEST_NODE").unwrap_or("node".into()))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/create_v1_fixture.cjs"
-            ))
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success(), "v1 fixture creation failed");
-        Self(path)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let mut wal = self.0.as_os_str().to_os_string();
-        wal.push("-wal");
-        let _ = std::fs::remove_file(wal);
-        let mut shm = self.0.as_os_str().to_os_string();
-        shm.push("-shm");
-        let _ = std::fs::remove_file(shm);
-    }
-}
 
 fn fight_club() -> Value {
     json!({
@@ -171,14 +129,12 @@ struct Harness {
     transport: FixtureTransport,
     app: axum::Router,
     session: String,
-    _fixture: Fixture,
 }
 
 impl Harness {
     async fn new(routes: Vec<FixtureRoute>) -> Self {
-        let fixture = Fixture::v1();
         let transport = FixtureTransport::new(routes);
-        let database = janus_v2::open_database(&fixture.0).await.unwrap();
+        let database = seeded_memory_db().await;
         let app = janus_v2::database_router_with(
             database,
             Arc::new(TmdbClient::with_key(
@@ -191,7 +147,6 @@ impl Harness {
             transport,
             app,
             session,
-            _fixture: fixture,
         }
     }
 }

@@ -1,10 +1,10 @@
 use crate::common;
 
-use common::Fixture;
+use common::TempDb;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 
-async fn baseline() -> (Fixture, DatabaseConnection) {
-    let fixture = Fixture::empty();
+async fn baseline() -> (TempDb, DatabaseConnection) {
+    let fixture = TempDb::empty();
     let path = fixture.0.clone();
     let mut options = ConnectOptions::new("sqlite::memory:");
     options

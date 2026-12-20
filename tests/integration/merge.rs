@@ -1,14 +1,14 @@
 use crate::common;
 
-use common::Fixture;
+use common::seeded_memory_db;
 use janus_v2::{
     LineupReference, MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest,
     SkipOutcome, SystemLineupKey, Watchlists, read_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value};
 
-async fn open(fixture: &Fixture) -> Watchlists {
-    Watchlists(janus_v2::open_database(&fixture.0).await.unwrap())
+async fn open() -> Watchlists {
+    Watchlists(seeded_memory_db().await)
 }
 
 async fn query(lists: &Watchlists, sql: &str, values: Vec<Value>) -> Vec<QueryResult> {
@@ -211,8 +211,7 @@ async fn item_rows(lists: &Watchlists, watchlist_id: i64) -> Vec<QueryResult> {
 
 #[tokio::test]
 async fn validation_and_missing_watchlists_write_nothing() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let before = snapshot(&lists).await;
     let empty = MergeRequest::try_from(MergeInput {
         source_watchlist_ids: vec![],
@@ -264,8 +263,7 @@ async fn empty_message(lists: &Watchlists) -> Option<String> {
 
 #[tokio::test]
 async fn release_merge_keeps_target_rows_and_ors_watched_state() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_watchlist(
         &lists,
         "Paused target",
@@ -390,8 +388,7 @@ async fn release_merge_keeps_target_rows_and_ors_watched_state() {
 
 #[tokio::test]
 async fn custom_merge_orders_participants_and_dedupes() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_watchlist(
         &lists,
         "Custom target",
@@ -510,8 +507,7 @@ async fn custom_merge_orders_participants_and_dedupes() {
 
 #[tokio::test]
 async fn target_position_in_the_source_list_is_kept() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_watchlist(&lists, "Middle", "custom", None, None).await;
     let first = insert_watchlist(&lists, "First", "release", None, None).await;
     insert_item(
@@ -554,8 +550,7 @@ async fn target_position_in_the_source_list_is_kept() {
 
 #[tokio::test]
 async fn new_target_uses_creation_lifecycle_and_release_order() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let first = insert_watchlist(&lists, "First Source", "release", None, None).await;
     let second = insert_watchlist(&lists, "Second Source", "release", None, None).await;
     insert_item(
@@ -620,8 +615,7 @@ async fn new_target_uses_creation_lifecycle_and_release_order() {
 
 #[tokio::test]
 async fn empty_release_merge_does_not_stamp_last_item_added() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_watchlist(&lists, "Empty target", "release", None, None).await;
     let source = insert_watchlist(&lists, "Empty source", "release", None, None).await;
     merge(&lists, vec![source], MergeInputTarget::Existing(target)).await;
@@ -632,8 +626,7 @@ async fn empty_release_merge_does_not_stamp_last_item_added() {
 
 #[tokio::test]
 async fn lineup_memberships_move_to_the_target() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let first = insert_watchlist(&lists, "First", "release", None, None).await;
     let second = insert_watchlist(&lists, "Second", "release", None, None).await;
     let lineup_one = integer(
@@ -686,8 +679,7 @@ async fn lineup_memberships_move_to_the_target() {
 
 #[tokio::test]
 async fn deletion_failure_rolls_the_merge_back() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_watchlist(&lists, "Rollback target", "release", None, None).await;
     let source = insert_watchlist(&lists, "Rollback source", "release", None, None).await;
     insert_item(
@@ -762,8 +754,7 @@ async fn insert_movie_list(lists: &Watchlists, name: &str, tmdb_id: &str) -> i64
 
 #[tokio::test]
 async fn a_new_merge_target_is_immediately_eligible_at_the_back_and_cools_after_turn() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let older = insert_movie_list(&lists, "Older", "older").await;
     let first = insert_movie_list(&lists, "First", "first").await;
     let second = insert_movie_list(&lists, "Second", "second").await;
@@ -807,8 +798,7 @@ async fn a_new_merge_target_is_immediately_eligible_at_the_back_and_cools_after_
 
 #[tokio::test]
 async fn merging_into_a_cooling_watchlist_keeps_it_hidden() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let target = insert_movie_list(&lists, "Target", "target").await;
     let source = insert_movie_list(&lists, "Source", "source").await;
     assert_eq!(movie_lineup_ids(&lists).await, vec![target, source]);
@@ -824,8 +814,7 @@ async fn merging_into_a_cooling_watchlist_keeps_it_hidden() {
 
 #[tokio::test]
 async fn merging_into_a_newly_created_eligible_watchlist_keeps_it_eligible() {
-    let fixture = Fixture::v1().await;
-    let lists = open(&fixture).await;
+    let lists = open().await;
     let source = insert_movie_list(&lists, "Source", "source").await;
     let target = lists
         .create_watchlist(janus_v2::dialog::NewWatchlist {

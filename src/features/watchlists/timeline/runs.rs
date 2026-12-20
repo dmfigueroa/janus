@@ -269,3 +269,7 @@ pub(super) fn build_sections(
     }
     TimelineSections::Release(groups)
 }
+
+#[cfg(test)]
+#[path = "runs_tests.rs"]
+mod tests;

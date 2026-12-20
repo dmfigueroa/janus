@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use common::{Fixture, body};
+use common::{body, seeded_memory_db};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -127,8 +127,7 @@ async fn service_worker_precaches_exactly_this_builds_static_assets() {
 
 #[tokio::test]
 async fn shared_layout_links_the_manifest_and_update_prompt() {
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let response = janus_v2::database_router(database)
         .oneshot(
             Request::builder()

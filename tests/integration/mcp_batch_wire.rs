@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{Fixture, mcp_session, result, rpc};
+use common::{mcp_session, result, rpc, seeded_memory_db};
 use janus_v2::{LifecycleOutcome, Watchlists};
 use serde_json::{Value, json};
 
@@ -8,20 +8,17 @@ struct Client {
     lists: Watchlists,
     app: axum::Router,
     session: String,
-    _fixture: Fixture,
 }
 
 impl Client {
     async fn open(name: &str) -> Self {
-        let fixture = Fixture::v1().await;
-        let lists = Watchlists(janus_v2::open_database(&fixture.0).await.unwrap());
+        let lists = Watchlists(seeded_memory_db().await);
         let app = janus_v2::database_router(lists.0.clone());
         let session = mcp_session(&app, name).await;
         Self {
             lists,
             app,
             session,
-            _fixture: fixture,
         }
     }
 

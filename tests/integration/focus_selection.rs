@@ -1,13 +1,12 @@
 use crate::common;
 
 use axum::{body::Body, http::Request};
-use common::{Fixture, body};
+use common::{body, seeded_memory_db};
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn focus_selection_returns_only_card_and_changed_selection_buttons() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
     let response = app
         .oneshot(
             Request::builder()
@@ -33,8 +32,7 @@ async fn focus_selection_returns_only_card_and_changed_selection_buttons() {
 
 #[tokio::test]
 async fn selecting_same_focus_returns_one_button_and_missing_watchlist_returns_not_found() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
     let response = app
         .clone()
         .oneshot(
@@ -62,8 +60,7 @@ async fn selecting_same_focus_returns_one_button_and_missing_watchlist_returns_n
 
 #[tokio::test]
 async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
     let watched = app
         .clone()
         .oneshot(
@@ -99,8 +96,7 @@ async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body()
 
 #[tokio::test]
 async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_writes() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
     let page = app
         .clone()
         .oneshot(
@@ -133,8 +129,7 @@ async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_wri
 
 #[tokio::test]
 async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
 
     let index_response = app
         .clone()
@@ -272,8 +267,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
 
 #[tokio::test]
 async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query() {
-    let fixture = Fixture::v1().await;
-    let app = janus_v2::database_router(janus_v2::open_database(&fixture.0).await.unwrap());
+    let app = janus_v2::database_router(seeded_memory_db().await);
 
     // Focusing the first unwatched item shows the Up next badge.
     let first_unwatched = app
@@ -383,8 +377,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     use http_body_util::BodyExt as _;
     use std::io::Read as _;
 
-    let fixture = Fixture::v1().await;
-    let database = janus_v2::open_database(&fixture.0).await.unwrap();
+    let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database.clone());
 
     let first = app
