@@ -30,10 +30,8 @@ jobs:
         id: xtask-cache
         uses: actions/cache@v4
         with:
-          path: |
-            target/debug/xtask
-            ~/.cache/janus-xtask/tools
-          key: xtask-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('xtask/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+          path: ~/.cache/janus-xtask
+          key: xtask-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('xtask/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
 
       - name: Cache Cargo build
         if: steps.xtask-cache.outputs.cache-hit != 'true'
@@ -45,13 +43,16 @@ jobs:
 
       - name: Build xtask
         if: steps.xtask-cache.outputs.cache-hit != 'true'
-        run: cargo build -p xtask --locked
+        run: |
+          cargo build -p xtask --locked
+          mkdir -p ~/.cache/janus-xtask/bin
+          cp target/debug/xtask ~/.cache/janus-xtask/bin/xtask
 
       - name: Lint
-        run: target/debug/xtask lint
+        run: ~/.cache/janus-xtask/bin/xtask lint
 
       - name: Format Check
-        run: target/debug/xtask fmt --check
+        run: ~/.cache/janus-xtask/bin/xtask fmt --check
 
   test:
     name: Tooling Tests
