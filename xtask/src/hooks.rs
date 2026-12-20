@@ -53,7 +53,11 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
     let dockerfiles: Vec<&str> = staged
         .iter()
         .map(String::as_str)
-        .filter(|path| *path == "Dockerfile" || path.ends_with("/Dockerfile"))
+        .filter(|path| {
+            path.rsplit('/')
+                .next()
+                .is_some_and(|name| name == "Dockerfile" || name.starts_with("Dockerfile."))
+        })
         .collect();
     if !dockerfiles.is_empty() {
         let mut args = vec!["tools/lint-dockerfiles.sh"];

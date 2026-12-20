@@ -71,9 +71,11 @@ jobs:
           docker run --rm
           -v "$GITHUB_WORKSPACE:/work" -w /work
           hadolint/hadolint:v2.12.0
-          hadolint Dockerfile
-      - name: Require incremental release cache
+          hadolint Dockerfile deploy/Dockerfile.prebuilt
+      - name: Require incremental release cache and scratch runtime
         run: |
           grep -q 'CARGO_INCREMENTAL=1' Dockerfile
           test "$(grep -c 'target=/var/cache/janus-target' Dockerfile)" -ge 2
           grep -q 'sync-docker-mtimes.py' Dockerfile
+          grep -q '^FROM scratch' Dockerfile
+          grep -q '^FROM scratch' deploy/Dockerfile.prebuilt

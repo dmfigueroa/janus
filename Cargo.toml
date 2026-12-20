@@ -58,6 +58,15 @@ tower = { version = "0.5", features = ["util"] }
 [profile.dev]
 debug = 0
 
+[profile.release]
+opt-level = "z"
+panic = "abort"
+strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
 [lints]
 workspace = true
 

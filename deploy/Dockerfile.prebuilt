@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1
+
+FROM scratch
+COPY --link rootfs /
+COPY --link janus-v2 /usr/local/bin/janus-v2
+WORKDIR /app
+ENV JANUS_V2_BIND=0.0.0.0:3001
+EXPOSE 3001
+HEALTHCHECK --interval=2s --timeout=2s --start-period=1s CMD ["/usr/local/bin/janus-v2", "--healthcheck"]
+CMD ["/usr/local/bin/janus-v2"]
