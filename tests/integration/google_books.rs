@@ -54,10 +54,7 @@ async fn search_maps_authors_and_rewrites_the_poster() {
     let page = client.search("test query", 1).await.unwrap();
     assert_eq!(page.total_results, 41);
     let hit = &page.hits[0];
-    assert_eq!(
-        hit.authors.as_deref(),
-        Some(["Author One".to_owned(), "Author Two".to_owned()].as_slice())
-    );
+    assert_eq!(hit.authors.as_deref(), Some(["Author One".to_owned(), "Author Two".to_owned()].as_slice()));
     assert_eq!(hit.title, "Test Book");
     assert_eq!(hit.poster.as_deref(), Some("https://example.com/cover.jpg&zoom=0"));
     assert_eq!(hit.year.as_deref(), Some("2024"));
@@ -93,14 +90,8 @@ async fn details_request_a_volume_id() {
     let book = client.book("zyTCAlFPjgYC").await.unwrap();
     assert_eq!(book.id, "zyTCAlFPjgYC");
     assert_eq!(book.title, "Canonical Book");
-    assert_eq!(
-        book.authors.as_deref(),
-        Some(["Canonical Author".to_owned()].as_slice())
-    );
-    assert_eq!(
-        transport.calls()[0].url,
-        "https://www.googleapis.com/books/v1/volumes/zyTCAlFPjgYC"
-    );
+    assert_eq!(book.authors.as_deref(), Some(["Canonical Author".to_owned()].as_slice()));
+    assert_eq!(transport.calls()[0].url, "https://www.googleapis.com/books/v1/volumes/zyTCAlFPjgYC");
 }
 
 #[tokio::test]
@@ -139,10 +130,7 @@ async fn adversarial_ids_are_rejected_before_a_call() {
 fn boundary_messages_name_the_problem() {
     use janus_v2::integrations::google_books::validate_id;
     assert_eq!(validate_id(""), Err("Provider ID is required."));
-    assert_eq!(
-        validate_id("book id"),
-        Err("Provider ID must be a Google Books volume id.")
-    );
+    assert_eq!(validate_id("book id"), Err("Provider ID must be a Google Books volume id."));
     assert_eq!(validate_id("zyTCAlFPjgYC"), Ok("zyTCAlFPjgYC"));
     assert_eq!(validate_id(" book-42 "), Ok("book-42"));
 }

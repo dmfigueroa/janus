@@ -4,9 +4,8 @@ use std::{
     sync::OnceLock,
 };
 
-const VOID_TAGS: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
-];
+const VOID_TAGS: &[&str] =
+    &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
 const SYNC_REFERENCE: &str = r##"templates/rotations-list.html (hx-sync="#lineup-reorder:queue all")"##;
 
 pub fn check_layout_htmx_config(layout_source: &str) -> Vec<String> {
@@ -25,19 +24,17 @@ pub fn check_layout_htmx_config(layout_source: &str) -> Vec<String> {
         .get_or_init(|| Regex::new(r#"<script\b[^>]*type=["']module["']"#).expect("valid module script regex"));
 
     let mut violations = Vec::new();
-    let disables_inheritance = meta_regex
-        .find(layout_source)
-        .is_some_and(|matched| disable_regex.is_match(matched.as_str()));
+    let disables_inheritance =
+        meta_regex.find(layout_source).is_some_and(|matched| disable_regex.is_match(matched.as_str()));
     if !disables_inheritance {
         violations.push(
             r#"templates/layout.html: Keep <meta name="htmx-config" content='{"disableInheritance":true}' /> so container hx-* attributes never leak into nested controls."#
                 .to_owned(),
         );
     }
-    if let (Some(import_map), Some(first_module)) = (
-        import_map_regex.find(layout_source),
-        module_script_regex.find(layout_source),
-    ) && first_module.start() < import_map.start()
+    if let (Some(import_map), Some(first_module)) =
+        (import_map_regex.find(layout_source), module_script_regex.find(layout_source))
+        && first_module.start() < import_map.start()
     {
         violations.push(
             r#"templates/layout.html: Place <script type="importmap"> before every <script type="module"> so WebKit resolves @janus/* bare specifiers."#
@@ -308,17 +305,11 @@ fn scan_markup(template_name: &str, source: &str, dynamic_targets: &[String]) ->
         };
         let start = cursor + rel_start;
         if source[start..].starts_with("<!--") {
-            cursor = source[start + 4..]
-                .find("-->")
-                .map(|end| start + 4 + end + 3)
-                .unwrap_or(source.len());
+            cursor = source[start + 4..].find("-->").map(|end| start + 4 + end + 3).unwrap_or(source.len());
             continue;
         }
         if matches!(source.as_bytes().get(start + 1), Some(b'!' | b'?')) {
-            cursor = source[start + 2..]
-                .find('>')
-                .map(|end| start + 2 + end + 1)
-                .unwrap_or(source.len());
+            cursor = source[start + 2..].find('>').map(|end| start + 2 + end + 1).unwrap_or(source.len());
             continue;
         }
         let Some(end) = closing_bracket(source, start + 1) else {
@@ -326,15 +317,7 @@ fn scan_markup(template_name: &str, source: &str, dynamic_targets: &[String]) ->
         };
         let raw = &source[start..=end];
         cursor = end + 1;
-        visit_tag(
-            template_name,
-            raw,
-            dynamic_targets,
-            &mut ancestors,
-            &mut skipping,
-            &mut violations,
-            &mut seen,
-        );
+        visit_tag(template_name, raw, dynamic_targets, &mut ancestors, &mut skipping, &mut violations, &mut seen);
     }
     violations
 }
@@ -372,18 +355,11 @@ fn visit_tag(
         return;
     };
     let is_close = !captures.get(1).map(|m| m.as_str()).unwrap_or("").is_empty();
-    let name = captures
-        .get(2)
-        .map(|m| m.as_str().to_ascii_lowercase())
-        .unwrap_or_default();
+    let name = captures.get(2).map(|m| m.as_str().to_ascii_lowercase()).unwrap_or_default();
     let head_len = captures.get(0).map(|m| m.end()).unwrap_or(0);
     let self_closing = raw.ends_with("/>");
     let end_trim = if self_closing { 2 } else { 1 };
-    let attributes = if raw.len() >= head_len + end_trim {
-        &raw[head_len..raw.len() - end_trim]
-    } else {
-        ""
-    };
+    let attributes = if raw.len() >= head_len + end_trim { &raw[head_len..raw.len() - end_trim] } else { "" };
 
     if !skipping.is_empty() {
         if is_close && name == *skipping {
@@ -454,11 +430,7 @@ fn note_request(
 
 fn target_contains_request(target: &str, ancestors: &[Ancestor], dynamic_targets: &[String]) -> bool {
     let selectors: Vec<String> = if !target.contains("{{") {
-        target
-            .split(',')
-            .map(|part| part.trim().to_owned())
-            .filter(|part| !part.is_empty())
-            .collect()
+        target.split(',').map(|part| part.trim().to_owned()).filter(|part| !part.is_empty()).collect()
     } else if target.contains("target") {
         dynamic_targets.to_vec()
     } else {
@@ -473,10 +445,7 @@ fn target_contains_request(target: &str, ancestors: &[Ancestor], dynamic_targets
         {
             return false;
         }
-        let simple = selector
-            .strip_prefix("closest ")
-            .map(str::trim)
-            .unwrap_or(selector.as_str());
+        let simple = selector.strip_prefix("closest ").map(str::trim).unwrap_or(selector.as_str());
         ancestors.iter().any(|ancestor| matches_selector(simple, ancestor))
     })
 }
@@ -489,9 +458,7 @@ fn matches_selector(selector: &str, ancestor: &Ancestor) -> bool {
         return ancestor.classes.iter().any(|class| class == class_name);
     }
     let is_tag_name = selector.starts_with(|character: char| character.is_ascii_alphabetic())
-        && selector
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | ':' | '-'));
+        && selector.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | ':' | '-'));
     is_tag_name && ancestor.tag == selector.to_ascii_lowercase()
 }
 

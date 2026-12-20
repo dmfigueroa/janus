@@ -25,11 +25,7 @@ fn input(
     description: FieldPatch<String>,
     item_order_mode: FieldPatch<String>,
 ) -> WatchlistDialogInput {
-    WatchlistDialogInput {
-        name,
-        description,
-        item_order_mode,
-    }
+    WatchlistDialogInput { name, description, item_order_mode }
 }
 
 fn replace(value: &str) -> FieldPatch<String> {
@@ -114,20 +110,14 @@ fn edit_rejects_null_and_unknown_order_modes() {
         DialogFailure::Validation("Invalid order mode.")
     );
     assert_eq!(
-        submit_edit(&record, &input(Keep, Keep, replace("shuffled")))
-            .unwrap_err()
-            .failure,
+        submit_edit(&record, &input(Keep, Keep, replace("shuffled"))).unwrap_err().failure,
         DialogFailure::Validation("Invalid order mode.")
     );
 }
 
 #[test]
 fn edit_updates_only_submitted_fields() {
-    let changes = updated(&input(
-        replace("Renamed"),
-        replace("New description"),
-        replace("custom"),
-    ));
+    let changes = updated(&input(replace("Renamed"), replace("New description"), replace("custom")));
     assert_eq!(changes.watchlist_id, 41);
     assert_eq!(changes.name.as_deref(), Some("Renamed"));
     assert_eq!(changes.description, FieldPatch::Replace("New description".into()));
@@ -162,26 +152,15 @@ fn edit_rejection_falls_back_to_record_values_for_unsubmitted_fields() {
 
 #[test]
 fn rejected_uses_the_create_message_and_code() {
-    let rejection = rejected(
-        DialogTarget::Create,
-        &input(replace("Name"), Keep, Keep),
-        DialogFailure::Internal,
-    );
+    let rejection = rejected(DialogTarget::Create, &input(replace("Name"), Keep, Keep), DialogFailure::Internal);
     assert_eq!(rejection.failure.code(), "internal_error");
-    assert_eq!(
-        rejection.form.error_message(),
-        Some("Unable to create watchlist. Please try again.")
-    );
+    assert_eq!(rejection.form.error_message(), Some("Unable to create watchlist. Please try again."));
 }
 
 #[test]
 fn rejected_uses_the_edit_message_for_a_missing_watchlist() {
     let record = stored_watchlist();
-    let rejection = rejected(
-        DialogTarget::Edit(&record),
-        &input(Keep, Keep, Keep),
-        DialogFailure::NotFound,
-    );
+    let rejection = rejected(DialogTarget::Edit(&record), &input(Keep, Keep, Keep), DialogFailure::NotFound);
     assert_eq!(rejection.failure.code(), "not_found");
     assert_eq!(rejection.form.error_message(), Some("Watchlist not found."));
     assert_eq!(rejection.form.watchlist_id, Some(41));
@@ -227,16 +206,10 @@ fn name_invalid_ignores_an_internal_failure() {
 fn create_rejects_overlong_name_and_description() {
     let long_name = "a".repeat(121);
     let name_rejection = submit_create(&input(replace(&long_name), Keep, Keep)).unwrap_err();
-    assert_eq!(
-        name_rejection.failure,
-        DialogFailure::Validation("Name must be 120 characters or fewer")
-    );
+    assert_eq!(name_rejection.failure, DialogFailure::Validation("Name must be 120 characters or fewer"));
     assert!(name_rejection.form.name_invalid());
 
     let long_description = "d".repeat(2001);
     let desc_rejection = submit_create(&input(replace("Valid"), replace(&long_description), Keep)).unwrap_err();
-    assert_eq!(
-        desc_rejection.failure,
-        DialogFailure::Validation("Description must be 2,000 characters or fewer")
-    );
+    assert_eq!(desc_rejection.failure, DialogFailure::Validation("Description must be 2,000 characters or fewer"));
 }

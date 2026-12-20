@@ -63,14 +63,8 @@ async fn fixture_search_builds_image_urls() {
     }]);
     let page = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap();
     let hit = &page.hits[0];
-    assert_eq!(
-        hit.poster.as_deref(),
-        Some("https://image.tmdb.org/t/p/w500/fight-club.jpg")
-    );
-    assert_eq!(
-        hit.backdrop.as_deref(),
-        Some("https://image.tmdb.org/t/p/w1280/fight-club-backdrop.jpg")
-    );
+    assert_eq!(hit.poster.as_deref(), Some("https://image.tmdb.org/t/p/w500/fight-club.jpg"));
+    assert_eq!(hit.backdrop.as_deref(), Some("https://image.tmdb.org/t/p/w1280/fight-club-backdrop.jpg"));
 }
 
 #[tokio::test]
@@ -122,10 +116,8 @@ async fn malformed_search_json_is_unavailable() {
 
 #[tokio::test]
 async fn transport_failure_is_unavailable() {
-    let (client, _) = configured_client(vec![FixtureRoute {
-        path_contains: "/movie/".into(),
-        body: FixtureBody::Unavailable,
-    }]);
+    let (client, _) =
+        configured_client(vec![FixtureRoute { path_contains: "/movie/".into(), body: FixtureBody::Unavailable }]);
     let error = client.movie(550).await.unwrap_err();
     assert_eq!(error, TmdbFailure::Unavailable);
 }

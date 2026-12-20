@@ -26,11 +26,7 @@ impl Harness {
             database.clone(),
             Arc::new(TmdbClient::with_key(transport.clone(), Some("fixture-key".into()))),
         );
-        Self {
-            database,
-            transport,
-            app,
-        }
+        Self { database, transport, app }
     }
 }
 
@@ -72,11 +68,7 @@ async fn send(
     for (name, value) in headers {
         builder = builder.header(*name, *value);
     }
-    let response = app
-        .clone()
-        .oneshot(builder.body(Body::from(body.to_owned())).unwrap())
-        .await
-        .unwrap();
+    let response = app.clone().oneshot(builder.body(Body::from(body.to_owned())).unwrap()).await.unwrap();
     let status = response.status();
     let headers = response.headers().clone();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -84,10 +76,7 @@ async fn send(
 }
 
 async fn query(database: &DatabaseConnection, sql: &str) -> Vec<sea_orm::QueryResult> {
-    database
-        .query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, vec![]))
-        .await
-        .unwrap()
+    database.query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, vec![])).await.unwrap()
 }
 
 #[tokio::test]
@@ -166,14 +155,8 @@ async fn search_web_json_movie_results() {
     }])
     .await;
 
-    let (status, _, json_body) = send(
-        &harness.app,
-        "GET",
-        "/search?query=fight%20club&type=movie",
-        &[("accept", "application/json")],
-        "",
-    )
-    .await;
+    let (status, _, json_body) =
+        send(&harness.app, "GET", "/search?query=fight%20club&type=movie", &[("accept", "application/json")], "").await;
     assert_eq!(status, StatusCode::OK);
     let payload: Value = serde_json::from_str(&json_body).unwrap();
     assert_eq!(payload["success"], json!(true));
@@ -184,10 +167,7 @@ async fn search_web_json_movie_results() {
     assert_eq!(payload["results"][0]["provider"], json!("tmdb"));
     assert_eq!(payload["results"][0]["providerId"], json!("550"));
     assert_eq!(payload["results"][0]["mediaType"], json!("movie"));
-    assert_eq!(
-        payload["results"][0]["posterImage"],
-        json!("https://image.tmdb.org/t/p/w500/fight-club.jpg")
-    );
+    assert_eq!(payload["results"][0]["posterImage"], json!("https://image.tmdb.org/t/p/w500/fight-club.jpg"));
 }
 
 #[tokio::test]
@@ -235,14 +215,8 @@ async fn search_web_json_tv_provider_unavailable() {
     }])
     .await;
 
-    let (status, _, unavailable) = send(
-        &harness.app,
-        "GET",
-        "/search?query=show&type=tv",
-        &[("accept", "application/json")],
-        "",
-    )
-    .await;
+    let (status, _, unavailable) =
+        send(&harness.app, "GET", "/search?query=show&type=tv", &[("accept", "application/json")], "").await;
     assert_eq!(status, StatusCode::OK);
     let rejected: Value = serde_json::from_str(&unavailable).unwrap();
     assert_eq!(
@@ -354,14 +328,8 @@ async fn search_web_detail_anticipates_last_added_explicit_context_and_single_li
     assert!(explicit_detail[explicit_custom..].contains("data-anticipated"));
     assert!(explicit_detail[explicit_custom..].contains("checked"));
 
-    let (status, _, filtered) = send(
-        &harness.app,
-        "GET",
-        "/search/watchlists?q=caf%C3%A9&watchlistId=41",
-        &[("hx-request", "true")],
-        "",
-    )
-    .await;
+    let (status, _, filtered) =
+        send(&harness.app, "GET", "/search/watchlists?q=caf%C3%A9&watchlistId=41", &[("hx-request", "true")], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(filtered.contains("Café"));
     assert!(filtered.contains("value=\"41\""));
@@ -380,22 +348,12 @@ async fn search_web_detail_anticipates_last_added_explicit_context_and_single_li
     assert!(custom_scope.contains("id=\"custom-watchlist-options\""));
     assert!(custom_scope.contains("data-anticipated"));
 
-    let (status, _, none_found) = send(
-        &harness.app,
-        "GET",
-        "/search/watchlists?q=nomatch",
-        &[("hx-request", "true")],
-        "",
-    )
-    .await;
+    let (status, _, none_found) =
+        send(&harness.app, "GET", "/search/watchlists?q=nomatch", &[("hx-request", "true")], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(none_found.contains("No watchlists match."));
 
-    harness
-        .database
-        .execute_unprepared("DELETE FROM watchlists WHERE id = 41")
-        .await
-        .unwrap();
+    harness.database.execute_unprepared("DELETE FROM watchlists WHERE id = 41").await.unwrap();
     let (status, _, single_detail) = send(
         &harness.app,
         "GET",
@@ -415,25 +373,13 @@ async fn search_web_detail_anticipates_last_added_explicit_context_and_single_li
 #[tokio::test]
 async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context() {
     let harness = Harness::new(vec![
-        FixtureRoute {
-            path_contains: "/search/movie".into(),
-            body: FixtureBody::Json(fight_club()),
-        },
-        FixtureRoute {
-            path_contains: "/movie/550".into(),
-            body: FixtureBody::Json(movie("Canonical Movie Title")),
-        },
+        FixtureRoute { path_contains: "/search/movie".into(), body: FixtureBody::Json(fight_club()) },
+        FixtureRoute { path_contains: "/movie/550".into(), body: FixtureBody::Json(movie("Canonical Movie Title")) },
     ])
     .await;
 
-    let (status, _, page) = send(
-        &harness.app,
-        "GET",
-        "/search?query=fight%20club&type=movie&watchlist=41",
-        &[],
-        "",
-    )
-    .await;
+    let (status, _, page) =
+        send(&harness.app, "GET", "/search?query=fight%20club&type=movie&watchlist=41", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("id=\"search-context\""));
     assert!(page.contains("href=\"/watchlists/41\""));
@@ -529,10 +475,7 @@ async fn search_web_add_htmx_insertion_choice() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
@@ -554,10 +497,7 @@ async fn search_web_add_htmx_success_and_db_row() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
@@ -594,10 +534,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         "watchlistId=42&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club",
     )
     .await;
@@ -657,11 +594,8 @@ async fn search_web_add_json_provider_unavailable_no_row() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     let unavailable_body: Value = serde_json::from_str(&unavailable).unwrap();
     assert_eq!(unavailable_body["code"], json!("provider_unavailable"));
-    let leftover = query(
-        &harness.database,
-        "SELECT count(*) AS total FROM watchlist_items WHERE tmdb_id = '552'",
-    )
-    .await;
+    let leftover =
+        query(&harness.database, "SELECT count(*) AS total FROM watchlist_items WHERE tmdb_id = '552'").await;
     assert_eq!(leftover[0].try_get::<i64>("", "total").unwrap(), 0);
 }
 
@@ -726,10 +660,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
         &harness.app,
         "POST",
         "/search/custom",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         &format!("providerId={draft_id}&title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41"),
     )
     .await;
@@ -742,10 +673,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
         &harness.app,
         "POST",
         "/search/custom",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         &format!("providerId={draft_id}&title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41"),
     )
     .await;
@@ -781,10 +709,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
         &harness.app,
         "POST",
         "/search/custom",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         &submit_body,
     )
     .await;
@@ -801,10 +726,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
         &harness.app,
         "POST",
         "/search/custom",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         &submit_body,
     )
     .await;
@@ -845,10 +767,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         &form_body,
     )
     .await;
@@ -881,10 +800,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         "watchlistId=42&provider=custom&providerId=custom-tv&mediaType=tv&title=Local%20Show",
     )
     .await;
@@ -919,10 +835,7 @@ async fn search_web_add_missing_anchor_keeps_invalid_reference_response() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let response: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(response["code"], "invalid_reference");
-    assert_eq!(
-        response["message"],
-        "Reference item is required for anchored insertion."
-    );
+    assert_eq!(response["message"], "Reference item is required for anchored insertion.");
     assert!(harness.transport.calls().is_empty());
 }
 
@@ -943,10 +856,7 @@ async fn search_web_detail_opens_after_swap_and_add_syncs_preferred_and_scoped_c
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        detail_headers["hx-trigger-after-swap"],
-        "{\"dialog-open\":\"#search-dialog\"}"
-    );
+    assert_eq!(detail_headers["hx-trigger-after-swap"], "{\"dialog-open\":\"#search-dialog\"}");
     assert!(detail_body.contains("data-search-target-name"));
 
     let (status, headers, body) = send(
@@ -956,19 +866,13 @@ async fn search_web_detail_opens_after_swap_and_add_syncs_preferred_and_scoped_c
         &[
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
-            (
-                "hx-current-url",
-                "http://127.0.0.1/search?query=fight+club&type=movie&page=1&watchlist=42",
-            ),
+            ("hx-current-url", "http://127.0.0.1/search?query=fight+club&type=movie&page=1&watchlist=42"),
         ],
         "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end",
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        headers["hx-replace-url"],
-        "/search?query=fight+club&type=movie&page=1&watchlist=41"
-    );
+    assert_eq!(headers["hx-replace-url"], "/search?query=fight+club&type=movie&page=1&watchlist=41");
     assert!(body.contains("id=\"search-preferred-watchlist\""));
     assert!(body.contains("value=\"41\""));
     assert!(body.contains("id=\"search-context\""));
@@ -1014,10 +918,7 @@ async fn search_web_stamp_last_added_beats_same_second_and_iso_timestamps() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/x-www-form-urlencoded"),
-            ("hx-request", "true"),
-        ],
+        &[("content-type", "application/x-www-form-urlencoded"), ("hx-request", "true")],
         "watchlistId=41&provider=tmdb&providerId=550&mediaType=movie&title=Fight%20Club&insertionPosition=end",
     )
     .await;

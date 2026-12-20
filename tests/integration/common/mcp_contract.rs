@@ -23,10 +23,7 @@ pub fn assert_accepted_matches_declared(name: &str, tool: &Tool, accepted: &[&st
     let mut accepted = accepted.iter().map(|field| (*field).to_owned()).collect::<Vec<_>>();
     declared.sort();
     accepted.sort();
-    assert_eq!(
-        declared, accepted,
-        "{name} accepted fields drifted from its declared input schema"
-    );
+    assert_eq!(declared, accepted, "{name} accepted fields drifted from its declared input schema");
 }
 
 fn matches(schema: &Value, value: &Value) -> bool {
@@ -37,10 +34,7 @@ fn matches(schema: &Value, value: &Value) -> bool {
             .is_none_or(|options| options.iter().any(|option| matches(option, value)))
             && schema.get("type").is_none_or(|types| type_matches(types, value))
             && schema.get("const").is_none_or(|expected| expected == value)
-            && schema
-                .get("enum")
-                .and_then(Value::as_array)
-                .is_none_or(|options| options.contains(value))
+            && schema.get("enum").and_then(Value::as_array).is_none_or(|options| options.contains(value))
             && required_keys_present(schema, value)
             && properties_match(schema, value)
             && items_match(schema, value)
@@ -50,9 +44,9 @@ fn matches(schema: &Value, value: &Value) -> bool {
 fn type_matches(types: &Value, value: &Value) -> bool {
     match types {
         Value::String(name) => type_name_matches(name, value),
-        Value::Array(names) => names
-            .iter()
-            .any(|name| name.as_str().is_some_and(|name| type_name_matches(name, value))),
+        Value::Array(names) => {
+            names.iter().any(|name| name.as_str().is_some_and(|name| type_name_matches(name, value)))
+        }
         _ => true,
     }
 }
@@ -72,18 +66,18 @@ fn type_name_matches(name: &str, value: &Value) -> bool {
 
 fn required_keys_present(schema: &serde_json::Map<String, Value>, value: &Value) -> bool {
     match (schema.get("required"), value) {
-        (Some(Value::Array(required)), Value::Object(object)) => required
-            .iter()
-            .all(|key| key.as_str().is_some_and(|key| object.contains_key(key))),
+        (Some(Value::Array(required)), Value::Object(object)) => {
+            required.iter().all(|key| key.as_str().is_some_and(|key| object.contains_key(key)))
+        }
         _ => true,
     }
 }
 
 fn properties_match(schema: &serde_json::Map<String, Value>, value: &Value) -> bool {
     match (schema.get("properties"), value) {
-        (Some(Value::Object(properties)), Value::Object(object)) => properties
-            .iter()
-            .all(|(key, property)| object.get(key).is_none_or(|field| matches(property, field))),
+        (Some(Value::Object(properties)), Value::Object(object)) => {
+            properties.iter().all(|(key, property)| object.get(key).is_none_or(|field| matches(property, field)))
+        }
         _ => true,
     }
 }

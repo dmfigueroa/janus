@@ -53,15 +53,9 @@ fn reorder_results_satisfy_the_reorder_schema() {
 #[test]
 fn edit_item_results_satisfy_the_edit_items_schema() {
     let rendered = render(vec![
-        BatchEntry::done("edited", "Watchlist item edited.")
-            .with_watchlist_id(1)
-            .with_watchlist_item_id(2),
-        BatchEntry::failed("not_found", "Watchlist item not found.")
-            .with_watchlist_id(1)
-            .with_watchlist_item_id(999),
-        BatchEntry::failed("validation_error", "No fields to update.")
-            .with_watchlist_id(1)
-            .with_watchlist_item_id(2),
+        BatchEntry::done("edited", "Watchlist item edited.").with_watchlist_id(1).with_watchlist_item_id(2),
+        BatchEntry::failed("not_found", "Watchlist item not found.").with_watchlist_id(1).with_watchlist_item_id(999),
+        BatchEntry::failed("validation_error", "No fields to update.").with_watchlist_id(1).with_watchlist_item_id(2),
         internal_error(),
     ]);
     assert_batch_output("edit_watchlist_items", &rendered);
@@ -92,10 +86,7 @@ fn skip_results_satisfy_the_skip_schema() {
 
 #[test]
 fn render_keeps_entry_order() {
-    let rendered = render(vec![
-        BatchEntry::failed("validation_error", "First"),
-        BatchEntry::done("created", "Second"),
-    ]);
+    let rendered = render(vec![BatchEntry::failed("validation_error", "First"), BatchEntry::done("created", "Second")]);
     let results = rendered["results"].as_array().unwrap();
     assert_eq!(results[0]["index"], 0);
     assert_eq!(results[1]["index"], 1);
@@ -103,10 +94,7 @@ fn render_keeps_entry_order() {
 
 #[test]
 fn render_keeps_entry_messages_and_codes() {
-    let rendered = render(vec![
-        BatchEntry::failed("validation_error", "First"),
-        BatchEntry::done("created", "Second"),
-    ]);
+    let rendered = render(vec![BatchEntry::failed("validation_error", "First"), BatchEntry::done("created", "Second")]);
     let results = rendered["results"].as_array().unwrap();
     assert_eq!(results[0]["message"], "First");
     assert_eq!(results[1]["code"], "created");

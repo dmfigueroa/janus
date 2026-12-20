@@ -11,9 +11,7 @@ fn event_stream(bytes: Vec<u8>) -> axum::response::Response {
 }
 
 async fn text(response: axum::response::Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("read test response");
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("read test response");
     String::from_utf8(bytes.to_vec()).expect("utf-8 test response")
 }
 

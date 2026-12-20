@@ -53,12 +53,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
     let seeded_summary: Vec<(&str, usize)> = seeded.iter().map(|entry| (entry.name, entry.item_count)).collect();
     assert_eq!(
         seeded_summary,
-        vec![
-            ("Marvel Cinematic Universe", 9),
-            ("Star Wars", 7),
-            ("Anime & Manga", 7),
-            ("Reading List", 4),
-        ]
+        vec![("Marvel Cinematic Universe", 9), ("Star Wars", 7), ("Anime & Manga", 7), ("Reading List", 4),]
     );
 
     let lists = Watchlists(database);
@@ -75,11 +70,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
             && item.poster_path.is_none()
     }));
 
-    let star_wars = lists
-        .detail(seeded[1].id)
-        .await
-        .expect("read Star Wars")
-        .expect("Star Wars exists");
+    let star_wars = lists.detail(seeded[1].id).await.expect("read Star Wars").expect("Star Wars exists");
     assert_eq!(star_wars.watchlist.watchlist.item_order_mode, ItemOrderMode::Release);
     assert_eq!(star_wars.watchlist.stats.total_items, 7);
     assert_eq!(star_wars.watchlist.stats.watched_items, 3);
@@ -91,20 +82,11 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
             && item.poster_path.is_none()
     }));
 
-    let anime_manga = lists
-        .detail(seeded[2].id)
-        .await
-        .expect("read Anime & Manga")
-        .expect("Anime & Manga exists");
+    let anime_manga = lists.detail(seeded[2].id).await.expect("read Anime & Manga").expect("Anime & Manga exists");
     assert_eq!(anime_manga.watchlist.watchlist.item_order_mode, ItemOrderMode::Release);
     assert_eq!(anime_manga.watchlist.stats.total_items, 7);
     assert_eq!(anime_manga.watchlist.stats.watched_items, 1);
-    assert!(
-        anime_manga
-            .items
-            .iter()
-            .all(|item| item.custom_rank.is_none() && item.poster_path.is_none())
-    );
+    assert!(anime_manga.items.iter().all(|item| item.custom_rank.is_none() && item.poster_path.is_none()));
     let manga_authors: Vec<(&str, Option<&Authors>)> = anime_manga
         .items
         .iter()
@@ -127,28 +109,18 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
             .all(|item| item.source == "tmdb" && item.runtime == Some(24) && item.authors.is_none())
     );
 
-    let reading_list = lists
-        .detail(seeded[3].id)
-        .await
-        .expect("read Reading List")
-        .expect("Reading List exists");
+    let reading_list = lists.detail(seeded[3].id).await.expect("read Reading List").expect("Reading List exists");
     assert_eq!(reading_list.watchlist.watchlist.item_order_mode, ItemOrderMode::Custom);
     assert_eq!(reading_list.watchlist.stats.total_items, 4);
     assert_eq!(reading_list.watchlist.stats.watched_items, 1);
     let ranks: Vec<Option<i64>> = reading_list.items.iter().map(|item| item.custom_rank).collect();
     assert_eq!(ranks, vec![Some(1), Some(2), Some(3), Some(4)]);
-    let book_authors: Vec<(&str, Option<&Authors>)> = reading_list
-        .items
-        .iter()
-        .map(|item| (item.title.as_str(), item.authors.as_ref()))
-        .collect();
+    let book_authors: Vec<(&str, Option<&Authors>)> =
+        reading_list.items.iter().map(|item| (item.title.as_str(), item.authors.as_ref())).collect();
     assert_eq!(
         book_authors,
         vec![
-            (
-                "The Name of the Wind",
-                Some(&Authors(vec!["Patrick Rothfuss".to_owned()]))
-            ),
+            ("The Name of the Wind", Some(&Authors(vec!["Patrick Rothfuss".to_owned()]))),
             ("The Way of Kings", Some(&Authors(vec!["Brandon Sanderson".to_owned()]))),
             ("Dune", Some(&Authors(vec!["Frank Herbert".to_owned()]))),
             ("Project Hail Mary", Some(&Authors(vec!["Andy Weir".to_owned()]))),
@@ -174,11 +146,7 @@ async fn seed_preview_assigns_monotonic_unpaused_non_cooling_rotation_positions(
 
     let mut positions = Vec::with_capacity(seeded.len());
     for entry in &seeded {
-        let record = lists
-            .record(entry.id)
-            .await
-            .expect("read watchlist record")
-            .expect("watchlist record exists");
+        let record = lists.record(entry.id).await.expect("read watchlist record").expect("watchlist record exists");
         assert_eq!(record.paused_at, None);
         let position = record.last_watched_at.as_deref().expect("last_watched_at set");
         assert_eq!(record.rotation_entry_position.as_deref(), Some(position));
@@ -194,22 +162,15 @@ async fn seed_preview_assigns_monotonic_unpaused_non_cooling_rotation_positions(
         lineups
             .iter()
             .find_map(|lineup| match lineup {
-                Lineup::System(system) if system.system_key == target => Some(
-                    system
-                        .eligible_watchlists
-                        .iter()
-                        .map(|summary| summary.watchlist.name.as_str())
-                        .collect(),
-                ),
+                Lineup::System(system) if system.system_key == target => {
+                    Some(system.eligible_watchlists.iter().map(|summary| summary.watchlist.name.as_str()).collect())
+                }
                 _ => None,
             })
             .expect("system lineup present")
     };
 
-    assert_eq!(
-        eligible_names(SystemLineupKey::Movie),
-        vec!["Marvel Cinematic Universe", "Star Wars"]
-    );
+    assert_eq!(eligible_names(SystemLineupKey::Movie), vec!["Marvel Cinematic Universe", "Star Wars"]);
     assert_eq!(eligible_names(SystemLineupKey::Comic), vec!["Anime & Manga"]);
     assert_eq!(eligible_names(SystemLineupKey::Book), vec!["Reading List"]);
 }
@@ -239,11 +200,7 @@ async fn seed_preview_skips_when_existing_watchlist_is_present() {
     let lists = Watchlists(database.clone());
 
     lists
-        .create_watchlist(NewWatchlist {
-            name: "Existing List".to_owned(),
-            description: None,
-            item_order_mode: None,
-        })
+        .create_watchlist(NewWatchlist { name: "Existing List".to_owned(), description: None, item_order_mode: None })
         .await
         .expect("create existing watchlist");
 
@@ -290,25 +247,12 @@ async fn seed_preview_movies_use_canonical_tmdb_ids_for_duplicate_detection() {
     let result = add_provider_media(
         &lists,
         &providers,
-        &MediaAddition::Movie {
-            watchlist_id: mcu_id,
-            tmdb_id: 1726,
-            insertion: None,
-        },
+        &MediaAddition::Movie { watchlist_id: mcu_id, tmdb_id: 1726, insertion: None },
     )
     .await;
-    assert_eq!(
-        result,
-        WatchlistWriteResult::Duplicate {
-            message: "Already in watchlist".to_owned(),
-        }
-    );
+    assert_eq!(result, WatchlistWriteResult::Duplicate { message: "Already in watchlist".to_owned() });
 
-    let mcu = lists
-        .detail(mcu_id)
-        .await
-        .expect("read MCU after duplicate add")
-        .expect("MCU exists");
+    let mcu = lists.detail(mcu_id).await.expect("read MCU after duplicate add").expect("MCU exists");
     assert_eq!(mcu.watchlist.stats.total_items, 9);
     assert_eq!(mcu.watchlist.stats.watched_items, 6);
 }
@@ -401,10 +345,8 @@ mod binary_startup {
 
         fn stop(mut self) -> String {
             let mut child = self.child.take().expect("child process");
-            let kill = Command::new("kill")
-                .args(["-s", "TERM", &child.id().to_string()])
-                .status()
-                .expect("send SIGTERM");
+            let kill =
+                Command::new("kill").args(["-s", "TERM", &child.id().to_string()]).status().expect("send SIGTERM");
             assert!(kill.success(), "kill failed\n{}", log_text(&self.stderr_log));
             let status = wait_for_exit(&mut child, Duration::from_secs(5), &self.stderr_log);
             if let Some(reader) = self.stdout_reader.take() {
@@ -440,18 +382,11 @@ mod binary_startup {
     }
 
     async fn wait_until_live(port: u16, child: &mut Child, log: &Arc<Mutex<String>>) {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
-            .build()
-            .expect("http client");
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(2)).build().expect("http client");
         let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if let Some(status) = child.try_wait().expect("poll startup") {
-                panic!(
-                    "janus-v2 exited before listening: {:?}\n{}",
-                    shell_exit_code(status),
-                    log_text(log)
-                );
+                panic!("janus-v2 exited before listening: {:?}\n{}", shell_exit_code(status), log_text(log));
             }
             if let Ok(response) = client.get(format!("http://127.0.0.1:{port}/health/live")).send().await
                 && response.status() == reqwest::StatusCode::OK
@@ -471,10 +406,7 @@ mod binary_startup {
             }
             thread::sleep(Duration::from_millis(20));
         }
-        panic!(
-            "janus-v2 did not exit within {limit:?} after SIGTERM\n{}",
-            log_text(log)
-        );
+        panic!("janus-v2 did not exit within {limit:?} after SIGTERM\n{}", log_text(log));
     }
 
     fn shell_exit_code(status: ExitStatus) -> Option<i32> {
@@ -488,15 +420,7 @@ mod binary_startup {
 
         let first = RunningServer::start(&temp.0, Some("true")).await;
         let first_names = first.fetch_watchlist_names().await;
-        assert_eq!(
-            first_names,
-            vec![
-                "Marvel Cinematic Universe",
-                "Star Wars",
-                "Anime & Manga",
-                "Reading List",
-            ]
-        );
+        assert_eq!(first_names, vec!["Marvel Cinematic Universe", "Star Wars", "Anime & Manga", "Reading List",]);
         let first_stderr = first.stop();
         assert!(
             first_stderr.contains("Seeded 4 watchlist(s):"),

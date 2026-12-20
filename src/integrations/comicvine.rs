@@ -5,9 +5,6 @@ use crate::integrations::provider::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 use serde::{Deserialize, de::DeserializeOwned};
 
-pub use crate::integrations::provider::ProviderFailure as ComicvineFailure;
-pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
-
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const ID_DECIMAL_MESSAGE: &str = "Provider ID must be a positive decimal integer.";
 const PAGE_SIZE: u32 = 20;
@@ -60,6 +57,7 @@ pub trait ComicvineCatalog: Send + Sync {
 
 define_provider_client!(
     ComicvineClient,
+    ComicvineFailure,
     LiveTransport::query("api_key").user_agent("JanusApp/1.0"),
     ApiKey::Environment("COMICVINE_API_KEY")
 );
@@ -67,9 +65,7 @@ define_provider_client!(
 impl<T: JsonTransport> ComicvineClient<T> {
     async fn fetch<R: DeserializeOwned>(&self, url: &str) -> Result<Envelope<R>, ComicvineFailure> {
         let body: Envelope<R> = self.get_typed(url).await?;
-        (body.error == "OK")
-            .then_some(body)
-            .ok_or(ComicvineFailure::Unavailable)
+        (body.error == "OK").then_some(body).ok_or(ComicvineFailure::Unavailable)
     }
 
     async fn issue_page(&self, volume_id: &str, offset: u32) -> Result<(Vec<ComicIssue>, u32), ComicvineFailure> {
@@ -100,14 +96,9 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
     fn volume<'a>(&'a self, volume_id: &'a str) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
         Box::pin(async move {
             let id = validate_id(volume_id).map_err(|_| ComicvineFailure::Unavailable)?;
-            let body: Envelope<VolumeResult> = self
-                .fetch(&format!(
-                    "https://comicvine.gamespot.com/api/volume/4050-{id}/?format=json"
-                ))
-                .await?;
-            Ok(ComicvineVolume {
-                title: blank(body.results.name).unwrap_or_else(|| "Unknown Title".into()),
-            })
+            let body: Envelope<VolumeResult> =
+                self.fetch(&format!("https://comicvine.gamespot.com/api/volume/4050-{id}/?format=json")).await?;
+            Ok(ComicvineVolume { title: blank(body.results.name).unwrap_or_else(|| "Unknown Title".into()) })
         })
     }
 
@@ -118,9 +109,7 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
             if issues.is_empty() || issues.len() as u32 >= total {
                 return Ok(issues);
             }
-            let offsets: Vec<u32> = (issues.len() as u32..total)
-                .step_by(ISSUE_PAGE_LIMIT as usize)
-                .collect();
+            let offsets: Vec<u32> = (issues.len() as u32..total).step_by(ISSUE_PAGE_LIMIT as usize).collect();
             let pages: Vec<_> = stream::iter(offsets)
                 .map(|offset| self.issue_page(id, offset))
                 .buffered(ISSUE_CONCURRENCY)
@@ -136,11 +125,8 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
     fn issue<'a>(&'a self, issue_id: &'a str) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
         Box::pin(async move {
             let id = validate_id(issue_id).map_err(|_| ComicvineFailure::Unavailable)?;
-            let body: Envelope<IssueDetailResult> = self
-                .fetch(&format!(
-                    "https://comicvine.gamespot.com/api/issue/4000-{id}/?format=json"
-                ))
-                .await?;
+            let body: Envelope<IssueDetailResult> =
+                self.fetch(&format!("https://comicvine.gamespot.com/api/issue/4000-{id}/?format=json")).await?;
             Ok(ComicvineIssueDetail {
                 issue: body.results.item.into(),
                 parent_id: body.results.volume.id.to_string(),
@@ -211,9 +197,7 @@ impl From<VolumeBody> for ComicvineSearchHit {
         Self {
             id: item.id.to_string(),
             title: blank(item.name).unwrap_or_else(|| "Unknown Title".into()),
-            poster: item
-                .image
-                .and_then(|image| first_text(image.medium_url, image.small_url)),
+            poster: item.image.and_then(|image| first_text(image.medium_url, image.small_url)),
             year: blank(item.start_year),
             overview: first_text(item.deck, item.description),
         }
@@ -227,9 +211,7 @@ impl From<IssueBody> for ComicIssue {
         Self {
             id: item.id.to_string(),
             title,
-            poster: item
-                .image
-                .and_then(|image| first_text(image.medium_url, image.small_url)),
+            poster: item.image.and_then(|image| first_text(image.medium_url, image.small_url)),
             cover_date: blank(item.cover_date),
             issue_number: blank(item.issue_number),
             description: first_text(item.description, item.deck),

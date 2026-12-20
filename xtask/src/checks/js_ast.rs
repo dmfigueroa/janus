@@ -9,16 +9,8 @@ use oxc_span::SourceType;
 use oxc_syntax::{operator::BinaryOperator, scope::ScopeFlags};
 use std::path::Path;
 
-const CAPTURED_HX_ATTRIBUTES: &[&str] = &[
-    "hx-get",
-    "hx-post",
-    "hx-put",
-    "hx-patch",
-    "hx-delete",
-    "hx-trigger",
-    "hx-target",
-    "hx-swap",
-];
+const CAPTURED_HX_ATTRIBUTES: &[&str] =
+    &["hx-get", "hx-post", "hx-put", "hx-patch", "hx-delete", "hx-trigger", "hx-target", "hx-swap"];
 
 pub fn check_script_source(file_path: &str, source: &str) -> Vec<String> {
     let mut violations = Vec::new();
@@ -41,10 +33,7 @@ pub fn check_parameter_destructuring(file_path: &str, source: &str) -> Vec<Strin
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(Path::new(file_path)).unwrap_or_else(|_| SourceType::mjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
-    let mut visitor = ParameterDestructuringVisitor {
-        file_path,
-        violations: Vec::new(),
-    };
+    let mut visitor = ParameterDestructuringVisitor { file_path, violations: Vec::new() };
     visitor.visit_program(&parsed.program);
     visitor.violations
 }
@@ -157,11 +146,8 @@ impl<'path> ScriptGuardrailVisitor<'path> {
         }
 
         if event_name == "pagehide" && self.file_path != "static/page-events.js" {
-            let handler_aborts = call
-                .arguments
-                .get(1)
-                .and_then(|argument| argument.as_expression())
-                .is_some_and(expression_calls_abort);
+            let handler_aborts =
+                call.arguments.get(1).and_then(|argument| argument.as_expression()).is_some_and(expression_calls_abort);
             let once = has_boolean_true_option(options_expr, "once");
             if handler_aborts || once {
                 self.pagehide_violations.push(format!(
@@ -404,14 +390,8 @@ mod tests {
 
     #[test]
     fn rejects_non_htmx_http_calls() {
-        assert_eq!(
-            check_script_source("static/sample.js", r#"fetch("/watchlists")"#).len(),
-            1
-        );
-        assert_eq!(
-            check_script_source("static/sample.js", r#"htmx.ajax("GET", "/watchlists")"#).len(),
-            1
-        );
+        assert_eq!(check_script_source("static/sample.js", r#"fetch("/watchlists")"#).len(), 1);
+        assert_eq!(check_script_source("static/sample.js", r#"htmx.ajax("GET", "/watchlists")"#).len(), 1);
         assert_eq!(check_script_source("static/sample.js", "new XMLHttpRequest()").len(), 1);
     }
 
@@ -479,10 +459,7 @@ mod tests {
                 check_script_source("static/sample.js", &format!(r#"el.setAttribute("{name}", "/x")"#)).len(),
                 1
             );
-            assert_eq!(
-                check_script_source("static/sample.js", &format!("el.removeAttribute('{name}')")).len(),
-                1
-            );
+            assert_eq!(check_script_source("static/sample.js", &format!("el.removeAttribute('{name}')")).len(), 1);
         }
         let multiline = "el.setAttribute(\n  \"hx-target\",\n  \"#watchlist-merge-form\",\n);";
         assert_eq!(check_script_source("static/sample.js", multiline).len(), 1);
@@ -515,10 +492,7 @@ mod tests {
           const events = new AbortController();
           window.addEventListener("pagehide", () => events.abort(), { signal: events.signal });
         "#;
-        assert_eq!(
-            check_script_source("static/watch-now-prototype.js", with_signal).len(),
-            1
-        );
+        assert_eq!(check_script_source("static/watch-now-prototype.js", with_signal).len(), 1);
     }
 
     #[test]

@@ -59,12 +59,7 @@ fn embedded_assets(root: &Path) -> Vec<Asset> {
             println!("cargo:rerun-if-changed={}", source.display());
             let content_type = content_type(&path)?;
             let bytes = fs::read(&source).expect("static asset must be readable");
-            Some(Asset {
-                version: sha256_hex(&bytes),
-                path,
-                content_type,
-                source,
-            })
+            Some(Asset { version: sha256_hex(&bytes), path, content_type, source })
         })
         .collect()
 }
@@ -87,13 +82,7 @@ fn collect_sources(root: &Path, directory: &Path, sources: &mut BTreeMap<String,
 
 fn relative_path(root: &Path, path: &Path) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
-    Some(
-        relative
-            .components()
-            .map(|component| component.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/"),
-    )
+    Some(relative.components().map(|component| component.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
 }
 
 /// Browser content type for an embedded asset, or `None` when it must stay private.
@@ -142,18 +131,10 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
         }
         let name = constant_name(&asset.path);
         if let Some(previous) = names.insert(name.clone(), asset.path.clone()) {
-            panic!(
-                "static assets {previous:?} and {:?} share the generated constant {name}",
-                asset.path
-            );
+            panic!("static assets {previous:?} and {:?} share the generated constant {name}", asset.path);
         }
-        writeln!(
-            code,
-            "/// Versioned URL for `{}`.\npub const {name}: &str = {:?};",
-            asset.path,
-            asset.url()
-        )
-        .expect("writing to a String cannot fail");
+        writeln!(code, "/// Versioned URL for `{}`.\npub const {name}: &str = {:?};", asset.path, asset.url())
+            .expect("writing to a String cannot fail");
     }
     code
 }
@@ -162,11 +143,7 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
 fn constant_name(path: &str) -> String {
     let mut name = String::with_capacity(path.len() + 4);
     for character in path.chars() {
-        name.push(if character.is_ascii_alphanumeric() {
-            character.to_ascii_uppercase()
-        } else {
-            '_'
-        });
+        name.push(if character.is_ascii_alphanumeric() { character.to_ascii_uppercase() } else { '_' });
     }
     name.push_str("_URL");
     name
@@ -186,11 +163,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
     let manifest_template = read_template(pwa_dir, "manifest.webmanifest");
     let worker_template = read_template(pwa_dir, "service-worker.js");
     let version = pwa_version(assets, &manifest_template, &worker_template);
-    let precache_urls = assets
-        .iter()
-        .map(|asset| format!("  {:?},", asset.url()))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let precache_urls = assets.iter().map(|asset| format!("  {:?},", asset.url())).collect::<Vec<_>>().join("\n");
     let manifest = manifest_template
         .replace("__ICON_192_URL__", &asset_url(assets, "icons/icon-192.png"))
         .replace("__ICON_512_URL__", &asset_url(assets, "icons/icon-512.png"));

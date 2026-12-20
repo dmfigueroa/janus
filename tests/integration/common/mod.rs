@@ -32,10 +32,7 @@ pub async fn rpc(app: &axum::Router, message: Value, session: Option<&str>) -> a
     if let Some(session) = session {
         request = request.header("mcp-session-id", session);
     }
-    app.clone()
-        .oneshot(request.body(Body::from(message.to_string())).unwrap())
-        .await
-        .unwrap()
+    app.clone().oneshot(request.body(Body::from(message.to_string())).unwrap()).await.unwrap()
 }
 
 pub async fn result(response: axum::response::Response) -> Value {

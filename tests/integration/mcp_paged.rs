@@ -70,10 +70,7 @@ fn every_page_contract_accepts_exactly_its_declared_fields() {
 
 #[test]
 fn summary_pages_satisfy_the_list_and_search_schema() {
-    let page = summary_envelope(SummaryPage {
-        watchlists: vec![summary()],
-        next_cursor: Some("cursor".into()),
-    });
+    let page = summary_envelope(SummaryPage { watchlists: vec![summary()], next_cursor: Some("cursor".into()) });
     assert_page_output("list_watchlists", &page);
     assert_page_output("search_watchlists", &page);
 }

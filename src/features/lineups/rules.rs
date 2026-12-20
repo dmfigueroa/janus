@@ -1,4 +1,4 @@
-use super::{LineupReference, storage};
+use super::{LineupReference, StoredLineup, existing_watchlist_count};
 use crate::features::watchlists::format::MAX_LINEUP_NAME_CHARS;
 use sea_orm::{ConnectionTrait, DbErr};
 use serde::Serialize;
@@ -25,14 +25,9 @@ pub struct LineupRejection {
     pub field: Option<LineupErrorField>,
     pub message: String,
 }
-
 impl LineupRejection {
     pub(super) fn validation(message: impl Into<String>) -> Self {
-        Self {
-            code: LineupRejectionCode::ValidationError,
-            field: None,
-            message: message.into(),
-        }
+        Self { code: LineupRejectionCode::ValidationError, field: None, message: message.into() }
     }
     pub(super) fn name_validation(message: impl Into<String>) -> Self {
         Self {
@@ -42,24 +37,15 @@ impl LineupRejection {
         }
     }
     pub(super) fn not_found() -> Self {
-        Self {
-            code: LineupRejectionCode::NotFound,
-            field: None,
-            message: "Lineup not found.".into(),
-        }
+        Self { code: LineupRejectionCode::NotFound, field: None, message: "Lineup not found.".into() }
     }
     pub(super) fn forbidden(message: impl Into<String>) -> Self {
-        Self {
-            code: LineupRejectionCode::Forbidden,
-            field: None,
-            message: message.into(),
-        }
+        Self { code: LineupRejectionCode::Forbidden, field: None, message: message.into() }
     }
 }
-
 impl fmt::Display for LineupRejection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
     }
 }
 impl std::error::Error for LineupRejection {}
@@ -69,39 +55,35 @@ pub enum LineupError {
     Rejected(LineupRejection),
     Database(DbErr),
 }
-
 impl LineupError {
     pub fn into_rejection(self) -> Result<LineupRejection, DbErr> {
         match self {
-            Self::Rejected(r) => Ok(r),
-            Self::Database(e) => Err(e),
+            Self::Rejected(rejection) => Ok(rejection),
+            Self::Database(error) => Err(error),
         }
     }
 }
 impl From<LineupRejection> for LineupError {
-    fn from(r: LineupRejection) -> Self {
-        Self::Rejected(r)
+    fn from(rejection: LineupRejection) -> Self {
+        Self::Rejected(rejection)
     }
 }
 impl From<DbErr> for LineupError {
-    fn from(e: DbErr) -> Self {
-        Self::Database(e)
+    fn from(error: DbErr) -> Self {
+        Self::Database(error)
     }
 }
 impl fmt::Display for LineupError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Rejected(r) => r.fmt(f),
-            Self::Database(e) => e.fmt(f),
+            Self::Rejected(rejection) => rejection.fmt(formatter),
+            Self::Database(error) => error.fmt(formatter),
         }
     }
 }
 impl std::error::Error for LineupError {}
 
-pub(super) fn find_target(
-    existing: &[storage::StoredLineup],
-    reference: LineupReference,
-) -> Option<&storage::StoredLineup> {
+pub(super) fn find_target(existing: &[StoredLineup], reference: LineupReference) -> Option<&StoredLineup> {
     if matches!(reference, LineupReference::Custom(id) if id <= 0) {
         return None;
     }
@@ -110,7 +92,7 @@ pub(super) fn find_target(
 
 pub(super) fn validate_custom_name<'a>(
     raw_name: &'a str,
-    existing: &[storage::StoredLineup],
+    existing: &[StoredLineup],
     exclude_id: Option<i64>,
 ) -> Result<&'a str, LineupRejection> {
     let trimmed = raw_name.trim();
@@ -118,20 +100,18 @@ pub(super) fn validate_custom_name<'a>(
         return Err(LineupRejection::name_validation("Enter a name for this lineup."));
     }
     if trimmed.chars().count() > MAX_LINEUP_NAME_CHARS {
-        return Err(LineupRejection::name_validation(
-            "Lineup name must be 120 characters or fewer.",
-        ));
+        return Err(LineupRejection::name_validation("Lineup name must be 120 characters or fewer."));
     }
     let fold = |text: &str| text.nfc().collect::<String>().to_lowercase();
     let normalized = fold(trimmed);
     match existing
         .iter()
-        .filter(|e| Some(e.identity().id) != exclude_id)
-        .find(|e| fold(&e.identity().name) == normalized)
+        .filter(|entry| Some(entry.identity().id) != exclude_id)
+        .find(|entry| fold(&entry.identity().name) == normalized)
     {
-        Some(e) if e.is_system() => Err(LineupRejection::name_validation(format!(
+        Some(entry) if entry.is_system() => Err(LineupRejection::name_validation(format!(
             "{} is reserved for an automatic lineup.",
-            e.identity().name
+            entry.identity().name
         ))),
         Some(_) => Err(LineupRejection::name_validation("That lineup name is already used.")),
         None => Ok(trimmed),
@@ -146,21 +126,18 @@ pub(super) async fn valid_watchlists<C: ConnectionTrait>(connection: &C, ids: &[
     if !ids.iter().all(|&id| id > 0 && distinct.insert(id)) {
         return Ok(false);
     }
-    Ok(storage::existing_watchlist_count(connection, ids).await? == ids.len() as u64)
+    Ok(existing_watchlist_count(connection, ids).await? == ids.len() as u64)
 }
 
-pub(super) fn resolve_complete_order(
-    existing: &[storage::StoredLineup],
-    references: &[LineupReference],
-) -> Option<Vec<i64>> {
+pub(super) fn resolve_complete_order(existing: &[StoredLineup], references: &[LineupReference]) -> Option<Vec<i64>> {
     if references.len() != existing.len() {
         return None;
     }
     let mut seen = HashSet::with_capacity(existing.len());
     references
         .iter()
-        .map(|&r| {
-            let id = find_target(existing, r)?.identity().id;
+        .map(|&reference| {
+            let id = find_target(existing, reference)?.identity().id;
             seen.insert(id).then_some(id)
         })
         .collect()
@@ -171,22 +148,94 @@ pub(crate) fn parse_json_reference(value: &serde_json::Value) -> Result<LineupRe
         return token.parse();
     }
     let map = value.as_object().ok_or("Invalid lineup reference.")?;
-    match map.get("kind").and_then(|v| v.as_str()) {
+    match map.get("kind").and_then(|value| value.as_str()) {
         Some("system") => map
             .get("key")
-            .and_then(|v| v.as_str())
+            .and_then(|value| value.as_str())
             .and_then(super::SystemLineupKey::parse)
             .map(LineupReference::System),
-        Some("custom") => map
-            .get("id")
-            .and_then(|v| v.as_i64())
-            .filter(|&id| id > 0)
-            .map(LineupReference::Custom),
+        Some("custom") => {
+            map.get("id").and_then(|value| value.as_i64()).filter(|&id| id > 0).map(LineupReference::Custom)
+        }
         _ => None,
     }
     .ok_or("Invalid lineup reference.")
 }
 
 #[cfg(test)]
-#[path = "rules_tests.rs"]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::database::entities::{lineup_kind::LineupKind, lineups, system_lineup_key::SystemLineupKey};
+    use proptest::prelude::*;
+
+    fn sample_existing() -> Vec<StoredLineup> {
+        let sys = |id, key, name: &str, rank| StoredLineup::System {
+            identity: lineups::Model {
+                id,
+                kind: LineupKind::System,
+                system_key: Some(key),
+                name: name.into(),
+                enabled: true,
+                rank,
+            },
+            system_key: key,
+        };
+        let custom = |id, name: &str, enabled, rank| StoredLineup::Custom {
+            identity: lineups::Model {
+                id,
+                kind: LineupKind::Custom,
+                system_key: None,
+                name: name.into(),
+                enabled,
+                rank,
+            },
+        };
+        vec![
+            sys(1, SystemLineupKey::Movie, "Movies", 0),
+            sys(2, SystemLineupKey::Television, "TV", 1),
+            custom(10, "Café Nights", true, 2),
+            custom(11, "Sci-Fi", false, 3),
+        ]
+    }
+
+    #[test]
+    fn lineup_rules_validation_and_order() {
+        let existing = sample_existing();
+        assert_eq!(validate_custom_name("   ", &existing, None).unwrap_err().field, Some(LineupErrorField::Name));
+        assert!(validate_custom_name(&"a".repeat(MAX_LINEUP_NAME_CHARS + 1), &existing, None).is_err());
+        let exact = "a".repeat(MAX_LINEUP_NAME_CHARS);
+        assert_eq!(validate_custom_name(&exact, &existing, None).unwrap(), exact.as_str());
+        assert!(validate_custom_name("  movies  ", &existing, None).unwrap_err().message.contains("reserved"));
+        assert_eq!(
+            validate_custom_name("Cafe\u{0301} nights", &existing, None).unwrap_err().message,
+            "That lineup name is already used."
+        );
+        assert_eq!(validate_custom_name("  CAFE\u{0301} NIGHTS ", &existing, Some(10)).unwrap(), "CAFE\u{0301} NIGHTS");
+        let (m, t, c10, c11) = (
+            LineupReference::System(SystemLineupKey::Movie),
+            LineupReference::System(SystemLineupKey::Television),
+            LineupReference::Custom(10),
+            LineupReference::Custom(11),
+        );
+        assert!(
+            resolve_complete_order(&existing, &[m, m, c10, c11]).is_none()
+                && resolve_complete_order(&existing, &[m, m, c10]).is_none()
+        );
+        assert!(resolve_complete_order(&existing, &[m, t, LineupReference::Custom(0), c11]).is_none());
+    }
+
+    proptest! {
+        #[test]
+        fn resolve_complete_order_accepts_every_permutation_of_existing_lineups(
+            order in Just(vec![
+                LineupReference::System(SystemLineupKey::Movie), LineupReference::System(SystemLineupKey::Television),
+                LineupReference::Custom(10), LineupReference::Custom(11),
+            ]).prop_shuffle(),
+        ) {
+            let existing = sample_existing();
+            let resolved = resolve_complete_order(&existing, &order).unwrap();
+            prop_assert_eq!(resolved.len(), existing.len());
+            prop_assert_eq!(resolved.iter().copied().collect::<HashSet<i64>>().len(), existing.len());
+        }
+    }
+}

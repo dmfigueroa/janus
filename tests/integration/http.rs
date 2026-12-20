@@ -22,19 +22,12 @@ fn embedded_assets_are_versioned_by_their_bytes() {
 #[test]
 fn render_version_incorporates_server_sources_beyond_pwa_assets() {
     assert_eq!(janus_v2::RENDER_VERSION.len(), 64);
-    assert!(
-        janus_v2::RENDER_VERSION
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    );
+    assert!(janus_v2::RENDER_VERSION.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
     assert_ne!(janus_v2::RENDER_VERSION, janus_v2::PWA_VERSION);
 }
 
 async fn get(uri: &str) -> axum::response::Response {
-    janus_v2::router()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap()
+    janus_v2::router().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap()
 }
 
 #[tokio::test]
@@ -44,50 +37,23 @@ async fn every_asset_carries_its_revalidation_contract() {
 
         let versioned = get(asset.url).await;
         assert_eq!(versioned.status(), StatusCode::OK, "{}", asset.path);
-        assert_eq!(
-            versioned.headers()[header::CONTENT_TYPE],
-            asset.content_type,
-            "{}",
-            asset.path
-        );
-        assert_eq!(
-            versioned.headers()[header::CACHE_CONTROL],
-            "public, max-age=31536000, immutable",
-            "{}",
-            asset.path
-        );
-        assert_eq!(
-            versioned.headers()[header::ETAG].to_str().unwrap(),
-            etag,
-            "{}",
-            asset.path
-        );
+        assert_eq!(versioned.headers()[header::CONTENT_TYPE], asset.content_type, "{}", asset.path);
+        assert_eq!(versioned.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable", "{}", asset.path);
+        assert_eq!(versioned.headers()[header::ETAG].to_str().unwrap(), etag, "{}", asset.path);
 
-        for uri in [
-            format!("/static/{}", asset.path),
-            format!("/static/{}?v=stale", asset.path),
-        ] {
+        for uri in [format!("/static/{}", asset.path), format!("/static/{}?v=stale", asset.path)] {
             let revalidated = get(&uri).await;
             assert_eq!(revalidated.status(), StatusCode::OK, "{uri}");
             assert_eq!(revalidated.headers()[header::CACHE_CONTROL], "no-cache", "{uri}");
             assert_eq!(revalidated.headers()[header::ETAG].to_str().unwrap(), etag, "{uri}");
 
             let not_modified = janus_v2::router()
-                .oneshot(
-                    Request::builder()
-                        .uri(&uri)
-                        .header(header::IF_NONE_MATCH, &etag)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
+                .oneshot(Request::builder().uri(&uri).header(header::IF_NONE_MATCH, &etag).body(Body::empty()).unwrap())
                 .await
                 .unwrap();
             assert_eq!(not_modified.status(), StatusCode::NOT_MODIFIED, "{uri}");
             assert_eq!(not_modified.headers()[header::ETAG].to_str().unwrap(), etag, "{uri}");
-            assert!(
-                not_modified.into_body().collect().await.unwrap().to_bytes().is_empty(),
-                "{uri}"
-            );
+            assert!(not_modified.into_body().collect().await.unwrap().to_bytes().is_empty(), "{uri}");
         }
     }
 }
@@ -100,13 +66,7 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
     let etag = page.headers()[header::ETAG].to_str().unwrap().to_string();
 
     let revalidated = janus_v2::router()
-        .oneshot(
-            Request::builder()
-                .uri("/")
-                .header(header::IF_NONE_MATCH, &etag)
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/").header(header::IF_NONE_MATCH, &etag).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
@@ -114,25 +74,17 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
     assert!(revalidated.into_body().collect().await.unwrap().to_bytes().is_empty());
 
     let liveness = get("/health/live").await;
-    assert!(
-        liveness.headers().get(header::CACHE_CONTROL).is_none(),
-        "non-HTML responses keep their own cache policy"
-    );
+    assert!(liveness.headers().get(header::CACHE_CONTROL).is_none(), "non-HTML responses keep their own cache policy");
 }
 
 #[tokio::test]
 async fn smoke_is_live_but_database_readiness_is_unavailable() {
     let application = janus_v2::router();
-    for (path, expected) in [
-        ("/", StatusCode::OK),
-        ("/health/live", StatusCode::OK),
-        ("/health/ready", StatusCode::SERVICE_UNAVAILABLE),
-    ] {
-        let response = application
-            .clone()
-            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+    for (path, expected) in
+        [("/", StatusCode::OK), ("/health/live", StatusCode::OK), ("/health/ready", StatusCode::SERVICE_UNAVAILABLE)]
+    {
+        let response =
+            application.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), expected);
     }
 }
@@ -148,11 +100,8 @@ async fn legacy_v2_prefix_redirects_to_root_paths() {
         ("/v2/mcp", "/mcp"),
         ("/v2/watchlists?query=star", "/watchlists?query=star"),
     ] {
-        let response = application
-            .clone()
-            .oneshot(Request::builder().uri(from).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let response =
+            application.clone().oneshot(Request::builder().uri(from).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{from}");
         assert_eq!(response.headers()[header::LOCATION].to_str().unwrap(), to, "{from}");
     }
@@ -160,28 +109,20 @@ async fn legacy_v2_prefix_redirects_to_root_paths() {
 
 #[tokio::test]
 async fn pages_reference_the_content_addressed_assets() {
-    let response = janus_v2::router()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = janus_v2::router().oneshot(Request::builder().uri("/").body(Body::empty()).unwrap()).await.unwrap();
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let body = String::from_utf8(body.to_vec()).unwrap();
     for (attribute, path) in [("href", "app.css"), ("src", "app.js")] {
         let url = janus_v2::asset_url(path).unwrap();
-        assert!(
-            body.contains(&format!("{attribute}=\"{url}\"")),
-            "{path} missing from {body}"
-        );
+        assert!(body.contains(&format!("{attribute}=\"{url}\"")), "{path} missing from {body}");
     }
 }
 
 #[tokio::test]
 async fn unknown_and_private_assets_are_not_found() {
     for path in ["/static/missing.css", "/static/vendor/README.md"] {
-        let response = janus_v2::router()
-            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let response =
+            janus_v2::router().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
 }
@@ -222,9 +163,7 @@ async fn mcp_accepts_public_host_headers_behind_reverse_proxy() {
 fn decode_brotli(bytes: &[u8]) -> String {
     use std::io::Read as _;
     let mut output = String::new();
-    brotli::Decompressor::new(bytes, 4096)
-        .read_to_string(&mut output)
-        .unwrap();
+    brotli::Decompressor::new(bytes, 4096).read_to_string(&mut output).unwrap();
     output
 }
 
@@ -243,13 +182,7 @@ async fn router_negotiates_brotli_gzip_and_identity_compression() {
     let raw_html = String::from_utf8(raw_bytes.to_vec()).unwrap();
 
     let br_response = janus_v2::router()
-        .oneshot(
-            Request::builder()
-                .uri("/")
-                .header(header::ACCEPT_ENCODING, "br, gzip")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/").header(header::ACCEPT_ENCODING, "br, gzip").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(br_response.status(), StatusCode::OK);
@@ -266,13 +199,7 @@ async fn router_negotiates_brotli_gzip_and_identity_compression() {
     assert_eq!(decode_brotli(&br_bytes), raw_html);
 
     let gzip_response = janus_v2::router()
-        .oneshot(
-            Request::builder()
-                .uri("/")
-                .header(header::ACCEPT_ENCODING, "gzip")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/").header(header::ACCEPT_ENCODING, "gzip").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(gzip_response.status(), StatusCode::OK);

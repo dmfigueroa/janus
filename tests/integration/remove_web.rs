@@ -29,11 +29,8 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
         .unwrap();
     let app = janus_v2::database_router(database);
 
-    let response = app
-        .clone()
-        .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response =
+        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = body_text(response).await;
     assert!(html.contains("/watchlists/41/items/101/menu?query=&amp;unwatched=true"));
@@ -45,12 +42,7 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
     // Episode 101 has parent_id "show-1"
     let episode_menu = body_text(
         app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/watchlists/41/items/101/menu")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri("/watchlists/41/items/101/menu").body(Body::empty()).unwrap())
             .await
             .unwrap(),
     )
@@ -64,12 +56,7 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
     // Comic 109 has parent_id "vol-1"
     let comic_menu = body_text(
         app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/watchlists/41/items/109/menu")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri("/watchlists/41/items/109/menu").body(Body::empty()).unwrap())
             .await
             .unwrap(),
     )
@@ -80,14 +67,9 @@ async fn detail_page_renders_media_specific_remove_actions_and_parent_visibility
 
     // Book 103 has no parent_id
     let book_menu = body_text(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41/items/103/menu")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.oneshot(Request::builder().uri("/watchlists/41/items/103/menu").body(Body::empty()).unwrap())
+            .await
+            .unwrap(),
     )
     .await;
     assert!(book_menu.contains("/watchlists/41/items/103/remove\""));
@@ -157,10 +139,7 @@ async fn remove_item_web_endpoints_negotiate_htmx_html_json_and_missing_item() {
     let trigger: Json =
         serde_json::from_str(htmx_submit.headers().get("hx-trigger").unwrap().to_str().unwrap()).unwrap();
     assert!(body_text(htmx_submit).await.contains("Removed item from watchlist."));
-    assert_eq!(
-        trigger["watchlist-item-removed"]["message"],
-        json!("Removed item from watchlist.")
-    );
+    assert_eq!(trigger["watchlist-item-removed"]["message"], json!("Removed item from watchlist."));
     assert_eq!(trigger["watchlist-item-removed"]["removedCount"], json!(1));
     assert!(lists.item(41, 101).await.unwrap().is_none());
 
@@ -271,17 +250,11 @@ async fn remove_parent_web_endpoints_render_preview_validate_and_remove_group() 
     assert_eq!(submit.headers()["hx-reswap"], "none");
     let trigger: Json = serde_json::from_str(submit.headers().get("hx-trigger").unwrap().to_str().unwrap()).unwrap();
     assert!(body_text(submit).await.contains("Removed 2 items from watchlist."));
-    assert_eq!(
-        trigger["watchlist-item-removed"]["message"],
-        json!("Removed 2 items from watchlist.")
-    );
+    assert_eq!(trigger["watchlist-item-removed"]["message"], json!("Removed 2 items from watchlist."));
     assert_eq!(trigger["watchlist-item-removed"]["removedCount"], json!(2));
 
     let remaining = lists.detail(41).await.unwrap().unwrap();
-    assert_eq!(
-        remaining.items.iter().map(|item| item.id).collect::<Vec<_>>(),
-        vec![103]
-    );
+    assert_eq!(remaining.items.iter().map(|item| item.id).collect::<Vec<_>>(), vec![103]);
 
     // JSON parent removal on empty/missing parent returns 0 removed cleanly.
     let repeat_json = app

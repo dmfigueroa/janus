@@ -119,11 +119,8 @@ pub fn check_compose_provider_keys(provider_keys: &[String], compose_source: &st
 }
 
 pub fn check_integration_test_layout(test_root_entries: &[String]) -> Vec<String> {
-    let mut top_level_rust: Vec<&str> = test_root_entries
-        .iter()
-        .map(String::as_str)
-        .filter(|name| name.ends_with(".rs"))
-        .collect();
+    let mut top_level_rust: Vec<&str> =
+        test_root_entries.iter().map(String::as_str).filter(|name| name.ends_with(".rs")).collect();
     top_level_rust.sort_unstable();
     top_level_rust
         .into_iter()
@@ -140,9 +137,8 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
     let tests_directory = repo_root.join("tests");
     let compose_path = repo_root.join("deploy/compose.yaml");
 
-    let rust_files = collect_files(&source_directory, |path| {
-        path.extension().is_some_and(|extension| extension == "rs")
-    })?;
+    let rust_files =
+        collect_files(&source_directory, |path| path.extension().is_some_and(|extension| extension == "rs"))?;
     let mut entries = Vec::with_capacity(rust_files.len());
     for file_path in rust_files {
         entries.push((relative_posix(&source_directory, &file_path), read_text(&file_path)?));
@@ -244,12 +240,8 @@ mod tests {
 
     #[test]
     fn rejects_top_level_integration_test_files() {
-        let entries = vec![
-            "integration".to_owned(),
-            "browser".to_owned(),
-            "watched.rs".to_owned(),
-            "browse.rs".to_owned(),
-        ];
+        let entries =
+            vec!["integration".to_owned(), "browser".to_owned(), "watched.rs".to_owned(), "browse.rs".to_owned()];
         let violations = check_integration_test_layout(&entries);
         assert_eq!(violations.len(), 2);
         assert!(violations[0].contains("tests/browse.rs"));

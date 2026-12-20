@@ -21,12 +21,8 @@ async fn detail_app(database: sea_orm::DatabaseConnection) -> axum::Router {
 async fn existing_watchlist_escapes_titles() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let html = body(
-        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let html =
+        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
     assert!(html.contains("Café 東京 &#60;collection&#62;"), "{html}");
     assert!(html.contains("Opening &#60;script&#62;"));
     assert!(!html.contains("Opening <script>"));
@@ -36,18 +32,12 @@ async fn existing_watchlist_escapes_titles() {
 async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    for (item_id, poster_url) in [
-        (102, "https://image.tmdb.org/t/p/w200/poster.jpg"),
-        (103, "https://images.example/poster.jpg"),
-    ] {
+    for (item_id, poster_url) in
+        [(102, "https://image.tmdb.org/t/p/w200/poster.jpg"), (103, "https://images.example/poster.jpg")]
+    {
         let response = app
             .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/watchlists/41?focus={item_id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri(format!("/watchlists/41?focus={item_id}")).body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -61,12 +51,8 @@ async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
 async fn existing_watchlist_renders_timeline_reorder_chrome() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let html = body(
-        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let html =
+        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
     assert!(html.contains("class=\"timeline\""), "{html}");
     assert!(html.contains("<watchlist-reorder"), "{html}");
     assert!(!html.contains("data-mode=\"custom\""), "{html}");
@@ -77,22 +63,15 @@ async fn existing_watchlist_renders_timeline_reorder_chrome() {
     assert!(html.contains("data-watchlist-dialog-open=\"edit\""), "{html}");
     assert!(html.contains("hx-post=\"/watchlists/41\""), "{html}");
     assert!(html.contains("value=\"Café 東京 &#60;collection&#62;\""), "{html}");
-    assert!(
-        html.contains("hx-post=\"/watchlists/41/reorder?query=&amp;unwatched=true\""),
-        "{html}"
-    );
+    assert!(html.contains("hx-post=\"/watchlists/41/reorder?query=&amp;unwatched=true\""), "{html}");
 }
 
 #[tokio::test]
 async fn existing_watchlist_keeps_release_item_order() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let html = body(
-        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let html =
+        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
     assert!(html.contains("<details class=\"watched-run\""), "{html}");
     assert!(
         !html.contains("<article data-item-id=\"102\""),
@@ -107,14 +86,9 @@ async fn existing_watchlist_filters_unwatched_query() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
     let filtered = body(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41?query=show&unwatched=true")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.oneshot(Request::builder().uri("/watchlists/41?query=show&unwatched=true").body(Body::empty()).unwrap())
+            .await
+            .unwrap(),
     )
     .await;
     assert!(filtered.contains("data-item-id=\"101\""));
@@ -130,12 +104,7 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
 
     let run = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/watched-run?start=102&query=show")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/watched-run?start=102&query=show").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(run.status(), StatusCode::OK);
@@ -146,24 +115,14 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
 
     let missing_run = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/watched-run?start=101")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/watched-run?start=101").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(missing_run.status(), StatusCode::NOT_FOUND);
 
     let focused_page = body(
         app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/watchlists/41?focus=102")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri("/watchlists/41?focus=102").body(Body::empty()).unwrap())
             .await
             .unwrap(),
     )
@@ -172,20 +131,10 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
     assert!(!focused_page.contains("watched-run-loading"), "{focused_page}");
 
     let expanded_page = body(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41?expand=102")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.oneshot(Request::builder().uri("/watchlists/41?expand=102").body(Body::empty()).unwrap()).await.unwrap(),
     )
     .await;
-    assert!(
-        expanded_page.contains("<article data-item-id=\"102\""),
-        "{expanded_page}"
-    );
+    assert!(expanded_page.contains("<article data-item-id=\"102\""), "{expanded_page}");
     assert!(!expanded_page.contains("watched-run-loading"), "{expanded_page}");
 }
 
@@ -193,10 +142,7 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
 async fn missing_watchlist_detail_is_not_found() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let response = app
-        .oneshot(Request::builder().uri("/watchlists/999").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = app.oneshot(Request::builder().uri("/watchlists/999").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
@@ -205,20 +151,11 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
     let fixture = TempDb::seeded().await;
     let before = std::fs::read(&fixture.0).unwrap();
     let app = detail_app(fixture.open().await).await;
-    let _ = body(
-        app.clone()
-            .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let _ =
+        body(app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap())
+            .await;
     let _ = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41?query=show&unwatched=true")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41?query=show&unwatched=true").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(
@@ -232,21 +169,12 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
 async fn watchlist_home_renders_v1_cards_and_create_dialog() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let response = app
-        .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = app.oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()["vary"],
-        "HX-Request, HX-History-Restore-Request, Accept"
-    );
+    assert_eq!(response.headers()["vary"], "HX-Request, HX-History-Restore-Request, Accept");
     assert_eq!(response.headers()["cache-control"], "no-cache");
     let html = body(response).await;
-    assert!(
-        html.contains("<h1 class=\"home-title\" data-merge-title>My Lists</h1>"),
-        "{html}"
-    );
+    assert!(html.contains("<h1 class=\"home-title\" data-merge-title>My Lists</h1>"), "{html}");
     assert!(html.contains("2 watchlists, 3 items"), "{html}");
     assert!(html.contains("class=\"watchlist-card\""), "{html}");
     assert!(html.contains("href=\"/watchlists/41\""), "{html}");
@@ -267,20 +195,11 @@ async fn watchlist_home_renders_v1_cards_and_create_dialog() {
 async fn watchlist_home_honors_etag_not_modified() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let response = app
-        .clone()
-        .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response =
+        app.clone().oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap();
     let etag = response.headers()["etag"].to_str().unwrap().to_string();
     let not_modified = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .header("if-none-match", &etag)
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists").header("if-none-match", &etag).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(not_modified.status(), StatusCode::NOT_MODIFIED);
@@ -311,12 +230,8 @@ async fn watchlist_home_json_search_returns_matching_cards() {
 async fn watchlist_detail_shares_primary_navigation() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
-    let detail = body(
-        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let detail =
+        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
     assert!(detail.contains("aria-label=\"Primary navigation\""), "{detail}");
     assert!(detail.contains("href=\"/watchlists\""), "{detail}");
 }
@@ -326,15 +241,8 @@ async fn watchlist_home_search_matches_unicode_nfc() {
     let database = seeded_memory_db().await;
     seed_many_watchlists(&database, 60).await;
     let app = detail_app(database).await;
-    let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists?query=CAFE%CC%81")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response =
+        app.oneshot(Request::builder().uri("/watchlists?query=CAFE%CC%81").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = body(response).await;
     assert!(html.contains("Search results"), "{html}");
@@ -350,11 +258,7 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
     let app = detail_app(database).await;
     let fragment = body(
         app.oneshot(
-            Request::builder()
-                .uri("/watchlists?query=list")
-                .header("hx-request", "true")
-                .body(Body::empty())
-                .unwrap(),
+            Request::builder().uri("/watchlists?query=list").header("hx-request", "true").body(Body::empty()).unwrap(),
         )
         .await
         .unwrap(),
@@ -363,10 +267,7 @@ async fn watchlist_home_htmx_search_pages_browse_fragment() {
     assert!(fragment.contains("id=\"watchlist-browse\""), "{fragment}");
     assert!(!fragment.contains("<html"), "{fragment}");
     assert!(fragment.contains("Bulk list 00"), "{fragment}");
-    assert!(
-        fragment.contains("id=\"browse-more\"") && !fragment.contains("Next page"),
-        "{fragment}"
-    );
+    assert!(fragment.contains("id=\"browse-more\"") && !fragment.contains("Next page"), "{fragment}");
 }
 
 #[tokio::test]
@@ -399,14 +300,7 @@ async fn watchlist_home_empty_search_shows_clear_affordance() {
     seed_many_watchlists(&database, 60).await;
     let app = detail_app(database).await;
     let empty = body(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists?query=missing")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.oneshot(Request::builder().uri("/watchlists?query=missing").body(Body::empty()).unwrap()).await.unwrap(),
     )
     .await;
     assert!(empty.contains("No watchlists match your search."), "{empty}");
@@ -416,18 +310,11 @@ async fn watchlist_home_empty_search_shows_clear_affordance() {
 #[tokio::test]
 async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_covers() {
     let database = seeded_memory_db().await;
-    database
-        .execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101")
-        .await
-        .unwrap();
+    database.execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101").await.unwrap();
     let app = janus_v2::database_router(database);
-    let html = body(
-        app.clone()
-            .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let html =
+        body(app.clone().oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap())
+            .await;
     assert!(
         !html.contains("aria-label=\"Select watchlists to merge\""),
         "Merge lists button must not override its visible text with a mismatched aria-label"
@@ -445,12 +332,7 @@ async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_c
 
     let empty_section = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/sections/empty")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/sections/empty").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(empty_section.status(), StatusCode::OK);
@@ -458,15 +340,8 @@ async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_c
     assert!(empty_html.contains("href=\"/watchlists/42\""), "{empty_html}");
     assert!(empty_html.contains("class=\"cover-placeholder\""), "{empty_html}");
 
-    let missing = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/sections/invalid")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let missing =
+        app.oneshot(Request::builder().uri("/watchlists/sections/invalid").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
 
@@ -474,16 +349,8 @@ async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_c
 async fn home_still_lists_a_cooling_watchlist_in_rotation() {
     let lists = Watchlists(seeded_memory_db().await);
     assert_eq!(lists.skip_watchlist(41).await.unwrap(), SkipOutcome::Skipped);
-    let television = read_lineup(&lists, LineupReference::System(SystemLineupKey::Television))
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(
-        television
-            .eligible_watchlists()
-            .iter()
-            .all(|summary| summary.watchlist.id != 41)
-    );
+    let television = read_lineup(&lists, LineupReference::System(SystemLineupKey::Television)).await.unwrap().unwrap();
+    assert!(television.eligible_watchlists().iter().all(|summary| summary.watchlist.id != 41));
 
     let view = BrowseView::build(&lists.all_summaries().await.unwrap(), &BrowseFilters::default()).unwrap();
 
@@ -530,13 +397,9 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
         .unwrap();
     let app = janus_v2::database_router(database);
 
-    let html = body(
-        app.clone()
-            .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
+    let html =
+        body(app.clone().oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap())
+            .await;
     assert_eq!(html.matches("data-watchlist-id=\"").count(), 50, "{html}");
     assert!(
         html.contains("id=\"browse-more\"") && html.contains("Load more watchlists") && !html.contains("Next page"),
@@ -547,19 +410,12 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
     assert!(html.contains("Paged 00"), "{html}");
     assert!(!html.contains("Paged tail"), "{html}");
     assert!(!html.contains("Paged 49"), "{html}");
-    assert!(
-        !html.contains("href=\"/watchlists/42\""),
-        "empty list stays out of the first paint"
-    );
+    assert!(!html.contains("href=\"/watchlists/42\""), "empty list stays out of the first paint");
 
     let json_response = app
         .clone()
         .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .header("accept", "application/json")
-                .body(Body::empty())
-                .unwrap(),
+            Request::builder().uri("/watchlists").header("accept", "application/json").body(Body::empty()).unwrap(),
         )
         .await
         .unwrap();
@@ -568,21 +424,12 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
     assert_eq!(json["is_search"], false);
     assert_eq!(json["sections"][0]["card_count"], 52);
     assert_eq!(json["sections"][0]["cards"].as_array().unwrap().len(), 50);
-    let empty = json["sections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|section| section["title"] == "Empty")
-        .unwrap();
+    let empty = json["sections"].as_array().unwrap().iter().find(|section| section["title"] == "Empty").unwrap();
     assert_eq!(empty["card_count"], 1);
     assert!(empty["cards"].as_array().unwrap().is_empty());
     let cursor = json["next_cursor"].as_str().unwrap();
     for (uri, htmx, marker) in [
-        (
-            format!("/watchlists?cursor={cursor}&append=true&loaded=50"),
-            true,
-            "value=\"52\"",
-        ),
+        (format!("/watchlists?cursor={cursor}&append=true&loaded=50"), true, "value=\"52\""),
         (format!("/watchlists?cursor={cursor}"), false, "<!doctype html>"),
         ("/watchlists?loaded=52".into(), true, "Paged tail"),
     ] {

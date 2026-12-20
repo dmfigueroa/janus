@@ -47,21 +47,13 @@ pub fn parse_role_target(expression: &str) -> Result<RoleQuery> {
         if role.is_empty() {
             bail!("Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\".");
         }
-        Ok(RoleQuery {
-            role: role.to_ascii_lowercase(),
-            name: Some(name_part.to_owned()),
-            exact,
-        })
+        Ok(RoleQuery { role: role.to_ascii_lowercase(), name: Some(name_part.to_owned()), exact })
     } else {
         let role = cleaned.trim();
         if role.is_empty() || role.contains(',') {
             bail!("Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\".");
         }
-        Ok(RoleQuery {
-            role: role.to_ascii_lowercase(),
-            name: None,
-            exact,
-        })
+        Ok(RoleQuery { role: role.to_ascii_lowercase(), name: None, exact })
     }
 }
 
@@ -88,9 +80,7 @@ fn node_matches_role(node: &AxNode, query: &RoleQuery) -> bool {
     if query.exact {
         actual_name == expected_name
     } else {
-        actual_name
-            .to_ascii_lowercase()
-            .contains(&expected_name.to_ascii_lowercase())
+        actual_name.to_ascii_lowercase().contains(&expected_name.to_ascii_lowercase())
     }
 }
 
@@ -262,27 +252,15 @@ mod tests {
     fn parses_role_targets_with_optional_name_and_exact() {
         assert_eq!(
             parse_role_target("searchbox,name=Search watchlists").unwrap(),
-            RoleQuery {
-                role: "searchbox".to_owned(),
-                name: Some("Search watchlists".to_owned()),
-                exact: false,
-            }
+            RoleQuery { role: "searchbox".to_owned(), name: Some("Search watchlists".to_owned()), exact: false }
         );
         assert_eq!(
             parse_role_target("button,name=Save,exact").unwrap(),
-            RoleQuery {
-                role: "button".to_owned(),
-                name: Some("Save".to_owned()),
-                exact: true,
-            }
+            RoleQuery { role: "button".to_owned(), name: Some("Save".to_owned()), exact: true }
         );
         assert_eq!(
             parse_role_target("dialog").unwrap(),
-            RoleQuery {
-                role: "dialog".to_owned(),
-                name: None,
-                exact: false,
-            }
+            RoleQuery { role: "dialog".to_owned(), name: None, exact: false }
         );
     }
 
@@ -320,10 +298,7 @@ mod tests {
         .unwrap();
 
         let snapshot = format_aria_snapshot(&nodes, None);
-        assert_eq!(
-            snapshot,
-            "- heading \"My Lists\" [level=1]\n- button \"Create New List\""
-        );
+        assert_eq!(snapshot, "- heading \"My Lists\" [level=1]\n- button \"Create New List\"");
 
         let query = parse_role_target("button,name=Create New List").unwrap();
         assert_eq!(find_role_backend_nodes(&nodes, &query), vec![42]);

@@ -14,11 +14,7 @@ async fn lists() -> Watchlists {
 }
 
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
-    lists
-        .0
-        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
-        .await
-        .unwrap();
+    lists.0.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)).await.unwrap();
 }
 
 async fn initialize_mcp(app: &axum::Router) -> String {
@@ -48,13 +44,7 @@ async fn initialize_mcp(app: &axum::Router) -> String {
         )
         .await
         .unwrap();
-    let session = response
-        .headers()
-        .get("mcp-session-id")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
     let _ = app
         .clone()
         .oneshot(
@@ -112,9 +102,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     let lists = lists().await;
 
     let lineup_id = create_custom_lineup(&lists, "Evening").await.unwrap();
-    set_lineup_watchlists(&lists, LineupReference::Custom(lineup_id), &[41])
-        .await
-        .unwrap();
+    set_lineup_watchlists(&lists, LineupReference::Custom(lineup_id), &[41]).await.unwrap();
     execute(
         &lists,
         "UPDATE watchlists SET paused_at='2024-02-01 00:00:00', last_watched_at='2024-01-10 00:00:00', updated_at='2024-01-09 00:00:00' WHERE id=41",
@@ -125,36 +113,18 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     // Watchlist 41 custom ranks: 102 (rank 1, watched), 101 (rank 2, unwatched), 103 (rank 3, unwatched)
     let removed = lists.remove_item(41, 101).await.unwrap();
     assert_eq!(removed, RemovalResult { removed_count: 1 });
-    assert_eq!(
-        lists.remove_item(41, 101).await.unwrap(),
-        RemovalResult { removed_count: 0 }
-    );
-    assert_eq!(
-        lists.remove_item(42, 102).await.unwrap(),
-        RemovalResult { removed_count: 0 }
-    );
+    assert_eq!(lists.remove_item(41, 101).await.unwrap(), RemovalResult { removed_count: 0 });
+    assert_eq!(lists.remove_item(42, 102).await.unwrap(), RemovalResult { removed_count: 0 });
 
     let detail = lists.detail(41).await.unwrap().unwrap();
     let remaining_ids: Vec<i64> = detail.items.iter().map(|item| item.id).collect();
     assert_eq!(remaining_ids, vec![102, 103]);
-    assert_eq!(
-        detail.watchlist.watchlist.last_watched_at.as_deref(),
-        Some("2024-01-10 00:00:00")
-    );
-    assert_eq!(
-        detail.watchlist.watchlist.paused_at.as_deref(),
-        Some("2024-02-01 00:00:00")
-    );
-    assert_eq!(
-        detail.watchlist.watchlist.updated_at.as_deref(),
-        Some("2024-01-09 00:00:00")
-    );
+    assert_eq!(detail.watchlist.watchlist.last_watched_at.as_deref(), Some("2024-01-10 00:00:00"));
+    assert_eq!(detail.watchlist.watchlist.paused_at.as_deref(), Some("2024-02-01 00:00:00"));
+    assert_eq!(detail.watchlist.watchlist.updated_at.as_deref(), Some("2024-01-09 00:00:00"));
 
     // Removing the last unwatched item makes the list Completed while keeping lineup membership.
-    assert_eq!(
-        lists.remove_item(41, 103).await.unwrap(),
-        RemovalResult { removed_count: 1 }
-    );
+    assert_eq!(lists.remove_item(41, 103).await.unwrap(), RemovalResult { removed_count: 1 });
     let completed = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(completed.watchlist.stats.total_items, 1);
     assert_eq!(completed.watchlist.stats.watched_items, 1);
@@ -162,10 +132,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     assert_eq!(completed.watchlist.lifecycle(), WatchlistLifecycle::Completed);
 
     // Removing the final item makes the list Empty; custom lineup keeps it configured.
-    assert_eq!(
-        lists.remove_item(41, 102).await.unwrap(),
-        RemovalResult { removed_count: 1 }
-    );
+    assert_eq!(lists.remove_item(41, 102).await.unwrap(), RemovalResult { removed_count: 1 });
     let empty = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(empty.watchlist.stats.total_items, 0);
     assert_eq!(empty.watchlist.lifecycle(), WatchlistLifecycle::Empty);
@@ -173,14 +140,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     let Some(Lineup::Custom(lineup)) = read_lineup(&lists, LineupReference::Custom(lineup_id)).await.unwrap() else {
         panic!("expected custom lineup");
     };
-    assert_eq!(
-        lineup
-            .configured_watchlists
-            .iter()
-            .map(|summary| summary.watchlist.id)
-            .collect::<Vec<_>>(),
-        vec![41]
-    );
+    assert_eq!(lineup.configured_watchlists.iter().map(|summary| summary.watchlist.id).collect::<Vec<_>>(), vec![41]);
     assert!(lineup.eligible_watchlists.is_empty());
 }
 
@@ -205,51 +165,27 @@ async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_cus
 
     assert_eq!(
         lists.parent_removal_preview(41, "show-1").await.unwrap(),
-        Some(ParentRemovalPreview {
-            count: 2,
-            watched_count: 1,
-        })
+        Some(ParentRemovalPreview { count: 2, watched_count: 1 })
     );
     assert_eq!(
         lists.parent_removal_preview(42, "vol-77").await.unwrap(),
-        Some(ParentRemovalPreview {
-            count: 2,
-            watched_count: 1,
-        })
+        Some(ParentRemovalPreview { count: 2, watched_count: 1 })
     );
     assert_eq!(
         lists.parent_removal_preview(42, custom_parent).await.unwrap(),
-        Some(ParentRemovalPreview {
-            count: 2,
-            watched_count: 1,
-        })
+        Some(ParentRemovalPreview { count: 2, watched_count: 1 })
     );
 
-    assert_eq!(
-        lists.remove_parent(41, "show-1").await.unwrap(),
-        RemovalResult { removed_count: 2 }
-    );
-    assert_eq!(
-        lists.remove_parent(41, "show-1").await.unwrap(),
-        RemovalResult { removed_count: 0 }
-    );
+    assert_eq!(lists.remove_parent(41, "show-1").await.unwrap(), RemovalResult { removed_count: 2 });
+    assert_eq!(lists.remove_parent(41, "show-1").await.unwrap(), RemovalResult { removed_count: 0 });
     // Watchlist 42's show-1 item remains untouched.
     assert_eq!(
         lists.parent_removal_preview(42, "show-1").await.unwrap(),
-        Some(ParentRemovalPreview {
-            count: 1,
-            watched_count: 1,
-        })
+        Some(ParentRemovalPreview { count: 1, watched_count: 1 })
     );
 
-    assert_eq!(
-        lists.remove_parent(42, "vol-77").await.unwrap(),
-        RemovalResult { removed_count: 2 }
-    );
-    assert_eq!(
-        lists.remove_parent(42, custom_parent).await.unwrap(),
-        RemovalResult { removed_count: 2 }
-    );
+    assert_eq!(lists.remove_parent(42, "vol-77").await.unwrap(), RemovalResult { removed_count: 2 });
+    assert_eq!(lists.remove_parent(42, custom_parent).await.unwrap(), RemovalResult { removed_count: 2 });
 
     let detail_42 = lists.detail(42).await.unwrap().unwrap();
     assert_eq!(detail_42.items.len(), 1);

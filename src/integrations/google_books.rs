@@ -3,9 +3,6 @@ use crate::integrations::provider::{
 };
 use serde::Deserialize;
 
-pub use crate::integrations::provider::ProviderFailure as GoogleBooksFailure;
-pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
-
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const BOOK_ID_MESSAGE: &str = "Provider ID must be a Google Books volume id.";
 const PAGE_SIZE: u32 = 20;
@@ -39,6 +36,7 @@ pub trait GoogleBooksCatalog: Send + Sync {
 
 define_provider_client!(
     GoogleBooksClient,
+    GoogleBooksFailure,
     LiveTransport::query("key"),
     ApiKey::Environment("GOOGLE_BOOKS_API_KEY")
 );
@@ -66,10 +64,7 @@ impl<T: JsonTransport> GoogleBooksCatalog for GoogleBooksClient<T> {
     fn book<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Book, GoogleBooksFailure>> {
         Box::pin(async move {
             let id = validate_id(id).map_err(|_| GoogleBooksFailure::Unavailable)?;
-            Ok(self
-                .get_typed::<ItemBody>(&format!("https://www.googleapis.com/books/v1/volumes/{id}"))
-                .await?
-                .into())
+            Ok(self.get_typed::<ItemBody>(&format!("https://www.googleapis.com/books/v1/volumes/{id}")).await?.into())
         })
     }
 }
@@ -79,10 +74,7 @@ pub fn validate_id(value: &str) -> Result<&str, &'static str> {
     if value.is_empty() {
         return Err(PROVIDER_ID_REQUIRED);
     }
-    if value
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-    {
+    if value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-') {
         Ok(value)
     } else {
         Err(BOOK_ID_MESSAGE)
@@ -128,9 +120,7 @@ impl From<ItemBody> for Book {
             id: item.id,
             title: blank(info.title).unwrap_or_else(|| "Unknown Title".into()),
             poster: blank(info.image_links.and_then(|links| links.thumbnail)).map(|url| {
-                url.replacen("http:", "https:", 1)
-                    .replacen("&zoom=1", "&zoom=0", 1)
-                    .replacen("&edge=curl", "", 1)
+                url.replacen("http:", "https:", 1).replacen("&zoom=1", "&zoom=0", 1).replacen("&edge=curl", "", 1)
             }),
             year: year_of(release_date.as_deref()),
             release_date,

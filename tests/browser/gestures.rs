@@ -135,31 +135,12 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
         .await
         .unwrap();
     assert_eq!(sheet_states["atTop"]["open"].as_bool(), Some(true), "{sheet_states}");
-    assert_eq!(
-        sheet_states["atTop"]["overflows"].as_bool(),
-        Some(true),
-        "{sheet_states}"
-    );
+    assert_eq!(sheet_states["atTop"]["overflows"].as_bool(), Some(true), "{sheet_states}");
     assert_eq!(sheet_states["atTop"]["surface"].as_str(), Some("top"), "{sheet_states}");
-    assert_eq!(
-        sheet_states["atTop"]["handleTouchAction"].as_str(),
-        Some("none"),
-        "{sheet_states}"
-    );
-    assert!(
-        sheet_states["scrolled"]["scrollTop"].as_f64().unwrap_or(0.0) > 0.0,
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["scrolled"]["surface"].as_str(),
-        Some("scrolled"),
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["scrolled"]["dialogTouchAction"].as_str(),
-        Some("pan-y"),
-        "{sheet_states}"
-    );
+    assert_eq!(sheet_states["atTop"]["handleTouchAction"].as_str(), Some("none"), "{sheet_states}");
+    assert!(sheet_states["scrolled"]["scrollTop"].as_f64().unwrap_or(0.0) > 0.0, "{sheet_states}");
+    assert_eq!(sheet_states["scrolled"]["surface"].as_str(), Some("scrolled"), "{sheet_states}");
+    assert_eq!(sheet_states["scrolled"]["dialogTouchAction"].as_str(), Some("pan-y"), "{sheet_states}");
 
     // 2. Browse infinite scroll appends cards past the initial 50-item page.
     client.goto(&format!("{base}/watchlists")).await.unwrap();
@@ -175,10 +156,7 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
     assert_eq!(initial_cards, 50, "initial browse page should render 50 cards");
 
     client
-        .execute(
-            "document.getElementById('browse-more')?.scrollIntoView({ behavior: 'instant' });",
-            vec![],
-        )
+        .execute("document.getElementById('browse-more')?.scrollIntoView({ behavior: 'instant' });", vec![])
         .await
         .unwrap();
     wait_until(Duration::from_secs(10), "browse infinite scroll appended", || {

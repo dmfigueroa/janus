@@ -99,9 +99,7 @@ impl PinnedRelease {
     }
 
     fn cache_path(&self) -> PathBuf {
-        cache_root()
-            .join(format!("{}-{}-{}", self.binary_name, self.version, self.triple))
-            .join(self.binary_name)
+        cache_root().join(format!("{}-{}-{}", self.binary_name, self.version, self.triple)).join(self.binary_name)
     }
 }
 
@@ -149,29 +147,18 @@ pub async fn run_tool(tool: Tool, args: &[&str], working_directory: &Path) -> Re
 }
 
 fn matching_system_binary(tool: Tool) -> Option<PathBuf> {
-    let output = Command::new(tool.name())
-        .arg("--version")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+    let output =
+        Command::new(tool.name()).arg("--version").stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
     if !output.status.success() {
         return None;
     }
     let version_text = String::from_utf8_lossy(&output.stdout);
-    if version_text.contains(tool.version()) {
-        Some(PathBuf::from(tool.name()))
-    } else {
-        None
-    }
+    if version_text.contains(tool.version()) { Some(PathBuf::from(tool.name())) } else { None }
 }
 
 async fn download_and_extract(release: &PinnedRelease, destination: &Path) -> Result<()> {
     let url = release.archive_url();
-    eprintln!(
-        "Downloading pinned {} {} ({})...",
-        release.binary_name, release.version, release.triple
-    );
+    eprintln!("Downloading pinned {} {} ({})...", release.binary_name, release.version, release.triple);
     let bytes = reqwest::Client::new()
         .get(&url)
         .send()
@@ -207,9 +194,7 @@ fn extract_binary_from_tar_gz(archive_bytes: &[u8], binary_name: &str, triple: &
         let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
         if file_name == expected_entry || file_name == binary_name {
             let mut contents = Vec::new();
-            entry
-                .read_to_end(&mut contents)
-                .context("extracting binary from archive")?;
+            entry.read_to_end(&mut contents).context("extracting binary from archive")?;
             return Ok(contents);
         }
     }
@@ -217,9 +202,7 @@ fn extract_binary_from_tar_gz(archive_bytes: &[u8], binary_name: &str, triple: &
 }
 
 fn write_executable_atomically(destination: &Path, contents: &[u8]) -> Result<()> {
-    let parent = destination
-        .parent()
-        .context("tool cache path has no parent directory")?;
+    let parent = destination.parent().context("tool cache path has no parent directory")?;
     fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
     let temporary = parent.join(format!(".{}.tmp-{}", std::process::id(), Tool::Oxlint.version()));
     fs::write(&temporary, contents).with_context(|| format!("writing {}", temporary.display()))?;

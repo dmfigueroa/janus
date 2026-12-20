@@ -9,10 +9,7 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 async fn get(uri: &str) -> axum::response::Response {
-    janus_v2::router()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap()
+    janus_v2::router().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap()
 }
 
 #[tokio::test]
@@ -68,10 +65,7 @@ async fn manifest_revalidates_instead_of_reusing_cached_bytes() {
 async fn service_worker_keeps_to_the_v2_scope_and_revalidates() {
     let response = get(janus_v2::SERVICE_WORKER_PATH).await;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()[header::CONTENT_TYPE],
-        "text/javascript; charset=utf-8"
-    );
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
     assert_eq!(response.headers()["service-worker-allowed"], "/");
     let etag = response.headers()[header::ETAG].to_str().unwrap().to_string();
@@ -104,16 +98,9 @@ async fn service_worker_keeps_to_the_v2_scope_and_revalidates() {
 async fn service_worker_precaches_exactly_this_builds_static_assets() {
     let worker = body(get(janus_v2::SERVICE_WORKER_PATH).await).await;
     for asset in janus_v2::static_assets() {
-        assert!(
-            worker.contains(&format!("{:?}", asset.url)),
-            "worker must precache {}",
-            asset.path
-        );
+        assert!(worker.contains(&format!("{:?}", asset.url)), "worker must precache {}", asset.path);
     }
-    assert!(
-        !worker.contains("/watchlists"),
-        "pages must stay out of the service worker cache"
-    );
+    assert!(!worker.contains("/watchlists"), "pages must stay out of the service worker cache");
 }
 
 #[tokio::test]

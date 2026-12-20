@@ -125,19 +125,13 @@ async fn search_falls_back_for_missing_fields_and_rejects_provider_errors() {
             "results": []
         })),
     }]);
-    assert_eq!(
-        client.search("anything", 1).await.unwrap_err(),
-        ComicvineFailure::Unavailable
-    );
+    assert_eq!(client.search("anything", 1).await.unwrap_err(), ComicvineFailure::Unavailable);
 
     let (client, _) = fixture_client(vec![FixtureRoute {
         path_contains: "/api/search/".into(),
         body: FixtureBody::Json(json!({"error": "OK", "results": "nope"})),
     }]);
-    assert_eq!(
-        client.search("anything", 1).await.unwrap_err(),
-        ComicvineFailure::Unavailable
-    );
+    assert_eq!(client.search("anything", 1).await.unwrap_err(), ComicvineFailure::Unavailable);
 }
 
 #[tokio::test]
@@ -159,22 +153,10 @@ async fn volume_details_fall_back_to_unknown_title() {
 #[tokio::test]
 async fn issue_pages_are_concatenated_in_offset_order() {
     let (client, transport) = fixture_client(vec![
-        FixtureRoute {
-            path_contains: "offset=300".into(),
-            body: FixtureBody::Json(issue_page(300, 50, 350)),
-        },
-        FixtureRoute {
-            path_contains: "offset=200".into(),
-            body: FixtureBody::Json(issue_page(200, 100, 350)),
-        },
-        FixtureRoute {
-            path_contains: "offset=100".into(),
-            body: FixtureBody::Json(issue_page(100, 100, 350)),
-        },
-        FixtureRoute {
-            path_contains: "offset=0".into(),
-            body: FixtureBody::Json(issue_page(0, 100, 350)),
-        },
+        FixtureRoute { path_contains: "offset=300".into(), body: FixtureBody::Json(issue_page(300, 50, 350)) },
+        FixtureRoute { path_contains: "offset=200".into(), body: FixtureBody::Json(issue_page(200, 100, 350)) },
+        FixtureRoute { path_contains: "offset=100".into(), body: FixtureBody::Json(issue_page(100, 100, 350)) },
+        FixtureRoute { path_contains: "offset=0".into(), body: FixtureBody::Json(issue_page(0, 100, 350)) },
     ]);
     let issues = client.issues("4050").await.unwrap();
     assert_eq!(issues.len(), 350);
@@ -236,21 +218,9 @@ async fn missing_key_is_not_configured_without_a_call() {
 async fn adversarial_ids_are_rejected_before_a_call() {
     let (client, transport) = fixture_client(vec![]);
     for id in ["..", "0", "01", "123,name:bar", "has space"] {
-        assert_eq!(
-            client.issue(id).await.unwrap_err(),
-            ComicvineFailure::Unavailable,
-            "issue {id}"
-        );
-        assert_eq!(
-            client.volume(id).await.unwrap_err(),
-            ComicvineFailure::Unavailable,
-            "volume {id}"
-        );
-        assert_eq!(
-            client.issues(id).await.unwrap_err(),
-            ComicvineFailure::Unavailable,
-            "issues {id}"
-        );
+        assert_eq!(client.issue(id).await.unwrap_err(), ComicvineFailure::Unavailable, "issue {id}");
+        assert_eq!(client.volume(id).await.unwrap_err(), ComicvineFailure::Unavailable, "volume {id}");
+        assert_eq!(client.issues(id).await.unwrap_err(), ComicvineFailure::Unavailable, "issues {id}");
     }
     assert!(transport.calls().is_empty());
 }
@@ -259,15 +229,9 @@ async fn adversarial_ids_are_rejected_before_a_call() {
 fn boundary_messages_name_the_problem() {
     assert_eq!(validate_id(""), Err("Provider ID is required."));
     assert_eq!(validate_id("  "), Err("Provider ID is required."));
-    assert_eq!(
-        validate_id("12a"),
-        Err("Provider ID must be a positive decimal integer.")
-    );
+    assert_eq!(validate_id("12a"), Err("Provider ID must be a positive decimal integer."));
     assert_eq!(validate_id("0"), Err("Provider ID must be a positive decimal integer."));
-    assert_eq!(
-        validate_id("9007199254740992"),
-        Err("Provider ID must be a positive decimal integer.")
-    );
+    assert_eq!(validate_id("9007199254740992"), Err("Provider ID must be a positive decimal integer."));
     assert_eq!(validate_id("4050"), Ok("4050"));
     assert_eq!(validate_id(" 4050 "), Ok("4050"));
 }
@@ -284,28 +248,14 @@ impl Harness {
         let database = seeded_memory_db().await;
         let comics = FixtureTransport::new(comics);
         let providers = Providers::new(
-            Arc::new(TmdbClient::with_key(
-                TmdbTransport::new(vec![]),
-                Some("tmdb-key".into()),
-            )),
-            Arc::new(RawgClient::with_key(
-                GameTransport::new(vec![]),
-                Some("rawg-key".into()),
-            )),
-            Arc::new(GoogleBooksClient::with_key(
-                BookTransport::new(vec![]),
-                Some("books-key".into()),
-            )),
+            Arc::new(TmdbClient::with_key(TmdbTransport::new(vec![]), Some("tmdb-key".into()))),
+            Arc::new(RawgClient::with_key(GameTransport::new(vec![]), Some("rawg-key".into()))),
+            Arc::new(GoogleBooksClient::with_key(BookTransport::new(vec![]), Some("books-key".into()))),
             Arc::new(ComicvineClient::with_key(comics.clone(), key.map(str::to_owned))),
         );
         let app = janus_v2::database_router_with_providers(database.clone(), providers);
         let session = init_session(&app).await;
-        Self {
-            database,
-            app,
-            session,
-            comics,
-        }
+        Self { database, app, session, comics }
     }
 }
 
@@ -336,13 +286,7 @@ async fn init_session(app: &axum::Router) -> String {
         )
         .await
         .unwrap();
-    let session = response
-        .headers()
-        .get("mcp-session-id")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let notified = app
         .clone()
@@ -354,9 +298,7 @@ async fn init_session(app: &axum::Router) -> String {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
                 .unwrap(),
         )
         .await
@@ -399,14 +341,7 @@ async fn tool_call(app: &axum::Router, session: &str, name: &str, arguments: Val
 async fn web(app: &axum::Router, uri: &str) -> (StatusCode, String) {
     let response = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .method("GET")
-                .uri(uri)
-                .header("hx-request", "true")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().method("GET").uri(uri).header("hx-request", "true").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -507,10 +442,7 @@ fn issue_response(id: u64, title: &str, volume_name: Option<&str>) -> Value {
 #[tokio::test]
 async fn mcp_search_comic_reports_provider_fields_and_pages() {
     let harness = Harness::new(
-        vec![FixtureRoute {
-            path_contains: "/api/search/".into(),
-            body: FixtureBody::Json(search_response()),
-        }],
+        vec![FixtureRoute { path_contains: "/api/search/".into(), body: FixtureBody::Json(search_response()) }],
         Some("comic-key"),
     )
     .await;
@@ -540,10 +472,7 @@ async fn mcp_search_comic_reports_provider_fields_and_pages() {
 #[tokio::test]
 async fn web_search_renders_the_comic_hit() {
     let harness = Harness::new(
-        vec![FixtureRoute {
-            path_contains: "/api/search/".into(),
-            body: FixtureBody::Json(search_response()),
-        }],
+        vec![FixtureRoute { path_contains: "/api/search/".into(), body: FixtureBody::Json(search_response()) }],
         Some("comic-key"),
     )
     .await;
@@ -559,23 +488,14 @@ async fn web_search_renders_the_comic_hit() {
 async fn web_add_comic_volume_expands_issues() {
     let harness = Harness::new(
         vec![
-            FixtureRoute {
-                path_contains: "/api/volume/".into(),
-                body: FixtureBody::Json(volume_response()),
-            },
-            FixtureRoute {
-                path_contains: "/api/issues/".into(),
-                body: FixtureBody::Json(issues_response()),
-            },
+            FixtureRoute { path_contains: "/api/volume/".into(), body: FixtureBody::Json(volume_response()) },
+            FixtureRoute { path_contains: "/api/issues/".into(), body: FixtureBody::Json(issues_response()) },
         ],
         Some("comic-key"),
     )
     .await;
-    let (status, _) = web_add(
-        &harness.app,
-        "watchlistId=42&provider=comicvine&providerId=4050&mediaType=comic&title=Saga",
-    )
-    .await;
+    let (status, _) =
+        web_add(&harness.app, "watchlistId=42&provider=comicvine&providerId=4050&mediaType=comic&title=Saga").await;
     assert_eq!(status, StatusCode::OK);
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 2);
@@ -602,14 +522,8 @@ async fn mcp_search_comic_without_a_key_is_provider_unavailable() {
 async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
     let harness = Harness::new(
         vec![
-            FixtureRoute {
-                path_contains: "/api/volume/".into(),
-                body: FixtureBody::Json(volume_response()),
-            },
-            FixtureRoute {
-                path_contains: "/api/issues/".into(),
-                body: FixtureBody::Json(issues_response()),
-            },
+            FixtureRoute { path_contains: "/api/volume/".into(), body: FixtureBody::Json(volume_response()) },
+            FixtureRoute { path_contains: "/api/issues/".into(), body: FixtureBody::Json(issues_response()) },
         ],
         Some("comic-key"),
     )
@@ -617,13 +531,7 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
     let addition = json!({"additions": [
         {"watchlistId": 42, "provider": "comicvine", "providerId": "4050", "mediaType": "comic"}
     ]});
-    let added = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        addition.clone(),
-    )
-    .await;
+    let added = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", addition.clone()).await;
     assert_eq!(added["results"][0]["code"], "added");
     assert_eq!(added["results"][0]["affectedCount"], 2);
     assert_eq!(added["results"][0]["message"], "Added 2 issues to watchlist");
@@ -641,10 +549,7 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
         first.try_get::<Option<String>>("", "poster_path").unwrap(),
         Some("https://cdn.example/issue-1.jpg".to_owned())
     );
-    assert_eq!(
-        first.try_get::<Option<String>>("", "release_date").unwrap(),
-        Some("2012-03-14".to_owned())
-    );
+    assert_eq!(first.try_get::<Option<String>>("", "release_date").unwrap(), Some("2012-03-14".to_owned()));
     assert_eq!(first.try_get::<f64>("", "vote_average").unwrap(), 0.0);
     assert_eq!(first.try_get::<i64>("", "runtime").unwrap(), 0);
 
@@ -658,14 +563,8 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
 async fn mcp_volume_with_no_issues_reports_no_issues() {
     let harness = Harness::new(
         vec![
-            FixtureRoute {
-                path_contains: "/api/volume/".into(),
-                body: FixtureBody::Json(volume_response()),
-            },
-            FixtureRoute {
-                path_contains: "/api/issues/".into(),
-                body: FixtureBody::Json(empty_issues_response()),
-            },
+            FixtureRoute { path_contains: "/api/volume/".into(), body: FixtureBody::Json(volume_response()) },
+            FixtureRoute { path_contains: "/api/issues/".into(), body: FixtureBody::Json(empty_issues_response()) },
         ],
         Some("comic-key"),
     )
@@ -698,23 +597,14 @@ async fn mcp_single_issue_stores_the_canonical_parent_then_duplicates() {
     let addition = json!({"additions": [
         {"watchlistId": 42, "provider": "comicvine", "providerId": "9001", "mediaType": "comic_issue"}
     ]});
-    let added = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        addition.clone(),
-    )
-    .await;
+    let added = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", addition.clone()).await;
     assert_eq!(added["results"][0]["code"], "added");
     assert_eq!(added["results"][0]["affectedCount"], 1);
     assert_eq!(added["results"][0]["message"], "Added 1 issue to watchlist");
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Volume"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_title").unwrap(), "Canonical Volume");
 
     let duplicate = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", addition).await;
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
@@ -750,10 +640,7 @@ async fn mcp_parented_comic_adds_one_issue_and_ignores_volume_expansion() {
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Volume"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_title").unwrap(), "Canonical Volume");
 }
 
 #[tokio::test]
@@ -767,10 +654,7 @@ async fn mcp_comic_with_a_title_only_parent_is_a_volume() {
                     "results": {"name": "Volume From Title"}
                 })),
             },
-            FixtureRoute {
-                path_contains: "/api/issues/".into(),
-                body: FixtureBody::Json(issues_response()),
-            },
+            FixtureRoute { path_contains: "/api/issues/".into(), body: FixtureBody::Json(issues_response()) },
         ],
         Some("comic-key"),
     )
@@ -791,10 +675,7 @@ async fn mcp_comic_with_a_title_only_parent_is_a_volume() {
     assert_eq!(result["results"][0]["code"], "added");
     assert_eq!(result["results"][0]["affectedCount"], 2);
     let stored = rows(&harness.database, 42).await;
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_title").unwrap(),
-        "Volume From Title"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_title").unwrap(), "Volume From Title");
 }
 
 #[tokio::test]
@@ -852,33 +733,18 @@ async fn mcp_custom_order_selected_issues_add_then_duplicate() {
     assert_eq!(result["results"][2]["success"], true);
 
     let stored = comic_rows(&harness.database, 41).await;
-    let titles: Vec<String> = stored
-        .iter()
-        .map(|row| row.try_get::<String>("", "title").unwrap())
-        .collect();
+    let titles: Vec<String> = stored.iter().map(|row| row.try_get::<String>("", "title").unwrap()).collect();
     assert_eq!(titles, ["First Selected Issue", "Second Selected Issue"]);
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_title").unwrap(),
-        "Agent supplied context"
-    );
-    assert_eq!(
-        stored[1].try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Volume"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_title").unwrap(), "Agent supplied context");
+    assert_eq!(stored[1].try_get::<String>("", "parent_title").unwrap(), "Canonical Volume");
 }
 
 #[tokio::test]
 async fn mcp_custom_order_volume_expansion_anchors_and_isolates_entries() {
     let harness = Harness::new(
         vec![
-            FixtureRoute {
-                path_contains: "/api/volume/".into(),
-                body: FixtureBody::Json(volume_response()),
-            },
-            FixtureRoute {
-                path_contains: "/api/issues/".into(),
-                body: FixtureBody::Json(issues_response()),
-            },
+            FixtureRoute { path_contains: "/api/volume/".into(), body: FixtureBody::Json(volume_response()) },
+            FixtureRoute { path_contains: "/api/issues/".into(), body: FixtureBody::Json(issues_response()) },
         ],
         Some("comic-key"),
     )

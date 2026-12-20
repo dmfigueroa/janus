@@ -61,14 +61,10 @@ impl WatchlistForm {
         }
     }
     pub fn name_invalid(&self) -> bool {
-        matches!(
-            self.failure,
-            Some(DialogFailure::Validation(NAME_REQUIRED | NAME_TOO_LONG))
-        )
+        matches!(self.failure, Some(DialogFailure::Validation(NAME_REQUIRED | NAME_TOO_LONG)))
     }
     pub fn error_message(&self) -> Option<&'static str> {
-        self.failure
-            .map(|f| f.message(self.mode == WatchlistDialogMode::Create))
+        self.failure.map(|f| f.message(self.mode == WatchlistDialogMode::Create))
     }
     pub fn release_selected(&self) -> bool {
         self.item_order_mode == "release"
@@ -123,10 +119,7 @@ pub struct DialogRejection {
 }
 impl DialogRejection {
     pub fn missing(watchlist_id: i64) -> Self {
-        Self {
-            failure: DialogFailure::NotFound,
-            form: Box::new(WatchlistForm::missing(watchlist_id)),
-        }
+        Self { failure: DialogFailure::NotFound, form: Box::new(WatchlistForm::missing(watchlist_id)) }
     }
 }
 
@@ -186,10 +179,7 @@ pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure:
     form.description = input.description.value().cloned().unwrap_or(form.description);
     form.item_order_mode = input.item_order_mode.value().cloned().unwrap_or(form.item_order_mode);
     form.failure = Some(failure);
-    DialogRejection {
-        failure,
-        form: Box::new(form),
-    }
+    DialogRejection { failure, form: Box::new(form) }
 }
 
 fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
@@ -205,7 +195,5 @@ fn validate_len(value: &str, is_name: bool) -> Result<String, DialogFailure> {
 }
 
 fn parse_mode(value: Option<&str>) -> Result<Option<ItemOrderMode>, DialogFailure> {
-    value
-        .map(|m| ItemOrderMode::parse(m).ok_or(DialogFailure::Validation("Invalid order mode.")))
-        .transpose()
+    value.map(|m| ItemOrderMode::parse(m).ok_or(DialogFailure::Validation("Invalid order mode."))).transpose()
 }

@@ -12,10 +12,7 @@ use tower::ServiceExt;
 
 async fn explain_plan(database: &sea_orm::DatabaseConnection, sql: &str) -> Vec<String> {
     database
-        .query_all_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            format!("EXPLAIN QUERY PLAN {sql}"),
-        ))
+        .query_all_raw(Statement::from_string(DbBackend::Sqlite, format!("EXPLAIN QUERY PLAN {sql}")))
         .await
         .expect("explain query plan")
         .into_iter()
@@ -38,11 +35,7 @@ async fn seed_large_dataset(database: &sea_orm::DatabaseConnection) -> (i64, i64
         let mut values = Vec::with_capacity(item_count as usize);
         for item_offset in 1..=item_count {
             let watched = i64::from(item_offset <= 30);
-            let custom_rank = if mode == "custom" {
-                item_offset.to_string()
-            } else {
-                "NULL".to_owned()
-            };
+            let custom_rank = if mode == "custom" { item_offset.to_string() } else { "NULL".to_owned() };
             let year = 2000 + (item_offset % 25);
             let month = 1 + (item_offset % 12);
             let day = 1 + (item_offset % 28);
@@ -114,9 +107,7 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
     )
     .await;
     assert!(
-        next_release_plan
-            .iter()
-            .any(|line| line.contains("COVERING INDEX idx_watchlist_items_watched_release")),
+        next_release_plan.iter().any(|line| line.contains("COVERING INDEX idx_watchlist_items_watched_release")),
         "next_unwatched_media_type(release) should use covering index: {next_release_plan:?}"
     );
 
@@ -128,9 +119,7 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
     )
     .await;
     assert!(
-        next_custom_plan
-            .iter()
-            .any(|line| line.contains("COVERING INDEX idx_watchlist_items_watched_custom")),
+        next_custom_plan.iter().any(|line| line.contains("COVERING INDEX idx_watchlist_items_watched_custom")),
         "next_unwatched_media_type(custom) should use covering index: {next_custom_plan:?}"
     );
 
@@ -140,9 +129,7 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
     )
     .await;
     assert!(
-        parent_plan
-            .iter()
-            .any(|line| line.contains("COVERING INDEX idx_watchlist_items_parent")),
+        parent_plan.iter().any(|line| line.contains("COVERING INDEX idx_watchlist_items_parent")),
         "parent lookup should use covering index: {parent_plan:?}"
     );
 }
@@ -160,40 +147,19 @@ async fn endpoints_and_writes_stay_fast_on_large_dataset() {
         ("GET /rotations", "/rotations".to_owned()),
         ("GET /rotations/new", "/rotations/new".to_owned()),
         ("GET /rotations/custom/{id}", format!("/rotations/custom/{lineup_id}")),
-        (
-            "GET /rotations/custom/{id}/edit",
-            format!("/rotations/custom/{lineup_id}/edit"),
-        ),
-        (
-            "GET /rotations/custom/{id}/delete",
-            format!("/rotations/custom/{lineup_id}/delete"),
-        ),
-        (
-            "GET /watchlists/merge",
-            format!("/watchlists/merge?ids={release_list_id}&ids={custom_list_id}"),
-        ),
-        (
-            "GET /search/detail",
-            "/search/detail?provider=tmdb&providerId=1&mediaType=movie&title=Matrix".to_owned(),
-        ),
-        (
-            "GET /watchlists/{id}/menu",
-            format!("/watchlists/{release_list_id}/menu?surface=browse"),
-        ),
+        ("GET /rotations/custom/{id}/edit", format!("/rotations/custom/{lineup_id}/edit")),
+        ("GET /rotations/custom/{id}/delete", format!("/rotations/custom/{lineup_id}/delete")),
+        ("GET /watchlists/merge", format!("/watchlists/merge?ids={release_list_id}&ids={custom_list_id}")),
+        ("GET /search/detail", "/search/detail?provider=tmdb&providerId=1&mediaType=movie&title=Matrix".to_owned()),
+        ("GET /watchlists/{id}/menu", format!("/watchlists/{release_list_id}/menu?surface=browse")),
         ("GET /watchlists/{id}", format!("/watchlists/{release_list_id}")),
-        (
-            "GET /watchlists/{id}/watched-run",
-            format!("/watchlists/{release_list_id}/watched-run?start=1"),
-        ),
+        ("GET /watchlists/{id}/watched-run", format!("/watchlists/{release_list_id}/watched-run?start=1")),
     ];
 
     for (label, uri) in routes {
         let started = Instant::now();
-        let response = app
-            .clone()
-            .oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
-            .await
-            .expect("request");
+        let response =
+            app.clone().oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap()).await.expect("request");
         let status = response.status();
         let _ = body(response).await;
         let elapsed = started.elapsed();
@@ -273,10 +239,7 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
 
     let database = empty_memory_db().await;
     let lists = Watchlists(database.clone());
-    database
-        .execute_unprepared("INSERT INTO watchlists (id, name) VALUES (1, 'Shows')")
-        .await
-        .expect("watchlist");
+    database.execute_unprepared("INSERT INTO watchlists (id, name) VALUES (1, 'Shows')").await.expect("watchlist");
 
     let transport = FixtureTransport::new(vec![
         FixtureRoute {
@@ -351,9 +314,5 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
     )
     .await;
     assert_eq!(dup.code(), "duplicate");
-    assert_eq!(
-        transport.calls().len(),
-        2,
-        "duplicate episode add must make 0 additional TMDB HTTP calls"
-    );
+    assert_eq!(transport.calls().len(), 2, "duplicate episode add must make 0 additional TMDB HTTP calls");
 }

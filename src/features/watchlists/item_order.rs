@@ -16,14 +16,9 @@ const RANK_UPDATE_CHUNK_SIZE: usize = 400;
 impl ItemOrderMode {
     pub(crate) fn order_exprs(self) -> Vec<SimpleExpr> {
         use watchlist_items::Column;
-        let missing = Expr::case(
-            Expr::col(Column::ReleaseDate)
-                .is_null()
-                .or(Expr::col(Column::ReleaseDate).eq("")),
-            1,
-        )
-        .finally(0)
-        .into();
+        let missing = Expr::case(Expr::col(Column::ReleaseDate).is_null().or(Expr::col(Column::ReleaseDate).eq("")), 1)
+            .finally(0)
+            .into();
         match self {
             Self::Release => vec![missing, Expr::col(Column::ReleaseDate), Expr::col(Column::Id)],
             Self::Custom => vec![
@@ -82,9 +77,7 @@ impl From<&WatchlistSummary> for WatchlistRank {
 
 impl WatchlistRank {
     pub(crate) async fn load_all<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
-        let select = watchlists::Entity::find()
-            .expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE)
-            .into_query();
+        let select = watchlists::Entity::find().expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE).into_query();
         database
             .query_all(&select)
             .await?
@@ -125,10 +118,7 @@ pub(crate) fn next_unwatched_media_type() -> SimpleExpr {
 }
 
 pub(crate) fn is_dense(ranks: impl IntoIterator<Item = Option<i64>>) -> bool {
-    ranks
-        .into_iter()
-        .enumerate()
-        .all(|(i, rank)| rank == Some(i as i64 + 1))
+    ranks.into_iter().enumerate().all(|(i, rank)| rank == Some(i as i64 + 1))
 }
 
 pub(crate) async fn shift<C: ConnectionTrait>(
@@ -176,9 +166,8 @@ pub(crate) async fn assign_chunked<C: ConnectionTrait>(
 ) -> Result<(), DbErr> {
     use watchlist_items::Column;
     for chunk in updates.chunks(RANK_UPDATE_CHUNK_SIZE) {
-        let rank_case = chunk.iter().fold(CaseStatement::new(), |case, &(id, rank)| {
-            case.case(Expr::col(Column::Id).eq(id), rank)
-        });
+        let rank_case =
+            chunk.iter().fold(CaseStatement::new(), |case, &(id, rank)| case.case(Expr::col(Column::Id).eq(id), rank));
         watchlist_items::Entity::update_many()
             .col_expr(Column::CustomRank, rank_case.into())
             .filter(Column::WatchlistId.eq(watchlist_id))
@@ -197,15 +186,10 @@ mod tests {
 
     #[test]
     fn custom_order_keeps_null_ranks_last_and_falls_back_to_release_date_and_id() {
-        let sql = ItemOrderMode::Custom
-            .apply_order(watchlist_items::Entity::find())
-            .build(DbBackend::Sqlite)
-            .to_string();
+        let sql =
+            ItemOrderMode::Custom.apply_order(watchlist_items::Entity::find()).build(DbBackend::Sqlite).to_string();
         let (_, order) = sql.split_once("ORDER BY ").expect("ORDER BY clause");
-        assert!(
-            order.starts_with(r#""custom_rank" IS NULL ASC, "custom_rank" ASC"#),
-            "{order}"
-        );
+        assert!(order.starts_with(r#""custom_rank" IS NULL ASC, "custom_rank" ASC"#), "{order}");
         assert!(order.ends_with(r#""release_date" ASC, "id" ASC"#), "{order}");
     }
 

@@ -2,7 +2,6 @@ use super::{
     McpCallError,
     common::*,
     paged::{summary_json, summary_schema},
-    parse::{non_empty_array, positive_integer},
 };
 use crate::features::lineups::*;
 use crate::features::watchlists::{Watchlists, discovery::media_type_strings};
@@ -53,15 +52,10 @@ fn build_contracts() -> Vec<Contract> {
     custom["configuredCount"] = n();
     let lineup = json!({"anyOf": [req_obj(system), req_obj(custom)]});
     let list_out = output(json!({"lineups": arr(lineup.clone())}), Some(json!(["lineups"])));
-    let get_out = output(
-        json!({"success": b(), "lineup": lineup, "code": s(), "message": s()}),
-        Some(json!(["success"])),
-    );
+    let get_out =
+        output(json!({"success": b(), "lineup": lineup, "code": s(), "message": s()}), Some(json!(["success"])));
     let batch_o = batch_out(&[("id", n()), ("field", s())]);
-    let cmd_out = output(
-        json!({"success": b(), "code": s(), "message": s(), "field": s()}),
-        Some(json!(["success"])),
-    );
+    let cmd_out = output(json!({"success": b(), "code": s(), "message": s(), "field": s()}), Some(json!(["success"])));
     let r = |keys: &[&str]| Some(json!(keys));
     [
         ("list_lineups", "List lineups", "List all lineups in configured order.", obj(json!({}), None), list_out, ann(true, false, None), &[][..], Op::List),
@@ -104,9 +98,7 @@ pub(super) async fn call(
         Op::Create => {
             run_batch("create_lineups", &arguments, |i, e| async move {
                 match e.get("name").and_then(Value::as_str) {
-                    Some(name) => create_custom_lineup(lists, name)
-                        .await
-                        .map(|id| batch_created_entry(i, id)),
+                    Some(name) => create_custom_lineup(lists, name).await.map(|id| batch_created_entry(i, id)),
                     None => Ok(batch_invalid_entry(i)),
                 }
             })
@@ -115,18 +107,14 @@ pub(super) async fn call(
         Op::Update => {
             run_batch("update_lineups", &arguments, |i, e| async move {
                 let parsed = e.as_object().and_then(|map| {
-                    let name = map
-                        .get("name")
-                        .map(|v| v.as_str().map(str::to_owned).ok_or(()))
-                        .transpose()
-                        .ok()?;
+                    let name = map.get("name").map(|v| v.as_str().map(str::to_owned).ok_or(())).transpose().ok()?;
                     let enabled = map.get("enabled").map(|v| v.as_bool().ok_or(())).transpose().ok()?;
                     Some((parse_ref_value(map.get("reference")?)?, LineupChanges { name, enabled }))
                 });
                 match parsed {
-                    Some((r, changes)) => update_lineup(lists, r, changes)
-                        .await
-                        .map(|()| batch_success_entry(i, "updated")),
+                    Some((r, changes)) => {
+                        update_lineup(lists, r, changes).await.map(|()| batch_success_entry(i, "updated"))
+                    }
                     None => Ok(batch_invalid_entry(i)),
                 }
             })
@@ -135,9 +123,7 @@ pub(super) async fn call(
         Op::Delete => {
             run_batch("delete_lineups", &arguments, |i, e| async move {
                 match parse_ref_value(e) {
-                    Some(r) => delete_lineup(lists, r)
-                        .await
-                        .map(|()| batch_success_entry(i, "deleted")),
+                    Some(r) => delete_lineup(lists, r).await.map(|()| batch_success_entry(i, "deleted")),
                     None => Ok(batch_invalid_entry(i)),
                 }
             })
@@ -151,18 +137,11 @@ pub(super) async fn call(
                 positive_integer,
                 "set_lineup_watchlists: watchlistIds must be positive integers.",
             )?;
-            Ok(run_cmd(
-                "set_lineup_watchlists",
-                set_lineup_watchlists(lists, reference, &ids).await,
-            ))
+            Ok(run_cmd("set_lineup_watchlists", set_lineup_watchlists(lists, reference, &ids).await))
         }
         Op::Reorder => {
-            let refs = parse_list(
-                &arguments,
-                "lineups",
-                parse_ref_value,
-                "reorder_lineups: invalid lineup references.",
-            )?;
+            let refs =
+                parse_list(&arguments, "lineups", parse_ref_value, "reorder_lineups: invalid lineup references.")?;
             Ok(run_cmd("reorder_lineups", reorder_lineups(lists, &refs).await))
         }
     }

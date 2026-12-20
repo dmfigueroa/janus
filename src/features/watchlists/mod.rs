@@ -57,12 +57,12 @@ impl<T> FieldPatch<T> {
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for FieldPatch<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Option::<T>::deserialize(deserializer).map(|v| v.map_or(Self::Clear, Self::Replace))
+        Option::<T>::deserialize(deserializer).map(|value| value.map_or(Self::Clear, Self::Replace))
     }
 }
 
 pub use crate::database::entities::media_type::MediaType;
-pub(crate) use cooldown::CooldownCutoff;
+pub(crate) use browse::WatchlistSurface;
 pub(crate) use format::poster_url;
 pub use item_metadata::{
     EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle, PosterPath, ReleaseDate,
@@ -70,48 +70,41 @@ pub use item_metadata::{
 };
 pub use item_order::ItemOrderMode;
 pub(crate) use item_order::{NEXT_MEDIA_TYPE, WatchlistRank, select_rotating_watchlists};
+pub(crate) use lifecycle::CooldownCutoff;
 pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome, UndoOutcome,
 };
-pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
+pub(crate) use summary::{CountedWatchlist, summaries_by_ids};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats, compare_recency, progress,
     stats_from_items,
 };
-pub(crate) use summary_queries::{CountedWatchlist, summaries_by_ids};
-pub(crate) use surface::WatchlistSurface;
 pub use timeline::{TimelineFilters, TimelineMode, TimelineView};
 pub(crate) use watched_patch::{PatchEdit, SurgicalWatchedSnapshot, WatchedPatchSnapshot, WatchedRunItems};
-pub use write::{DeleteOutcome, SetWatched, SetWatchedOutcome};
+pub use write::{DeleteOutcome, ParentRemovalPreview, RemovalLabels, RemovalResult, SetWatched, SetWatchedOutcome};
 
 pub mod addition;
 pub mod browse;
-mod cooldown;
 pub mod dialog;
 pub mod discovery;
 pub(crate) mod format;
 pub mod item_dialog;
 mod item_metadata;
 mod item_order;
+pub(crate) mod item_web;
 mod lifecycle;
 pub mod lifecycle_http;
 pub mod mcp;
 pub mod merge;
 pub mod merge_web;
-pub(crate) mod move_web;
 pub mod movement;
-mod remove;
-pub mod remove_web;
 pub mod reorder;
 mod snapshot;
 pub(crate) mod storage;
 mod summary;
-mod summary_queries;
-mod surface;
 mod timeline;
-mod timeline_load;
 mod watched_patch;
 pub mod web;
 mod write;
@@ -131,7 +124,6 @@ pub(crate) fn test_record(id: i64, name: impl Into<String>) -> WatchlistRecord {
         paused_at: None,
     }
 }
-
 #[cfg(test)]
 pub(crate) fn test_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
     WatchlistItem {

@@ -3,9 +3,6 @@ use crate::integrations::provider::{
 };
 use serde::Deserialize;
 
-pub use crate::integrations::provider::ProviderFailure as TmdbFailure;
-pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
-
 crate::http::str_enum!(pub enum TmdbKind { Movie => "movie", Tv => "tv" });
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +65,7 @@ pub trait TmdbCatalog: Send + Sync {
     fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>>;
 }
 
-define_provider_client!(TmdbClient, LiveTransport::bearer(), ApiKey::Environment("TMDB_API_KEY"));
+define_provider_client!(TmdbClient, TmdbFailure, LiveTransport::bearer(), ApiKey::Environment("TMDB_API_KEY"));
 
 impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
     fn search<'a>(
@@ -122,9 +119,8 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
 
     fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
         Box::pin(async move {
-            let body: SeasonBody = self
-                .get_typed(&format!("https://api.themoviedb.org/3/tv/{id}/season/{season_number}"))
-                .await?;
+            let body: SeasonBody =
+                self.get_typed(&format!("https://api.themoviedb.org/3/tv/{id}/season/{season_number}")).await?;
             Ok(body
                 .episodes
                 .into_iter()

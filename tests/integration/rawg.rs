@@ -119,14 +119,8 @@ async fn adversarial_ids_are_rejected_before_a_call() {
 fn boundary_messages_name_the_problem() {
     use janus_v2::integrations::rawg::validate_id;
     assert_eq!(validate_id("  "), Err("Provider ID is required."));
-    assert_eq!(
-        validate_id("abc"),
-        Err("Provider ID must be a positive decimal integer.")
-    );
-    assert_eq!(
-        validate_id("99999999999999999999"),
-        Err("Provider ID must be a safe integer.")
-    );
+    assert_eq!(validate_id("abc"), Err("Provider ID must be a positive decimal integer."));
+    assert_eq!(validate_id("99999999999999999999"), Err("Provider ID must be a safe integer."));
     assert_eq!(validate_id("3498"), Ok("3498"));
     assert_eq!(validate_id(" 3498 "), Ok("3498"));
 }

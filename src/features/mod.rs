@@ -24,28 +24,15 @@ pub struct PrimaryNav {
 }
 
 impl PrimaryNav {
-    const NONE: Self = Self {
-        watch: "false",
-        lists: "false",
-        search: "false",
-    };
+    const NONE: Self = Self { watch: "false", lists: "false", search: "false" };
     pub fn watch() -> Self {
-        Self {
-            watch: "page",
-            ..Self::NONE
-        }
+        Self { watch: "page", ..Self::NONE }
     }
     pub fn lists() -> Self {
-        Self {
-            lists: "page",
-            ..Self::NONE
-        }
+        Self { lists: "page", ..Self::NONE }
     }
     pub fn search() -> Self {
-        Self {
-            search: "page",
-            ..Self::NONE
-        }
+        Self { search: "page", ..Self::NONE }
     }
     pub fn none() -> Self {
         Self::NONE

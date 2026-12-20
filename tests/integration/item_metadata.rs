@@ -13,11 +13,7 @@ fn item_title_trims_surrounding_whitespace() {
 #[test]
 fn item_title_rejects_blank_values() {
     for blank in ["   ", ""] {
-        assert_eq!(
-            ItemTitle::parse(blank).unwrap_err(),
-            ItemMetadataError::TitleRequired,
-            "{blank:?}"
-        );
+        assert_eq!(ItemTitle::parse(blank).unwrap_err(), ItemMetadataError::TitleRequired, "{blank:?}");
     }
 }
 
@@ -25,58 +21,34 @@ fn item_title_rejects_blank_values() {
 fn parent_title_trims_and_validates_bounds() {
     assert_eq!(ParentTitle::parse("  Severance  ").unwrap().into_inner(), "Severance");
     for blank in ["", "   "] {
-        assert_eq!(
-            ParentTitle::parse(blank).unwrap_err(),
-            ItemMetadataError::ParentTitleBlank,
-            "{blank:?}"
-        );
+        assert_eq!(ParentTitle::parse(blank).unwrap_err(), ItemMetadataError::ParentTitleBlank, "{blank:?}");
     }
     let too_long = "a".repeat(251);
-    assert_eq!(
-        ParentTitle::parse(&too_long).unwrap_err(),
-        ItemMetadataError::ParentTitleTooLong
-    );
+    assert_eq!(ParentTitle::parse(&too_long).unwrap_err(), ItemMetadataError::ParentTitleTooLong);
 }
 
 #[test]
 fn item_authors_parse_list_trims_and_enforces_limits() {
     let authors = ItemAuthors::parse_list(vec!["  Frank Herbert ".into(), "Neil Gaiman".into()]).unwrap();
     assert_eq!(authors.as_slice(), &["Frank Herbert", "Neil Gaiman"]);
-    assert_eq!(
-        ItemAuthors::parse_list(vec![]).unwrap_err(),
-        ItemMetadataError::AuthorsEmpty
-    );
+    assert_eq!(ItemAuthors::parse_list(vec![]).unwrap_err(), ItemMetadataError::AuthorsEmpty);
     assert_eq!(
         ItemAuthors::parse_list(vec!["Valid".into(), "   ".into()]).unwrap_err(),
         ItemMetadataError::AuthorBlank
     );
-    assert_eq!(
-        ItemAuthors::parse_list(vec!["Asimov\nIsaac".into()]).unwrap_err(),
-        ItemMetadataError::AuthorLineBreak
-    );
-    assert_eq!(
-        ItemAuthors::parse_list(vec!["Author".into(); 51]).unwrap_err(),
-        ItemMetadataError::TooManyAuthors
-    );
-    assert_eq!(
-        ItemAuthors::parse_list(vec!["x".repeat(121)]).unwrap_err(),
-        ItemMetadataError::AuthorTooLong
-    );
+    assert_eq!(ItemAuthors::parse_list(vec!["Asimov\nIsaac".into()]).unwrap_err(), ItemMetadataError::AuthorLineBreak);
+    assert_eq!(ItemAuthors::parse_list(vec!["Author".into(); 51]).unwrap_err(), ItemMetadataError::TooManyAuthors);
+    assert_eq!(ItemAuthors::parse_list(vec!["x".repeat(121)]).unwrap_err(), ItemMetadataError::AuthorTooLong);
 }
 
 #[test]
 fn item_authors_parse_lines_preserves_commas_and_drops_blank_lines() {
     assert_eq!(ItemAuthors::parse_lines("").unwrap(), None);
     assert_eq!(ItemAuthors::parse_lines(" \n\r\n  ").unwrap(), None);
-    let parsed = ItemAuthors::parse_lines(" Asimov, Isaac \r\n\n Martin Luther King, Jr. \n")
-        .unwrap()
-        .unwrap();
+    let parsed = ItemAuthors::parse_lines(" Asimov, Isaac \r\n\n Martin Luther King, Jr. \n").unwrap().unwrap();
     assert_eq!(parsed.as_slice(), &["Asimov, Isaac", "Martin Luther King, Jr."]);
     let too_long = "x".repeat(121);
-    assert_eq!(
-        ItemAuthors::parse_lines(&too_long).unwrap_err(),
-        ItemMetadataError::AuthorTooLong
-    );
+    assert_eq!(ItemAuthors::parse_lines(&too_long).unwrap_err(), ItemMetadataError::AuthorTooLong);
 }
 
 #[test]
@@ -86,17 +58,10 @@ fn season_number_validates_range_and_strings() {
     }
     assert_eq!(SeasonNumber::parse_str("  2  ").unwrap().into_inner(), 2);
     for invalid in [-1, 10_000] {
-        assert_eq!(
-            SeasonNumber::parse_i64(invalid).unwrap_err(),
-            ItemMetadataError::SeasonInvalid
-        );
+        assert_eq!(SeasonNumber::parse_i64(invalid).unwrap_err(), ItemMetadataError::SeasonInvalid);
     }
     for invalid in ["", "   ", "-1", "10000", "1.5", "abc"] {
-        assert_eq!(
-            SeasonNumber::parse_str(invalid).unwrap_err(),
-            ItemMetadataError::SeasonInvalid,
-            "{invalid:?}"
-        );
+        assert_eq!(SeasonNumber::parse_str(invalid).unwrap_err(), ItemMetadataError::SeasonInvalid, "{invalid:?}");
     }
 }
 
@@ -105,16 +70,9 @@ fn episode_label_trims_and_validates_bounds() {
     assert_eq!(EpisodeLabel::parse("  12  ").unwrap().into_inner(), "12");
     assert_eq!(EpisodeLabel::parse("Special").unwrap().as_str(), "Special");
     for blank in ["", "   "] {
-        assert_eq!(
-            EpisodeLabel::parse(blank).unwrap_err(),
-            ItemMetadataError::EpisodeBlank,
-            "{blank:?}"
-        );
+        assert_eq!(EpisodeLabel::parse(blank).unwrap_err(), ItemMetadataError::EpisodeBlank, "{blank:?}");
     }
-    assert_eq!(
-        EpisodeLabel::parse(&"1".repeat(51)).unwrap_err(),
-        ItemMetadataError::EpisodeTooLong
-    );
+    assert_eq!(EpisodeLabel::parse(&"1".repeat(51)).unwrap_err(), ItemMetadataError::EpisodeTooLong);
 }
 
 #[test]
@@ -127,29 +85,14 @@ fn release_date_accepts_year_only_and_valid_civil_dates() {
 #[test]
 fn release_date_rejects_malformed_values() {
     for malformed in ["", "25", "2025-2-3", "2025/02/03", " 2025 "] {
-        assert_eq!(
-            ReleaseDate::parse(malformed).unwrap_err(),
-            ItemMetadataError::ReleaseDateFormat,
-            "{malformed}"
-        );
+        assert_eq!(ReleaseDate::parse(malformed).unwrap_err(), ItemMetadataError::ReleaseDateFormat, "{malformed}");
     }
 }
 
 #[test]
 fn release_date_rejects_impossible_calendar_dates() {
-    for impossible in [
-        "2025-02-29",
-        "1900-02-29",
-        "2025-04-31",
-        "2025-00-10",
-        "2025-13-01",
-        "2025-01-00",
-    ] {
-        assert_eq!(
-            ReleaseDate::parse(impossible).unwrap_err(),
-            ItemMetadataError::ReleaseDateInvalid,
-            "{impossible}"
-        );
+    for impossible in ["2025-02-29", "1900-02-29", "2025-04-31", "2025-00-10", "2025-13-01", "2025-01-00"] {
+        assert_eq!(ReleaseDate::parse(impossible).unwrap_err(), ItemMetadataError::ReleaseDateInvalid, "{impossible}");
     }
 }
 
@@ -160,17 +103,10 @@ fn runtime_minutes_validates_positive_whole_numbers() {
     }
     assert_eq!(RuntimeMinutes::parse_str("  128 ").unwrap().into_inner(), 128);
     for invalid in [0, -10, 100_001] {
-        assert_eq!(
-            RuntimeMinutes::parse_i64(invalid).unwrap_err(),
-            ItemMetadataError::RuntimeInvalid
-        );
+        assert_eq!(RuntimeMinutes::parse_i64(invalid).unwrap_err(), ItemMetadataError::RuntimeInvalid);
     }
     for invalid in ["", "0", "-5", "100001", "90.5", "two"] {
-        assert_eq!(
-            RuntimeMinutes::parse_str(invalid).unwrap_err(),
-            ItemMetadataError::RuntimeInvalid,
-            "{invalid:?}"
-        );
+        assert_eq!(RuntimeMinutes::parse_str(invalid).unwrap_err(), ItemMetadataError::RuntimeInvalid, "{invalid:?}");
     }
 }
 
@@ -181,17 +117,10 @@ fn vote_average_validates_range_and_formats_cleanly() {
     assert_eq!(VoteAverage::parse_f64(10.0).unwrap().into_inner(), 10.0);
     assert_eq!(VoteAverage::parse_str("  7.65  ").unwrap().into_inner(), 7.65);
     for invalid in [-0.1, 10.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        assert_eq!(
-            VoteAverage::parse_f64(invalid).unwrap_err(),
-            ItemMetadataError::VoteAverageInvalid
-        );
+        assert_eq!(VoteAverage::parse_f64(invalid).unwrap_err(), ItemMetadataError::VoteAverageInvalid);
     }
     for invalid in ["", "NaN", "inf", "-1", "10.5", "great"] {
-        assert_eq!(
-            VoteAverage::parse_str(invalid).unwrap_err(),
-            ItemMetadataError::VoteAverageInvalid,
-            "{invalid:?}"
-        );
+        assert_eq!(VoteAverage::parse_str(invalid).unwrap_err(), ItemMetadataError::VoteAverageInvalid, "{invalid:?}");
     }
     assert_eq!(format_vote_average(None), "");
     assert_eq!(format_vote_average(Some(0.0)), "");
@@ -213,10 +142,7 @@ fn poster_path_accepts_https_urls() {
 #[test]
 fn poster_path_accepts_provider_paths() {
     let provider = PosterPath::parse("/provider/movie-poster.jpg").unwrap();
-    assert_eq!(
-        provider.preview_url(),
-        "https://image.tmdb.org/t/p/w500/provider/movie-poster.jpg"
-    );
+    assert_eq!(provider.preview_url(), "https://image.tmdb.org/t/p/w500/provider/movie-poster.jpg");
 }
 
 #[test]
@@ -233,22 +159,14 @@ fn poster_path_rejects_unsafe_schemes() {
         "https://images.example.com:99999/poster.jpg",
         "HTTPS://images.example.com/poster.jpg",
     ] {
-        assert_eq!(
-            PosterPath::parse(bad_scheme).unwrap_err(),
-            ItemMetadataError::PosterPathScheme,
-            "{bad_scheme}"
-        );
+        assert_eq!(PosterPath::parse(bad_scheme).unwrap_err(), ItemMetadataError::PosterPathScheme, "{bad_scheme}");
     }
 }
 
 #[test]
 fn poster_path_rejects_whitespace_in_provider_paths() {
     for bad_path in ["/", "/has space.jpg", "/tab\tpath.jpg"] {
-        assert_eq!(
-            PosterPath::parse(bad_path).unwrap_err(),
-            ItemMetadataError::PosterPathSpaces,
-            "{bad_path}"
-        );
+        assert_eq!(PosterPath::parse(bad_path).unwrap_err(), ItemMetadataError::PosterPathSpaces, "{bad_path}");
     }
 }
 
@@ -264,10 +182,7 @@ fn watchlist_item_changes_accepts_single_metadata_field_clear() {
     let changes = WatchlistItemChanges::new(
         1,
         2,
-        ItemFieldUpdates {
-            vote_average: FieldPatch::Clear,
-            ..ItemFieldUpdates::default()
-        },
+        ItemFieldUpdates { vote_average: FieldPatch::Clear, ..ItemFieldUpdates::default() },
     )
     .unwrap();
     assert_eq!(changes.watchlist_id(), 1);

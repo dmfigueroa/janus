@@ -29,13 +29,7 @@ async fn pwa_manifest_service_worker_precache_scope_and_update_prompt() {
         .await
         .unwrap();
     assert_eq!(manifest["href"].as_str(), Some("/manifest.webmanifest"));
-    assert!(
-        manifest["contentType"]
-            .as_str()
-            .unwrap_or("")
-            .contains("application/manifest+json"),
-        "{manifest}"
-    );
+    assert!(manifest["contentType"].as_str().unwrap_or("").contains("application/manifest+json"), "{manifest}");
     assert_eq!(manifest["body"]["name"].as_str(), Some("Janus"));
     assert_eq!(manifest["body"]["scope"].as_str(), Some("/"));
     assert_eq!(manifest["body"]["start_url"].as_str(), Some("/"));
@@ -85,25 +79,11 @@ async fn pwa_manifest_service_worker_precache_scope_and_update_prompt() {
         .await
         .unwrap();
     assert_eq!(sw_and_cache["scope"].as_str(), Some(format!("{base}/").as_str()));
-    assert_eq!(
-        sw_and_cache["scriptURL"].as_str(),
-        Some(format!("{base}/sw.js").as_str())
-    );
-    let urls: Vec<&str> = sw_and_cache["urls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|value| value.as_str())
-        .collect();
+    assert_eq!(sw_and_cache["scriptURL"].as_str(), Some(format!("{base}/sw.js").as_str()));
+    let urls: Vec<&str> = sw_and_cache["urls"].as_array().unwrap().iter().filter_map(|value| value.as_str()).collect();
     let app_css = sw_and_cache["appCss"].as_str().unwrap();
-    assert!(
-        urls.iter().any(|url| url.ends_with(app_css)),
-        "expected {app_css} in precache: {urls:?}"
-    );
-    assert!(
-        !urls.iter().any(|url| url.ends_with("/watchlists")),
-        "HTML pages must never be precached: {urls:?}"
-    );
+    assert!(urls.iter().any(|url| url.ends_with(app_css)), "expected {app_css} in precache: {urls:?}");
+    assert!(!urls.iter().any(|url| url.ends_with("/watchlists")), "HTML pages must never be precached: {urls:?}");
 
     // 3. Reload so the worker controls the page, then register an emulated update
     //    and verify the update prompt stays inside the viewport.
@@ -175,14 +155,8 @@ async fn pwa_manifest_service_worker_precache_scope_and_update_prompt() {
     assert_eq!(prompt["message"].as_str(), Some("Update available"));
     assert!(prompt["x"].as_f64().unwrap_or(-1.0) >= 0.0, "{prompt}");
     assert!(prompt["y"].as_f64().unwrap_or(-1.0) >= 0.0, "{prompt}");
-    assert!(
-        prompt["right"].as_f64().unwrap_or(9999.0) <= prompt["vw"].as_f64().unwrap(),
-        "{prompt}"
-    );
-    assert!(
-        prompt["bottom"].as_f64().unwrap_or(9999.0) <= prompt["vh"].as_f64().unwrap(),
-        "{prompt}"
-    );
+    assert!(prompt["right"].as_f64().unwrap_or(9999.0) <= prompt["vw"].as_f64().unwrap(), "{prompt}");
+    assert!(prompt["bottom"].as_f64().unwrap_or(9999.0) <= prompt["vh"].as_f64().unwrap(), "{prompt}");
 
     client.close().await.unwrap();
 }

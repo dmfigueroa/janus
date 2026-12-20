@@ -4,9 +4,6 @@ use crate::integrations::provider::{
 };
 use serde::Deserialize;
 
-pub use crate::integrations::provider::ProviderFailure as RawgFailure;
-pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
-
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const GAME_ID_DECIMAL_MESSAGE: &str = "Provider ID must be a positive decimal integer.";
 pub const GAME_ID_SAFE_MESSAGE: &str = "Provider ID must be a safe integer.";
@@ -33,19 +30,13 @@ pub trait RawgCatalog: Send + Sync {
     fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>>;
 }
 
-define_provider_client!(
-    RawgClient,
-    LiveTransport::query("key"),
-    ApiKey::Environment("RAWG_API_KEY")
-);
+define_provider_client!(RawgClient, RawgFailure, LiveTransport::query("key"), ApiKey::Environment("RAWG_API_KEY"));
 
 impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
     fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>> {
         Box::pin(async move {
-            let url = format!(
-                "https://api.rawg.io/api/games?search={}&page={page}&page_size=20",
-                encode_component(query)
-            );
+            let url =
+                format!("https://api.rawg.io/api/games?search={}&page={page}&page_size=20", encode_component(query));
             let body: SearchBody = self.get_typed(&url).await?;
             Ok(RawgSearchPage {
                 hits: body.results.into_iter().map(Into::into).collect(),
@@ -57,21 +48,13 @@ impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
     fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>> {
         Box::pin(async move {
             let id = validate_id(id).map_err(|_| RawgFailure::Unavailable)?;
-            Ok(self
-                .get_typed::<GameBody>(&format!("https://api.rawg.io/api/games/{id}"))
-                .await?
-                .into())
+            Ok(self.get_typed::<GameBody>(&format!("https://api.rawg.io/api/games/{id}")).await?.into())
         })
     }
 }
 
 pub fn validate_id(value: &str) -> Result<&str, &'static str> {
-    validate_positive_decimal(
-        value,
-        PROVIDER_ID_REQUIRED,
-        GAME_ID_DECIMAL_MESSAGE,
-        GAME_ID_SAFE_MESSAGE,
-    )
+    validate_positive_decimal(value, PROVIDER_ID_REQUIRED, GAME_ID_DECIMAL_MESSAGE, GAME_ID_SAFE_MESSAGE)
 }
 
 #[derive(Deserialize)]

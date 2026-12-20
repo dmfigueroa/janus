@@ -64,10 +64,7 @@ fn internal_rejection() -> ItemEditRejection {
 
 #[test]
 fn for_item_posts_to_the_item_path() {
-    assert_eq!(
-        ItemEditForm::for_item(&stored_item()).action,
-        "/watchlists/41/items/101"
-    );
+    assert_eq!(ItemEditForm::for_item(&stored_item()).action, "/watchlists/41/items/101");
 }
 
 #[test]
@@ -169,26 +166,14 @@ fn for_item_formats_metadata_fields_and_row_helpers() {
 #[test]
 fn for_item_preview_url_follows_the_poster_shape() {
     let cases = [
-        (
-            "provider path",
-            Some("/stored-poster.jpg"),
-            Some("https://image.tmdb.org/t/p/w500/stored-poster.jpg"),
-        ),
-        (
-            "https url",
-            Some("https://images.example.com/custom.jpg"),
-            Some("https://images.example.com/custom.jpg"),
-        ),
+        ("provider path", Some("/stored-poster.jpg"), Some("https://image.tmdb.org/t/p/w500/stored-poster.jpg")),
+        ("https url", Some("https://images.example.com/custom.jpg"), Some("https://images.example.com/custom.jpg")),
         ("http url", Some("http://insecure.example.com/poster.jpg"), None),
     ];
     for (label, poster_path, preview) in cases {
         let mut item = stored_item();
         item.poster_path = poster_path.map(str::to_owned);
-        assert_eq!(
-            ItemEditForm::for_item(&item).poster_preview_url.as_deref(),
-            preview,
-            "{label}"
-        );
+        assert_eq!(ItemEditForm::for_item(&item).poster_preview_url.as_deref(), preview, "{label}");
     }
 }
 
@@ -213,28 +198,17 @@ fn form_encoding_accepts_a_trimmed_title_and_empty_optional_fields() {
 
 #[test]
 fn json_encoding_rejects_an_empty_release_date() {
-    let rejection = submit_edit(&ItemEditInput {
-        release_date: text(""),
-        ..ItemEditInput::json()
-    })
-    .unwrap_err();
+    let rejection = submit_edit(&ItemEditInput { release_date: text(""), ..ItemEditInput::json() }).unwrap_err();
     assert_eq!(
         rejection.failure,
-        ItemEditFailure::Validation(
-            "Release date must be YYYY or YYYY-MM-DD.",
-            Some(ItemInvalidField::ReleaseDate),
-        )
+        ItemEditFailure::Validation("Release date must be YYYY or YYYY-MM-DD.", Some(ItemInvalidField::ReleaseDate),)
     );
     assert!(rejection.form.release_date_invalid());
 }
 
 #[test]
 fn json_encoding_rejects_an_empty_poster_path() {
-    let rejection = submit_edit(&ItemEditInput {
-        poster_path: text(""),
-        ..ItemEditInput::json()
-    })
-    .unwrap_err();
+    let rejection = submit_edit(&ItemEditInput { poster_path: text(""), ..ItemEditInput::json() }).unwrap_err();
     assert_eq!(
         rejection.failure,
         ItemEditFailure::Validation(
@@ -289,21 +263,14 @@ fn invalid_metadata_fields_retain_draft_and_mark_exact_field() {
     assert_eq!(bad_season.form.season, "abc");
     assert_eq!(bad_season.form.episode, "1");
 
-    let bad_runtime = submit_edit(&ItemEditInput {
-        runtime: text("0"),
-        vote_average: text("8.5"),
-        ..ItemEditInput::form()
-    })
-    .unwrap_err();
+    let bad_runtime =
+        submit_edit(&ItemEditInput { runtime: text("0"), vote_average: text("8.5"), ..ItemEditInput::form() })
+            .unwrap_err();
     assert!(bad_runtime.form.runtime_invalid());
     assert_eq!(bad_runtime.form.runtime, "0");
     assert_eq!(bad_runtime.form.vote_average, "8.5");
 
-    let bad_rating = submit_edit(&ItemEditInput {
-        vote_average: text("10.5"),
-        ..ItemEditInput::form()
-    })
-    .unwrap_err();
+    let bad_rating = submit_edit(&ItemEditInput { vote_average: text("10.5"), ..ItemEditInput::form() }).unwrap_err();
     assert!(bad_rating.form.vote_average_invalid());
     assert_eq!(bad_rating.form.vote_average, "10.5");
 
@@ -315,18 +282,10 @@ fn invalid_metadata_fields_retain_draft_and_mark_exact_field() {
     assert!(bad_authors.form.authors_invalid());
     assert_eq!(bad_authors.form.authors, "");
 
-    let bad_parent = submit_edit(&ItemEditInput {
-        parent_title: text(""),
-        ..ItemEditInput::json()
-    })
-    .unwrap_err();
+    let bad_parent = submit_edit(&ItemEditInput { parent_title: text(""), ..ItemEditInput::json() }).unwrap_err();
     assert!(bad_parent.form.parent_title_invalid());
 
-    let bad_episode = submit_edit(&ItemEditInput {
-        episode: text(""),
-        ..ItemEditInput::json()
-    })
-    .unwrap_err();
+    let bad_episode = submit_edit(&ItemEditInput { episode: text(""), ..ItemEditInput::json() }).unwrap_err();
     assert!(bad_episode.form.episode_invalid());
 }
 
@@ -355,10 +314,7 @@ fn unsafe_poster_rejection_omits_the_preview() {
 #[test]
 fn rejects_an_empty_patch() {
     let rejection = submit_edit(&ItemEditInput::json()).unwrap_err();
-    assert_eq!(
-        rejection.failure,
-        ItemEditFailure::Validation("No fields to update.", None)
-    );
+    assert_eq!(rejection.failure, ItemEditFailure::Validation("No fields to update.", None));
 }
 
 #[test]
@@ -368,12 +324,7 @@ fn rejects_blank_and_null_titles() {
         ("null", FieldPatch::Clear, ItemEditEncoding::Json, ""),
     ];
     for (label, title, encoding, retained) in cases {
-        let rejection = submit_edit(&ItemEditInput {
-            title,
-            encoding,
-            ..ItemEditInput::default()
-        })
-        .unwrap_err();
+        let rejection = submit_edit(&ItemEditInput { title, encoding, ..ItemEditInput::default() }).unwrap_err();
         assert_eq!(
             rejection.failure,
             ItemEditFailure::Validation("Title is required.", Some(ItemInvalidField::Title)),
@@ -388,10 +339,7 @@ fn rejects_blank_and_null_titles() {
 fn internal_rejection_matches_the_v1_error() {
     let rejection = internal_rejection();
     assert_eq!(rejection.failure.code(), "internal_error");
-    assert_eq!(
-        rejection.form.error.as_deref(),
-        Some("Failed to save changes. Please try again.")
-    );
+    assert_eq!(rejection.form.error.as_deref(), Some("Failed to save changes. Please try again."));
 }
 
 #[test]
@@ -400,8 +348,5 @@ fn internal_rejection_retains_the_submitted_draft() {
     assert_eq!(rejection.form.title, "Edited");
     assert_eq!(rejection.form.release_date, "");
     assert_eq!(rejection.form.poster_path, "/replacement.jpg");
-    assert_eq!(
-        rejection.form.poster_preview_url.as_deref(),
-        Some("https://image.tmdb.org/t/p/w500/replacement.jpg")
-    );
+    assert_eq!(rejection.form.poster_preview_url.as_deref(), Some("https://image.tmdb.org/t/p/w500/replacement.jpg"));
 }

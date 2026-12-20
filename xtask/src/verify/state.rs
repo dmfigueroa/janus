@@ -35,10 +35,7 @@ pub fn sanitize_run_id(raw_run_id: &str) -> Result<String> {
 }
 
 pub fn default_run_id() -> String {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis())
-        .unwrap_or(0);
+    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis()).unwrap_or(0);
     format!("{millis:x}-{}", std::process::id())
 }
 
@@ -80,10 +77,7 @@ pub fn state_path_for(run_id: &str) -> Result<PathBuf> {
 pub fn read_state(run_id: &str) -> Result<RunState> {
     let path = state_path_for(run_id)?;
     if !path.is_file() {
-        bail!(
-            "No active verification run found for \"{run_id}\" ({} missing).",
-            path.display()
-        );
+        bail!("No active verification run found for \"{run_id}\" ({} missing).", path.display());
     }
     let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))

@@ -73,11 +73,7 @@ pub(crate) fn format_authors(authors: &[String]) -> (String, String) {
 }
 
 pub(crate) fn display_year_str(date: &str) -> &str {
-    if date.is_empty() {
-        "TBA"
-    } else {
-        date.split_once('-').map_or(date, |(year, _)| year)
-    }
+    if date.is_empty() { "TBA" } else { date.split_once('-').map_or(date, |(year, _)| year) }
 }
 
 pub(crate) fn display_year(date: &str) -> String {
@@ -91,33 +87,19 @@ pub(crate) fn format_release_date(date: &str, include_year: bool) -> String {
     let parts: Vec<&str> = date.split('-').collect();
     let month_name = |year: &str, month: &str| -> Option<&'static str> {
         (year.len() == 4 && month.len() == 2)
-            .then(|| {
-                month
-                    .parse::<usize>()
-                    .ok()?
-                    .checked_sub(1)
-                    .and_then(|i| MONTHS.get(i).copied())
-            })
+            .then(|| month.parse::<usize>().ok()?.checked_sub(1).and_then(|i| MONTHS.get(i).copied()))
             .flatten()
     };
     match parts.as_slice() {
         [year, month, day] if day.len() == 2 => {
             if let Some(name) = month_name(year, month) {
                 let day = day.trim_start_matches('0');
-                return if include_year {
-                    format!("{name} {day}, {year}")
-                } else {
-                    format!("{name} {day}")
-                };
+                return if include_year { format!("{name} {day}, {year}") } else { format!("{name} {day}") };
             }
         }
         [year, month] => {
             if let Some(name) = month_name(year, month) {
-                return if include_year {
-                    format!("{name} {year}")
-                } else {
-                    name.into()
-                };
+                return if include_year { format!("{name} {year}") } else { name.into() };
             }
         }
         [year] if year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()) => {

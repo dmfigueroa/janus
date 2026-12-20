@@ -20,9 +20,7 @@ pub fn check_frontend_repo(repo_root: &Path) -> Result<Vec<String>> {
         rel.ends_with(".js") && !rel.starts_with("vendor/")
     })?;
     let template_files = collect_files(&templates_directory, |_| true)?;
-    let rust_files = collect_files(&source_directory, |path| {
-        path.extension().is_some_and(|ext| ext == "rs")
-    })?;
+    let rust_files = collect_files(&source_directory, |path| path.extension().is_some_and(|ext| ext == "rs"))?;
 
     let mut templates_by_name = HashMap::new();
     for file_path in template_files {
@@ -62,10 +60,7 @@ pub fn check_frontend_repo(repo_root: &Path) -> Result<Vec<String>> {
     }
 
     let dynamic_targets = templates::dynamic_swap_targets_from_source(&rust_source);
-    violations.extend(templates::check_contained_swap_sync(
-        &templates_by_name,
-        &dynamic_targets,
-    ));
+    violations.extend(templates::check_contained_swap_sync(&templates_by_name, &dynamic_targets));
 
     Ok(violations)
 }

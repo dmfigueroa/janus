@@ -109,14 +109,7 @@ impl CdpPage {
             }
         });
 
-        let page = Self {
-            child,
-            profile_dir,
-            next_id: AtomicU64::new(1),
-            tx,
-            pending,
-            network,
-        };
+        let page = Self { child, profile_dir, next_id: AtomicU64::new(1), tx, pending, network };
         page.send("Page.enable", json!({})).await?;
         page.send("Runtime.enable", json!({})).await?;
         page.send("DOM.enable", json!({})).await?;
@@ -131,9 +124,7 @@ impl CdpPage {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.pending.lock().await.insert(id, reply_tx);
         let request = json!({ "id": id, "method": method, "params": params }).to_string();
-        self.tx
-            .send(request)
-            .map_err(|_| anyhow!("CDP connection closed before sending {method}"))?;
+        self.tx.send(request).map_err(|_| anyhow!("CDP connection closed before sending {method}"))?;
         tokio::time::timeout(Duration::from_secs(30), reply_rx)
             .await
             .with_context(|| format!("CDP command {method} timed out"))?
@@ -216,11 +207,7 @@ impl CdpPage {
             )
             .await?;
         check_runtime_exception(&result)?;
-        Ok(result
-            .get("result")
-            .and_then(|obj| obj.get("value"))
-            .cloned()
-            .unwrap_or(Value::Null))
+        Ok(result.get("result").and_then(|obj| obj.get("value")).cloned().unwrap_or(Value::Null))
     }
 
     pub async fn eval_object(&self, expression: &str) -> Result<Option<String>> {
@@ -235,11 +222,7 @@ impl CdpPage {
             )
             .await?;
         check_runtime_exception(&result)?;
-        Ok(result
-            .get("result")
-            .and_then(|obj| obj.get("objectId"))
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned))
+        Ok(result.get("result").and_then(|obj| obj.get("objectId")).and_then(Value::as_str).map(ToOwned::to_owned))
     }
 
     pub async fn call_on_object_value(
@@ -262,11 +245,7 @@ impl CdpPage {
             )
             .await?;
         check_runtime_exception(&result)?;
-        Ok(result
-            .get("result")
-            .and_then(|obj| obj.get("value"))
-            .cloned()
-            .unwrap_or(Value::Null))
+        Ok(result.get("result").and_then(|obj| obj.get("value")).cloned().unwrap_or(Value::Null))
     }
 
     pub async fn call_on_object_remote(
@@ -289,11 +268,7 @@ impl CdpPage {
             )
             .await?;
         check_runtime_exception(&result)?;
-        Ok(result
-            .get("result")
-            .and_then(|obj| obj.get("objectId"))
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned))
+        Ok(result.get("result").and_then(|obj| obj.get("objectId")).and_then(Value::as_str).map(ToOwned::to_owned))
     }
 
     pub async fn full_ax_tree(&self) -> Result<Vec<AxNode>> {
@@ -303,30 +278,17 @@ impl CdpPage {
     }
 
     pub async fn resolve_backend_node(&self, backend_node_id: i64) -> Result<Option<String>> {
-        let response = self
-            .send("DOM.resolveNode", json!({ "backendNodeId": backend_node_id }))
-            .await?;
-        Ok(response
-            .get("object")
-            .and_then(|obj| obj.get("objectId"))
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned))
+        let response = self.send("DOM.resolveNode", json!({ "backendNodeId": backend_node_id })).await?;
+        Ok(response.get("object").and_then(|obj| obj.get("objectId")).and_then(Value::as_str).map(ToOwned::to_owned))
     }
 
     pub async fn describe_backend_node(&self, object_id: &str) -> Result<Option<i64>> {
         let response = self.send("DOM.describeNode", json!({ "objectId": object_id })).await?;
-        Ok(response
-            .get("node")
-            .and_then(|node| node.get("backendNodeId"))
-            .and_then(Value::as_i64))
+        Ok(response.get("node").and_then(|node| node.get("backendNodeId")).and_then(Value::as_i64))
     }
 
     pub async fn dispatch_click(&self, x: f64, y: f64) -> Result<()> {
-        self.send(
-            "Input.dispatchMouseEvent",
-            json!({ "type": "mouseMoved", "x": x, "y": y }),
-        )
-        .await?;
+        self.send("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y })).await?;
         self.send(
             "Input.dispatchMouseEvent",
             json!({
@@ -389,10 +351,7 @@ impl CdpPage {
             json!({ "format": "png" })
         };
         let response = self.send("Page.captureScreenshot", params).await?;
-        let data = response
-            .get("data")
-            .and_then(Value::as_str)
-            .context("CDP screenshot missing base64 data")?;
+        let data = response.get("data").and_then(Value::as_str).context("CDP screenshot missing base64 data")?;
         BASE64.decode(data).context("decoding PNG screenshot")
     }
 }
@@ -415,10 +374,7 @@ async fn read_devtools_ws_url(stderr: tokio::process::ChildStderr) -> Result<Str
             Err(_) => break,
         }
     }
-    bail!(
-        "Timed out waiting for Chromium DevTools endpoint. Stderr:\n{}",
-        captured.join("\n")
-    )
+    bail!("Timed out waiting for Chromium DevTools endpoint. Stderr:\n{}", captured.join("\n"))
 }
 
 async fn resolve_page_ws_url(browser_ws: &str) -> Result<String> {
@@ -470,11 +426,8 @@ async fn handle_cdp_message(message: Value, pending: &PendingRequests, network: 
         }
         "Network.requestWillBeSent" => {
             let resource_type = params.and_then(|p| p.get("type")).and_then(Value::as_str).unwrap_or("");
-            let request_url = params
-                .and_then(|p| p.get("request"))
-                .and_then(|r| r.get("url"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let request_url =
+                params.and_then(|p| p.get("request")).and_then(|r| r.get("url")).and_then(Value::as_str).unwrap_or("");
             if resource_type != "EventSource"
                 && !request_url.ends_with("/sync")
                 && !request_url.contains("/sync?")
@@ -498,10 +451,7 @@ async fn handle_cdp_message(message: Value, pending: &PendingRequests, network: 
 
 fn check_runtime_exception(result: &Value) -> Result<()> {
     if let Some(exception) = result.get("exceptionDetails") {
-        let text = exception
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("JavaScript runtime error");
+        let text = exception.get("text").and_then(Value::as_str).unwrap_or("JavaScript runtime error");
         bail!("{text}: {exception}");
     }
     Ok(())
@@ -560,11 +510,5 @@ fn parse_key_chord(chord: &str) -> KeySpec {
             };
         }
     };
-    KeySpec {
-        modifiers,
-        key: key.to_owned(),
-        code: code.to_owned(),
-        key_code,
-        text,
-    }
+    KeySpec { modifiers, key: key.to_owned(), code: code.to_owned(), key_code, text }
 }

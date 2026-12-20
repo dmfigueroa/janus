@@ -37,12 +37,7 @@ impl Providers {
         google_books: Arc<dyn GoogleBooksCatalog>,
         comicvine: Arc<dyn ComicvineCatalog>,
     ) -> Self {
-        Self {
-            tmdb,
-            rawg,
-            google_books,
-            comicvine,
-        }
+        Self { tmdb, rawg, google_books, comicvine }
     }
 
     pub fn tmdb_only(tmdb: Arc<dyn TmdbCatalog>) -> Self {
@@ -53,10 +48,7 @@ impl Providers {
                 provider::LiveTransport::query("key"),
                 None,
             )),
-            comicvine: Arc::new(comicvine::ComicvineClient::with_key(
-                provider::LiveTransport::query("api_key"),
-                None,
-            )),
+            comicvine: Arc::new(comicvine::ComicvineClient::with_key(provider::LiveTransport::query("api_key"), None)),
         }
     }
 }

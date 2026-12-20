@@ -18,9 +18,8 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
         std::fs::File::create(path)
             .map_err(|error| DbErr::Custom(format!("Failed to create DATABASE_URL file: {error}")))?;
     }
-    let absolute = path
-        .canonicalize()
-        .map_err(|error| DbErr::Custom(format!("DATABASE_URL file is not reachable: {error}")))?;
+    let absolute =
+        path.canonicalize().map_err(|error| DbErr::Custom(format!("DATABASE_URL file is not reachable: {error}")))?;
     connect(Some(absolute)).await
 }
 
@@ -39,10 +38,7 @@ async fn connect(path: Option<std::path::PathBuf>) -> Result<DatabaseConnection,
         .sqlx_logging(false)
         .map_sqlx_sqlite_opts(move |sqlite| {
             // Avoid shared cache: table-level locking causes SQLITE_LOCKED under WAL.
-            let sqlite = sqlite
-                .shared_cache(false)
-                .foreign_keys(true)
-                .busy_timeout(Duration::from_secs(5));
+            let sqlite = sqlite.shared_cache(false).foreign_keys(true).busy_timeout(Duration::from_secs(5));
             match &path {
                 Some(absolute) => sqlite
                     .filename(absolute)

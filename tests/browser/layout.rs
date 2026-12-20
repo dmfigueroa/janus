@@ -2,11 +2,7 @@ use crate::harness::{base_url, open_client, set_viewport, wait_until};
 use std::time::Duration;
 
 fn relative_luminance(channel: f64) -> f64 {
-    if channel <= 0.03928 {
-        channel / 12.92
-    } else {
-        ((channel + 0.055) / 1.055).powf(2.4)
-    }
+    if channel <= 0.03928 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
 }
 
 fn parse_rgb(value: &str) -> [f64; 3] {
@@ -65,24 +61,10 @@ async fn watchlists_home_responsive_grid_and_search_clear_layout() {
             .unwrap();
         let label = format!("{width}x{height}");
         assert_eq!(measured["overflow"].as_i64(), Some(0), "{label}: {measured}");
-        assert_eq!(
-            measured["columns"].as_u64(),
-            Some(expected_columns),
-            "{label}: {measured}"
-        );
-        assert!(
-            measured["cardCount"].as_u64().unwrap_or(0) >= expected_columns,
-            "{label}: {measured}"
-        );
-        assert!(
-            measured["widestCard"].as_f64().unwrap_or(999.0) <= 220.5,
-            "{label}: {measured}"
-        );
-        assert_eq!(
-            measured["clearDisplay"].as_str(),
-            Some("none"),
-            "{label}: empty search must hide clear button"
-        );
+        assert_eq!(measured["columns"].as_u64(), Some(expected_columns), "{label}: {measured}");
+        assert!(measured["cardCount"].as_u64().unwrap_or(0) >= expected_columns, "{label}: {measured}");
+        assert!(measured["widestCard"].as_f64().unwrap_or(999.0) <= 220.5, "{label}: {measured}");
+        assert_eq!(measured["clearDisplay"].as_str(), Some("none"), "{label}: empty search must hide clear button");
     }
 
     // Populated search reveals clear control inside the trailing half of the search field.
@@ -109,10 +91,7 @@ async fn watchlists_home_responsive_grid_and_search_clear_layout() {
     assert_ne!(search_clear["display"].as_str(), Some("none"));
     assert_eq!(search_clear["insideField"].as_bool(), Some(true), "{search_clear}");
     assert_eq!(search_clear["trailingHalf"].as_bool(), Some(true), "{search_clear}");
-    assert!(
-        search_clear["verticalDelta"].as_f64().unwrap_or(99.0) <= 1.5,
-        "{search_clear}"
-    );
+    assert!(search_clear["verticalDelta"].as_f64().unwrap_or(99.0) <= 1.5, "{search_clear}");
 
     client.close().await.unwrap();
 }
@@ -172,14 +151,8 @@ async fn dialog_stays_centered_in_viewport_after_scrolling() {
         assert!(bounds["scrollY"].as_f64().unwrap_or(0.0) > 0.0, "{bounds}");
         assert!(bounds["top"].as_f64().unwrap_or(-1.0) >= 0.0, "{bounds}");
         assert!(bounds["left"].as_f64().unwrap_or(-1.0) >= 0.0, "{bounds}");
-        assert!(
-            bounds["right"].as_f64().unwrap_or(9999.0) <= bounds["vw"].as_f64().unwrap(),
-            "{bounds}"
-        );
-        assert!(
-            bounds["bottom"].as_f64().unwrap_or(9999.0) <= bounds["vh"].as_f64().unwrap(),
-            "{bounds}"
-        );
+        assert!(bounds["right"].as_f64().unwrap_or(9999.0) <= bounds["vw"].as_f64().unwrap(), "{bounds}");
+        assert!(bounds["bottom"].as_f64().unwrap_or(9999.0) <= bounds["vh"].as_f64().unwrap(), "{bounds}");
     }
 
     client.close().await.unwrap();
@@ -227,19 +200,13 @@ async fn mobile_native_css_invariants_and_index_row_alignment() {
     // Check drag-handle touch-action on /rotations.
     client.goto(&format!("{base}/rotations")).await.unwrap();
     let handle_touch_action = client
-        .execute(
-            "return getComputedStyle(document.querySelector('.lineup-drag-handle')).touchAction;",
-            vec![],
-        )
+        .execute("return getComputedStyle(document.querySelector('.lineup-drag-handle')).touchAction;", vec![])
         .await
         .unwrap();
     assert_eq!(handle_touch_action.as_str(), Some("none"));
 
     // Check Index watched toggle contrast & vertical centering on tall rows.
-    client
-        .goto(&format!("{base}/watchlists/41?unwatched=true"))
-        .await
-        .unwrap();
+    client.goto(&format!("{base}/watchlists/41?unwatched=true")).await.unwrap();
     let row = client
         .execute(
             r#"
@@ -269,10 +236,7 @@ async fn mobile_native_css_invariants_and_index_row_alignment() {
         .await
         .unwrap();
     assert_eq!(row["handleTouchAction"].as_str(), Some("none"));
-    let ratio = contrast_ratio(
-        row["borderColor"].as_str().unwrap(),
-        row["background"].as_str().unwrap(),
-    );
+    let ratio = contrast_ratio(row["borderColor"].as_str().unwrap(), row["background"].as_str().unwrap());
     assert!(ratio >= 3.0, "watched toggle contrast {ratio:.2}:1 < 3:1 ({row})");
     let summary_mid = row["summary"]["mid"].as_f64().unwrap();
     for part in ["handle", "menu", "status", "chevron"] {

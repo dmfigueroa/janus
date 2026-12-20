@@ -74,21 +74,10 @@ impl UnifiedMedia {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum MediaSearchOutcome {
-    Results {
-        results: Vec<UnifiedMedia>,
-        page: u32,
-        total_pages: u32,
-        total_results: u32,
-    },
-    EmptyQuery {
-        page: u32,
-    },
-    DeprecatedMediaType {
-        page: u32,
-    },
-    ProviderUnavailable {
-        page: u32,
-    },
+    Results { results: Vec<UnifiedMedia>, page: u32, total_pages: u32, total_results: u32 },
+    EmptyQuery { page: u32 },
+    DeprecatedMediaType { page: u32 },
+    ProviderUnavailable { page: u32 },
 }
 
 impl MediaSearchOutcome {
@@ -119,11 +108,7 @@ impl MediaSearchOutcome {
 }
 
 pub fn normalize_page(page: i64) -> u32 {
-    if page < 1 {
-        1
-    } else {
-        u32::try_from(page).unwrap_or(u32::MAX)
-    }
+    if page < 1 { 1 } else { u32::try_from(page).unwrap_or(u32::MAX) }
 }
 
 pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) -> Option<MediaSearchOutcome> {
@@ -147,20 +132,12 @@ pub async fn search_media(
         return outcome;
     }
     let pages = |total: u32| total.div_ceil(PAGE_SIZE).max(1);
-    let ok = |results, total_pages, total_results| MediaSearchOutcome::Results {
-        results,
-        page,
-        total_pages,
-        total_results,
-    };
+    let ok =
+        |results, total_pages, total_results| MediaSearchOutcome::Results { results, page, total_pages, total_results };
     let unavail = MediaSearchOutcome::ProviderUnavailable { page };
     match media_type {
         SearchableMediaType::Movie | SearchableMediaType::Tv => {
-            let kind = if media_type == SearchableMediaType::Movie {
-                TmdbKind::Movie
-            } else {
-                TmdbKind::Tv
-            };
+            let kind = if media_type == SearchableMediaType::Movie { TmdbKind::Movie } else { TmdbKind::Tv };
             let Ok(r) = providers.tmdb.search(kind, query, page).await else {
                 return unavail;
             };
@@ -251,11 +228,7 @@ pub(crate) struct ListChoice {
 }
 impl ListChoice {
     pub(crate) fn from_record(r: &WatchlistRecord) -> Self {
-        Self {
-            id: r.id,
-            name: r.name.clone(),
-            custom: r.item_order_mode == ItemOrderMode::Custom,
-        }
+        Self { id: r.id, name: r.name.clone(), custom: r.item_order_mode == ItemOrderMode::Custom }
     }
     pub(crate) fn is_selected(&self, selected_id: &Option<i64>) -> bool {
         *selected_id == Some(self.id)
@@ -269,11 +242,7 @@ pub(crate) fn last_added_choices<'a>(records: impl IntoIterator<Item = &'a Watch
     let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
         let raw = r.last_item_added_at.as_deref().unwrap_or(&r.created_at).trim();
         let trimmed = raw.strip_suffix('Z').unwrap_or(raw);
-        if trimmed.contains('T') {
-            Cow::Owned(trimmed.replace('T', " "))
-        } else {
-            Cow::Borrowed(trimmed)
-        }
+        if trimmed.contains('T') { Cow::Owned(trimmed.replace('T', " ")) } else { Cow::Borrowed(trimmed) }
     };
     let mut ordered: Vec<_> = records.into_iter().collect();
     ordered.sort_by(|l, r| ts(r).cmp(&ts(l)).then(r.id.cmp(&l.id)));

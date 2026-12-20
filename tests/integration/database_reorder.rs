@@ -12,15 +12,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn ordered_item_ids(lists: &janus_v2::Watchlists, watchlist_id: i64) -> Vec<i64> {
-    lists
-        .detail(watchlist_id)
-        .await
-        .unwrap()
-        .unwrap()
-        .items
-        .iter()
-        .map(|item| item.id)
-        .collect()
+    lists.detail(watchlist_id).await.unwrap().unwrap().items.iter().map(|item| item.id).collect()
 }
 
 fn json_reorder_body(moved: i64, reference: i64, position: &str) -> Body {
@@ -99,17 +91,10 @@ async fn reorder_renumbers_the_complete_order_when_ranks_have_gaps() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&body(response).await).unwrap(),
-        json!({"success":true})
-    );
+    assert_eq!(serde_json::from_str::<Value>(&body(response).await).unwrap(), json!({"success":true}));
     let detail = lists.detail(43).await.unwrap().unwrap();
     assert_eq!(
-        detail
-            .items
-            .iter()
-            .map(|item| (item.id, item.custom_rank))
-            .collect::<Vec<_>>(),
+        detail.items.iter().map(|item| (item.id, item.custom_rank)).collect::<Vec<_>>(),
         vec![(201, Some(1)), (202, Some(2)), (204, Some(3)), (203, Some(4)),]
     );
 }
@@ -135,11 +120,7 @@ async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
 
     let detail = janus_v2::Watchlists(database).detail(43).await.unwrap().unwrap();
     assert_eq!(
-        detail
-            .items
-            .iter()
-            .map(|item| (item.id, item.custom_rank))
-            .collect::<Vec<_>>(),
+        detail.items.iter().map(|item| (item.id, item.custom_rank)).collect::<Vec<_>>(),
         vec![(201, Some(1)), (202, Some(2)), (203, Some(3)), (204, Some(4)),]
     );
 }
@@ -240,9 +221,7 @@ async fn failed_rank_write_rolls_back_to_prior_order() {
             .method("POST")
             .uri("/watchlists/41/reorder")
             .header("content-type", "application/json")
-            .body(Body::from(
-                r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
-            ))
+            .body(Body::from(r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#))
             .unwrap()
     };
     let lists = janus_v2::Watchlists(database.clone());
@@ -267,9 +246,7 @@ async fn reorder_writer_contention_is_bounded() {
             .method("POST")
             .uri("/watchlists/41/reorder")
             .header("content-type", "application/json")
-            .body(Body::from(
-                r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
-            ))
+            .body(Body::from(r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#))
             .unwrap()
     };
     let lock = SqliteLock::acquire(&fixture.0, "immediate");
@@ -293,9 +270,7 @@ async fn release_mode_rejects_reorder() {
                     .method("POST")
                     .uri("/watchlists/41/reorder")
                     .header("content-type", "application/json")
-                    .body(Body::from(
-                        r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#,
-                    ))
+                    .body(Body::from(r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#))
                     .unwrap(),
             )
             .await
@@ -338,26 +313,13 @@ async fn web_reorder_invalid_position_is_validation_error() {
 
 #[tokio::test]
 async fn web_reorder_same_item_is_invalid_reorder() {
-    assert_web_reorder_failure(
-        102,
-        102,
-        "after",
-        "invalid_reorder",
-        "Moved item and reference item must differ",
-    )
-    .await;
+    assert_web_reorder_failure(102, 102, "after", "invalid_reorder", "Moved item and reference item must differ").await;
 }
 
 #[tokio::test]
 async fn web_reorder_foreign_item_is_invalid_item() {
-    assert_web_reorder_failure(
-        999,
-        103,
-        "before",
-        "invalid_item",
-        "Moved item does not belong to this watchlist",
-    )
-    .await;
+    assert_web_reorder_failure(999, 103, "before", "invalid_item", "Moved item does not belong to this watchlist")
+        .await;
 }
 
 #[tokio::test]
@@ -377,12 +339,7 @@ async fn htmx_reorder_returns_html_with_authoritative_order() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert!(
-        response.headers()["content-type"]
-            .to_str()
-            .unwrap()
-            .starts_with("text/html")
-    );
+    assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
     let html = body(response).await;
     assert!(html.contains("Order saved."), "{html}");
     assert!(!html.contains("<!doctype"));
@@ -420,10 +377,7 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = body(response).await;
-    assert!(
-        html.contains("Reference item does not belong to this watchlist"),
-        "{html}"
-    );
+    assert!(html.contains("Reference item does not belong to this watchlist"), "{html}");
     assert!(!html.contains("<!doctype"));
     assert!(html.find("data-item-id=\"103\"").unwrap() < html.find("data-item-id=\"102\"").unwrap());
 }
@@ -445,12 +399,7 @@ async fn json_input_can_request_filtered_html_with_accept_header() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert!(
-        response.headers()["content-type"]
-            .to_str()
-            .unwrap()
-            .starts_with("text/html")
-    );
+    assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
     let html = body(response).await;
     assert!(html.contains("Order saved."));
     assert!(html.contains("?query=nonexistent-title&amp;unwatched=true"));

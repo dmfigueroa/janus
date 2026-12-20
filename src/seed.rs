@@ -88,22 +88,13 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
         }
         .insert(&transaction)
         .await?;
-        let models: Vec<_> = rows
-            .lines()
-            .enumerate()
-            .filter_map(|(index, line)| parse_row(inserted.id, mode, index, line))
-            .collect();
+        let models: Vec<_> =
+            rows.lines().enumerate().filter_map(|(index, line)| parse_row(inserted.id, mode, index, line)).collect();
         let item_count = models.len();
         if !models.is_empty() {
-            watchlist_items::Entity::insert_many(models)
-                .exec_without_returning(&transaction)
-                .await?;
+            watchlist_items::Entity::insert_many(models).exec_without_returning(&transaction).await?;
         }
-        seeded.push(SeededWatchlist {
-            id: inserted.id,
-            name,
-            item_count,
-        });
+        seeded.push(SeededWatchlist { id: inserted.id, name, item_count });
     }
     transaction.commit().await?;
     Ok(SeedOutcome::Seeded(seeded))
@@ -128,10 +119,7 @@ fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -
         runtime: Set(cols.get(5)?.parse().ok()),
         custom_rank: Set((mode == ItemOrderMode::Custom).then_some((index + 1) as i64)),
         is_watched: Set(cols.get(7).is_some_and(|flag| *flag == "1")),
-        authors: Set(cols
-            .get(6)
-            .filter(|author| !author.is_empty())
-            .map(|author| Authors(vec![(*author).to_owned()]))),
+        authors: Set(cols.get(6).filter(|author| !author.is_empty()).map(|author| Authors(vec![(*author).to_owned()]))),
         ..Default::default()
     })
 }

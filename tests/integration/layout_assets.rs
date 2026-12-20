@@ -105,10 +105,8 @@ async fn route_stylesheets_follow_the_pages_they_style() {
 
 #[test]
 fn embedded_css_preserves_original_source_bytes() {
-    let embedded = janus_v2::static_assets()
-        .iter()
-        .find(|asset| asset.path == "app.css")
-        .expect("app.css must be embedded");
+    let embedded =
+        janus_v2::static_assets().iter().find(|asset| asset.path == "app.css").expect("app.css must be embedded");
     let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css")).expect("source app.css");
     assert_eq!(embedded.bytes, source.as_slice());
 }

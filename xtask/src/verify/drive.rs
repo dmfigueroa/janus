@@ -65,10 +65,7 @@ pub async fn drive(options: DriveOptions) -> Result<Value> {
         _ => None,
     }
     .with_context(|| {
-        format!(
-            "Target \"{}\" is not running in verification run \"{}\".",
-            options.target, state.run_id
-        )
+        format!("Target \"{}\" is not running in verification run \"{}\".", options.target, state.run_id)
     })?;
 
     let steps = read_steps(&options)?;
@@ -97,11 +94,8 @@ pub async fn drive(options: DriveOptions) -> Result<Value> {
                 "completedSteps": completed_steps,
                 "artifacts": context.artifacts,
             });
-            let transcript_path = write_transcript(
-                &feature_directory,
-                &format!("{evidence_name}.transcript.json"),
-                &summary,
-            )?;
+            let transcript_path =
+                write_transcript(&feature_directory, &format!("{evidence_name}.transcript.json"), &summary)?;
             let mut output = summary;
             output["transcriptPath"] = Value::String(transcript_path.to_string_lossy().into_owned());
             Ok(output)
@@ -151,9 +145,7 @@ fn read_steps(options: &DriveOptions) -> Result<Vec<Step>> {
             .collect();
     }
     let mut stdin_content = String::new();
-    std::io::stdin()
-        .read_to_string(&mut stdin_content)
-        .context("reading steps from stdin")?;
+    std::io::stdin().read_to_string(&mut stdin_content).context("reading steps from stdin")?;
     let trimmed = stdin_content.trim();
     if trimmed.is_empty() {
         bail!("Provide steps via --steps-file <path>, repeated --step '<json>', or JSON on stdin.");
@@ -166,12 +158,7 @@ async fn execute_steps(context: &mut DriveContext, steps: &[Step]) -> Result<Vec
     for (index, step) in steps.iter().enumerate() {
         let result = run_single_step(context, step, index).await?;
         let url = context.page.current_url().await?;
-        completed.push(CompletedStep {
-            index,
-            op: step.op.clone(),
-            url,
-            result,
-        });
+        completed.push(CompletedStep { index, op: step.op.clone(), url, result });
     }
     Ok(completed)
 }
@@ -245,10 +232,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             let key = step.key.as_deref().context("press step missing key")?;
             if let Some(target) = step.target.as_deref() {
                 let object_id = wait_for_element(&context.page, target, true, timeout).await?;
-                context
-                    .page
-                    .call_on_object_value(&object_id, "function() { this.focus(); }", vec![])
-                    .await?;
+                context.page.call_on_object_value(&object_id, "function() { this.focus(); }", vec![]).await?;
             }
             context.page.dispatch_key(key).await?;
             Ok(json!({ "pressed": key }))
@@ -286,9 +270,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             let label = step.target.as_deref().unwrap_or("body");
             let deadline = Instant::now() + timeout;
             while Instant::now() < deadline {
-                let text = read_target_text(&context.page, step.target.as_deref())
-                    .await?
-                    .unwrap_or_default();
+                let text = read_target_text(&context.page, step.target.as_deref()).await?.unwrap_or_default();
                 if !text.contains(absent) {
                     return Ok(json!({ "absentText": absent }));
                 }
@@ -429,17 +411,13 @@ async fn scroll_and_center(page: &CdpPage, object_id: &str, target: &str) -> Res
 
 async fn read_target_text(page: &CdpPage, target: Option<&str>) -> Result<Option<String>> {
     let Some(target) = target else {
-        let value = page
-            .eval_value("document.body ? document.body.textContent : ''")
-            .await?;
+        let value = page.eval_value("document.body ? document.body.textContent : ''").await?;
         return Ok(Some(value.as_str().unwrap_or_default().to_owned()));
     };
     let Some(object_id) = resolve_target(page, target).await? else {
         return Ok(None);
     };
-    let value = page
-        .call_on_object_value(&object_id, "function() { return this.textContent || ''; }", vec![])
-        .await?;
+    let value = page.call_on_object_value(&object_id, "function() { return this.textContent || ''; }", vec![]).await?;
     Ok(Some(value.as_str().unwrap_or_default().to_owned()))
 }
 
@@ -589,11 +567,7 @@ async fn element_in_scope(page: &CdpPage, scope_id: &str, candidate_id: &str) ->
             }),
         )
         .await?;
-    Ok(result
-        .get("result")
-        .and_then(|obj| obj.get("value"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false))
+    Ok(result.get("result").and_then(|obj| obj.get("value")).and_then(Value::as_bool).unwrap_or(false))
 }
 
 fn resolve_artifact_path(feature_directory: &Path, filename: &str) -> Result<PathBuf> {

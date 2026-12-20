@@ -35,26 +35,14 @@ async fn selecting_same_focus_returns_one_button_and_missing_watchlist_returns_n
     let app = janus_v2::database_router(seeded_memory_db().await);
     let response = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/103?focus=103&query=Last")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/focus/103?focus=103&query=Last").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let html = body(response).await;
     assert_eq!(html.matches("class=\"queue-pick\"").count(), 1);
     assert!(html.contains("aria-pressed=\"true\""));
-    let missing = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/9999/focus/103")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let missing =
+        app.oneshot(Request::builder().uri("/watchlists/9999/focus/103").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(missing.status(), 404);
 }
 
@@ -83,9 +71,7 @@ async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body()
                 .uri("/watchlists/41/reorder")
                 .header("HX-Request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "movedItemId=101&referenceItemId=103&position=before&focus=103",
-                ))
+                .body(Body::from("movedItemId=101&referenceItemId=103&position=before&focus=103"))
                 .unwrap(),
         )
         .await
@@ -97,21 +83,11 @@ async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body()
 #[tokio::test]
 async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_writes() {
     let app = janus_v2::database_router(seeded_memory_db().await);
-    let page = app
-        .clone()
-        .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let page =
+        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     assert!(body(page).await.contains("name=\"focus\" value=\"101\" disabled"));
-    let selected = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/103")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let selected =
+        app.oneshot(Request::builder().uri("/watchlists/41/focus/103").body(Body::empty()).unwrap()).await.unwrap();
     let html = body(selected).await;
     assert!(html.contains("id=\"focus-item-101\""));
     assert!(html.contains("id=\"focus-item-103\""));
@@ -122,21 +98,15 @@ async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_wri
 async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     let app = janus_v2::database_router(seeded_memory_db().await);
 
-    let index_response = app
-        .clone()
-        .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let index_response =
+        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(index_response.status(), 200);
     assert_eq!(index_response.headers()["vary"], "Cookie");
     let index_html = body(index_response).await;
     assert!(index_html.contains("data-view=\"index\""), "{index_html}");
     assert!(!index_html.contains("class=\"queue-pick\""), "{index_html}");
     assert!(!index_html.contains("class=\"index-details\""), "{index_html}");
-    assert!(
-        index_html.contains("hx-get=\"/watchlists/41/items/101/details\""),
-        "{index_html}"
-    );
+    assert!(index_html.contains("hx-get=\"/watchlists/41/items/101/details\""), "{index_html}");
 
     let switched = app
         .clone()
@@ -210,12 +180,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     assert!(details_html.contains("class=\"index-details\""), "{details_html}");
 
     let missing_details = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/items/999999/details")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/items/999999/details").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(missing_details.status(), 404);
@@ -228,12 +193,7 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
     // Focusing the first unwatched item shows the Up next badge.
     let first_unwatched = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/101?focus=103")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/focus/101?focus=103").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(first_unwatched.status(), 200);
@@ -243,12 +203,7 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
     // Focusing a later unwatched item does not show Up next.
     let later_unwatched = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/103?focus=101")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/focus/103?focus=101").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(later_unwatched.status(), 200);
@@ -259,10 +214,7 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
     let watched_previous = app
         .clone()
         .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/103?focus=102&unwatched=true")
-                .body(Body::empty())
-                .unwrap(),
+            Request::builder().uri("/watchlists/41/focus/103?focus=102&unwatched=true").body(Body::empty()).unwrap(),
         )
         .await
         .unwrap();
@@ -275,31 +227,18 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
     // Missing item falls back to default focus with a disabled timeline-focus input.
     let missing_item = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/999999?focus=103")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/focus/999999?focus=103").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(missing_item.status(), 200);
     let missing_html = body(missing_item).await;
-    assert!(
-        missing_html.contains("name=\"focus\" value=\"101\" disabled"),
-        "{missing_html}"
-    );
+    assert!(missing_html.contains("name=\"focus\" value=\"101\" disabled"), "{missing_html}");
     assert!(missing_html.contains("id=\"focus-item-103\""), "{missing_html}");
     assert!(missing_html.contains("id=\"focus-item-101\""), "{missing_html}");
 
     // Query filters the default previous focus when focus query param is absent.
     let filtered_default = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41/focus/103?query=Last")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41/focus/103?query=Last").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(filtered_default.status(), 200);
@@ -336,9 +275,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     let etag = first.headers()[header::ETAG].to_str().unwrap().to_owned();
     let compressed = first.into_body().collect().await.unwrap().to_bytes();
     let mut decoded = String::new();
-    brotli::Decompressor::new(compressed.as_ref(), 4096)
-        .read_to_string(&mut decoded)
-        .unwrap();
+    brotli::Decompressor::new(compressed.as_ref(), 4096).read_to_string(&mut decoded).unwrap();
     assert!(decoded.contains("Last"), "{decoded}");
 
     // Matching If-None-Match returns 304 Not Modified with empty body.
@@ -396,11 +333,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     let after_edit = app
         .clone()
         .oneshot(
-            Request::builder()
-                .uri("/watchlists/41")
-                .header(header::IF_NONE_MATCH, &etag)
-                .body(Body::empty())
-                .unwrap(),
+            Request::builder().uri("/watchlists/41").header(header::IF_NONE_MATCH, &etag).body(Body::empty()).unwrap(),
         )
         .await
         .unwrap();
@@ -442,10 +375,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
 
     // Deleting the watchlist returns 404 even when the client sends the previous ETag.
     let lists = janus_v2::Watchlists(database);
-    assert_eq!(
-        lists.delete_watchlist(41).await.unwrap(),
-        janus_v2::DeleteOutcome::Deleted
-    );
+    assert_eq!(lists.delete_watchlist(41).await.unwrap(), janus_v2::DeleteOutcome::Deleted);
     let after_delete = app
         .oneshot(
             Request::builder()

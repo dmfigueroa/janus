@@ -38,11 +38,7 @@ pub async fn serve(Path(path): Path<String>, headers: HeaderMap, Query(query): Q
     let Some(asset) = EMBEDDED_ASSETS.iter().find(|a| a.path == path) else {
         return (StatusCode::NOT_FOUND, "Asset not found").into_response();
     };
-    let cc = if query.v.as_deref() == Some(asset.version) {
-        "public, max-age=31536000, immutable"
-    } else {
-        "no-cache"
-    };
+    let cc = if query.v.as_deref() == Some(asset.version) { "public, max-age=31536000, immutable" } else { "no-cache" };
     crate::http::cached_response(&headers, asset.bytes, asset.etag, asset.content_type, cc)
 }
 
@@ -64,29 +60,22 @@ pub async fn service_worker(headers: HeaderMap) -> Response {
         "text/javascript; charset=utf-8",
         "no-cache",
     );
-    response.headers_mut().insert(
-        header::HeaderName::from_static("service-worker-allowed"),
-        HeaderValue::from_static("/"),
-    );
+    response
+        .headers_mut()
+        .insert(header::HeaderName::from_static("service-worker-allowed"), HeaderValue::from_static("/"));
     response
 }
 
 pub(crate) fn with_legacy_v2_redirects(router: Router) -> Router {
     let redirect = |path: &str, query: Option<&str>| {
-        let loc = query
-            .filter(|q| !q.is_empty())
-            .map_or_else(|| path.to_owned(), |q| format!("{path}?{q}"));
+        let loc = query.filter(|q| !q.is_empty()).map_or_else(|| path.to_owned(), |q| format!("{path}?{q}"));
         (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, loc)])
     };
     let root = move || any(move |uri: Uri| async move { redirect("/", uri.query()) });
     router.route("/v2", root()).route("/v2/", root()).route(
         "/v2/{*path}",
         any(move |Path(path): Path<String>, uri: Uri| async move {
-            let target = if path.is_empty() {
-                "/".into()
-            } else {
-                format!("/{path}")
-            };
+            let target = if path.is_empty() { "/".into() } else { format!("/{path}") };
             redirect(&target, uri.query())
         }),
     )

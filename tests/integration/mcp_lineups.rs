@@ -122,23 +122,14 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
     );
     assert_lineup_output(
         "update_lineups",
-        &batch_envelope(vec![
-            batch_success_entry(0, "updated"),
-            batch_rejection_entry(1, name_rejection),
-        ]),
+        &batch_envelope(vec![batch_success_entry(0, "updated"), batch_rejection_entry(1, name_rejection)]),
     );
     assert_lineup_output(
         "delete_lineups",
-        &batch_envelope(vec![
-            batch_success_entry(0, "deleted"),
-            batch_rejection_entry(1, forbidden_rejection.clone()),
-        ]),
+        &batch_envelope(vec![batch_success_entry(0, "deleted"), batch_rejection_entry(1, forbidden_rejection.clone())]),
     );
     assert_lineup_output("set_lineup_watchlists", &command_envelope(Ok(())));
-    assert_lineup_output(
-        "set_lineup_watchlists",
-        &command_envelope(Err(forbidden_rejection.clone())),
-    );
+    assert_lineup_output("set_lineup_watchlists", &command_envelope(Err(forbidden_rejection.clone())));
     assert_lineup_output("reorder_lineups", &command_envelope(Ok(())));
     assert_lineup_output("reorder_lineups", &command_envelope(Err(forbidden_rejection)));
 }
@@ -170,12 +161,7 @@ fn television_lineup(response: &Value) -> &Value {
 }
 
 fn eligible_ids(lineup: &Value) -> Vec<i64> {
-    lineup["eligibleWatchlists"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|summary| summary["id"].as_i64().unwrap())
-        .collect()
+    lineup["eligibleWatchlists"].as_array().unwrap().iter().map(|summary| summary["id"].as_i64().unwrap()).collect()
 }
 
 #[tokio::test]
@@ -188,10 +174,7 @@ async fn lineup_envelopes_omit_cooling_watchlists() {
     let count = before["eligibleCount"].as_i64().unwrap();
 
     let skipped = call_tool(&app, &session, "skip_watchlists", json!({"watchlistIds": [41]})).await;
-    assert_eq!(
-        skipped["structuredContent"]["results"][0]["code"], "skipped",
-        "{skipped}"
-    );
+    assert_eq!(skipped["structuredContent"]["results"][0]["code"], "skipped", "{skipped}");
 
     let after = call_tool(&app, &session, "list_lineups", json!({})).await;
     let after = television_lineup(&after);

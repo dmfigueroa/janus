@@ -9,21 +9,13 @@ use std::{
 
 fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("--healthcheck") {
-        return if healthcheck().is_some() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        };
+        return if healthcheck().is_some() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     let outcome = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|error| format!("runtime initialization failed: {error}"))
-        .and_then(|runtime| {
-            runtime
-                .block_on(run())
-                .map_err(|error| format!("startup failed: {error}"))
-        });
+        .and_then(|runtime| runtime.block_on(run()).map_err(|error| format!("startup failed: {error}")));
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -34,10 +26,7 @@ fn main() -> ExitCode {
 }
 
 fn healthcheck() -> Option<()> {
-    let bind: SocketAddr = std::env::var("JANUS_V2_BIND")
-        .unwrap_or_else(|_| "127.0.0.1:3001".into())
-        .parse()
-        .ok()?;
+    let bind: SocketAddr = std::env::var("JANUS_V2_BIND").unwrap_or_else(|_| "127.0.0.1:3001".into()).parse().ok()?;
     let probe = match bind.ip() {
         IpAddr::V4(ip) if ip.is_unspecified() => SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), bind.port()),
         IpAddr::V6(ip) if ip.is_unspecified() => SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), bind.port()),
@@ -47,12 +36,8 @@ fn healthcheck() -> Option<()> {
     let mut stream = TcpStream::connect_timeout(&probe, timeout).ok()?;
     stream.set_read_timeout(Some(timeout)).ok()?;
     stream.set_write_timeout(Some(timeout)).ok()?;
-    write!(
-        stream,
-        "GET /health/live HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n",
-        probe.port()
-    )
-    .ok()?;
+    write!(stream, "GET /health/live HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n", probe.port())
+        .ok()?;
     let mut header = [0u8; 32];
     let read = stream.read(&mut header).ok()?;
     let status = &header[..read];
@@ -60,9 +45,7 @@ fn healthcheck() -> Option<()> {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let address: SocketAddr = std::env::var("JANUS_V2_BIND")
-        .unwrap_or_else(|_| "127.0.0.1:3001".into())
-        .parse()?;
+    let address: SocketAddr = std::env::var("JANUS_V2_BIND").unwrap_or_else(|_| "127.0.0.1:3001".into()).parse()?;
     let path = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is required")?;
     let database = janus_v2::open_database(std::path::Path::new(&path)).await?;
     if std::env::var("SEED_ON_STARTUP").is_ok_and(|value| value == "true") {
@@ -73,22 +56,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             janus_v2::SeedOutcome::Seeded(watchlists) => {
                 eprintln!("Seeded {} watchlist(s):", watchlists.len());
                 for watchlist in watchlists {
-                    eprintln!(
-                        "- {} (id {}, {} items)",
-                        watchlist.name, watchlist.id, watchlist.item_count
-                    );
+                    eprintln!("- {} (id {}, {} items)", watchlist.name, watchlist.id, watchlist.item_count);
                 }
             }
         }
     }
     let listener = tokio::net::TcpListener::bind(address).await?;
-    eprintln!(
-        "Janus v2 listening on {}; database compatibility validated",
-        listener.local_addr()?
-    );
-    axum::serve(listener, janus_v2::database_router(database))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    eprintln!("Janus v2 listening on {}; database compatibility validated", listener.local_addr()?);
+    axum::serve(listener, janus_v2::database_router(database)).with_graceful_shutdown(shutdown_signal()).await?;
     eprintln!("Janus v2 shutdown complete");
     Ok(())
 }

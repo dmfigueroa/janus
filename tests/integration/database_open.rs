@@ -30,10 +30,7 @@ async fn existing_wal_database_remains_readable() {
     let database = janus_v2::open_database(&wal.0).await.unwrap();
     let app = janus_v2::database_router(database);
     assert_eq!(
-        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
-            .await
-            .unwrap()
-            .status(),
+        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap().status(),
         StatusCode::OK
     );
     assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
@@ -68,20 +65,14 @@ async fn open_database_enforces_shared_sqlite_pragmas() {
     let database = janus_v2::open_database(&fixture.0).await.unwrap();
 
     let foreign_keys = database
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA foreign_keys".to_owned(),
-        ))
+        .query_one_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA foreign_keys".to_owned()))
         .await
         .unwrap()
         .unwrap()
         .try_get_by_index::<i64>(0)
         .unwrap();
     let busy_timeout = database
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA busy_timeout".to_owned(),
-        ))
+        .query_one_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA busy_timeout".to_owned()))
         .await
         .unwrap()
         .unwrap()

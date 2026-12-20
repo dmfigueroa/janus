@@ -42,9 +42,7 @@ where
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = Some(Duration::from_secs(15 * 60));
     // Reverse proxy / Cloudflare Access owns host routing; rmcp's loopback allowlist rejects public hosts.
-    let config = StreamableHttpServerConfig::default()
-        .with_json_response(true)
-        .disable_allowed_hosts();
+    let config = StreamableHttpServerConfig::default().with_json_response(true).disable_allowed_hosts();
     StreamableHttpService::new(factory, Arc::new(sessions), config)
 }
 
@@ -63,10 +61,7 @@ fn base_router(ready: bool) -> Router {
                 if ready {
                     (StatusCode::OK, "Database compatibility validated")
                 } else {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "Database compatibility has not been validated",
-                    )
+                    (StatusCode::SERVICE_UNAVAILABLE, "Database compatibility has not been validated")
                 }
             }),
         )
@@ -74,11 +69,7 @@ fn base_router(ready: bool) -> Router {
         .route(MANIFEST_PATH, get(assets::manifest))
         .route(SERVICE_WORKER_PATH, get(assets::service_worker))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Page not found") });
-    if ready {
-        router
-    } else {
-        router.route("/", get(features::smoke::page))
-    }
+    if ready { router } else { router.route("/", get(features::smoke::page)) }
 }
 
 #[derive(Clone)]
@@ -111,12 +102,9 @@ pub fn database_router_with(database: sea_orm::DatabaseConnection, catalog: Arc<
 pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, providers: Providers) -> Router {
     use features::lineups::web as lw;
     use features::search::web as sw;
-    use features::watchlists::{lifecycle_http as lh, merge_web, move_web, remove_web, web as ww};
-    let state = AppState {
-        lists: features::watchlists::Watchlists(database),
-        providers,
-        sync: sync::InvalidationHub::new(),
-    };
+    use features::watchlists::{item_web, lifecycle_http as lh, merge_web, web as ww};
+    let state =
+        AppState { lists: features::watchlists::Watchlists(database), providers, sync: sync::InvalidationHub::new() };
     let rotations = Router::new()
         .route("/", get(lw::manage_lineups_page).post(lw::create_lineup_submit))
         .route("/new", get(lw::new_lineup_form))
@@ -126,10 +114,7 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
         .route("/reorder", post(lw::reorder_lineups_submit))
         .route("/custom/{id}", get(lw::custom_lineup_page).post(lw::edit_lineup_submit))
         .route("/custom/{id}/edit", get(lw::edit_lineup_form))
-        .route(
-            "/custom/{id}/delete",
-            get(lw::delete_lineup_form).post(lw::delete_lineup_submit),
-        );
+        .route("/custom/{id}/delete", get(lw::delete_lineup_form).post(lw::delete_lineup_submit));
     let watchlists = Router::new()
         .route("/", get(ww::list).post(ww::create))
         .route("/poster-preview", get(ww::poster_preview))
@@ -146,29 +131,20 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
         .route("/{id}/items/{item_id}/edit", get(ww::edit_item_form))
         .route("/{id}/items/{item_id}", post(ww::edit_item))
         .route("/{id}/items/{item_id}/watched", post(ww::set_item_watched))
-        .route(
-            "/{id}/items/{item_id}/remove",
-            get(remove_web::remove_item_form).post(remove_web::remove_item_submit),
-        )
+        .route("/{id}/items/{item_id}/remove", get(item_web::remove_item_form).post(item_web::remove_item_submit))
         .route(
             "/{id}/items/{item_id}/remove-parent",
-            get(remove_web::remove_parent_form).post(remove_web::remove_parent_submit),
+            get(item_web::remove_parent_form).post(item_web::remove_parent_submit),
         )
-        .route(
-            "/{id}/items/{item_id}/move",
-            get(move_web::form::<false>).post(move_web::submit::<false>),
-        )
+        .route("/{id}/items/{item_id}/move", get(item_web::move_form::<false>).post(item_web::move_submit::<false>))
         .route(
             "/{id}/items/{item_id}/move-parent",
-            get(move_web::form::<true>).post(move_web::submit::<true>),
+            get(item_web::move_form::<true>).post(item_web::move_submit::<true>),
         )
         .route("/{id}/pause", post(lh::pause))
         .route("/{id}/resume", post(lh::resume))
         .route("/{id}/skip", post(lh::skip))
-        .route(
-            "/{id}/delete",
-            get(ww::delete_watchlist_form).post(ww::delete_watchlist_submit),
-        )
+        .route("/{id}/delete", get(ww::delete_watchlist_form).post(ww::delete_watchlist_submit))
         .route("/{id}/rotate", post(lh::rotate))
         .route("/{id}/undo", post(lh::undo));
     let search = Router::new()
@@ -185,10 +161,7 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
             .nest("/watchlists", watchlists)
             .nest("/search", search)
             .route("/sync", get(sync::events))
-            .layer(axum::middleware::from_fn_with_state(
-                state.sync.clone(),
-                sync::publish_mutations,
-            ))
+            .layer(axum::middleware::from_fn_with_state(state.sync.clone(), sync::publish_mutations))
             .with_state(state)
             .merge(base_router(true))
             .nest_service(

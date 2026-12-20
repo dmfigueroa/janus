@@ -15,16 +15,10 @@ use tower::ServiceExt;
 
 fn html_filters() -> Vec<(&'static str, &'static str)> {
     vec![
-        (
-            r"/static/[a-zA-Z0-9._-]+?\.[0-9a-f]{8,}\.(css|js|svg|png|ico)",
-            "/static/[hashed-asset].$1",
-        ),
+        (r"/static/[a-zA-Z0-9._-]+?\.[0-9a-f]{8,}\.(css|js|svg|png|ico)", "/static/[hashed-asset].$1"),
         (r"(/static/[a-zA-Z0-9._/-]+)\?v=[0-9a-f]{16,}", "$1?v=[hash]"),
         (r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?", "[timestamp]"),
-        (
-            r"custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-            "custom-[uuid]",
-        ),
+        (r"custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "custom-[uuid]"),
     ]
 }
 
@@ -162,15 +156,7 @@ async fn htmx_watched_toggle_oob_patch() {
 async fn mcp_tools_list_catalog() {
     let app = janus_v2::database_router(seeded_memory_db().await);
     let session = mcp_session(&app, "snapshot-catalog").await;
-    let listed = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
+    let listed = result(rpc(&app, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}), Some(&session)).await).await;
     let mut catalog: Vec<Value> = listed["tools"]
         .as_array()
         .unwrap()

@@ -1,6 +1,6 @@
 use super::ItemOrderMode;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
-pub(super) use super::summary_queries::{counts_for, has_unwatched_item};
+pub(super) use super::summary::{counts_for, has_unwatched_item};
 use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect, SqliteTransactionMode,
@@ -59,10 +59,8 @@ pub(super) async fn revision<C: ConnectionTrait>(database: &C, watchlist_id: i64
 }
 
 fn monotonic_stamp(column_expr: SimpleExpr) -> SimpleExpr {
-    let latest = Query::select()
-        .expr(Func::max(Func::cust("julianday").arg(column_expr)))
-        .from(watchlists::Entity)
-        .to_owned();
+    let latest =
+        Query::select().expr(Func::max(Func::cust("julianday").arg(column_expr))).from(watchlists::Entity).to_owned();
     let next_slot = SimpleExpr::from(Func::coalesce([
         SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(latest))),
         Expr::val(0),
@@ -152,10 +150,7 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
     unwatched_only: bool,
 ) -> Result<Option<WatchlistItem>, DbErr> {
     let matching = || apply_text_filter(watchlist_id, mode, normalized_query);
-    let unwatched = matching()
-        .filter(watchlist_items::Column::IsWatched.eq(false))
-        .one(database)
-        .await?;
+    let unwatched = matching().filter(watchlist_items::Column::IsWatched.eq(false)).one(database).await?;
     if unwatched.is_some() || unwatched_only {
         return Ok(unwatched);
     }
@@ -190,12 +185,7 @@ pub(crate) fn has_unwatched_subquery() -> SelectStatement {
 pub(super) fn text_match_expr(normalized_query: &str) -> SimpleExpr {
     use watchlist_items::Column;
     let has = |column: Column| {
-        Expr::expr(
-            Func::cust("instr")
-                .arg(Func::lower(Expr::col(column)))
-                .arg(normalized_query),
-        )
-        .gt(0)
+        Expr::expr(Func::cust("instr").arg(Func::lower(Expr::col(column))).arg(normalized_query)).gt(0)
     };
     has(Column::Title).or(has(Column::ParentTitle)).or(has(Column::Episode))
 }

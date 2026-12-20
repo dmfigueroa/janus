@@ -42,9 +42,7 @@ pub fn spawn_detached(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let child = command
-        .spawn()
-        .with_context(|| format!("spawning {}", binary.display()))?;
+    let child = command.spawn().with_context(|| format!("spawning {}", binary.display()))?;
     Ok(child.id())
 }
 
@@ -78,11 +76,8 @@ fn send_signal(pid: u32, signal: &str) {
         .status()
         .is_ok_and(|status| status.success());
     if !signaled_group {
-        let _ = Command::new("kill")
-            .args([signal, &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ =
+            Command::new("kill").args([signal, &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
 
@@ -112,12 +107,8 @@ pub fn read_log_tail(log_path: &Path) -> String {
     if text.len() <= 2000 {
         return text;
     }
-    let start = text
-        .char_indices()
-        .rev()
-        .find(|(index, _)| text.len() - *index >= 2000)
-        .map(|(index, _)| index)
-        .unwrap_or(0);
+    let start =
+        text.char_indices().rev().find(|(index, _)| text.len() - *index >= 2000).map(|(index, _)| index).unwrap_or(0);
     text[start..].to_owned()
 }
 
@@ -138,15 +129,9 @@ where
             return Ok(());
         }
         if !is_process_alive(pid) {
-            bail!(
-                "{name} (pid {pid}) exited before becoming ready.\n{}",
-                read_log_tail(log_path)
-            );
+            bail!("{name} (pid {pid}) exited before becoming ready.\n{}", read_log_tail(log_path));
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    bail!(
-        "Timed out waiting for {name} to become ready. See {}.",
-        log_path.display()
-    );
+    bail!("Timed out waiting for {name} to become ready. See {}.", log_path.display());
 }

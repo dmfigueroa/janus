@@ -9,9 +9,7 @@ use std::{path::Path, time::Duration};
 
 pub fn assert_read_only_sql(query: &str) -> Result<()> {
     let normalized = query.trim().to_ascii_uppercase();
-    let allowed = ["SELECT ", "PRAGMA ", "WITH "]
-        .iter()
-        .any(|prefix| normalized.starts_with(prefix));
+    let allowed = ["SELECT ", "PRAGMA ", "WITH "].iter().any(|prefix| normalized.starts_with(prefix));
     if !allowed {
         bail!("Only read-only SELECT, PRAGMA, or WITH queries are permitted by verify-janus db.");
     }
@@ -22,10 +20,8 @@ pub async fn open_read_only(database_path: &Path) -> Result<SqlitePool> {
     if !database_path.is_file() {
         bail!("Database file missing: {}", database_path.display());
     }
-    let options = SqliteConnectOptions::new()
-        .filename(database_path)
-        .read_only(true)
-        .busy_timeout(Duration::from_secs(5));
+    let options =
+        SqliteConnectOptions::new().filename(database_path).read_only(true).busy_timeout(Duration::from_secs(5));
     SqlitePoolOptions::new()
         .max_connections(1)
         .connect_with(options)
@@ -35,10 +31,8 @@ pub async fn open_read_only(database_path: &Path) -> Result<SqlitePool> {
 
 pub async fn database_counts(database_path: &Path) -> Result<(i64, i64)> {
     let pool = open_read_only(database_path).await?;
-    let watchlists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watchlists")
-        .fetch_one(&pool)
-        .await
-        .context("counting watchlists")?;
+    let watchlists: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM watchlists").fetch_one(&pool).await.context("counting watchlists")?;
     let items: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watchlist_items")
         .fetch_one(&pool)
         .await
@@ -121,24 +115,15 @@ mod tests {
         let path = std::env::temp_dir().join(format!("janus-xtask-sqlite-test-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let write_opts = SqliteConnectOptions::new().filename(&path).create_if_missing(true);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(write_opts)
-            .await
-            .unwrap();
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(write_opts).await.unwrap();
         sqlx::query("CREATE TABLE sample (id INTEGER, title TEXT, rating REAL, note TEXT)")
             .execute(&pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO sample VALUES (1, 'Dune', 8.4, NULL)")
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query("INSERT INTO sample VALUES (1, 'Dune', 8.4, NULL)").execute(&pool).await.unwrap();
         pool.close().await;
 
-        let rows = query_rows(&path, "SELECT id, title, rating, note FROM sample")
-            .await
-            .unwrap();
+        let rows = query_rows(&path, "SELECT id, title, rating, note FROM sample").await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], Value::from(1));
         assert_eq!(rows[0]["title"], Value::from("Dune"));

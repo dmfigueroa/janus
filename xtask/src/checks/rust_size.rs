@@ -27,9 +27,8 @@ fn line_budget_for(relative_path: &str) -> usize {
 
 pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
     let source_directory = repo_root.join("src");
-    let rust_files = collect_files(&source_directory, |path| {
-        path.extension().is_some_and(|extension| extension == "rs")
-    })?;
+    let rust_files =
+        collect_files(&source_directory, |path| path.extension().is_some_and(|extension| extension == "rs"))?;
     let mut violations = Vec::new();
     for file_path in rust_files {
         let relative_path = relative_posix(&source_directory, &file_path);

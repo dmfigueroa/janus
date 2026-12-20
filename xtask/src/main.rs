@@ -68,11 +68,8 @@ async fn run_fmt(repo_root: &Path, check: bool) -> Result<()> {
     if check {
         cargo_args.extend(["--", "--check"]);
     }
-    let status = Command::new("cargo")
-        .args(&cargo_args)
-        .current_dir(repo_root)
-        .status()
-        .context("running cargo fmt")?;
+    let status =
+        Command::new("cargo").args(&cargo_args).current_dir(repo_root).status().context("running cargo fmt")?;
     if !status.success() {
         bail!("cargo fmt failed with status {status}");
     }

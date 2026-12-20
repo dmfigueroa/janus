@@ -237,9 +237,8 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
         }
     }
     for required in required_patterns() {
-        let matches = sources
-            .iter()
-            .any(|(path, source)| path.starts_with(required.prefix) && required.pattern.is_match(source));
+        let matches =
+            sources.iter().any(|(path, source)| path.starts_with(required.prefix) && required.pattern.is_match(source));
         if !matches {
             findings.push(Finding {
                 id: format!("missing-{}", required.symbol),
@@ -248,10 +247,7 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
             });
         }
     }
-    Ok(findings
-        .into_iter()
-        .map(|finding| format!("{}: {}: {}", finding.path, finding.id, finding.message))
-        .collect())
+    Ok(findings.into_iter().map(|finding| format!("{}: {}: {}", finding.path, finding.id, finding.message)).collect())
 }
 
 #[cfg(test)]

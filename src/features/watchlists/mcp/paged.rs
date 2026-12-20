@@ -1,4 +1,4 @@
-use super::{McpCallError, common::*, parse::positive_integer};
+use super::{McpCallError, common::*};
 use crate::features::watchlists::{
     WatchlistItem, WatchlistSummary, Watchlists,
     discovery::{
@@ -54,10 +54,8 @@ fn build_contracts() -> Vec<Contract> {
     );
     let summary = summary_schema(&media);
     let item_props = json!({"items": arr(item), "titles": arr(title), "nextCursor": s()});
-    let summary_page = output(
-        json!({"watchlists": arr(summary.clone()), "nextCursor": s()}),
-        Some(json!(["watchlists"])),
-    );
+    let summary_page =
+        output(json!({"watchlists": arr(summary.clone()), "nextCursor": s()}), Some(json!(["watchlists"])));
     let item_page = output(item_props.clone(), None);
     let mut detail_props = item_props;
     detail_props["watchlist"] = summary;
@@ -110,11 +108,7 @@ pub(super) async fn call(
     let text = |key| {
         arguments
             .get(key)
-            .map(|v| {
-                v.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| McpCallError::Failure(format!("Invalid {key}.")))
-            })
+            .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| McpCallError::Failure(format!("Invalid {key}."))))
             .transpose()
     };
     let num = |key| {
@@ -167,12 +161,7 @@ pub(super) async fn call(
         DiscoveryError::Database(error) => {
             eprintln!("MCP discovery database error: {error}");
             McpCallError::Failure(
-                if operation.is_summary() {
-                    "Unable to load watchlists."
-                } else {
-                    "Unable to load watchlist."
-                }
-                .into(),
+                if operation.is_summary() { "Unable to load watchlists." } else { "Unable to load watchlist." }.into(),
             )
         }
     })

@@ -81,22 +81,10 @@ pub enum VerifyCommand {
 
 pub async fn run(repo_root: &Path, command: VerifyCommand) -> Result<()> {
     match command {
-        VerifyCommand::Launch {
-            run_id,
-            v2_port,
-            empty_db,
-            no_build,
-            evidence_dir,
-        } => {
+        VerifyCommand::Launch { run_id, v2_port, empty_db, no_build, evidence_dir } => {
             let output = lifecycle::launch(
                 repo_root,
-                lifecycle::LaunchOptions {
-                    run_id,
-                    v2_port,
-                    empty_db,
-                    no_build,
-                    evidence_dir,
-                },
+                lifecycle::LaunchOptions { run_id, v2_port, empty_db, no_build, evidence_dir },
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&output)?);
@@ -108,15 +96,7 @@ pub async fn run(repo_root: &Path, command: VerifyCommand) -> Result<()> {
                 bail!("Doctor checks failed.");
             }
         }
-        VerifyCommand::Drive {
-            run_id,
-            target,
-            viewport,
-            feature,
-            evidence_name,
-            steps_file,
-            steps,
-        } => {
+        VerifyCommand::Drive { run_id, target, viewport, feature, evidence_name, steps_file, steps } => {
             let output = drive::drive(drive::DriveOptions {
                 run_id,
                 target,
@@ -129,25 +109,10 @@ pub async fn run(repo_root: &Path, command: VerifyCommand) -> Result<()> {
             .await?;
             println!("{}", serde_json::to_string_pretty(&output)?);
         }
-        VerifyCommand::Http {
-            run_id,
-            target,
-            method,
-            headers,
-            body,
-            save,
-            path,
-        } => {
-            let output = lifecycle::http_request(lifecycle::HttpOptions {
-                run_id,
-                target,
-                method,
-                headers,
-                body,
-                save,
-                path,
-            })
-            .await?;
+        VerifyCommand::Http { run_id, target, method, headers, body, save, path } => {
+            let output =
+                lifecycle::http_request(lifecycle::HttpOptions { run_id, target, method, headers, body, save, path })
+                    .await?;
             println!("{}", serde_json::to_string_pretty(&output)?);
         }
         VerifyCommand::Db { run_id, save, query } => {
