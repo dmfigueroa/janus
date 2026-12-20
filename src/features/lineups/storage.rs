@@ -3,8 +3,8 @@ use crate::database::entities::{lineup_kind::LineupKind, lineup_watchlists, line
 use crate::features::watchlists::storage::{has_unwatched_subquery, immediate};
 use crate::features::watchlists::{CooldownCutoff, WatchlistRecord};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr,
-    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
     sea_query::{Alias, Asterisk, CaseStatement, Condition, Expr, ExprTrait, Func, Query},
 };
 use std::collections::{HashMap, HashSet};
@@ -40,9 +40,7 @@ pub(super) fn has_all_system_lineups(configured: &[StoredLineup]) -> bool {
     configured.iter().filter(|e| e.is_system()).count() == SystemLineupKey::ALL.len()
 }
 
-pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(
-    connection: &C,
-) -> Result<(), DbErr> {
+pub(super) async fn seed_system_lineups_in<C: ConnectionTrait>(connection: &C) -> Result<(), DbErr> {
     let models = SystemLineupKey::DEFAULTS
         .into_iter()
         .zip(0_i64..)
@@ -78,9 +76,7 @@ pub(super) async fn begin_seeded_read(
     Ok((transaction, configured))
 }
 
-pub(super) async fn configured_lineups<C: ConnectionTrait>(
-    database: &C,
-) -> Result<Vec<StoredLineup>, DbErr> {
+pub(super) async fn configured_lineups<C: ConnectionTrait>(database: &C) -> Result<Vec<StoredLineup>, DbErr> {
     lineups::Entity::find()
         .order_by_asc(lineups::Column::Rank)
         .order_by_asc(lineups::Column::Id)
@@ -113,10 +109,7 @@ pub(super) async fn custom_lineup_by_id<C: ConnectionTrait>(
         .await
 }
 
-pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(
-    connection: &C,
-    ids: &[i64],
-) -> Result<u64, DbErr> {
+pub(super) async fn existing_watchlist_count<C: ConnectionTrait>(connection: &C, ids: &[i64]) -> Result<u64, DbErr> {
     if ids.is_empty() {
         return Ok(0);
     }
@@ -162,10 +155,7 @@ pub(super) async fn update_lineup_fields<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(
-    connection: &C,
-    updates: &[(i64, i64)],
-) -> Result<(), DbErr> {
+pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(connection: &C, updates: &[(i64, i64)]) -> Result<(), DbErr> {
     if updates.is_empty() {
         return Ok(());
     }
@@ -180,15 +170,10 @@ pub(super) async fn set_lineup_ranks<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn memberships<C: ConnectionTrait>(
-    database: &C,
-) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
+pub(super) async fn memberships<C: ConnectionTrait>(database: &C) -> Result<HashMap<i64, HashSet<i64>>, DbErr> {
     let mut grouped: HashMap<i64, HashSet<i64>> = HashMap::new();
     for m in lineup_watchlists::Entity::find().all(database).await? {
-        grouped
-            .entry(m.lineup_id)
-            .or_default()
-            .insert(m.watchlist_id);
+        grouped.entry(m.lineup_id).or_default().insert(m.watchlist_id);
     }
     Ok(grouped)
 }
@@ -223,8 +208,8 @@ pub(super) async fn custom_lineup_member_watchlists<C: ConnectionTrait>(
         .from(lineup_watchlists::Entity)
         .and_where(lineup_watchlists::Column::LineupId.eq(lineup_id))
         .to_owned();
-    let mut query = watchlists::Entity::find()
-        .filter(Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(members));
+    let mut query =
+        watchlists::Entity::find().filter(Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(members));
     if let Some(cutoff) = eligible_cutoff {
         query = query.filter(eligible_watchlist_condition(cutoff));
     }
@@ -246,8 +231,7 @@ pub(super) async fn custom_lineup_overview_counts<C: ConnectionTrait>(
         .from(Entity)
         .inner_join(
             watchlists::Entity,
-            Expr::col((watchlists::Entity, watchlists::Column::Id))
-                .equals((Entity, Column::WatchlistId)),
+            Expr::col((watchlists::Entity, watchlists::Column::Id)).equals((Entity, Column::WatchlistId)),
         )
         .group_by_col((Entity, Column::LineupId))
         .to_owned();

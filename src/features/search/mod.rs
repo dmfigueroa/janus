@@ -55,12 +55,7 @@ pub struct UnifiedMedia {
 }
 
 impl UnifiedMedia {
-    fn base(
-        provider: MediaProvider,
-        id: String,
-        media_type: SearchableMediaType,
-        title: String,
-    ) -> Self {
+    fn base(provider: MediaProvider, id: String, media_type: SearchableMediaType, title: String) -> Self {
         Self {
             provider,
             id,
@@ -131,11 +126,7 @@ pub fn normalize_page(page: i64) -> u32 {
     }
 }
 
-pub fn local_rejection(
-    query: &str,
-    media_type: SearchableMediaType,
-    page: u32,
-) -> Option<MediaSearchOutcome> {
+pub fn local_rejection(query: &str, media_type: SearchableMediaType, page: u32) -> Option<MediaSearchOutcome> {
     if query.is_empty() {
         Some(MediaSearchOutcome::EmptyQuery { page })
     } else if media_type.is_deprecated() {
@@ -208,12 +199,7 @@ pub async fn search_media(
                     overview: h.overview,
                     poster: h.poster,
                     rating: h.rating,
-                    ..UnifiedMedia::base(
-                        MediaProvider::Rawg,
-                        h.id,
-                        SearchableMediaType::Game,
-                        h.title,
-                    )
+                    ..UnifiedMedia::base(MediaProvider::Rawg, h.id, SearchableMediaType::Game, h.title)
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -232,12 +218,7 @@ pub async fn search_media(
                     poster: h.poster,
                     rating: h.rating,
                     authors: h.authors,
-                    ..UnifiedMedia::base(
-                        MediaProvider::GoogleBooks,
-                        h.id,
-                        SearchableMediaType::Book,
-                        h.title,
-                    )
+                    ..UnifiedMedia::base(MediaProvider::GoogleBooks, h.id, SearchableMediaType::Book, h.title)
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -253,12 +234,7 @@ pub async fn search_media(
                     year: h.year,
                     overview: h.overview,
                     poster: h.poster,
-                    ..UnifiedMedia::base(
-                        MediaProvider::Comicvine,
-                        h.id,
-                        SearchableMediaType::Comic,
-                        h.title,
-                    )
+                    ..UnifiedMedia::base(MediaProvider::Comicvine, h.id, SearchableMediaType::Comic, h.title)
                 })
                 .collect();
             ok(hits, pages(r.total_results), r.total_results)
@@ -289,15 +265,9 @@ impl ListChoice {
     }
 }
 
-pub(crate) fn last_added_choices<'a>(
-    records: impl IntoIterator<Item = &'a WatchlistRecord>,
-) -> Vec<ListChoice> {
+pub(crate) fn last_added_choices<'a>(records: impl IntoIterator<Item = &'a WatchlistRecord>) -> Vec<ListChoice> {
     let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
-        let raw = r
-            .last_item_added_at
-            .as_deref()
-            .unwrap_or(&r.created_at)
-            .trim();
+        let raw = r.last_item_added_at.as_deref().unwrap_or(&r.created_at).trim();
         let trimmed = raw.strip_suffix('Z').unwrap_or(raw);
         if trimmed.contains('T') {
             Cow::Owned(trimmed.replace('T', " "))

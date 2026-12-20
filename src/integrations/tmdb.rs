@@ -1,13 +1,10 @@
 use crate::integrations::provider::{
-    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, first_text,
-    parse_value, year_of,
+    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, first_text, parse_value, year_of,
 };
 use serde::Deserialize;
 
 pub use crate::integrations::provider::ProviderFailure as TmdbFailure;
-pub use crate::integrations::provider::{
-    FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport,
-};
+pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
 
 crate::http::str_enum!(pub enum TmdbKind { Movie => "movie", Tv => "tv" });
 
@@ -68,18 +65,10 @@ pub trait TmdbCatalog: Send + Sync {
     ) -> BoxFuture<'a, Result<TmdbSearchPage, TmdbFailure>>;
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>>;
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>>;
-    fn season<'a>(
-        &'a self,
-        id: u64,
-        season_number: i64,
-    ) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>>;
+    fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>>;
 }
 
-define_provider_client!(
-    TmdbClient,
-    LiveTransport::bearer(),
-    ApiKey::Environment("TMDB_API_KEY")
-);
+define_provider_client!(TmdbClient, LiveTransport::bearer(), ApiKey::Environment("TMDB_API_KEY"));
 
 impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
     fn search<'a>(
@@ -96,11 +85,7 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
             );
             let body: SearchBody = self.get_typed(&url).await?;
             Ok(TmdbSearchPage {
-                hits: body
-                    .results
-                    .into_iter()
-                    .map(|hit| map_hit(hit, kind))
-                    .collect(),
+                hits: body.results.into_iter().map(|hit| map_hit(hit, kind)).collect(),
                 total_pages: body.total_pages.filter(|pages| *pages > 0).unwrap_or(1),
                 total_results: body.total_results.unwrap_or(0),
             })
@@ -109,9 +94,7 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
 
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>> {
         Box::pin(async move {
-            let raw = self
-                .get(&format!("https://api.themoviedb.org/3/movie/{id}"))
-                .await?;
+            let raw = self.get(&format!("https://api.themoviedb.org/3/movie/{id}")).await?;
             if raw.get("poster_path").is_none() {
                 return Err(TmdbFailure::Unavailable);
             }
@@ -128,31 +111,19 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
 
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>> {
         Box::pin(async move {
-            let body: ShowBody = self
-                .get_typed(&format!("https://api.themoviedb.org/3/tv/{id}"))
-                .await?;
+            let body: ShowBody = self.get_typed(&format!("https://api.themoviedb.org/3/tv/{id}")).await?;
             Ok(TmdbShow {
                 name: blank(body.name),
                 poster_path: blank(body.poster_path),
-                seasons: body
-                    .seasons
-                    .into_iter()
-                    .map(|season| season.season_number)
-                    .collect(),
+                seasons: body.seasons.into_iter().map(|season| season.season_number).collect(),
             })
         })
     }
 
-    fn season<'a>(
-        &'a self,
-        id: u64,
-        season_number: i64,
-    ) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
+    fn season<'a>(&'a self, id: u64, season_number: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
         Box::pin(async move {
             let body: SeasonBody = self
-                .get_typed(&format!(
-                    "https://api.themoviedb.org/3/tv/{id}/season/{season_number}"
-                ))
+                .get_typed(&format!("https://api.themoviedb.org/3/tv/{id}/season/{season_number}"))
                 .await?;
             Ok(body
                 .episodes
@@ -174,15 +145,10 @@ impl<T: JsonTransport> TmdbCatalog for TmdbClient<T> {
 
 fn map_hit(hit: SearchHit, requested: TmdbKind) -> TmdbSearchHit {
     let release_date = blank(hit.release_date.or(hit.first_air_date));
-    let image =
-        |path, size| blank(path).map(|path| format!("https://image.tmdb.org/t/p/{size}{path}"));
+    let image = |path, size| blank(path).map(|path| format!("https://image.tmdb.org/t/p/{size}{path}"));
     TmdbSearchHit {
         id: hit.id.to_string(),
-        media_type: hit
-            .media_type
-            .as_deref()
-            .and_then(TmdbKind::parse)
-            .unwrap_or(requested),
+        media_type: hit.media_type.as_deref().and_then(TmdbKind::parse).unwrap_or(requested),
         title: first_text(hit.title, hit.name).unwrap_or_else(|| "Untitled".into()),
         poster: image(hit.poster_path, "w500"),
         backdrop: image(hit.backdrop_path, "w1280"),

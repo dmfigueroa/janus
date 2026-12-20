@@ -2,9 +2,8 @@ use super::{McpCallError, common::*, parse::positive_integer};
 use crate::features::watchlists::{
     WatchlistItem, WatchlistSummary, Watchlists,
     discovery::{
-        DiscoveryError, DiscoveryOperation, FindDiscoveryRequest, GetDiscoveryRequest,
-        GroupedTitle, ItemPage, ItemResults, SummaryDiscoveryRequest, SummaryPage,
-        media_type_strings,
+        DiscoveryError, DiscoveryOperation, FindDiscoveryRequest, GetDiscoveryRequest, GroupedTitle, ItemPage,
+        ItemResults, SummaryDiscoveryRequest, SummaryPage, media_type_strings,
     },
 };
 use rmcp::model::Tool;
@@ -33,7 +32,8 @@ fn build_contracts() -> Vec<Contract> {
     let page = json!({"orderBy": enm(&["createdAt", "lastWatched", "lastAdded"]), "order": enm(&["asc", "desc"]), "pageSize": page_size, "cursor": s()});
     let mut search = page.clone();
     search["query"] = non_empty.clone();
-    let detail = json!({"watchlistId": pos(), "pageSize": page_size, "cursor": s(), "resultView": enm(&["items", "titles"])});
+    let detail =
+        json!({"watchlistId": pos(), "pageSize": page_size, "cursor": s(), "resultView": enm(&["items", "titles"])});
     let mut find = detail.clone();
     for (k, v) in [
         ("watchlistItemId", pos()),
@@ -120,9 +120,7 @@ pub(super) async fn call(
     let num = |key| {
         arguments
             .get(key)
-            .map(|v| {
-                positive_integer(v).ok_or_else(|| McpCallError::Failure(format!("Invalid {key}.")))
-            })
+            .map(|v| positive_integer(v).ok_or_else(|| McpCallError::Failure(format!("Invalid {key}."))))
             .transpose()
     };
     let operation = contract.operation;
@@ -200,8 +198,7 @@ fn coerced_number(value: &Value, in_array: bool) -> Option<f64> {
 }
 
 pub fn summary_envelope(page: SummaryPage) -> Value {
-    let mut value =
-        json!({"watchlists": page.watchlists.iter().map(summary_json).collect::<Vec<_>>()});
+    let mut value = json!({"watchlists": page.watchlists.iter().map(summary_json).collect::<Vec<_>>()});
     if let Some(cursor) = page.next_cursor {
         value["nextCursor"] = json!(cursor);
     }

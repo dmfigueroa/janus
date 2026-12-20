@@ -30,15 +30,10 @@ async fn existing_wal_database_remains_readable() {
     let database = janus_v2::open_database(&wal.0).await.unwrap();
     let app = janus_v2::database_router(database);
     assert_eq!(
-        app.oneshot(
-            Request::builder()
-                .uri("/watchlists/41")
-                .body(Body::empty())
-                .unwrap()
-        )
-        .await
-        .unwrap()
-        .status(),
+        app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status(),
         StatusCode::OK
     );
     assert_eq!(std::fs::read(&wal.0).unwrap()[18], 2);
@@ -61,17 +56,9 @@ async fn exclusive_lock_fails_within_the_configured_startup_bound() {
     let fixture = TempDb::seeded().await;
     set_rollback_journal(&fixture.0).await;
     let lock = SqliteLock::acquire(&fixture.0, "exclusive");
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        janus_v2::open_database(&fixture.0),
-    )
-    .await;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(8), janus_v2::open_database(&fixture.0)).await;
     lock.release();
-    assert!(
-        result
-            .expect("startup lock handling must be bounded")
-            .is_err()
-    );
+    assert!(result.expect("startup lock handling must be bounded").is_err());
 }
 
 #[tokio::test]

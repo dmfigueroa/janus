@@ -160,23 +160,14 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
 fn structured(payload: &Value) -> Value {
     assert!(payload.get("error").is_none(), "{payload}");
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value =
-        serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(text, payload["result"]["structuredContent"]);
     payload["result"]["structuredContent"].clone()
 }
 
-async fn query(
-    database: &DatabaseConnection,
-    sql: &str,
-    values: Vec<sea_orm::Value>,
-) -> Vec<sea_orm::QueryResult> {
+async fn query(database: &DatabaseConnection, sql: &str, values: Vec<sea_orm::Value>) -> Vec<sea_orm::QueryResult> {
     database
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .unwrap()
 }
@@ -212,8 +203,7 @@ async fn media_add_tools_list() {
         )
         .await
         .unwrap();
-    let listed: Value =
-        serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let listed: Value = serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let tool = listed["result"]["tools"]
         .as_array()
         .unwrap()
@@ -281,15 +271,9 @@ async fn media_add_movie_persists_canonical_metadata() {
     )
     .await;
     assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].try_get::<String>("", "title").unwrap(), "Canonical Movie Title");
     assert_eq!(
-        rows[0].try_get::<String>("", "title").unwrap(),
-        "Canonical Movie Title"
-    );
-    assert_eq!(
-        rows[0]
-            .try_get::<Option<String>>("", "poster_path")
-            .unwrap()
-            .as_deref(),
+        rows[0].try_get::<Option<String>>("", "poster_path").unwrap().as_deref(),
         Some("/canonical-poster.jpg")
     );
     assert_eq!(
@@ -299,19 +283,10 @@ async fn media_add_movie_persists_canonical_metadata() {
             .as_deref(),
         Some("2024-02-03")
     );
-    assert_eq!(
-        rows[0].try_get::<Option<i64>>("", "runtime").unwrap(),
-        Some(127)
-    );
-    assert_eq!(
-        rows[0].try_get::<Option<i64>>("", "is_watched").unwrap(),
-        Some(0)
-    );
+    assert_eq!(rows[0].try_get::<Option<i64>>("", "runtime").unwrap(), Some(127));
+    assert_eq!(rows[0].try_get::<Option<i64>>("", "is_watched").unwrap(), Some(0));
     assert_eq!(rows[0].try_get::<String>("", "source").unwrap(), "tmdb");
-    assert_eq!(
-        rows[0].try_get::<String>("", "media_type").unwrap(),
-        "movie"
-    );
+    assert_eq!(rows[0].try_get::<String>("", "media_type").unwrap(), "movie");
     let vote: f64 = rows[0].try_get("", "vote_average").unwrap();
     assert!((vote - 8.7).abs() < 0.001);
 
@@ -724,21 +699,10 @@ async fn media_add_batch_isolates_internal_error() {
             })
         })
         .collect();
-    let isolated = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            5,
-            json!({ "additions": additions }),
-        )
-        .await,
-    );
+    let isolated = structured(&call(&harness.app, &harness.session, 5, json!({ "additions": additions })).await);
     assert_eq!(isolated["results"][0]["code"], "added");
     assert_eq!(isolated["results"][1]["code"], "internal_error");
-    assert_eq!(
-        isolated["results"][1]["message"],
-        "The addition failed unexpectedly."
-    );
+    assert_eq!(isolated["results"][1]["message"], "The addition failed unexpectedly.");
     assert_eq!(isolated["results"][1]["affectedCount"], 0);
     assert_eq!(isolated["results"][2]["code"], "added");
     assert_eq!(movie_count(&harness.database, 42, "700").await, 1);
@@ -838,14 +802,8 @@ async fn media_add_other_providers_unavailable() {
     let database = seeded_memory_db().await;
     let lists = Watchlists(database);
     let providers = Providers::new(
-        Arc::new(TmdbClient::with_key(
-            tmdb_transport.clone(),
-            Some("unused".into()),
-        )),
-        Arc::new(RawgClient::with_key(
-            rawg_transport.clone(),
-            Some("rawg-key".into()),
-        )),
+        Arc::new(TmdbClient::with_key(tmdb_transport.clone(), Some("unused".into()))),
+        Arc::new(RawgClient::with_key(rawg_transport.clone(), Some("rawg-key".into()))),
         Arc::new(GoogleBooksClient::with_key(
             books_transport.clone(),
             Some("books-key".into()),

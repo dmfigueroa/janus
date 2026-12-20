@@ -58,14 +58,9 @@ pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Sco
         return None;
     }
     let id = |segment: &str| segment.parse::<i64>().ok().filter(|id| *id > 0);
-    let segments: Vec<_> = path
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let segments: Vec<_> = path.split('/').filter(|segment| !segment.is_empty()).collect();
     match segments.as_slice() {
-        ["watchlists"] | ["search", "add" | "custom"] => {
-            Some(vec![Scope::Watchlists, Scope::WatchNow])
-        }
+        ["watchlists"] | ["search", "add" | "custom"] => Some(vec![Scope::Watchlists, Scope::WatchNow]),
         ["watchlists", "merge"] => Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups]),
         ["watchlists", seg, "delete"] => id(seg).map(|id| {
             vec![
@@ -80,20 +75,12 @@ pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Sco
             id(seg).map(|id| vec![Scope::Watchlist { id }, Scope::WatchNow])
         }
         ["watchlists", seg]
-        | [
-            "watchlists",
-            seg,
-            "pause" | "resume" | "skip" | "rotate" | "undo",
-        ]
+        | ["watchlists", seg, "pause" | "resume" | "skip" | "rotate" | "undo"]
         | ["watchlists", seg, "items", _, "move" | "move-parent"] => {
             id(seg).map(|id| vec![Scope::Watchlists, Scope::Watchlist { id }, Scope::WatchNow])
         }
-        ["watchlists", seg, "items", _, _] => {
-            id(seg).map(|id| vec![Scope::Watchlist { id }, Scope::WatchNow])
-        }
-        ["rotations"] | ["rotations", "enable" | "move" | "reorder"] => {
-            Some(vec![Scope::Lineups, Scope::WatchNow])
-        }
+        ["watchlists", seg, "items", _, _] => id(seg).map(|id| vec![Scope::Watchlist { id }, Scope::WatchNow]),
+        ["rotations"] | ["rotations", "enable" | "move" | "reorder"] => Some(vec![Scope::Lineups, Scope::WatchNow]),
         ["rotations", "custom", seg] | ["rotations", "custom", seg, "delete"] => {
             id(seg).map(|id| vec![Scope::Lineups, Scope::LineupCustom { id }, Scope::WatchNow])
         }
@@ -103,14 +90,10 @@ pub(crate) fn scopes_for_mutation(method: &Method, path: &str) -> Option<Vec<Sco
 
 pub(crate) fn scopes_for_tool(name: &str) -> Option<Vec<Scope>> {
     match name {
-        "create_lineups"
-        | "update_lineups"
-        | "delete_lineups"
-        | "set_lineup_watchlists"
-        | "reorder_lineups" => Some(vec![Scope::Lineups, Scope::WatchNow]),
-        "delete_watchlists" | "merge_watchlists" => {
-            Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups])
+        "create_lineups" | "update_lineups" | "delete_lineups" | "set_lineup_watchlists" | "reorder_lineups" => {
+            Some(vec![Scope::Lineups, Scope::WatchNow])
         }
+        "delete_watchlists" | "merge_watchlists" => Some(vec![Scope::Watchlists, Scope::WatchNow, Scope::Lineups]),
         "create_watchlists"
         | "update_watchlists"
         | "reorder_watchlist_items"
@@ -195,11 +178,7 @@ mod tests {
         );
         assert_eq!(
             scopes_for_mutation(&Method::POST, "/rotations/custom/3"),
-            Some(vec![
-                Scope::Lineups,
-                Scope::LineupCustom { id: 3 },
-                Scope::WatchNow
-            ])
+            Some(vec![Scope::Lineups, Scope::LineupCustom { id: 3 }, Scope::WatchNow])
         );
         assert_eq!(
             scopes_for_mutation(&Method::POST, "/watchlists/4/view"),
@@ -220,10 +199,7 @@ mod tests {
         let hub = InvalidationHub::new();
         let app = Router::new()
             .route("/watchlists", post(|| async { StatusCode::BAD_REQUEST }))
-            .layer(axum::middleware::from_fn_with_state(
-                hub.clone(),
-                publish_mutations,
-            ));
+            .layer(axum::middleware::from_fn_with_state(hub.clone(), publish_mutations));
         let response = app
             .oneshot(
                 Request::builder()
@@ -236,12 +212,9 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert!(
-            tokio::time::timeout(
-                Duration::from_millis(50),
-                std::pin::pin!(hub.subscribe(Some(0))).next()
-            )
-            .await
-            .is_err()
+            tokio::time::timeout(Duration::from_millis(50), std::pin::pin!(hub.subscribe(Some(0))).next())
+                .await
+                .is_err()
         );
     }
 }

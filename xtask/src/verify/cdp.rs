@@ -51,8 +51,7 @@ impl CdpPage {
             std::process::id(),
             chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
         ));
-        std::fs::create_dir_all(&profile_dir)
-            .with_context(|| format!("creating {}", profile_dir.display()))?;
+        std::fs::create_dir_all(&profile_dir).with_context(|| format!("creating {}", profile_dir.display()))?;
 
         let mut child = Command::new(chromium_path)
             .args([
@@ -73,10 +72,7 @@ impl CdpPage {
             .spawn()
             .with_context(|| format!("spawning Chromium at {}", chromium_path.display()))?;
 
-        let stderr = child
-            .stderr
-            .take()
-            .context("Chromium stderr was not captured")?;
+        let stderr = child.stderr.take().context("Chromium stderr was not captured")?;
         let browser_ws = read_devtools_ws_url(stderr).await?;
         let page_ws = resolve_page_ws_url(&browser_ws).await?;
 
@@ -252,10 +248,7 @@ impl CdpPage {
         function_declaration: &str,
         arguments: Vec<Value>,
     ) -> Result<Value> {
-        let cdp_args: Vec<Value> = arguments
-            .into_iter()
-            .map(|value| json!({ "value": value }))
-            .collect();
+        let cdp_args: Vec<Value> = arguments.into_iter().map(|value| json!({ "value": value })).collect();
         let result = self
             .send(
                 "Runtime.callFunctionOn",
@@ -282,10 +275,7 @@ impl CdpPage {
         function_declaration: &str,
         arguments: Vec<Value>,
     ) -> Result<Option<String>> {
-        let cdp_args: Vec<Value> = arguments
-            .into_iter()
-            .map(|value| json!({ "value": value }))
-            .collect();
+        let cdp_args: Vec<Value> = arguments.into_iter().map(|value| json!({ "value": value })).collect();
         let result = self
             .send(
                 "Runtime.callFunctionOn",
@@ -308,19 +298,13 @@ impl CdpPage {
 
     pub async fn full_ax_tree(&self) -> Result<Vec<AxNode>> {
         let response = self.send("Accessibility.getFullAXTree", json!({})).await?;
-        let nodes = response
-            .get("nodes")
-            .cloned()
-            .unwrap_or(Value::Array(Vec::new()));
+        let nodes = response.get("nodes").cloned().unwrap_or(Value::Array(Vec::new()));
         serde_json::from_value(nodes).context("parsing Accessibility.getFullAXTree nodes")
     }
 
     pub async fn resolve_backend_node(&self, backend_node_id: i64) -> Result<Option<String>> {
         let response = self
-            .send(
-                "DOM.resolveNode",
-                json!({ "backendNodeId": backend_node_id }),
-            )
+            .send("DOM.resolveNode", json!({ "backendNodeId": backend_node_id }))
             .await?;
         Ok(response
             .get("object")
@@ -330,9 +314,7 @@ impl CdpPage {
     }
 
     pub async fn describe_backend_node(&self, object_id: &str) -> Result<Option<i64>> {
-        let response = self
-            .send("DOM.describeNode", json!({ "objectId": object_id }))
-            .await?;
+        let response = self.send("DOM.describeNode", json!({ "objectId": object_id })).await?;
         Ok(response
             .get("node")
             .and_then(|node| node.get("backendNodeId"))
@@ -463,11 +445,7 @@ async fn resolve_page_ws_url(browser_ws: &str) -> Result<String> {
     bail!("No CDP page target found at {list_url}")
 }
 
-async fn handle_cdp_message(
-    message: Value,
-    pending: &PendingRequests,
-    network: &Arc<Mutex<NetworkState>>,
-) {
+async fn handle_cdp_message(message: Value, pending: &PendingRequests, network: &Arc<Mutex<NetworkState>>) {
     if let Some(id) = message.get("id").and_then(Value::as_u64) {
         if let Some(sender) = pending.lock().await.remove(&id) {
             let outcome = if let Some(error) = message.get("error") {
@@ -491,10 +469,7 @@ async fn handle_cdp_message(
             state.last_activity = Instant::now();
         }
         "Network.requestWillBeSent" => {
-            let resource_type = params
-                .and_then(|p| p.get("type"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let resource_type = params.and_then(|p| p.get("type")).and_then(Value::as_str).unwrap_or("");
             let request_url = params
                 .and_then(|p| p.get("request"))
                 .and_then(|r| r.get("url"))
@@ -503,9 +478,7 @@ async fn handle_cdp_message(
             if resource_type != "EventSource"
                 && !request_url.ends_with("/sync")
                 && !request_url.contains("/sync?")
-                && let Some(request_id) = params
-                    .and_then(|p| p.get("requestId"))
-                    .and_then(Value::as_str)
+                && let Some(request_id) = params.and_then(|p| p.get("requestId")).and_then(Value::as_str)
             {
                 let mut state = network.lock().await;
                 state.in_flight.insert(request_id.to_owned());
@@ -513,10 +486,7 @@ async fn handle_cdp_message(
             }
         }
         "Network.loadingFinished" | "Network.loadingFailed" => {
-            if let Some(request_id) = params
-                .and_then(|p| p.get("requestId"))
-                .and_then(Value::as_str)
-            {
+            if let Some(request_id) = params.and_then(|p| p.get("requestId")).and_then(Value::as_str) {
                 let mut state = network.lock().await;
                 state.in_flight.remove(request_id);
                 state.last_activity = Instant::now();

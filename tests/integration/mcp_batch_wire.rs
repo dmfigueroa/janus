@@ -15,11 +15,7 @@ impl Client {
         let lists = Watchlists(seeded_memory_db().await);
         let app = janus_v2::database_router(lists.0.clone());
         let session = mcp_session(&app, name).await;
-        Self {
-            lists,
-            app,
-            session,
-        }
+        Self { lists, app, session }
     }
 
     async fn call(&self, tool: &str, arguments: Value) -> Value {
@@ -77,27 +73,21 @@ async fn create_watchlists_requires_a_non_empty_array() {
 #[tokio::test]
 async fn update_watchlists_requires_a_non_empty_array() {
     let client = Client::open("update-array").await;
-    let response = client
-        .call("update_watchlists", json!({"watchlists": []}))
-        .await;
+    let response = client.call("update_watchlists", json!({"watchlists": []})).await;
     assert_tool_error(&response, "watchlists must be a non-empty array");
 }
 
 #[tokio::test]
 async fn reorder_watchlist_items_requires_a_non_empty_array() {
     let client = Client::open("reorder-array").await;
-    let response = client
-        .call("reorder_watchlist_items", json!({"reorders": {}}))
-        .await;
+    let response = client.call("reorder_watchlist_items", json!({"reorders": {}})).await;
     assert_tool_error(&response, "reorders must be a non-empty array");
 }
 
 #[tokio::test]
 async fn edit_watchlist_items_requires_a_non_empty_array() {
     let client = Client::open("edit-array").await;
-    let response = client
-        .call("edit_watchlist_items", json!({"edits": []}))
-        .await;
+    let response = client.call("edit_watchlist_items", json!({"edits": []})).await;
     assert_tool_error(&response, "edits must be a non-empty array");
 }
 
@@ -207,10 +197,7 @@ async fn update_watchlists_rejects_an_unknown_order_mode() {
 async fn update_watchlists_reports_a_missing_id_on_the_entry() {
     let client = Client::open("update-missing-id").await;
     let response = client
-        .call(
-            "update_watchlists",
-            json!({"watchlists": [{"description": null}]}),
-        )
+        .call("update_watchlists", json!({"watchlists": [{"description": null}]}))
         .await;
     assert_results(&response, json!([validation("Required")]));
 }
@@ -224,10 +211,7 @@ async fn update_watchlists_reports_a_decimal_id_on_the_entry() {
             arguments(r#"{"watchlists":[{"watchlistId":1.0,"name":"Nope"}]}"#),
         )
         .await;
-    assert_results(
-        &response,
-        json!([validation("Expected integer, received number")]),
-    );
+    assert_results(&response, json!([validation("Expected integer, received number")]));
 }
 
 #[tokio::test]
@@ -239,10 +223,7 @@ async fn update_watchlists_reports_an_out_of_range_id_on_the_entry() {
             arguments(r#"{"watchlists":[{"watchlistId":9223372036854775808}]}"#),
         )
         .await;
-    assert_results(
-        &response,
-        json!([validation("Expected integer, received number")]),
-    );
+    assert_results(&response, json!([validation("Expected integer, received number")]));
 }
 
 #[tokio::test]
@@ -270,10 +251,7 @@ async fn update_watchlists_rejects_an_empty_name_on_the_entry() {
 async fn update_watchlists_rejects_an_id_with_no_fields_on_the_entry() {
     let client = Client::open("update-no-fields").await;
     let response = client
-        .call(
-            "update_watchlists",
-            json!({"watchlists": [{"watchlistId": 41}]}),
-        )
+        .call("update_watchlists", json!({"watchlists": [{"watchlistId": 41}]}))
         .await;
     assert_results(
         &response,
@@ -378,9 +356,7 @@ async fn edit_watchlist_items_rejects_a_null_title() {
 #[tokio::test]
 async fn edit_watchlist_items_reports_a_missing_id_on_the_entry() {
     let client = Client::open("edit-missing-id").await;
-    let response = client
-        .call("edit_watchlist_items", json!({"edits": [{}]}))
-        .await;
+    let response = client.call("edit_watchlist_items", json!({"edits": [{}]})).await;
     assert_results(&response, json!([validation("Required")]));
 }
 
@@ -506,15 +482,7 @@ async fn create_watchlists_does_not_insert_when_a_later_entry_has_a_bad_type() {
 #[tokio::test]
 async fn update_watchlists_does_not_rename_when_a_later_entry_has_a_bad_type() {
     let client = Client::open("update-no-rename").await;
-    let name_before = client
-        .lists
-        .detail(41)
-        .await
-        .unwrap()
-        .unwrap()
-        .watchlist
-        .watchlist
-        .name;
+    let name_before = client.lists.detail(41).await.unwrap().unwrap().watchlist.watchlist.name;
     let response = client
         .call(
             "update_watchlists",
@@ -526,15 +494,7 @@ async fn update_watchlists_does_not_rename_when_a_later_entry_has_a_bad_type() {
         .await;
     assert_tool_error(&response, "Invalid watchlist input");
     assert_eq!(
-        client
-            .lists
-            .detail(41)
-            .await
-            .unwrap()
-            .unwrap()
-            .watchlist
-            .watchlist
-            .name,
+        client.lists.detail(41).await.unwrap().unwrap().watchlist.watchlist.name,
         name_before
     );
 }
@@ -581,24 +541,13 @@ async fn edit_watchlist_items_does_not_change_a_title_when_a_later_entry_has_a_b
         )
         .await;
     assert_tool_error(&response, "Invalid watchlist item edit input");
-    assert_eq!(
-        client.lists.item(41, 101).await.unwrap().unwrap().title,
-        title_before
-    );
+    assert_eq!(client.lists.item(41, 101).await.unwrap().unwrap().title, title_before);
 }
 
 #[tokio::test]
 async fn set_watchlist_items_watched_does_not_mark_watched_when_a_later_entry_has_a_bad_type() {
     let client = Client::open("watched-no-write").await;
-    assert!(
-        !client
-            .lists
-            .item(41, 101)
-            .await
-            .unwrap()
-            .unwrap()
-            .is_watched
-    );
+    assert!(!client.lists.item(41, 101).await.unwrap().unwrap().is_watched);
     let response = client
         .call(
             "set_watchlist_items_watched",
@@ -609,50 +558,25 @@ async fn set_watchlist_items_watched_does_not_mark_watched_when_a_later_entry_ha
         )
         .await;
     assert_tool_error(&response, "Invalid watchlist item watched input");
-    assert!(
-        !client
-            .lists
-            .item(41, 101)
-            .await
-            .unwrap()
-            .unwrap()
-            .is_watched
-    );
+    assert!(!client.lists.item(41, 101).await.unwrap().unwrap().is_watched);
 }
 
 #[tokio::test]
 async fn skip_watchlists_requires_a_non_empty_array() {
     let client = Client::open("skip-array").await;
-    let response = client
-        .call("skip_watchlists", json!({"watchlistIds": []}))
-        .await;
+    let response = client.call("skip_watchlists", json!({"watchlistIds": []})).await;
     assert_tool_error(&response, "watchlistIds must be a non-empty array");
 }
 
 #[tokio::test]
 async fn skip_watchlists_rejects_a_bad_id_before_any_skip() {
     let client = Client::open("skip-shape").await;
-    let before = client
-        .lists
-        .record(41)
-        .await
-        .unwrap()
-        .unwrap()
-        .last_watched_at;
+    let before = client.lists.record(41).await.unwrap().unwrap().last_watched_at;
     let response = client
         .call("skip_watchlists", json!({"watchlistIds": [41, "later"]}))
         .await;
     assert_tool_error(&response, "Invalid watchlist input");
-    assert_eq!(
-        client
-            .lists
-            .record(41)
-            .await
-            .unwrap()
-            .unwrap()
-            .last_watched_at,
-        before
-    );
+    assert_eq!(client.lists.record(41).await.unwrap().unwrap().last_watched_at, before);
 }
 
 #[tokio::test]
@@ -662,35 +586,14 @@ async fn skip_watchlists_returns_ordered_independent_results() {
         client.lists.pause_watchlist(41).await.unwrap(),
         LifecycleOutcome::Updated
     );
-    let paused_position = client
-        .lists
-        .record(41)
-        .await
-        .unwrap()
-        .unwrap()
-        .last_watched_at;
-    let open_position = client
-        .lists
-        .record(42)
-        .await
-        .unwrap()
-        .unwrap()
-        .last_watched_at;
+    let paused_position = client.lists.record(41).await.unwrap().unwrap().last_watched_at;
+    let open_position = client.lists.record(42).await.unwrap().unwrap().last_watched_at;
     let response = client
-        .call(
-            "skip_watchlists",
-            json!({"watchlistIds": [42, 41, 999999, 0]}),
-        )
+        .call("skip_watchlists", json!({"watchlistIds": [42, 41, 999999, 0]}))
         .await;
     assert_tool_error(&response, "Invalid watchlist input");
     assert_eq!(
-        client
-            .lists
-            .record(42)
-            .await
-            .unwrap()
-            .unwrap()
-            .last_watched_at,
+        client.lists.record(42).await.unwrap().unwrap().last_watched_at,
         open_position
     );
 
@@ -724,35 +627,14 @@ async fn skip_watchlists_returns_ordered_independent_results() {
         ]),
     );
     assert_eq!(
-        client
-            .lists
-            .record(41)
-            .await
-            .unwrap()
-            .unwrap()
-            .last_watched_at,
+        client.lists.record(41).await.unwrap().unwrap().last_watched_at,
         paused_position
     );
     assert_ne!(
-        client
-            .lists
-            .record(42)
-            .await
-            .unwrap()
-            .unwrap()
-            .last_watched_at,
+        client.lists.record(42).await.unwrap().unwrap().last_watched_at,
         open_position
     );
-    assert!(
-        client
-            .lists
-            .record(41)
-            .await
-            .unwrap()
-            .unwrap()
-            .paused_at
-            .is_some()
-    );
+    assert!(client.lists.record(41).await.unwrap().unwrap().paused_at.is_some());
 }
 
 async fn item_ids(client: &Client, watchlist_id: i64) -> Vec<i64> {

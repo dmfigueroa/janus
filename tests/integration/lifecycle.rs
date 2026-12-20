@@ -2,8 +2,8 @@ use crate::common::seeded_memory_db;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
-    CardAction, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SetWatched,
-    SetWatchedOutcome, SkipOutcome, UndoOutcome, Watchlists,
+    CardAction, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SetWatched, SetWatchedOutcome, SkipOutcome,
+    UndoOutcome, Watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
@@ -16,11 +16,7 @@ async fn lists() -> Watchlists {
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
     lists
         .0
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .unwrap();
 }
@@ -29,11 +25,7 @@ async fn stamp(lists: &Watchlists, id: i64, last_watched_at: &str, paused_at: Op
     execute(
         lists,
         "UPDATE watchlists SET last_watched_at=?, paused_at=? WHERE id=?",
-        vec![
-            last_watched_at.into(),
-            paused_at.map(str::to_owned).into(),
-            id.into(),
-        ],
+        vec![last_watched_at.into(), paused_at.map(str::to_owned).into(), id.into()],
     )
     .await;
 }
@@ -74,10 +66,7 @@ async fn pause_resume_and_skip_reject_missing_watchlists() {
         lists.resume_watchlist(999_999).await.unwrap(),
         LifecycleOutcome::NotFound
     );
-    assert_eq!(
-        lists.skip_watchlist(999_999).await.unwrap(),
-        SkipOutcome::NotFound
-    );
+    assert_eq!(lists.skip_watchlist(999_999).await.unwrap(), SkipOutcome::NotFound);
 }
 
 #[tokio::test]
@@ -85,89 +74,38 @@ async fn pause_stamps_once_and_resume_clears_without_moving_rotation() {
     let lists = lists().await;
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
 
-    assert_eq!(
-        lists.pause_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.pause_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
     let stamped = paused_at(&lists, 41).await.expect("pause stamp");
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 
-    assert_eq!(
-        lists.pause_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
-    assert_eq!(
-        paused_at(&lists, 41).await.as_deref(),
-        Some(stamped.as_str())
-    );
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(lists.pause_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
+    assert_eq!(paused_at(&lists, 41).await.as_deref(), Some(stamped.as_str()));
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 
-    assert_eq!(
-        lists.resume_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.resume_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
     assert_eq!(paused_at(&lists, 41).await, None);
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
-    assert_eq!(
-        lists.resume_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
+    assert_eq!(lists.resume_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
     assert_eq!(paused_at(&lists, 41).await, None);
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 }
 
 #[tokio::test]
 async fn skip_rejects_paused_lists_and_moves_unpaused_lists_to_the_back() {
     let lists = lists().await;
-    stamp(
-        &lists,
-        41,
-        "2000-01-01 00:00:00",
-        Some("2024-06-01 00:00:00"),
-    )
-    .await;
+    stamp(&lists, 41, "2000-01-01 00:00:00", Some("2024-06-01 00:00:00")).await;
     let before = lists.item(41, 101).await.unwrap().unwrap().is_watched;
 
     assert_eq!(lists.skip_watchlist(41).await.unwrap(), SkipOutcome::Paused);
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
-    assert_eq!(
-        paused_at(&lists, 41).await.as_deref(),
-        Some("2024-06-01 00:00:00")
-    );
-    assert_eq!(
-        lists.item(41, 101).await.unwrap().unwrap().is_watched,
-        before
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
+    assert_eq!(paused_at(&lists, 41).await.as_deref(), Some("2024-06-01 00:00:00"));
+    assert_eq!(lists.item(41, 101).await.unwrap().unwrap().is_watched, before);
 
-    assert_eq!(
-        lists.resume_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
-    assert_eq!(
-        lists.skip_watchlist(41).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.resume_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
+    assert_eq!(lists.skip_watchlist(41).await.unwrap(), SkipOutcome::Skipped);
     let skipped = position(&lists, 41).await.expect("skip position");
     assert_ne!(skipped, "2000-01-01 00:00:00");
-    assert_eq!(
-        lists.item(41, 101).await.unwrap().unwrap().is_watched,
-        before
-    );
+    assert_eq!(lists.item(41, 101).await.unwrap().unwrap().is_watched, before);
     assert_eq!(paused_at(&lists, 41).await, None);
 }
 
@@ -177,33 +115,21 @@ async fn skip_and_watch_keep_rotation_order_strictly_increasing() {
     stamp(&lists, 41, "2000-01-01 00:00:00", None).await;
     stamp(&lists, 42, "2000-01-02 00:00:00", None).await;
 
-    assert_eq!(
-        lists.skip_watchlist(41).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.skip_watchlist(41).await.unwrap(), SkipOutcome::Skipped);
     let first_back = position(&lists, 41).await.expect("first skip");
     let second_position = position(&lists, 42).await.expect("second position");
     assert!(first_back > second_position);
 
-    assert_eq!(
-        lists.skip_watchlist(42).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.skip_watchlist(42).await.unwrap(), SkipOutcome::Skipped);
     let second_back = position(&lists, 42).await.expect("second skip");
     assert!(second_back > first_back);
 
     let watched_outcome = lists.set_watched(watched(101, true, true)).await.unwrap();
-    assert_eq!(
-        watched_outcome,
-        SetWatchedOutcome::Updated { watchlist_id: 41 }
-    );
+    assert_eq!(watched_outcome, SetWatchedOutcome::Updated { watchlist_id: 41 });
     let watched_back = position(&lists, 41).await.expect("watch position");
     assert!(watched_back > second_back);
 
-    assert_eq!(
-        lists.skip_watchlist(42).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.skip_watchlist(42).await.unwrap(), SkipOutcome::Skipped);
     lists.set_watched(watched(101, true, true)).await.unwrap();
     let repeated = position(&lists, 41).await.expect("repeated watch");
     let after_second_skip = position(&lists, 42).await.expect("later skip");
@@ -230,10 +156,7 @@ async fn eligibility_follows_pause_completion_and_emptying_without_moving_pause(
 
     let open = summary(&lists).await;
     assert!(open.eligible());
-    assert_eq!(
-        lists.pause_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.pause_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
     let paused = summary(&lists).await;
     let stamp = paused.watchlist.paused_at.clone();
     assert!(stamp.is_some());
@@ -241,10 +164,7 @@ async fn eligibility_follows_pause_completion_and_emptying_without_moving_pause(
 
     for item_id in [101_i64, 103] {
         assert_eq!(
-            lists
-                .set_watched(watched(item_id, true, false))
-                .await
-                .unwrap(),
+            lists.set_watched(watched(item_id, true, false)).await.unwrap(),
             SetWatchedOutcome::Updated { watchlist_id: 41 }
         );
     }
@@ -276,10 +196,7 @@ async fn eligibility_follows_pause_completion_and_emptying_without_moving_pause(
     assert_eq!(emptied.watchlist.paused_at, stamp);
     assert_eq!(emptied.watchlist.last_watched_at, original);
 
-    assert_eq!(
-        lists.resume_watchlist(41).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.resume_watchlist(41).await.unwrap(), LifecycleOutcome::Updated);
     let resumed = summary(&lists).await;
     assert!(resumed.is_empty());
     assert!(!resumed.eligible());
@@ -292,10 +209,7 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
     let lists = lists().await;
     let original = position(&lists, 41).await;
     let name = lists.record(41).await.unwrap().unwrap().name;
-    let outcome = lists
-        .rotate_card(rotate(101, CardAction::Watched))
-        .await
-        .unwrap();
+    let outcome = lists.rotate_card(rotate(101, CardAction::Watched)).await.unwrap();
     let RotateOutcome::Applied(RotatedCard {
         receipt,
         item,
@@ -304,25 +218,16 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
     else {
         panic!("expected applied rotation, got {outcome:?}");
     };
-    assert_eq!(
-        (item.id, item.is_watched, watchlist_name),
-        (101, false, name)
-    );
+    assert_eq!((item.id, item.is_watched, watchlist_name), (101, false, name));
     assert_eq!(receipt.previous_position, original);
-    assert_ne!(
-        receipt.applied_position,
-        original.clone().unwrap_or_default()
-    );
+    assert_ne!(receipt.applied_position, original.clone().unwrap_or_default());
     assert!(lists.item(41, 101).await.unwrap().unwrap().is_watched);
     assert_eq!(
         position(&lists, 41).await.as_deref(),
         Some(receipt.applied_position.as_str())
     );
 
-    assert_eq!(
-        lists.undo_card(receipt.clone()).await.unwrap(),
-        UndoOutcome::Restored
-    );
+    assert_eq!(lists.undo_card(receipt.clone()).await.unwrap(), UndoOutcome::Restored);
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
     assert_eq!(position(&lists, 41).await, original);
     assert_eq!(
@@ -335,82 +240,43 @@ async fn card_watch_restores_the_item_and_rotation_on_undo() {
 async fn card_skip_leaves_items_unwatched_and_rejects_stale_or_newer_undo() {
     let lists = lists().await;
     assert!(matches!(
-        lists
-            .rotate_card(rotate(999_999, CardAction::Watched))
-            .await
-            .unwrap(),
+        lists.rotate_card(rotate(999_999, CardAction::Watched)).await.unwrap(),
         RotateOutcome::Stale
     ));
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
 
-    let outcome = lists
-        .rotate_card(rotate(101, CardAction::Skip))
-        .await
-        .unwrap();
+    let outcome = lists.rotate_card(rotate(101, CardAction::Skip)).await.unwrap();
     let RotateOutcome::Applied(RotatedCard { receipt, .. }) = outcome else {
         panic!("expected applied skip, got {outcome:?}");
     };
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
-    assert_eq!(
-        lists.undo_card(receipt.clone()).await.unwrap(),
-        UndoOutcome::Restored
-    );
+    assert_eq!(lists.undo_card(receipt.clone()).await.unwrap(), UndoOutcome::Restored);
 
-    let second = lists
-        .rotate_card(rotate(101, CardAction::Skip))
-        .await
-        .unwrap();
-    let RotateOutcome::Applied(RotatedCard {
-        receipt: second, ..
-    }) = second
-    else {
+    let second = lists.rotate_card(rotate(101, CardAction::Skip)).await.unwrap();
+    let RotateOutcome::Applied(RotatedCard { receipt: second, .. }) = second else {
         panic!("expected second skip, got {second:?}");
     };
-    let watched = lists
-        .rotate_card(rotate(101, CardAction::Watched))
-        .await
-        .unwrap();
+    let watched = lists.rotate_card(rotate(101, CardAction::Watched)).await.unwrap();
     assert!(matches!(watched, RotateOutcome::Applied(_)));
-    assert_eq!(
-        lists.undo_card(second.clone()).await.unwrap(),
-        UndoOutcome::Unavailable
-    );
+    assert_eq!(lists.undo_card(second.clone()).await.unwrap(), UndoOutcome::Unavailable);
     assert!(lists.item(41, 101).await.unwrap().unwrap().is_watched);
 }
 
 #[tokio::test]
 async fn card_rotation_rejects_a_paused_watchlist_without_writing() {
     let lists = lists().await;
-    stamp(
-        &lists,
-        41,
-        "2000-01-01 00:00:00",
-        Some("2024-06-01 00:00:00"),
-    )
-    .await;
+    stamp(&lists, 41, "2000-01-01 00:00:00", Some("2024-06-01 00:00:00")).await;
     assert_eq!(
-        lists
-            .rotate_card(rotate(101, CardAction::Skip))
-            .await
-            .unwrap(),
+        lists.rotate_card(rotate(101, CardAction::Skip)).await.unwrap(),
         RotateOutcome::Inactive
     );
     assert_eq!(
-        lists
-            .rotate_card(rotate(101, CardAction::Watched))
-            .await
-            .unwrap(),
+        lists.rotate_card(rotate(101, CardAction::Watched)).await.unwrap(),
         RotateOutcome::Inactive
     );
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
     assert!(!lists.item(41, 101).await.unwrap().unwrap().is_watched);
-    assert_eq!(
-        paused_at(&lists, 41).await.as_deref(),
-        Some("2024-06-01 00:00:00")
-    );
+    assert_eq!(paused_at(&lists, 41).await.as_deref(), Some("2024-06-01 00:00:00"));
 }
 
 fn post(uri: &str, content_type: &str, htmx: bool, body: String) -> Request<Body> {
@@ -437,44 +303,25 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
 
     let paused = app
         .clone()
-        .oneshot(post(
-            "/watchlists/41/pause",
-            "application/json",
-            false,
-            "{}".into(),
-        ))
+        .oneshot(post("/watchlists/41/pause", "application/json", false, "{}".into()))
         .await
         .unwrap();
     assert_eq!(paused.status(), axum::http::StatusCode::OK);
     let paused_body: Json = serde_json::from_str(&text(paused).await).unwrap();
     assert_eq!(paused_body["code"], "paused");
     assert!(paused_at(&lists, 41).await.is_some());
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 
     let skipped = app
         .clone()
-        .oneshot(post(
-            "/watchlists/41/skip",
-            "application/json",
-            false,
-            "{}".into(),
-        ))
+        .oneshot(post("/watchlists/41/skip", "application/json", false, "{}".into()))
         .await
         .unwrap();
     assert_eq!(skipped.status(), axum::http::StatusCode::CONFLICT);
     let skipped_body: Json = serde_json::from_str(&text(skipped).await).unwrap();
     assert_eq!(skipped_body["code"], "validation_error");
-    assert_eq!(
-        skipped_body["message"],
-        "Paused watchlists cannot be skipped."
-    );
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(skipped_body["message"], "Paused watchlists cannot be skipped.");
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 
     let missing = app
         .clone()
@@ -489,20 +336,12 @@ async fn json_pause_skip_and_resume_report_durable_outcomes() {
     assert_eq!(missing.status(), axum::http::StatusCode::NOT_FOUND);
 
     let resumed = app
-        .oneshot(post(
-            "/watchlists/41/resume",
-            "application/json",
-            false,
-            "{}".into(),
-        ))
+        .oneshot(post("/watchlists/41/resume", "application/json", false, "{}".into()))
         .await
         .unwrap();
     assert_eq!(resumed.status(), axum::http::StatusCode::OK);
     assert_eq!(paused_at(&lists, 41).await, None);
-    assert_eq!(
-        position(&lists, 41).await.as_deref(),
-        Some("2000-01-01 00:00:00")
-    );
+    assert_eq!(position(&lists, 41).await.as_deref(), Some("2000-01-01 00:00:00"));
 }
 
 #[tokio::test]
@@ -578,10 +417,7 @@ async fn json_card_rotation_returns_a_receipt_and_undo_restores_it() {
     assert_eq!(body["receipt"]["action"], "watched");
     assert_eq!(body["receipt"]["itemId"], 101);
     assert!(lists.item(41, 101).await.unwrap().unwrap().is_watched);
-    let applied = body["receipt"]["appliedPosition"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let applied = body["receipt"]["appliedPosition"].as_str().unwrap().to_owned();
     let previous = body["receipt"]["previousPosition"].clone();
 
     let undone = app
@@ -641,10 +477,7 @@ async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
         .unwrap();
     assert_eq!(rotated.status(), axum::http::StatusCode::OK);
     let rotated = text(rotated).await;
-    assert!(
-        rotated.contains("name=\"query\" value=\"collection\""),
-        "{rotated}"
-    );
+    assert!(rotated.contains("name=\"query\" value=\"collection\""), "{rotated}");
     assert!(rotated.contains("name=\"cursor\" value=\"\""), "{rotated}");
     assert!(rotated.contains(">Undo<"), "{rotated}");
     assert!(
@@ -678,10 +511,7 @@ async fn htmx_browse_undo_keeps_the_active_search_and_cursor() {
             || undone.contains("Café 東京 <collection>"),
         "{undone}"
     );
-    assert!(
-        !undone.contains(">ΟΣ<") && !undone.contains("ΟΣ"),
-        "{undone}"
-    );
+    assert!(!undone.contains(">ΟΣ<") && !undone.contains("ΟΣ"), "{undone}");
 }
 
 #[tokio::test]
@@ -706,18 +536,13 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
     assert!(watch_now.contains("Mark "), "{watch_now}");
     assert!(watch_now.contains("aria-current=\"page\""), "{watch_now}");
     assert!(!watch_now.contains("Application is running"), "{watch_now}");
-    assert!(
-        !watch_now.contains(">ΟΣ<") && !watch_now.contains("ΟΣ"),
-        "{watch_now}"
-    );
+    assert!(!watch_now.contains(">ΟΣ<") && !watch_now.contains("ΟΣ"), "{watch_now}");
 
     let watch_now_menu = app
         .clone()
         .oneshot(
             Request::builder()
-                .uri(
-                    "/watchlists/41/menu?surface=watch-now&menuId=card-menu-41-watch-now-system-tv",
-                )
+                .uri("/watchlists/41/menu?surface=watch-now&menuId=card-menu-41-watch-now-system-tv")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -725,31 +550,17 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         .unwrap();
     assert_eq!(watch_now_menu.status(), axum::http::StatusCode::OK);
     let watch_now_menu = text(watch_now_menu).await;
-    assert!(
-        watch_now_menu.contains("Move to back of rotation"),
-        "{watch_now_menu}"
-    );
+    assert!(watch_now_menu.contains("Move to back of rotation"), "{watch_now_menu}");
 
     let browse = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let browse = text(browse).await;
     assert!(browse.contains("Watchlist actions for"), "{browse}");
-    assert!(
-        browse.contains("/watchlists/41/menu?surface=browse"),
-        "{browse}"
-    );
-    assert!(
-        browse.contains("hx-post=\"/watchlists/41/rotate\""),
-        "{browse}"
-    );
+    assert!(browse.contains("/watchlists/41/menu?surface=browse"), "{browse}");
+    assert!(browse.contains("hx-post=\"/watchlists/41/rotate\""), "{browse}");
 
     let browse_menu = app
         .clone()
@@ -775,10 +586,7 @@ async fn watch_now_lists_eligible_cards_and_browse_keeps_pause() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        invalid_surface.status(),
-        axum::http::StatusCode::BAD_REQUEST
-    );
+    assert_eq!(invalid_surface.status(), axum::http::StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -813,11 +621,7 @@ async fn htmx_browse_rotate_and_undo_preserve_loaded_watermark() {
             .unwrap(),
     )
     .await;
-    assert_eq!(
-        skipped.matches("data-watchlist-id=\"").count(),
-        55,
-        "{skipped}"
-    );
+    assert_eq!(skipped.matches("data-watchlist-id=\"").count(), 55, "{skipped}");
     assert!(skipped.contains(">Undo<"), "{skipped}");
 
     let applied = position(&lists, 200).await.unwrap();
@@ -832,10 +636,6 @@ async fn htmx_browse_rotate_and_undo_preserve_loaded_watermark() {
         .unwrap(),
     )
     .await;
-    assert_eq!(
-        undone.matches("data-watchlist-id=\"").count(),
-        55,
-        "{undone}"
-    );
+    assert_eq!(undone.matches("data-watchlist-id=\"").count(), 55, "{undone}");
     assert!(undone.contains("Rotation 00"), "{undone}");
 }

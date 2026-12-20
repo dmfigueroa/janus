@@ -2,8 +2,7 @@ mod items;
 mod sql;
 
 pub use items::{
-    ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, ItemQuery,
-    ProviderIdentity,
+    ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, ItemQuery, ProviderIdentity,
 };
 pub use sql::{GroupedTitle, ItemPage, ItemResults};
 
@@ -82,10 +81,7 @@ pub struct Page {
 impl Page {
     pub(super) const DEFAULT_SIZE: usize = 50;
     pub(super) const MAX_SIZE: usize = 100;
-    pub(super) fn new(
-        page_size: Option<i64>,
-        cursor: Option<String>,
-    ) -> Result<Self, DiscoveryError> {
+    pub(super) fn new(page_size: Option<i64>, cursor: Option<String>) -> Result<Self, DiscoveryError> {
         let size = page_size
             .map(|s| {
                 usize::try_from(s)
@@ -101,9 +97,7 @@ impl Page {
         self.size
     }
     pub(super) fn offset(&self, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
-        self.cursor
-            .as_deref()
-            .map_or(Ok(0), |c| cursor_offset(c, binding))
+        self.cursor.as_deref().map_or(Ok(0), |c| cursor_offset(c, binding))
     }
 }
 
@@ -155,11 +149,8 @@ impl CursorBinding {
 }
 
 fn cursor_offset(cursor: &str, binding: &CursorBinding) -> Result<usize, DiscoveryError> {
-    let decoded = URL_SAFE_NO_PAD
-        .decode(cursor)
-        .map_err(|_| invalid("Invalid cursor."))?;
-    let mut cursor: Value =
-        serde_json::from_slice(&decoded).map_err(|_| invalid("Invalid cursor."))?;
+    let decoded = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| invalid("Invalid cursor."))?;
+    let mut cursor: Value = serde_json::from_slice(&decoded).map_err(|_| invalid("Invalid cursor."))?;
     let offset = cursor
         .get("offset")
         .and_then(Value::as_u64)
@@ -188,10 +179,7 @@ pub(super) fn invalid(message: impl Into<String>) -> DiscoveryError {
     DiscoveryError::InvalidInput(message.into())
 }
 
-pub(super) fn trimmed_text(
-    value: Option<String>,
-    key: &str,
-) -> Result<Option<String>, DiscoveryError> {
+pub(super) fn trimmed_text(value: Option<String>, key: &str) -> Result<Option<String>, DiscoveryError> {
     value
         .map(|t| {
             let t = t.trim().to_owned();
@@ -244,9 +232,7 @@ impl Watchlists {
         let query = trimmed_text(request.query, "query")?;
         let search = if operation == DiscoveryOperation::Search {
             Some(folded(
-                query
-                    .as_deref()
-                    .ok_or_else(|| invalid("A search query is required."))?,
+                query.as_deref().ok_or_else(|| invalid("A search query is required."))?,
             ))
         } else {
             None
@@ -270,12 +256,7 @@ impl Watchlists {
                     if order == "desc" { cmp.reverse() } else { cmp }
                 });
                 (
-                    eligible
-                        .iter()
-                        .skip(offset)
-                        .take(page_size)
-                        .map(|l| l.id)
-                        .collect(),
+                    eligible.iter().skip(offset).take(page_size).map(|l| l.id).collect(),
                     eligible.len(),
                 )
             })

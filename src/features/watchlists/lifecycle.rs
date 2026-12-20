@@ -55,11 +55,7 @@ pub enum UndoOutcome {
 }
 
 impl Watchlists {
-    async fn update_paused(
-        &self,
-        watchlist_id: i64,
-        paused_at: SimpleExpr,
-    ) -> Result<LifecycleOutcome, DbErr> {
+    async fn update_paused(&self, watchlist_id: i64, paused_at: SimpleExpr) -> Result<LifecycleOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let updated = update_watchlists()
             .col_expr(watchlists::Column::PausedAt, paused_at)
@@ -80,11 +76,7 @@ impl Watchlists {
     pub async fn pause_watchlist(&self, watchlist_id: i64) -> Result<LifecycleOutcome, DbErr> {
         self.update_paused(
             watchlist_id,
-            Func::coalesce([
-                Expr::col(watchlists::Column::PausedAt),
-                Expr::current_timestamp(),
-            ])
-            .into(),
+            Func::coalesce([Expr::col(watchlists::Column::PausedAt), Expr::current_timestamp()]).into(),
         )
         .await
     }
@@ -109,17 +101,12 @@ impl Watchlists {
     pub async fn rotate_card(&self, command: RotateCard) -> Result<RotateOutcome, DbErr> {
         use watchlists::Column;
         let transaction = self.0.begin_with_options(immediate()).await?;
-        let Some((paused_at, previous_position, mode)) =
-            watchlists::Entity::find_by_id(command.watchlist_id)
-                .select_only()
-                .columns([
-                    Column::PausedAt,
-                    Column::LastWatchedAt,
-                    Column::ItemOrderMode,
-                ])
-                .into_tuple::<(Option<String>, Option<String>, ItemOrderMode)>()
-                .one(&transaction)
-                .await?
+        let Some((paused_at, previous_position, mode)) = watchlists::Entity::find_by_id(command.watchlist_id)
+            .select_only()
+            .columns([Column::PausedAt, Column::LastWatchedAt, Column::ItemOrderMode])
+            .into_tuple::<(Option<String>, Option<String>, ItemOrderMode)>()
+            .one(&transaction)
+            .await?
         else {
             return Ok(RotateOutcome::Inactive);
         };
@@ -196,10 +183,7 @@ impl Watchlists {
             set_item_watched(&transaction, receipt.watchlist_id, receipt.item_id, false).await?;
         }
         update_watchlists()
-            .col_expr(
-                watchlists::Column::LastWatchedAt,
-                Expr::val(receipt.previous_position),
-            )
+            .col_expr(watchlists::Column::LastWatchedAt, Expr::val(receipt.previous_position))
             .filter(watchlists::Column::Id.eq(receipt.watchlist_id))
             .exec(&transaction)
             .await?;

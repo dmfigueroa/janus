@@ -70,14 +70,10 @@ async fn load_timeline(
     filters: TimelineFilters,
     expanded: &[i64],
 ) -> Result<TimelineView, Failure> {
-    let use_initial = !filters.mode.is_reel()
-        && filters.query.trim().is_empty()
-        && filters.focus.is_none()
-        && expanded.is_empty();
+    let use_initial =
+        !filters.mode.is_reel() && filters.query.trim().is_empty() && filters.focus.is_none() && expanded.is_empty();
     let snapshot = if use_initial {
-        lists
-            .initial_snapshot(id, super::timeline::INITIAL_ROWS as u64)
-            .await
+        lists.initial_snapshot(id, super::timeline::INITIAL_ROWS as u64).await
     } else {
         lists.snapshot(id).await
     }
@@ -117,15 +113,13 @@ pub async fn list(
         loaded,
         append,
     };
-    let view = BrowseView::load(&lists, &browse)
-        .await
-        .map_err(|error| match error {
-            BrowseLoadError::InvalidCursor => (
-                StatusCode::BAD_REQUEST,
-                "Unable to load this page. Return to /watchlists and try again.",
-            ),
-            BrowseLoadError::Database(error) => failure(error),
-        })?;
+    let view = BrowseView::load(&lists, &browse).await.map_err(|error| match error {
+        BrowseLoadError::InvalidCursor => (
+            StatusCode::BAD_REQUEST,
+            "Unable to load this page. Return to /watchlists and try again.",
+        ),
+        BrowseLoadError::Database(error) => failure(error),
+    })?;
     let rep = format.representation();
     let form = WatchlistForm::create();
     format
@@ -205,10 +199,7 @@ pub async fn reorder(
     };
     let (body, message) = match outcome {
         Ok(()) => (json!({ "success": true }), "Order saved."),
-        Err((code, message)) => (
-            json!({ "success": false, "code": code, "message": message }),
-            message,
-        ),
+        Err((code, message)) => (json!({ "success": false, "code": code, "message": message }), message),
     };
     format
         .respond(&body, async {

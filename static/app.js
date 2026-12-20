@@ -18,9 +18,7 @@ function guardNonHtmlErrorSwap({ detail }) {
   if (!detail?.isError || !detail.xhr) return;
   if (responseHeader(detail.xhr, "content-type").includes("text/html")) return;
   detail.shouldSwap = false;
-  showRequestFailure(
-    responseHeader(detail.xhr, "x-janus-message") || "Request failed. Please try again.",
-  );
+  showRequestFailure(responseHeader(detail.xhr, "x-janus-message") || "Request failed. Please try again.");
 }
 
 // HTMX drains one queued callback after htmx:afterRequest, and a callback whose
@@ -39,9 +37,7 @@ function handleBrokenImage({ target }) {
   if (!target.matches(".cover-image, .poster, .item-move-preview img")) return;
   target.hidden = true;
   target.closest("article.has-poster")?.classList.remove("has-poster");
-  target
-    .closest(".poster-frame, .card-cover, .item-move-preview")
-    ?.classList.add("is-broken-image");
+  target.closest(".poster-frame, .card-cover, .item-move-preview")?.classList.add("is-broken-image");
 }
 
 function triggeredDialog({ detail }) {
@@ -109,16 +105,12 @@ function handleDocumentClick({ target }) {
 
 const watchedRunItemIds = (group) => {
   const articleIds = [...group.querySelectorAll("article")].map((row) => row.dataset.itemId);
-  return articleIds.length > 0
-    ? articleIds
-    : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
+  return articleIds.length > 0 ? articleIds : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
 };
 
 function captureExpandedRuns({ detail }) {
   if (!(detail?.target instanceof Element) || !detail.target.matches(".watchlist")) return;
-  expandedWatchedIds = [...detail.target.querySelectorAll("details.watched-run[open]")].flatMap(
-    watchedRunItemIds,
-  );
+  expandedWatchedIds = [...detail.target.querySelectorAll("details.watched-run[open]")].flatMap(watchedRunItemIds);
 }
 
 function restoreAfterSwap({ detail }) {
@@ -128,12 +120,7 @@ function restoreAfterSwap({ detail }) {
 }
 
 function restoreExpandedRuns({ detail }) {
-  if (
-    !expandedWatchedIds ||
-    !(detail?.target instanceof Element) ||
-    !detail.target.matches(".watchlist")
-  )
-    return;
+  if (!expandedWatchedIds || !(detail?.target instanceof Element) || !detail.target.matches(".watchlist")) return;
   const ids = expandedWatchedIds;
   expandedWatchedIds = null;
   document.querySelectorAll(".watchlist details.watched-run").forEach((group) => {
@@ -167,11 +154,7 @@ document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
 document.addEventListener("htmx:beforeSwap", captureExpandedRuns, { signal });
 document.addEventListener("htmx:afterSwap", restoreAfterSwap, { signal });
 document.addEventListener("htmx:afterSettle", restoreExpandedRuns, { signal });
-document.addEventListener(
-  "htmx:sendError",
-  () => showRequestFailure("Request failed. Please try again."),
-  { signal },
-);
+document.addEventListener("htmx:sendError", () => showRequestFailure("Request failed. Please try again."), { signal });
 document.addEventListener(
   "htmx:afterRequest",
   ({ detail }) => detail?.successful && requestError()?.setAttribute("hidden", ""),

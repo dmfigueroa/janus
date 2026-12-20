@@ -11,8 +11,7 @@ use rmcp::model::Tool;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
-const TARGET_REQUIRED: &str =
-    "Provide either an existing target watchlist ID or a new target name.";
+const TARGET_REQUIRED: &str = "Provide either an existing target watchlist ID or a new target name.";
 const MERGE_INTERNAL_ERROR: &str = "The merge failed. No changes were made for this operation.";
 
 static TOOL: LazyLock<Tool> = LazyLock::new(|| {
@@ -24,10 +23,7 @@ static TOOL: LazyLock<Tool> = LazyLock::new(|| {
             "merges",
             json!({"type": "object", "properties": {"sourceWatchlistIds": arr(n()), "targetWatchlistId": n(), "newWatchlistName": s()}}),
         ),
-        batch_out(&[
-            ("targetWatchlistId", n()),
-            ("deletedSourceWatchlistIds", arr(n())),
-        ]),
+        batch_out(&[("targetWatchlistId", n()), ("deletedSourceWatchlistIds", arr(n()))]),
         ann(false, true, Some(false)),
     )
 });
@@ -36,15 +32,8 @@ pub(super) fn tool() -> &'static Tool {
     &TOOL
 }
 
-pub(super) async fn call(
-    lists: &Watchlists,
-    arguments: Map<String, Value>,
-) -> Result<Value, McpCallError> {
-    let merges = non_empty_array(
-        &arguments,
-        "merges",
-        "Array must contain at least 1 element(s)",
-    )?;
+pub(super) async fn call(lists: &Watchlists, arguments: Map<String, Value>) -> Result<Value, McpCallError> {
+    let merges = non_empty_array(&arguments, "merges", "Array must contain at least 1 element(s)")?;
     let mut results = Vec::with_capacity(merges.len());
     for (index, entry) in merges.iter().enumerate() {
         let row = match parse_merge_entry(entry) {
@@ -105,11 +94,7 @@ fn parse_merge_entry(value: &Value) -> Result<MergeRequest, String> {
         .transpose()?;
     let new_name = object
         .get("newWatchlistName")
-        .map(|raw| {
-            raw.as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| expected("string", raw))
-        })
+        .map(|raw| raw.as_str().map(str::to_owned).ok_or_else(|| expected("string", raw)))
         .transpose()?;
     let target = match (target_raw, new_name) {
         (Some(_), Some(_)) | (None, None) => return Err(TARGET_REQUIRED.to_owned()),
@@ -200,12 +185,10 @@ mod tests {
             assert_eq!(parse_merge_entry(&input).expect_err("should fail"), message);
         }
         assert_eq!(
-            parse_merge_entry(
-                &json!({"sourceWatchlistIds": [2, 2, 3], "newWatchlistName": "  Merged Queue  "})
-            )
-            .expect("valid")
-            .sources
-            .len(),
+            parse_merge_entry(&json!({"sourceWatchlistIds": [2, 2, 3], "newWatchlistName": "  Merged Queue  "}))
+                .expect("valid")
+                .sources
+                .len(),
             3
         );
     }

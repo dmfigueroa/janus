@@ -39,10 +39,7 @@ async fn shared_layout_does_not_reference_unversioned_app_css() {
 #[tokio::test]
 async fn shared_layout_includes_meta_description_and_icon_sprite() {
     let layout = page_html("/watchlists").await;
-    assert!(
-        layout.contains("<meta\n      name=\"description\"")
-            || layout.contains("name=\"description\"")
-    );
+    assert!(layout.contains("<meta\n      name=\"description\"") || layout.contains("name=\"description\""));
     assert!(layout.contains("id=\"janus-icon-card-menu\""));
     assert!(layout.contains("id=\"janus-icon-card-watch\""));
     assert!(layout.contains("id=\"janus-icon-card-skip\""));
@@ -66,14 +63,8 @@ async fn page_scripts_follow_the_markup_they_control() {
     let merge = janus_v2::asset_url("watchlist-merge.js").unwrap();
 
     assert!(lists.contains(merge), "{merge} missing from {lists}");
-    assert!(
-        !lists.contains(reorder),
-        "{reorder} loaded on the lists page"
-    );
-    assert!(
-        !lists.contains(sortable),
-        "{sortable} loaded on the lists page"
-    );
+    assert!(!lists.contains(reorder), "{reorder} loaded on the lists page");
+    assert!(!lists.contains(sortable), "{sortable} loaded on the lists page");
     assert!(!detail.contains(merge), "{merge} loaded on detail page");
     assert!(!release.contains(reorder));
     assert!(!release.contains(sortable));
@@ -81,10 +72,7 @@ async fn page_scripts_follow_the_markup_they_control() {
     let (_, scripts) = main.split_once("<watchlist-reorder").unwrap();
     let (_, after_sortable) = scripts.split_once(sortable).unwrap();
     assert!(after_sortable.contains(reorder));
-    assert!(
-        rotations.contains(sortable),
-        "{sortable} missing from {rotations}"
-    );
+    assert!(rotations.contains(sortable), "{sortable} missing from {rotations}");
 }
 
 #[tokio::test]
@@ -99,53 +87,20 @@ async fn route_stylesheets_follow_the_pages_they_style() {
     let search_css = janus_v2::asset_url("search.css").unwrap();
     let lineups_css = janus_v2::asset_url("lineups.css").unwrap();
 
-    assert!(
-        !lists.contains(detail_css),
-        "{detail_css} loaded on /watchlists"
-    );
-    assert!(
-        !lists.contains(search_css),
-        "{search_css} loaded on /watchlists"
-    );
-    assert!(
-        !lists.contains(lineups_css),
-        "{lineups_css} loaded on /watchlists"
-    );
+    assert!(!lists.contains(detail_css), "{detail_css} loaded on /watchlists");
+    assert!(!lists.contains(search_css), "{search_css} loaded on /watchlists");
+    assert!(!lists.contains(lineups_css), "{lineups_css} loaded on /watchlists");
 
-    assert!(
-        detail.contains(detail_css),
-        "{detail_css} missing from /watchlists/41"
-    );
-    assert!(
-        !detail.contains(search_css),
-        "{search_css} loaded on /watchlists/41"
-    );
-    assert!(
-        !detail.contains(lineups_css),
-        "{lineups_css} loaded on /watchlists/41"
-    );
+    assert!(detail.contains(detail_css), "{detail_css} missing from /watchlists/41");
+    assert!(!detail.contains(search_css), "{search_css} loaded on /watchlists/41");
+    assert!(!detail.contains(lineups_css), "{lineups_css} loaded on /watchlists/41");
 
-    assert!(
-        search.contains(search_css),
-        "{search_css} missing from /search"
-    );
-    assert!(
-        !search.contains(detail_css),
-        "{detail_css} loaded on /search"
-    );
-    assert!(
-        !search.contains(lineups_css),
-        "{lineups_css} loaded on /search"
-    );
+    assert!(search.contains(search_css), "{search_css} missing from /search");
+    assert!(!search.contains(detail_css), "{detail_css} loaded on /search");
+    assert!(!search.contains(lineups_css), "{lineups_css} loaded on /search");
 
-    assert!(
-        watch_now.contains(lineups_css),
-        "{lineups_css} missing from /"
-    );
-    assert!(
-        rotations.contains(lineups_css),
-        "{lineups_css} missing from /rotations"
-    );
+    assert!(watch_now.contains(lineups_css), "{lineups_css} missing from /");
+    assert!(rotations.contains(lineups_css), "{lineups_css} missing from /rotations");
 }
 
 #[test]
@@ -154,8 +109,7 @@ fn embedded_css_preserves_original_source_bytes() {
         .iter()
         .find(|asset| asset.path == "app.css")
         .expect("app.css must be embedded");
-    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"))
-        .expect("source app.css");
+    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css")).expect("source app.css");
     assert_eq!(embedded.bytes, source.as_slice());
 }
 

@@ -26,11 +26,7 @@ async fn explain_plan(database: &sea_orm::DatabaseConnection, sql: &str) -> Vec<
 async fn seed_large_dataset(database: &sea_orm::DatabaseConnection) -> (i64, i64, i64) {
     let transaction = database.begin().await.expect("begin seed");
     for list_index in 1..=40_i64 {
-        let mode = if list_index % 2 == 0 {
-            "custom"
-        } else {
-            "release"
-        };
+        let mode = if list_index % 2 == 0 { "custom" } else { "release" };
         transaction
             .execute_unprepared(&format!(
                 "INSERT INTO watchlists (id, name, item_order_mode, created_at, last_watched_at) \
@@ -95,9 +91,7 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
     )
     .await;
     assert!(
-        release_plan
-            .iter()
-            .all(|line| !line.contains("TEMP B-TREE")),
+        release_plan.iter().all(|line| !line.contains("TEMP B-TREE")),
         "release order should not use TEMP B-TREE: {release_plan:?}"
     );
 
@@ -165,10 +159,7 @@ async fn endpoints_and_writes_stay_fast_on_large_dataset() {
         ("GET /watchlists", "/watchlists".to_owned()),
         ("GET /rotations", "/rotations".to_owned()),
         ("GET /rotations/new", "/rotations/new".to_owned()),
-        (
-            "GET /rotations/custom/{id}",
-            format!("/rotations/custom/{lineup_id}"),
-        ),
+        ("GET /rotations/custom/{id}", format!("/rotations/custom/{lineup_id}")),
         (
             "GET /rotations/custom/{id}/edit",
             format!("/rotations/custom/{lineup_id}/edit"),
@@ -189,10 +180,7 @@ async fn endpoints_and_writes_stay_fast_on_large_dataset() {
             "GET /watchlists/{id}/menu",
             format!("/watchlists/{release_list_id}/menu?surface=browse"),
         ),
-        (
-            "GET /watchlists/{id}",
-            format!("/watchlists/{release_list_id}"),
-        ),
+        ("GET /watchlists/{id}", format!("/watchlists/{release_list_id}")),
         (
             "GET /watchlists/{id}/watched-run",
             format!("/watchlists/{release_list_id}/watched-run?start=1"),
@@ -210,10 +198,7 @@ async fn endpoints_and_writes_stay_fast_on_large_dataset() {
         let _ = body(response).await;
         let elapsed = started.elapsed();
         assert_eq!(status, StatusCode::OK, "{label} failed");
-        eprintln!(
-            "[perf] {label:<36} -> {:>6.2} ms",
-            elapsed.as_secs_f64() * 1000.0
-        );
+        eprintln!("[perf] {label:<36} -> {:>6.2} ms", elapsed.as_secs_f64() * 1000.0);
     }
 
     let started = Instant::now();
@@ -274,11 +259,7 @@ async fn endpoints_and_writes_stay_fast_on_large_dataset() {
         elapsed.as_secs_f64() * 1000.0
     );
 
-    let updated = lists
-        .record(release_list_id)
-        .await
-        .expect("record")
-        .expect("present");
+    let updated = lists.record(release_list_id).await.expect("record").expect("present");
     assert_eq!(updated.item_order_mode, ItemOrderMode::Custom);
 }
 
@@ -318,10 +299,7 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
             })),
         },
     ]);
-    let tmdb = Arc::new(TmdbClient::with_key(
-        transport.clone(),
-        Some("test-key".into()),
-    ));
+    let tmdb = Arc::new(TmdbClient::with_key(transport.clone(), Some("test-key".into())));
     let providers = Providers::tmdb_only(tmdb);
 
     let app = database_router_with_providers(database.clone(), providers.clone());
@@ -350,9 +328,7 @@ async fn duplicate_episode_and_batch_episodes_avoid_redundant_tmdb_calls() {
     )
     .await;
     assert_eq!(
-        payload["structuredContent"]["results"]
-            .as_array()
-            .map(Vec::len),
+        payload["structuredContent"]["results"].as_array().map(Vec::len),
         Some(3),
         "unexpected payload: {payload}"
     );

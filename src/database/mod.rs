@@ -1,9 +1,7 @@
 pub mod entities;
 mod migrate;
 
-use sea_orm::{
-    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement,
-};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
 use std::{path::Path, time::Duration};
 
 pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
@@ -14,13 +12,11 @@ pub async fn open_database(path: &Path) -> Result<DatabaseConnection, DbErr> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
-            std::fs::create_dir_all(parent).map_err(|error| {
-                DbErr::Custom(format!("Failed to create DATABASE_URL directory: {error}"))
-            })?;
+            std::fs::create_dir_all(parent)
+                .map_err(|error| DbErr::Custom(format!("Failed to create DATABASE_URL directory: {error}")))?;
         }
-        std::fs::File::create(path).map_err(|error| {
-            DbErr::Custom(format!("Failed to create DATABASE_URL file: {error}"))
-        })?;
+        std::fs::File::create(path)
+            .map_err(|error| DbErr::Custom(format!("Failed to create DATABASE_URL file: {error}")))?;
     }
     let absolute = path
         .canonicalize()
@@ -63,17 +59,12 @@ async fn connect(path: Option<std::path::PathBuf>) -> Result<DatabaseConnection,
     let setup = async {
         if is_file {
             let mode = database
-                .query_one_raw(Statement::from_string(
-                    DbBackend::Sqlite,
-                    "PRAGMA journal_mode = WAL",
-                ))
+                .query_one_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA journal_mode = WAL"))
                 .await?
                 .ok_or_else(|| DbErr::Custom("PRAGMA journal_mode returned no row".into()))?
                 .try_get_by_index::<String>(0)?;
             if mode != "wal" {
-                return Err(DbErr::Custom(format!(
-                    "SQLite journal_mode is {mode}, expected wal"
-                )));
+                return Err(DbErr::Custom(format!("SQLite journal_mode is {mode}, expected wal")));
             }
         }
         migrate::run(&database).await

@@ -74,14 +74,7 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
         run_command(
             repo_root,
             "cargo",
-            &[
-                "fmt",
-                "--all",
-                "--manifest-path",
-                "Cargo.toml",
-                "--",
-                "--check",
-            ],
+            &["fmt", "--all", "--manifest-path", "Cargo.toml", "--", "--check"],
         )?;
         run_command(
             repo_root,
@@ -92,14 +85,7 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
             run_command(
                 repo_root,
                 "cargo",
-                &[
-                    "check",
-                    "-p",
-                    "xtask",
-                    "--locked",
-                    "--manifest-path",
-                    "Cargo.toml",
-                ],
+                &["check", "-p", "xtask", "--locked", "--manifest-path", "Cargo.toml"],
             )?;
         }
     }
@@ -168,26 +154,13 @@ async fn run_pre_push(repo_root: &Path) -> Result<()> {
     run_command(
         repo_root,
         "cargo",
-        &[
-            "fmt",
-            "--all",
-            "--manifest-path",
-            "Cargo.toml",
-            "--",
-            "--check",
-        ],
+        &["fmt", "--all", "--manifest-path", "Cargo.toml", "--", "--check"],
     )
 }
 
 fn staged_files(repo_root: &Path) -> Result<Vec<String>> {
     let output = Command::new("git")
-        .args([
-            "diff",
-            "--cached",
-            "--name-only",
-            "--diff-filter=ACMR",
-            "-z",
-        ])
+        .args(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
         .current_dir(repo_root)
         .output()
         .context("listing staged git files")?;
@@ -227,10 +200,7 @@ fn is_checked_css(path: &str) -> bool {
 }
 
 fn is_oxfmt_target(path: &str) -> bool {
-    if path.starts_with("static/vendor/")
-        || path.starts_with("templates/")
-        || path.starts_with("target/")
-    {
+    if path.starts_with("static/vendor/") || path.starts_with("templates/") || path.starts_with("target/") {
         return false;
     }
     path.ends_with(".js")

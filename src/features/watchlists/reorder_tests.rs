@@ -38,19 +38,10 @@ fn apply_plan(items: &[(i64, Option<i64>)], plan: &ReorderPlan) -> Vec<(i64, Opt
 
 fn oracle_order(items: &[(i64, Option<i64>)], input: &Reorder) -> Vec<(i64, Option<i64>)> {
     let mut ids: Vec<i64> = items.iter().map(|&(id, _)| id).collect();
-    let src = ids
-        .iter()
-        .position(|&id| id == input.moved_item_id)
-        .unwrap();
+    let src = ids.iter().position(|&id| id == input.moved_item_id).unwrap();
     let moved = ids.remove(src);
-    let ref_index = ids
-        .iter()
-        .position(|&id| id == input.reference_item_id)
-        .unwrap();
-    ids.insert(
-        ref_index + usize::from(input.position == ReorderPosition::After),
-        moved,
-    );
+    let ref_index = ids.iter().position(|&id| id == input.reference_item_id).unwrap();
+    ids.insert(ref_index + usize::from(input.position == ReorderPosition::After), moved);
     ids.into_iter()
         .zip(1_i64..)
         .map(|(id, rank)| (id, Some(rank)))
@@ -69,12 +60,7 @@ fn req(moved_item_id: i64, reference_item_id: i64, after: bool) -> Reorder {
     }
 }
 
-fn pick_reorder(
-    items: &[(i64, Option<i64>)],
-    moved_raw: usize,
-    ref_raw: usize,
-    after: bool,
-) -> Reorder {
+fn pick_reorder(items: &[(i64, Option<i64>)], moved_raw: usize, ref_raw: usize, after: bool) -> Reorder {
     let len = items.len();
     let moved = moved_raw % len;
     let r = ref_raw % (len - 1);
@@ -102,10 +88,7 @@ fn plan_reorder_rejects_same_item_and_missing_members() {
 #[test]
 fn dense_noop_produces_zero_writes_while_gapped_noop_repairs_ranks() {
     let dense = vec![(10, Some(1)), (20, Some(2)), (30, Some(3))];
-    assert_eq!(
-        plan_reorder(&dense, &req(20, 10, true)).unwrap(),
-        ReorderPlan::Noop
-    );
+    assert_eq!(plan_reorder(&dense, &req(20, 10, true)).unwrap(), ReorderPlan::Noop);
     let gapped = vec![(10, Some(1)), (20, Some(10)), (30, None)];
     let repair = plan_reorder(&gapped, &req(20, 10, true)).unwrap();
     assert_eq!(

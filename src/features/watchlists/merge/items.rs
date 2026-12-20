@@ -1,10 +1,6 @@
 use super::super::item_order::ItemOrderMode;
-use super::super::storage::{
-    bump_revision, items, read_next_rotation_position, stamp_last_added, update_watchlists,
-};
-use super::{
-    MergeOutcome, MergeRejection, MergeRequest, MergeTarget, deleted_source_ids, participant_ids,
-};
+use super::super::storage::{bump_revision, items, read_next_rotation_position, stamp_last_added, update_watchlists};
+use super::{MergeOutcome, MergeRejection, MergeRequest, MergeTarget, deleted_source_ids, participant_ids};
 use crate::database::entities::{lineup_watchlists, watchlist_items, watchlists};
 use sea_orm::{
     ActiveValue::NotSet,
@@ -22,10 +18,7 @@ struct Participant {
     item_order_mode: ItemOrderMode,
 }
 
-pub(super) async fn apply(
-    connection: &impl ConnectionTrait,
-    request: &MergeRequest,
-) -> Result<MergeOutcome, DbErr> {
+pub(super) async fn apply(connection: &impl ConnectionTrait, request: &MergeRequest) -> Result<MergeOutcome, DbErr> {
     let ids = participant_ids(request);
     let rows: Vec<Participant> = watchlists::Entity::find()
         .filter(watchlists::Column::Id.is_in(ids.iter().copied()))
@@ -36,11 +29,8 @@ pub(super) async fn apply(
     if by_id.len() != ids.len() {
         return Ok(MergeOutcome::Rejected(MergeRejection::not_found()));
     }
-    let participants: Vec<Participant> =
-        ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
-    let custom = participants
-        .iter()
-        .any(|p| p.item_order_mode == ItemOrderMode::Custom);
+    let participants: Vec<Participant> = ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
+    let custom = participants.iter().any(|p| p.item_order_mode == ItemOrderMode::Custom);
     let target_id = match &request.target {
         MergeTarget::Existing(id) => id.get(),
         MergeTarget::New(name) => insert_merged_watchlist(connection, name.as_str()).await?,
@@ -70,10 +60,7 @@ pub(super) async fn apply(
     })
 }
 
-async fn insert_merged_watchlist(
-    connection: &impl ConnectionTrait,
-    name: &str,
-) -> Result<i64, DbErr> {
+async fn insert_merged_watchlist(connection: &impl ConnectionTrait, name: &str) -> Result<i64, DbErr> {
     use watchlists::Column;
     let position = read_next_rotation_position(connection).await?;
     let mut insert = Query::insert();
@@ -102,11 +89,7 @@ async fn insert_merged_watchlist(
         .try_get("", "id")
 }
 
-async fn copy_memberships(
-    connection: &impl ConnectionTrait,
-    source_ids: &[i64],
-    target_id: i64,
-) -> Result<(), DbErr> {
+async fn copy_memberships(connection: &impl ConnectionTrait, source_ids: &[i64], target_id: i64) -> Result<(), DbErr> {
     use lineup_watchlists::{Column, Entity};
     let select = Query::select()
         .column(Column::LineupId)
@@ -129,11 +112,7 @@ async fn copy_memberships(
     Ok(())
 }
 
-async fn merge_release(
-    connection: &impl ConnectionTrait,
-    source_ids: &[i64],
-    target_id: i64,
-) -> Result<bool, DbErr> {
+async fn merge_release(connection: &impl ConnectionTrait, source_ids: &[i64], target_id: i64) -> Result<bool, DbErr> {
     use watchlist_items::{Column, Entity};
     if source_ids.is_empty() {
         return Ok(false);
@@ -162,22 +141,14 @@ async fn merge_release(
         .and_where(Expr::col(Column::WatchlistId).is_in(source_ids.iter().copied()))
         .to_owned();
     let merged_watched = Func::cust("MAX")
-        .arg(Func::coalesce([
-            Expr::col((Entity, Column::IsWatched)),
-            Expr::val(0),
-        ]))
+        .arg(Func::coalesce([Expr::col((Entity, Column::IsWatched)), Expr::val(0)]))
         .arg(Func::coalesce([
             Expr::col((Alias::new("excluded"), Column::IsWatched)),
             Expr::val(0),
         ]));
     let mut columns = vec![Column::WatchlistId];
     columns.extend(SHARED);
-    columns.extend([
-        Column::CustomRank,
-        Column::IsWatched,
-        Column::Authors,
-        Column::AddedAt,
-    ]);
+    columns.extend([Column::CustomRank, Column::IsWatched, Column::Authors, Column::AddedAt]);
     let mut insert = Query::insert();
     insert
         .into_table(Entity)
@@ -200,14 +171,7 @@ async fn merge_custom(
     let mut merged: Vec<watchlist_items::Model> = Vec::new();
     let mut positions = HashMap::<(String, super::super::MediaType), usize>::new();
     for participant in participants {
-        for item in items(
-            connection,
-            participant.id,
-            participant.item_order_mode,
-            None,
-        )
-        .await?
-        {
+        for item in items(connection, participant.id, participant.item_order_mode, None).await? {
             let key = (item.tmdb_id.clone(), item.media_type);
             if let Some(&position) = positions.get(&key) {
                 merged[position].is_watched |= item.is_watched;
@@ -235,10 +199,7 @@ async fn merge_custom(
             .await?;
     }
     update_watchlists()
-        .col_expr(
-            watchlists::Column::ItemOrderMode,
-            Expr::val(ItemOrderMode::Custom),
-        )
+        .col_expr(watchlists::Column::ItemOrderMode, Expr::val(ItemOrderMode::Custom))
         .filter(watchlists::Column::Id.eq(target_id))
         .exec(connection)
         .await?;

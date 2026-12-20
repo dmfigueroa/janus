@@ -26,10 +26,7 @@ pub fn check_frontend_repo(repo_root: &Path) -> Result<Vec<String>> {
 
     let mut templates_by_name = HashMap::new();
     for file_path in template_files {
-        templates_by_name.insert(
-            relative_posix(&templates_directory, &file_path),
-            read_text(&file_path)?,
-        );
+        templates_by_name.insert(relative_posix(&templates_directory, &file_path), read_text(&file_path)?);
     }
 
     let mut rust_source = String::new();
@@ -49,29 +46,17 @@ pub fn check_frontend_repo(repo_root: &Path) -> Result<Vec<String>> {
     let pwa_worker = repo_root.join("pwa/service-worker.js");
     if pwa_worker.is_file() {
         let source = read_text(&pwa_worker)?;
-        violations.extend(js_ast::check_parameter_destructuring(
-            "pwa/service-worker.js",
-            &source,
-        ));
+        violations.extend(js_ast::check_parameter_destructuring("pwa/service-worker.js", &source));
     }
 
-    let layout_source = templates_by_name
-        .get("layout.html")
-        .map(String::as_str)
-        .unwrap_or("");
+    let layout_source = templates_by_name.get("layout.html").map(String::as_str).unwrap_or("");
     violations.extend(templates::check_layout_htmx_config(layout_source));
 
     let mut template_names: Vec<&String> = templates_by_name.keys().collect();
     template_names.sort();
     for name in template_names {
-        let source = templates_by_name
-            .get(name)
-            .map(String::as_str)
-            .unwrap_or("");
-        violations.extend(templates::check_refresh_oob_coverage(
-            name,
-            &templates_by_name,
-        ));
+        let source = templates_by_name.get(name).map(String::as_str).unwrap_or("");
+        violations.extend(templates::check_refresh_oob_coverage(name, &templates_by_name));
         violations.extend(templates::check_disabled_elt(name, source));
         violations.extend(templates::check_lazy_trigger_once(name, source));
     }
@@ -98,10 +83,7 @@ pub fn run_all_fitness_checks(repo_root: &Path) -> Result<()> {
         for violation in &violations {
             eprintln!("{violation}");
         }
-        bail!(
-            "Architectural fitness checks found {} violation(s).",
-            violations.len()
-        );
+        bail!("Architectural fitness checks found {} violation(s).", violations.len());
     }
     Ok(())
 }

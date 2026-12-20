@@ -114,10 +114,9 @@ pub(super) async fn load_results_page<C: ConnectionTrait>(
             Ok((ItemResults::Items(rows), has_more))
         }
         ResultView::Titles => {
-            let mut titles =
-                grouped_titles_page(database, watchlist_id, normalized_query, offset, limit)
-                    .await
-                    .map_err(DiscoveryError::Database)?;
+            let mut titles = grouped_titles_page(database, watchlist_id, normalized_query, offset, limit)
+                .await
+                .map_err(DiscoveryError::Database)?;
             let has_more = titles.len() > page_size;
             titles.truncate(page_size);
             Ok((ItemResults::Titles(titles), has_more))
@@ -162,14 +161,10 @@ pub(super) async fn exact_items<C: ConnectionTrait>(
     selector: &ExactSelector,
 ) -> Result<Vec<WatchlistItem>, DbErr> {
     match selector {
-        ExactSelector::Id(target_id) => {
-            Ok(
-                storage::item_in_watchlist(database, watchlist_id, *target_id)
-                    .await?
-                    .into_iter()
-                    .collect(),
-            )
-        }
+        ExactSelector::Id(target_id) => Ok(storage::item_in_watchlist(database, watchlist_id, *target_id)
+            .await?
+            .into_iter()
+            .collect()),
         ExactSelector::Provider(provider) => {
             let Some(mode) = storage::item_order_mode(database, watchlist_id).await? else {
                 return Ok(Vec::new());
@@ -259,10 +254,7 @@ mod tests {
         };
         let titles = grouped_titles(&[make(MediaType::Movie), make(MediaType::Anime)]);
         assert_eq!(
-            titles
-                .iter()
-                .map(|title| title.media_type)
-                .collect::<Vec<_>>(),
+            titles.iter().map(|title| title.media_type).collect::<Vec<_>>(),
             vec![MediaType::Anime, MediaType::Movie]
         );
     }

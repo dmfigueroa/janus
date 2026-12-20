@@ -1,8 +1,8 @@
 mod values;
 
 pub use values::{
-    EpisodeLabel, ItemAuthors, ItemTitle, ParentTitle, PosterPath, ReleaseDate, RuntimeMinutes,
-    SeasonNumber, VoteAverage, format_vote_average,
+    EpisodeLabel, ItemAuthors, ItemTitle, ParentTitle, PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber,
+    VoteAverage, format_vote_average,
 };
 
 use super::storage::{bump_revision, immediate};
@@ -86,11 +86,7 @@ pub struct WatchlistItemChanges {
 }
 
 impl WatchlistItemChanges {
-    pub fn new(
-        watchlist_id: i64,
-        item_id: i64,
-        updates: ItemFieldUpdates,
-    ) -> Result<Self, ItemMetadataError> {
+    pub fn new(watchlist_id: i64, item_id: i64, updates: ItemFieldUpdates) -> Result<Self, ItemMetadataError> {
         if updates.is_empty() {
             return Err(ItemMetadataError::NoFieldsToUpdate);
         }
@@ -109,10 +105,7 @@ impl WatchlistItemChanges {
 }
 
 impl Watchlists {
-    pub async fn edit_watchlist_item(
-        &self,
-        changes: WatchlistItemChanges,
-    ) -> Result<UpdateOutcome, DbErr> {
+    pub async fn edit_watchlist_item(&self, changes: WatchlistItemChanges) -> Result<UpdateOutcome, DbErr> {
         let watchlist_id = changes.watchlist_id;
         let transaction = self.0.begin_with_options(immediate()).await?;
         let outcome = edit_watchlist_item_in(&transaction, changes).await?;

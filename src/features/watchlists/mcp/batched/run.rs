@@ -6,25 +6,19 @@ use crate::features::watchlists::{
     lifecycle::skip_watchlist_in,
     reorder::{ReorderOutcome, reorder_in},
     write::{
-        SetWatchedOutcome, UpdateOutcome, create_watchlist_in, delete_watchlist_in, set_watched_in,
-        update_watchlist_in,
+        SetWatchedOutcome, UpdateOutcome, create_watchlist_in, delete_watchlist_in, set_watched_in, update_watchlist_in,
     },
 };
 use sea_orm::ConnectionTrait;
 use serde_json::Value;
 use std::collections::HashSet;
 
-pub(super) async fn run_batch(
-    lists: &Watchlists,
-    attempts: Vec<Result<Attempt, BatchEntry>>,
-) -> Value {
+pub(super) async fn run_batch(lists: &Watchlists, attempts: Vec<Result<Attempt, BatchEntry>>) -> Value {
     let results = run_transactional_batch(
         lists,
         "batch",
         attempts,
-        |transaction, index, attempt, touched| {
-            Box::pin(run_attempt(transaction, attempt, index, touched))
-        },
+        |transaction, index, attempt, touched| Box::pin(run_attempt(transaction, attempt, index, touched)),
         |_| internal_error(),
         |_, entry| {
             if entry.is_success() {
@@ -49,14 +43,12 @@ async fn run_attempt<C: ConnectionTrait>(
 ) -> BatchEntry {
     match attempt {
         Attempt::Create(input) => match create_watchlist_in(connection, input).await {
-            Ok(w) => {
-                BatchEntry::done("created", "Watchlist created.").with_watchlist(CreatedWatchlist {
-                    id: w.id,
-                    name: w.name,
-                    description: w.description,
-                    item_order_mode: w.item_order_mode.as_str(),
-                })
-            }
+            Ok(w) => BatchEntry::done("created", "Watchlist created.").with_watchlist(CreatedWatchlist {
+                id: w.id,
+                name: w.name,
+                description: w.description,
+                item_order_mode: w.item_order_mode.as_str(),
+            }),
             Err(error) => log_internal("create", index, error),
         },
         Attempt::Update(changes) => {
@@ -66,17 +58,12 @@ async fn run_attempt<C: ConnectionTrait>(
                     touched.insert(id);
                     BatchEntry::done("updated", "Watchlist updated.")
                 }
-                Ok(UpdateOutcome::NotFound) => {
-                    BatchEntry::failed("not_found", "Watchlist not found.")
-                }
+                Ok(UpdateOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found."),
                 Err(error) => return log_internal("update", index, error),
             }
             .with_watchlist_id(id)
         }
-        Attempt::Reorder {
-            watchlist_id,
-            reorder,
-        } => {
+        Attempt::Reorder { watchlist_id, reorder } => {
             let (moved_id, ref_id) = (reorder.moved_item_id, reorder.reference_item_id);
             match reorder_in(connection, watchlist_id, reorder).await {
                 Ok(ReorderOutcome::Reordered) => {
@@ -97,9 +84,7 @@ async fn run_attempt<C: ConnectionTrait>(
                     touched.insert(watchlist_id);
                     BatchEntry::done("edited", "Watchlist item edited.")
                 }
-                Ok(UpdateOutcome::NotFound) => {
-                    BatchEntry::failed("not_found", "Watchlist item not found.")
-                }
+                Ok(UpdateOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist item not found."),
                 Err(error) => return log_internal("edit", index, error),
             }
             .with_watchlist_id(watchlist_id)
@@ -115,9 +100,7 @@ async fn run_attempt<C: ConnectionTrait>(
                 Ok(SetWatchedOutcome::Unchanged { .. }) => {
                     BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
                 }
-                Ok(SetWatchedOutcome::NotFound) => {
-                    BatchEntry::failed("not_found", "Item not found.")
-                }
+                Ok(SetWatchedOutcome::NotFound) => BatchEntry::failed("not_found", "Item not found."),
                 Err(error) => return log_internal("set watched", index, error),
             }
             .with_watchlist_item_id(item_id)
@@ -128,9 +111,7 @@ async fn run_attempt<C: ConnectionTrait>(
                 BatchEntry::done("skipped", "Watchlist skipped.")
             }
             Ok(SkipOutcome::NotFound) => BatchEntry::failed("not_found", "Watchlist not found."),
-            Ok(SkipOutcome::Paused) => {
-                BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
-            }
+            Ok(SkipOutcome::Paused) => BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped."),
             Err(error) => return log_internal("skip", index, error),
         }
         .with_watchlist_id(id),

@@ -53,9 +53,7 @@ impl Tool {
             (Self::Oxlint, "aarch64-unknown-linux-musl") => {
                 "a7244cd7780cf00454a1c5e6760f3b11cf9f0b007e06398ff24402f1ba456dba"
             }
-            (Self::Oxlint, "x86_64-apple-darwin") => {
-                "43033b146465082790cefc6cd865242f4409e1b3bcd73fb72223fea3e91a7d4e"
-            }
+            (Self::Oxlint, "x86_64-apple-darwin") => "43033b146465082790cefc6cd865242f4409e1b3bcd73fb72223fea3e91a7d4e",
             (Self::Oxlint, "aarch64-apple-darwin") => {
                 "4502b0981bdcb2baf3742da4a360dd27698e203b71efc40356967bbb5e9297e4"
             }
@@ -71,12 +69,8 @@ impl Tool {
             (Self::Oxfmt, "aarch64-unknown-linux-musl") => {
                 "2923e62a77b3d07ce23c4c5e7f41a8c2f5dcc6334eea2847040cebf7901dbcde"
             }
-            (Self::Oxfmt, "x86_64-apple-darwin") => {
-                "182849768980b02e9e544eb5dd263f465ea3cd87579345906eb3db2c7b83bb55"
-            }
-            (Self::Oxfmt, "aarch64-apple-darwin") => {
-                "7586663017faa8b9183e867aeaf9641294131ecca81441b9fce422df06d9d03d"
-            }
+            (Self::Oxfmt, "x86_64-apple-darwin") => "182849768980b02e9e544eb5dd263f465ea3cd87579345906eb3db2c7b83bb55",
+            (Self::Oxfmt, "aarch64-apple-darwin") => "7586663017faa8b9183e867aeaf9641294131ecca81441b9fce422df06d9d03d",
             _ => bail!("No pinned {} checksum for target {triple}", self.name()),
         };
 
@@ -106,10 +100,7 @@ impl PinnedRelease {
 
     fn cache_path(&self) -> PathBuf {
         cache_root()
-            .join(format!(
-                "{}-{}-{}",
-                self.binary_name, self.version, self.triple
-            ))
+            .join(format!("{}-{}-{}", self.binary_name, self.version, self.triple))
             .join(self.binary_name)
     }
 }
@@ -199,31 +190,21 @@ async fn download_and_extract(release: &PinnedRelease, destination: &Path) -> Re
 
 pub fn verify_sha256(bytes: &[u8], expected_hex: &str, label: &str) -> Result<()> {
     let digest = Sha256::digest(bytes);
-    let actual_hex = digest
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual_hex = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     if actual_hex != expected_hex {
         bail!("SHA-256 mismatch for {label}: expected {expected_hex}, got {actual_hex}");
     }
     Ok(())
 }
 
-fn extract_binary_from_tar_gz(
-    archive_bytes: &[u8],
-    binary_name: &str,
-    triple: &str,
-) -> Result<Vec<u8>> {
+fn extract_binary_from_tar_gz(archive_bytes: &[u8], binary_name: &str, triple: &str) -> Result<Vec<u8>> {
     let expected_entry = format!("{binary_name}-{triple}");
     let decoder = GzDecoder::new(Cursor::new(archive_bytes));
     let mut archive = Archive::new(decoder);
     for entry in archive.entries().context("reading tar.gz entries")? {
         let mut entry = entry.context("reading tar.gz entry")?;
         let path = entry.path().context("reading entry path")?;
-        let file_name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("");
+        let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
         if file_name == expected_entry || file_name == binary_name {
             let mut contents = Vec::new();
             entry
@@ -240,11 +221,7 @@ fn write_executable_atomically(destination: &Path, contents: &[u8]) -> Result<()
         .parent()
         .context("tool cache path has no parent directory")?;
     fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
-    let temporary = parent.join(format!(
-        ".{}.tmp-{}",
-        std::process::id(),
-        Tool::Oxlint.version()
-    ));
+    let temporary = parent.join(format!(".{}.tmp-{}", std::process::id(), Tool::Oxlint.version()));
     fs::write(&temporary, contents).with_context(|| format!("writing {}", temporary.display()))?;
     #[cfg(unix)]
     {
@@ -252,13 +229,8 @@ fn write_executable_atomically(destination: &Path, contents: &[u8]) -> Result<()
         fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))
             .with_context(|| format!("chmod {}", temporary.display()))?;
     }
-    fs::rename(&temporary, destination).with_context(|| {
-        format!(
-            "moving {} to {}",
-            temporary.display(),
-            destination.display()
-        )
-    })?;
+    fs::rename(&temporary, destination)
+        .with_context(|| format!("moving {} to {}", temporary.display(), destination.display()))?;
     Ok(())
 }
 

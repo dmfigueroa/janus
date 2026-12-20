@@ -5,8 +5,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{
-    TempDb, body, install_reject_rank_trigger, mcp_session, result, rpc, schema_snapshot,
-    seed_release_tie_breaks, seed_unranked_in_release, seeded_memory_db, set_release_mode,
+    TempDb, body, install_reject_rank_trigger, mcp_session, result, rpc, schema_snapshot, seed_release_tie_breaks,
+    seed_unranked_in_release, seeded_memory_db, set_release_mode,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -45,9 +45,7 @@ async fn web_create_null_description_is_validation_error() {
                 .method("POST")
                 .uri("/watchlists")
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({"name":"From v2","description":null}).to_string(),
-                ))
+                .body(Body::from(json!({"name":"From v2","description":null}).to_string()))
                 .unwrap(),
         )
         .await
@@ -72,9 +70,7 @@ async fn web_create_json_stores_release_defaults_and_timestamps() {
                 .method("POST")
                 .uri("/watchlists")
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({"name":"From v2","description":""}).to_string(),
-                ))
+                .body(Body::from(json!({"name":"From v2","description":""}).to_string()))
                 .unwrap(),
         )
         .await
@@ -115,9 +111,7 @@ async fn web_create_htmx_is_no_content() {
                 .uri("/watchlists")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "name=HTMX+created&description=&itemOrderMode=custom",
-                ))
+                .body(Body::from("name=HTMX+created&description=&itemOrderMode=custom"))
                 .unwrap(),
         )
         .await
@@ -172,8 +166,7 @@ async fn web_update_partial_changes_only_submitted_fields() {
                 .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"name":"Renamed v2","description":"","itemOrderMode":"release"})
-                        .to_string(),
+                    json!({"name":"Renamed v2","description":"","itemOrderMode":"release"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -233,8 +226,7 @@ async fn web_update_htmx_empty_body_is_no_content() {
                 .uri("/watchlists/41")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"name":"Renamed v2","description":"","itemOrderMode":"custom"})
-                        .to_string(),
+                    json!({"name":"Renamed v2","description":"","itemOrderMode":"custom"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -248,9 +240,7 @@ async fn web_update_htmx_empty_body_is_no_content() {
                 .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "name=Renamed+v2&description=&itemOrderMode=custom",
-                ))
+                .body(Body::from("name=Renamed+v2&description=&itemOrderMode=custom"))
                 .unwrap(),
         )
         .await
@@ -278,9 +268,7 @@ async fn web_update_htmx_validation_page() {
                 .uri("/watchlists/41")
                 .header("hx-request", "true")
                 .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "name=&description=Still+here&itemOrderMode=custom",
-                ))
+                .body(Body::from("name=&description=Still+here&itemOrderMode=custom"))
                 .unwrap(),
         )
         .await
@@ -290,10 +278,7 @@ async fn web_update_htmx_validation_page() {
     assert!(html.contains("Name is required"), "{html}");
     assert!(html.contains("Still here"), "{html}");
     assert!(html.contains("id=\"watchlist-form\""), "{html}");
-    assert!(
-        html.contains("aria-describedby=\"watchlist-form-error\""),
-        "{html}"
-    );
+    assert!(html.contains("aria-describedby=\"watchlist-form-error\""), "{html}");
 }
 
 async fn switch_item_order_mode(app: &axum::Router, mode: &str) -> axum::http::Response<Body> {
@@ -327,10 +312,7 @@ async fn switching_to_custom_order_initializes_release_ranks() {
         custom.watchlist.watchlist.item_order_mode,
         janus_v2::ItemOrderMode::Custom
     );
-    assert_eq!(
-        custom.items.iter().map(|item| item.id).collect::<Vec<_>>(),
-        release_ids
-    );
+    assert_eq!(custom.items.iter().map(|item| item.id).collect::<Vec<_>>(), release_ids);
     assert!(
         custom
             .items
@@ -355,10 +337,7 @@ async fn switching_to_custom_order_allows_manual_reorder() {
         .iter()
         .map(|item| item.id)
         .collect::<Vec<_>>();
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
 
     let reordered = app
         .oneshot(
@@ -381,11 +360,7 @@ async fn switching_to_custom_order_allows_manual_reorder() {
     assert_eq!(reordered.status(), StatusCode::OK);
     let manually_ordered = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
-        manually_ordered
-            .items
-            .iter()
-            .map(|item| item.id)
-            .collect::<Vec<_>>(),
+        manually_ordered.items.iter().map(|item| item.id).collect::<Vec<_>>(),
         vec![release_ids[2], release_ids[0], release_ids[1]]
     );
 }
@@ -405,10 +380,7 @@ async fn switching_back_to_release_restores_release_ids() {
         .iter()
         .map(|item| item.id)
         .collect::<Vec<_>>();
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
@@ -457,10 +429,7 @@ async fn switching_to_custom_again_restores_manual_ranks() {
         .iter()
         .map(|item| item.id)
         .collect::<Vec<_>>();
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
@@ -481,38 +450,23 @@ async fn switching_to_custom_again_restores_manual_ranks() {
         .await
         .unwrap();
     let manually_ordered = lists.detail(41).await.unwrap().unwrap();
-    let manual_ids = manually_ordered
-        .items
-        .iter()
-        .map(|item| item.id)
-        .collect::<Vec<_>>();
+    let manual_ids = manually_ordered.items.iter().map(|item| item.id).collect::<Vec<_>>();
     let manual_ranks = manually_ordered
         .items
         .iter()
         .map(|item| item.custom_rank)
         .collect::<Vec<_>>();
-    assert_eq!(
-        switch_item_order_mode(&app, "release").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "release").await.status(), StatusCode::OK);
 
     let response = switch_item_order_mode(&app, "custom").await;
     assert_eq!(response.status(), StatusCode::OK);
     let round_trip = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
-        round_trip
-            .items
-            .iter()
-            .map(|item| item.id)
-            .collect::<Vec<_>>(),
+        round_trip.items.iter().map(|item| item.id).collect::<Vec<_>>(),
         manual_ids
     );
     assert_eq!(
-        round_trip
-            .items
-            .iter()
-            .map(|item| item.custom_rank)
-            .collect::<Vec<_>>(),
+        round_trip.items.iter().map(|item| item.custom_rank).collect::<Vec<_>>(),
         manual_ranks
     );
 }
@@ -532,24 +486,15 @@ async fn mcp_create_and_update_tool_annotations() {
     )
     .await;
     let tools = tools["tools"].as_array().unwrap();
-    let create = tools
-        .iter()
-        .find(|tool| tool["name"] == "create_watchlists")
-        .unwrap();
+    let create = tools.iter().find(|tool| tool["name"] == "create_watchlists").unwrap();
     assert_eq!(create["annotations"]["readOnlyHint"], false);
     assert_eq!(create["annotations"]["destructiveHint"], false);
-    assert_eq!(
-        create["inputSchema"]["properties"]["watchlists"]["minItems"],
-        1
-    );
+    assert_eq!(create["inputSchema"]["properties"]["watchlists"]["minItems"], 1);
     assert_eq!(
         create["outputSchema"]["properties"]["results"]["items"]["required"],
         json!(["index", "success", "code", "message"])
     );
-    let update = tools
-        .iter()
-        .find(|tool| tool["name"] == "update_watchlists")
-        .unwrap();
+    let update = tools.iter().find(|tool| tool["name"] == "update_watchlists").unwrap();
     assert_eq!(update["annotations"]["readOnlyHint"], false);
     assert_eq!(update["annotations"]["destructiveHint"], false);
 }
@@ -580,10 +525,7 @@ async fn mcp_create_watchlists_ordered_batch_outcomes() {
     assert_eq!(results[0]["code"], "created");
     assert_eq!(results[0]["message"], "Watchlist created.");
     assert_eq!(results[0]["watchlist"]["name"], "MCP created");
-    assert_eq!(
-        results[0]["watchlist"]["description"],
-        "Created through MCP"
-    );
+    assert_eq!(results[0]["watchlist"]["description"], "Created through MCP");
     assert_eq!(results[0]["watchlist"]["itemOrderMode"], "custom");
     assert_eq!(results[1]["index"], 1);
     assert_eq!(results[1]["success"], false);
@@ -681,10 +623,7 @@ async fn mcp_update_watchlists_switch_to_custom_preserves_release_ranks() {
         .iter()
         .map(|item| (item.id, item.custom_rank))
         .collect::<Vec<_>>();
-    assert_eq!(
-        release_items,
-        vec![(101, Some(2)), (102, Some(1)), (103, None)]
-    );
+    assert_eq!(release_items, vec![(101, Some(2)), (102, Some(1)), (103, None)]);
     let app = janus_v2::database_router(lists.0.clone());
     let session = mcp_session(&app, "order-mode-to-custom").await;
 
@@ -758,10 +697,7 @@ async fn order_mode_switch_to_custom_assigns_release_ranks() {
         vec![101, 104, 102, 106, 103, 105]
     );
 
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let custom = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
         custom
@@ -786,10 +722,7 @@ async fn order_mode_reorder_in_custom() {
     seed_release_tie_breaks(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
 
     let reorder = app
         .oneshot(
@@ -798,8 +731,7 @@ async fn order_mode_reorder_in_custom() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -817,10 +749,7 @@ async fn order_mode_switch_to_release() {
     seed_release_tie_breaks(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
@@ -829,8 +758,7 @@ async fn order_mode_switch_to_release() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -856,10 +784,7 @@ async fn order_mode_unranked_insert_sorts_into_release_order() {
     seed_release_tie_breaks(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(lists.0.clone());
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
@@ -868,26 +793,18 @@ async fn order_mode_unranked_insert_sorts_into_release_order() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(
-        switch_item_order_mode(&app, "release").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "release").await.status(), StatusCode::OK);
 
     seed_unranked_in_release(&lists.0).await;
     let release_with_new = lists.detail(41).await.unwrap().unwrap();
     assert_eq!(
-        release_with_new
-            .items
-            .iter()
-            .map(|item| item.id)
-            .collect::<Vec<_>>(),
+        release_with_new.items.iter().map(|item| item.id).collect::<Vec<_>>(),
         vec![107, 101, 104, 102, 106, 103, 105]
     );
 }
@@ -899,10 +816,7 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
     let schema_before = schema_snapshot(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
     let app = janus_v2::database_router(database.clone());
-    assert_eq!(
-        switch_item_order_mode(&app, "custom").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "custom").await.status(), StatusCode::OK);
     let _ = app
         .clone()
         .oneshot(
@@ -911,17 +825,13 @@ async fn order_mode_switch_back_to_custom_applies_tie_break() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":105,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(
-        switch_item_order_mode(&app, "release").await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(switch_item_order_mode(&app, "release").await.status(), StatusCode::OK);
     seed_unranked_in_release(&lists.0).await;
 
     let back_to_custom = switch_item_order_mode(&app, "custom").await;
@@ -1033,10 +943,7 @@ async fn order_mode_rejected_rank_write_rolls_back() {
         serde_json::from_str::<Value>(&body(failed_switch).await).unwrap()["code"],
         "internal_error"
     );
-    assert_eq!(
-        rollback_lists.detail(41).await.unwrap().unwrap(),
-        before_rollback
-    );
+    assert_eq!(rollback_lists.detail(41).await.unwrap().unwrap(), before_rollback);
 }
 
 #[tokio::test]
@@ -1051,9 +958,7 @@ async fn web_order_mode_invalid_json_is_validation_error() {
                 .method("POST")
                 .uri("/watchlists/41")
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({"itemOrderMode":"alphabetical"}).to_string(),
-                ))
+                .body(Body::from(json!({"itemOrderMode":"alphabetical"}).to_string()))
                 .unwrap(),
         )
         .await
@@ -1090,14 +995,8 @@ async fn web_order_mode_invalid_htmx_rerenders_form() {
         .unwrap();
     assert_eq!(invalid_htmx.status(), StatusCode::OK);
     let invalid_html = body(invalid_htmx).await;
-    assert!(
-        invalid_html.contains("Invalid order mode."),
-        "{invalid_html}"
-    );
-    assert!(
-        !invalid_html.contains("aria-invalid=\"true\""),
-        "{invalid_html}"
-    );
+    assert!(invalid_html.contains("Invalid order mode."), "{invalid_html}");
+    assert!(!invalid_html.contains("aria-invalid=\"true\""), "{invalid_html}");
 }
 
 #[tokio::test]
@@ -1123,9 +1022,7 @@ async fn web_order_mode_release_page_groups_by_year_without_reorder() {
     assert!(!release_page.contains("<h2>2021</h2>"));
     assert!(release_page.contains("<span class=\"watched-run-range\">2020–2021</span>"));
     assert_eq!(
-        release_page
-            .matches("<details class=\"watched-run is-span\"")
-            .count(),
+        release_page.matches("<details class=\"watched-run is-span\"").count(),
         1
     );
     assert!(release_page.contains("<div class=\"timeline\""));
@@ -1146,8 +1043,7 @@ async fn web_order_mode_reorder_in_release_is_rejected() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -1194,20 +1090,12 @@ async fn web_order_mode_custom_page_has_reorder_and_watched_run() {
     assert!(custom_page.contains("value=\"A Show\""));
     assert!(!custom_page.contains("<h2>2020</h2>"));
     assert!(!custom_page.contains("<h2>2021</h2>"));
-    assert_eq!(
-        custom_page
-            .matches("<details class=\"watched-run\"")
-            .count(),
-        1
-    );
+    assert_eq!(custom_page.matches("<details class=\"watched-run\"").count(), 1);
     assert!(custom_page.contains("2 watched items"));
     assert!(custom_page.contains("<watchlist-reorder"));
     assert!(custom_page.contains("reorder-handle"));
     assert!(custom_page.contains("value=\"custom\""));
-    assert!(
-        custom_page.find("data-item-id=\"101\"").unwrap()
-            < custom_page.find("data-item-id=\"104\"").unwrap()
-    );
+    assert!(custom_page.find("data-item-id=\"101\"").unwrap() < custom_page.find("data-item-id=\"104\"").unwrap());
 }
 
 #[tokio::test]
@@ -1238,8 +1126,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -1262,8 +1149,7 @@ async fn web_order_mode_custom_reorder_drops_watched_run_group() {
     )
     .await;
     assert!(
-        reordered_page.find("data-item-id=\"104\"").unwrap()
-            < reordered_page.find("data-item-id=\"101\"").unwrap()
+        reordered_page.find("data-item-id=\"104\"").unwrap() < reordered_page.find("data-item-id=\"101\"").unwrap()
     );
     assert!(!reordered_page.contains("<details class=\"watched-run\""));
 }
@@ -1295,8 +1181,7 @@ async fn web_order_mode_switch_back_to_release_restores_year_groups() {
                 .uri("/watchlists/41/reorder")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"})
-                        .to_string(),
+                    json!({"movedItemId":104,"referenceItemId":101,"position":"before"}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -1407,10 +1292,7 @@ async fn mcp_get_watchlist_after_custom_batch_shows_new_order_token() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(
-        before_get["structuredContent"]["watchlist"]["itemOrderMode"],
-        "release"
-    );
+    assert_eq!(before_get["structuredContent"]["watchlist"]["itemOrderMode"], "release");
 
     let _ = result(
         rpc(
@@ -1438,9 +1320,7 @@ async fn mcp_get_watchlist_after_custom_batch_shows_new_order_token() {
         "custom"
     );
     assert_ne!(
-        after_custom_get["structuredContent"]["orderToken"]
-            .as_str()
-            .unwrap(),
+        after_custom_get["structuredContent"]["orderToken"].as_str().unwrap(),
         release_token
     );
 }
@@ -1538,10 +1418,7 @@ async fn mcp_order_mode_switch_back_to_release_restores_token() {
         .await,
     )
     .await;
-    assert_eq!(
-        switch_release["structuredContent"]["results"][0]["code"],
-        "updated"
-    );
+    assert_eq!(switch_release["structuredContent"]["results"][0]["code"], "updated");
 
     let after_release_get = result(
         rpc(
@@ -1557,9 +1434,7 @@ async fn mcp_order_mode_switch_back_to_release_restores_token() {
         101
     );
     assert_eq!(
-        after_release_get["structuredContent"]["orderToken"]
-            .as_str()
-            .unwrap(),
+        after_release_get["structuredContent"]["orderToken"].as_str().unwrap(),
         release_token
     );
 }

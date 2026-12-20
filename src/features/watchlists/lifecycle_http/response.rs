@@ -72,8 +72,7 @@ pub(super) async fn respond(
             _ => see_other("/watchlists"),
         };
     }
-    let mut payload =
-        json!({ "success": true, "code": saved.code, "message": saved.message, "watchlistId": id });
+    let mut payload = json!({ "success": true, "code": saved.code, "message": saved.message, "watchlistId": id });
     if let Some(item_id) = saved.item_id {
         payload["watchlistItemId"] = json!(item_id);
     }
@@ -94,21 +93,17 @@ async fn render_surface(
     let (markup, target) = match surface {
         WatchlistSurface::WatchNow => {
             let selected = lineups::web::current_url_lineup(headers);
-            let watch_now = lineups::WatchNow::load(lists, selected.as_deref())
-                .await
-                .map_err(|e| {
-                    eprintln!("Watch Now lifecycle refresh failed: {e}");
-                    Rejection::Internal
-                })?;
+            let watch_now = lineups::WatchNow::load(lists, selected.as_deref()).await.map_err(|e| {
+                eprintln!("Watch Now lifecycle refresh failed: {e}");
+                Rejection::Internal
+            })?;
             (
-                lineups::web::render_watch_now_fragment(&watch_now)
-                    .map_err(|_| Rejection::Internal)?,
+                lineups::web::render_watch_now_fragment(&watch_now).map_err(|_| Rejection::Internal)?,
                 "#watch-now",
             )
         }
         WatchlistSurface::Lineup => {
-            let lineup_id = parse_positive_id(&body.lineup_id)
-                .ok_or(Rejection::BadRequest("Invalid lineupId."))?;
+            let lineup_id = parse_positive_id(&body.lineup_id).ok_or(Rejection::BadRequest("Invalid lineupId."))?;
             let custom = lineups::read_custom_lineup_eligible(lists, lineup_id)
                 .await
                 .map_err(|e| {
@@ -117,8 +112,7 @@ async fn render_surface(
                 })?
                 .ok_or(Rejection::NotFound)?;
             (
-                lineups::web::render_custom_lineup_fragment(&custom)
-                    .map_err(|_| Rejection::Internal)?,
+                lineups::web::render_custom_lineup_fragment(&custom).map_err(|_| Rejection::Internal)?,
                 "#lineup-detail",
             )
         }
@@ -137,17 +131,13 @@ async fn render_surface(
                 loaded: web::parse_loaded(body.loaded.as_deref().or(filters.loaded.as_deref())),
                 append: false,
             };
-            let view = BrowseView::load(lists, &browse_filters)
-                .await
-                .map_err(|e| match e {
-                    BrowseLoadError::InvalidCursor => {
-                        Rejection::BadRequest("Invalid watchlist cursor.")
-                    }
-                    BrowseLoadError::Database(e) => {
-                        eprintln!("Lifecycle refresh failed: {e}");
-                        Rejection::Internal
-                    }
-                })?;
+            let view = BrowseView::load(lists, &browse_filters).await.map_err(|e| match e {
+                BrowseLoadError::InvalidCursor => Rejection::BadRequest("Invalid watchlist cursor."),
+                BrowseLoadError::Database(e) => {
+                    eprintln!("Lifecycle refresh failed: {e}");
+                    Rejection::Internal
+                }
+            })?;
             (
                 web::render_browse(&view).map_err(|_| Rejection::Internal)?,
                 "#watchlist-browse",

@@ -1,12 +1,11 @@
 use crate::verify::{
     process::{
-        is_process_alive, matches_process_owner, reserve_free_port, spawn_detached,
-        stop_recorded_pid, wait_for_ready,
+        is_process_alive, matches_process_owner, reserve_free_port, spawn_detached, stop_recorded_pid, wait_for_ready,
     },
     sqlite::{database_counts, query_rows},
     state::{
-        RunState, current_git_head, default_run_id, evidence_directory_for, find_chromium,
-        read_state, resolve_run_id, runtime_directory_for, sanitize_run_id, write_state,
+        RunState, current_git_head, default_run_id, evidence_directory_for, find_chromium, read_state, resolve_run_id,
+        runtime_directory_for, sanitize_run_id, write_state,
     },
 };
 use anyhow::{Context, Result, bail};
@@ -52,10 +51,8 @@ pub async fn launch(repo_root: &Path, options: LaunchOptions) -> Result<Value> {
     };
     let runtime_directory = runtime_directory_for(&run_id)?;
     let evidence_directory = evidence_directory_for(&run_id, options.evidence_dir.as_deref())?;
-    fs::create_dir_all(&runtime_directory)
-        .with_context(|| format!("creating {}", runtime_directory.display()))?;
-    fs::create_dir_all(&evidence_directory)
-        .with_context(|| format!("creating {}", evidence_directory.display()))?;
+    fs::create_dir_all(&runtime_directory).with_context(|| format!("creating {}", runtime_directory.display()))?;
+    fs::create_dir_all(&evidence_directory).with_context(|| format!("creating {}", evidence_directory.display()))?;
 
     let mut state = RunState {
         run_id: run_id.clone(),
@@ -63,10 +60,7 @@ pub async fn launch(repo_root: &Path, options: LaunchOptions) -> Result<Value> {
         started_at: chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
         runtime_directory: runtime_directory.to_string_lossy().into_owned(),
         evidence_directory: evidence_directory.to_string_lossy().into_owned(),
-        database_path: runtime_directory
-            .join("janus.sqlite")
-            .to_string_lossy()
-            .into_owned(),
+        database_path: runtime_directory.join("janus.sqlite").to_string_lossy().into_owned(),
         v2_url: None,
         v2_pid: None,
         v2_log: None,
@@ -240,11 +234,7 @@ async fn check_service(
         });
     }
     let owner_matches = matches_process_owner(pid, expected_token);
-    let (http_ok, status) = match reqwest::Client::new()
-        .get(format!("{url}{probe_path}"))
-        .send()
-        .await
-    {
+    let (http_ok, status) = match reqwest::Client::new().get(format!("{url}{probe_path}")).send().await {
         Ok(response) => {
             let status = response.status().as_u16();
             let ok = response.status().is_success()
@@ -289,8 +279,8 @@ pub async fn http_request(options: HttpOptions) -> Result<Value> {
             .with_context(|| format!("Invalid --header \"{entry}\". Expected \"Name: Value\"."))?;
         let header_name = HeaderName::from_bytes(name.trim().as_bytes())
             .with_context(|| format!("Invalid header name \"{name}\""))?;
-        let header_value = HeaderValue::from_str(value.trim())
-            .with_context(|| format!("Invalid header value for \"{name}\""))?;
+        let header_value =
+            HeaderValue::from_str(value.trim()).with_context(|| format!("Invalid header value for \"{name}\""))?;
         header_map.insert(header_name, header_value);
     }
 
@@ -350,8 +340,7 @@ pub async fn cleanup(explicit_run_id: Option<&str>) -> Result<Value> {
     };
     let runtime_path = Path::new(&state.runtime_directory);
     if runtime_path.exists() {
-        fs::remove_dir_all(runtime_path)
-            .with_context(|| format!("removing {}", runtime_path.display()))?;
+        fs::remove_dir_all(runtime_path).with_context(|| format!("removing {}", runtime_path.display()))?;
     }
     let preserved_files = list_files_recursive(Path::new(&state.evidence_directory));
     Ok(json!({
@@ -363,11 +352,7 @@ pub async fn cleanup(explicit_run_id: Option<&str>) -> Result<Value> {
     }))
 }
 
-fn attach_saved_path(
-    evidence_directory: &str,
-    relative_path: Option<&str>,
-    mut payload: Value,
-) -> Result<Value> {
+fn attach_saved_path(evidence_directory: &str, relative_path: Option<&str>, mut payload: Value) -> Result<Value> {
     let Some(rel) = relative_path.filter(|value| !value.is_empty()) else {
         return Ok(payload);
     };

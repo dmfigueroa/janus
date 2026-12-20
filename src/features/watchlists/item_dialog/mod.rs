@@ -187,17 +187,10 @@ impl ItemEditRejection {
     }
 }
 
-pub fn submit(
-    item: &WatchlistItem,
-    input: &ItemEditInput,
-) -> Result<WatchlistItemChanges, ItemEditRejection> {
+pub fn submit(item: &WatchlistItem, input: &ItemEditInput) -> Result<WatchlistItemChanges, ItemEditRejection> {
     parse::parse_changes(item, input).map_err(|failure| rejected(item, input, failure))
 }
-pub fn rejected(
-    item: &WatchlistItem,
-    input: &ItemEditInput,
-    failure: ItemEditFailure,
-) -> ItemEditRejection {
+pub fn rejected(item: &WatchlistItem, input: &ItemEditInput, failure: ItemEditFailure) -> ItemEditRejection {
     ItemEditRejection {
         failure,
         form: Box::new(parse::retained_form(item, input, failure)),

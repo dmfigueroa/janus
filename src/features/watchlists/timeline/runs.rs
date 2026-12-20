@@ -103,12 +103,7 @@ impl Run {
     }
     pub(super) fn item_ids_csv(&self) -> String {
         match self {
-            Self::Watched(w) => w
-                .item_ids
-                .iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(","),
+            Self::Watched(w) => w.item_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
             Self::Visible(_) => String::new(),
         }
     }
@@ -126,10 +121,7 @@ pub(super) struct ItemGroup<'a> {
     pub(super) items: Vec<&'a WatchlistItem>,
 }
 
-pub(super) fn group_items<'a>(
-    items: &[&'a WatchlistItem],
-    mode: GroupingMode,
-) -> Vec<ItemGroup<'a>> {
+pub(super) fn group_items<'a>(items: &[&'a WatchlistItem], mode: GroupingMode) -> Vec<ItemGroup<'a>> {
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
     while let Some(first) = iter.next() {
@@ -147,12 +139,7 @@ pub(super) fn group_items<'a>(
     groups
 }
 
-fn map_rows(
-    items: &[&WatchlistItem],
-    custom: bool,
-    group_deferred: bool,
-    rendered_rows: &mut usize,
-) -> Vec<Row> {
+fn map_rows(items: &[&WatchlistItem], custom: bool, group_deferred: bool, rendered_rows: &mut usize) -> Vec<Row> {
     items
         .iter()
         .map(|item| {

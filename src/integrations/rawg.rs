@@ -1,13 +1,11 @@
 use crate::integrations::provider::{
-    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component,
-    scale_rating, validate_positive_decimal, year_of,
+    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, scale_rating,
+    validate_positive_decimal, year_of,
 };
 use serde::Deserialize;
 
 pub use crate::integrations::provider::ProviderFailure as RawgFailure;
-pub use crate::integrations::provider::{
-    FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport,
-};
+pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
 
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const GAME_ID_DECIMAL_MESSAGE: &str = "Provider ID must be a positive decimal integer.";
@@ -31,11 +29,7 @@ pub struct RawgGame {
 }
 
 pub trait RawgCatalog: Send + Sync {
-    fn search<'a>(
-        &'a self,
-        query: &'a str,
-        page: u32,
-    ) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>>;
+    fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>>;
     fn game<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<RawgGame, RawgFailure>>;
 }
 
@@ -46,11 +40,7 @@ define_provider_client!(
 );
 
 impl<T: JsonTransport> RawgCatalog for RawgClient<T> {
-    fn search<'a>(
-        &'a self,
-        query: &'a str,
-        page: u32,
-    ) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>> {
+    fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<RawgSearchPage, RawgFailure>> {
         Box::pin(async move {
             let url = format!(
                 "https://api.rawg.io/api/games?search={}&page={page}&page_size=20",

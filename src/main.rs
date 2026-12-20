@@ -39,12 +39,8 @@ fn healthcheck() -> Option<()> {
         .parse()
         .ok()?;
     let probe = match bind.ip() {
-        IpAddr::V4(ip) if ip.is_unspecified() => {
-            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), bind.port())
-        }
-        IpAddr::V6(ip) if ip.is_unspecified() => {
-            SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), bind.port())
-        }
+        IpAddr::V4(ip) if ip.is_unspecified() => SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), bind.port()),
+        IpAddr::V6(ip) if ip.is_unspecified() => SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), bind.port()),
         _ => bind,
     };
     let timeout = Duration::from_millis(1500);
@@ -71,9 +67,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let database = janus_v2::open_database(std::path::Path::new(&path)).await?;
     if std::env::var("SEED_ON_STARTUP").is_ok_and(|value| value == "true") {
         match janus_v2::seed_preview(&database).await? {
-            janus_v2::SeedOutcome::Skipped {
-                existing_watchlists,
-            } => {
+            janus_v2::SeedOutcome::Skipped { existing_watchlists } => {
                 eprintln!("Seed skipped: {existing_watchlists} watchlist(s) already present.");
             }
             janus_v2::SeedOutcome::Seeded(watchlists) => {

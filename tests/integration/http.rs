@@ -69,16 +69,8 @@ async fn every_asset_carries_its_revalidation_contract() {
         ] {
             let revalidated = get(&uri).await;
             assert_eq!(revalidated.status(), StatusCode::OK, "{uri}");
-            assert_eq!(
-                revalidated.headers()[header::CACHE_CONTROL],
-                "no-cache",
-                "{uri}"
-            );
-            assert_eq!(
-                revalidated.headers()[header::ETAG].to_str().unwrap(),
-                etag,
-                "{uri}"
-            );
+            assert_eq!(revalidated.headers()[header::CACHE_CONTROL], "no-cache", "{uri}");
+            assert_eq!(revalidated.headers()[header::ETAG].to_str().unwrap(), etag, "{uri}");
 
             let not_modified = janus_v2::router()
                 .oneshot(
@@ -91,19 +83,9 @@ async fn every_asset_carries_its_revalidation_contract() {
                 .await
                 .unwrap();
             assert_eq!(not_modified.status(), StatusCode::NOT_MODIFIED, "{uri}");
-            assert_eq!(
-                not_modified.headers()[header::ETAG].to_str().unwrap(),
-                etag,
-                "{uri}"
-            );
+            assert_eq!(not_modified.headers()[header::ETAG].to_str().unwrap(), etag, "{uri}");
             assert!(
-                not_modified
-                    .into_body()
-                    .collect()
-                    .await
-                    .unwrap()
-                    .to_bytes()
-                    .is_empty(),
+                not_modified.into_body().collect().await.unwrap().to_bytes().is_empty(),
                 "{uri}"
             );
         }
@@ -129,15 +111,7 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
         .unwrap();
     assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(revalidated.headers()[header::ETAG].to_str().unwrap(), etag);
-    assert!(
-        revalidated
-            .into_body()
-            .collect()
-            .await
-            .unwrap()
-            .to_bytes()
-            .is_empty()
-    );
+    assert!(revalidated.into_body().collect().await.unwrap().to_bytes().is_empty());
 
     let liveness = get("/health/live").await;
     assert!(
@@ -180,11 +154,7 @@ async fn legacy_v2_prefix_redirects_to_root_paths() {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{from}");
-        assert_eq!(
-            response.headers()[header::LOCATION].to_str().unwrap(),
-            to,
-            "{from}"
-        );
+        assert_eq!(response.headers()[header::LOCATION].to_str().unwrap(), to, "{from}");
     }
 }
 
@@ -261,21 +231,14 @@ fn decode_brotli(bytes: &[u8]) -> String {
 fn decode_gzip(bytes: &[u8]) -> String {
     use std::io::Read as _;
     let mut output = String::new();
-    flate2::read::GzDecoder::new(bytes)
-        .read_to_string(&mut output)
-        .unwrap();
+    flate2::read::GzDecoder::new(bytes).read_to_string(&mut output).unwrap();
     output
 }
 
 #[tokio::test]
 async fn router_negotiates_brotli_gzip_and_identity_compression() {
     let raw_response = get("/").await;
-    assert!(
-        raw_response
-            .headers()
-            .get(header::CONTENT_ENCODING)
-            .is_none()
-    );
+    assert!(raw_response.headers().get(header::CONTENT_ENCODING).is_none());
     let raw_bytes = raw_response.into_body().collect().await.unwrap().to_bytes();
     let raw_html = String::from_utf8(raw_bytes.to_vec()).unwrap();
 
@@ -296,10 +259,7 @@ async fn router_negotiates_brotli_gzip_and_identity_compression() {
             .headers()
             .get_all(header::VARY)
             .iter()
-            .any(|value| value
-                .to_str()
-                .unwrap()
-                .eq_ignore_ascii_case("accept-encoding"))
+            .any(|value| value.to_str().unwrap().eq_ignore_ascii_case("accept-encoding"))
     );
     let br_bytes = br_response.into_body().collect().await.unwrap().to_bytes();
     assert!(br_bytes.len() < raw_bytes.len());
@@ -317,12 +277,7 @@ async fn router_negotiates_brotli_gzip_and_identity_compression() {
         .unwrap();
     assert_eq!(gzip_response.status(), StatusCode::OK);
     assert_eq!(gzip_response.headers()[header::CONTENT_ENCODING], "gzip");
-    let gzip_bytes = gzip_response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes();
+    let gzip_bytes = gzip_response.into_body().collect().await.unwrap().to_bytes();
     assert!(gzip_bytes.len() < raw_bytes.len());
     assert_eq!(decode_gzip(&gzip_bytes), raw_html);
 }

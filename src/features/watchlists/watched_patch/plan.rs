@@ -28,13 +28,9 @@ impl PatchPlan {
     pub(super) fn needed_ids(&self) -> Vec<i64> {
         let mut seen = self.rendered_article_ids.clone();
         seen.extend(
-            [
-                self.other_up_next_id,
-                self.focus_param,
-                self.default_focused_id,
-            ]
-            .into_iter()
-            .flatten(),
+            [self.other_up_next_id, self.focus_param, self.default_focused_id]
+                .into_iter()
+                .flatten(),
         );
         seen.extend(self.focus_pick_ids.iter().copied());
         seen.into_iter().collect()
@@ -60,10 +56,7 @@ pub(super) fn plan_watched_patch(
         .iter()
         .find(|stub| !((changed && stub.id == item_id) ^ stub.is_watched))
         .map(|stub| stub.id);
-    let new_up_next_id = stubs
-        .iter()
-        .find(|stub| !stub.is_watched)
-        .map(|stub| stub.id);
+    let new_up_next_id = stubs.iter().find(|stub| !stub.is_watched).map(|stub| stub.id);
     let other_up_next_id = if old_up_next_id == new_up_next_id {
         None
     } else if old_up_next_id == Some(item_id) {
@@ -83,18 +76,14 @@ pub(super) fn plan_watched_patch(
     let first_id = (!filters.unwatched)
         .then(|| stubs.first().map(|stub| stub.id))
         .flatten();
-    let old_active_focus = old_focus
-        .filter(|&id| has_id(id))
-        .or(old_up_next_id)
-        .or(first_id);
+    let old_active_focus = old_focus.filter(|&id| has_id(id)).or(old_up_next_id).or(first_id);
     let default_focused_id = new_up_next_id.or(first_id);
     let new_active_focus = focus_param.or(default_focused_id);
 
     let neighbors = position
         .filter(|_| filters.unwatched)
         .map(|index| find_neighbors(stubs, index, custom_order));
-    let rendered_article_ids =
-        rendered_ids(position.is_some(), item_id, neighbors.as_ref(), focus_param);
+    let rendered_article_ids = rendered_ids(position.is_some(), item_id, neighbors.as_ref(), focus_param);
     let focus_pick_ids = if filters.mode.is_reel() && old_active_focus != new_active_focus {
         [old_active_focus, new_active_focus]
             .into_iter()
@@ -206,14 +195,8 @@ fn find_neighbors(stubs: &[ItemStub], index: usize, custom_order: bool) -> Watch
     }
     WatchedNeighbors {
         target_watched: target.is_watched,
-        left_ids: stubs[left_start..index]
-            .iter()
-            .map(|stub| stub.id)
-            .collect(),
-        right_ids: stubs[index + 1..right_end]
-            .iter()
-            .map(|stub| stub.id)
-            .collect(),
+        left_ids: stubs[left_start..index].iter().map(|stub| stub.id).collect(),
+        right_ids: stubs[index + 1..right_end].iter().map(|stub| stub.id).collect(),
     }
 }
 
@@ -232,9 +215,9 @@ fn rendered_ids(
         return ids;
     };
     if neighbors.target_watched {
-        if focus_param.is_some_and(|id| {
-            id == item_id || neighbors.left_ids.contains(&id) || neighbors.right_ids.contains(&id)
-        }) {
+        if focus_param
+            .is_some_and(|id| id == item_id || neighbors.left_ids.contains(&id) || neighbors.right_ids.contains(&id))
+        {
             ids.extend(neighbors.left_ids.iter().copied());
             ids.insert(item_id);
             ids.extend(neighbors.right_ids.iter().copied());

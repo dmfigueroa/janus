@@ -33,10 +33,7 @@ fn build_contracts() -> Vec<Contract> {
             req_obj(json!({"id": n(), "name": s(), "description": ns(), "itemOrderMode": order})),
         ),
     ]);
-    let id_input = batch_in(
-        "watchlistIds",
-        json!({"type": "integer", "exclusiveMinimum": 0}),
-    );
+    let id_input = batch_in("watchlistIds", json!({"type": "integer", "exclusiveMinimum": 0}));
     [
         ("reorder_watchlist_items", "Reorder watchlist items",
          "Reorder one or more watchlist items within a custom-ordered watchlist, moving each item before or after a reference item. Each reorder targets an explicit watchlist, moved item ID, reference item ID, and before-or-after position, is processed independently, and returns an ordered result. Only custom-ordered watchlists accept reorders. This changes the order of items and is consequential, so confirm before applying.",

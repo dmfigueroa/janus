@@ -26,10 +26,7 @@ pub fn static_assets() -> &'static [EmbeddedAsset] {
     EMBEDDED_ASSETS
 }
 pub fn asset_url(path: &str) -> Option<&'static str> {
-    EMBEDDED_ASSETS
-        .iter()
-        .find(|a| a.path == path)
-        .map(|a| a.url)
+    EMBEDDED_ASSETS.iter().find(|a| a.path == path).map(|a| a.url)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -37,11 +34,7 @@ pub(crate) struct AssetQuery {
     v: Option<String>,
 }
 
-pub async fn serve(
-    Path(path): Path<String>,
-    headers: HeaderMap,
-    Query(query): Query<AssetQuery>,
-) -> Response {
+pub async fn serve(Path(path): Path<String>, headers: HeaderMap, Query(query): Query<AssetQuery>) -> Response {
     let Some(asset) = EMBEDDED_ASSETS.iter().find(|a| a.path == path) else {
         return (StatusCode::NOT_FOUND, "Asset not found").into_response();
     };

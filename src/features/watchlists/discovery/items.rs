@@ -156,10 +156,7 @@ impl Watchlists {
         let offset = query.page.offset(&binding)?;
         let transaction = self.0.begin().await?;
         let Some(watchlist) = sql::load_summary(&transaction, query.watchlist_id).await? else {
-            return Err(invalid(format!(
-                "Watchlist {} was not found.",
-                query.watchlist_id
-            )));
+            return Err(invalid(format!("Watchlist {} was not found.", query.watchlist_id)));
         };
         let mode = watchlist.watchlist.item_order_mode;
         let (results, has_more) = sql::load_results_page(
@@ -189,10 +186,7 @@ impl Watchlists {
         })
     }
 
-    pub async fn find_page(
-        &self,
-        request: FindDiscoveryRequest,
-    ) -> Result<ItemPage, DiscoveryError> {
+    pub async fn find_page(&self, request: FindDiscoveryRequest) -> Result<ItemPage, DiscoveryError> {
         let ItemQuery::Find(query) = ItemQuery::validate_find(request)? else {
             return Err(invalid("Invalid discovery operation."));
         };
@@ -243,10 +237,7 @@ impl Watchlists {
                 let next_cursor = has_more
                     .then(|| encode(&binding, offset.saturating_add(page.size())))
                     .transpose()?;
-                Ok(ItemPage::Find {
-                    results,
-                    next_cursor,
-                })
+                Ok(ItemPage::Find { results, next_cursor })
             }
         }
     }

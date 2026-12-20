@@ -81,9 +81,7 @@ fn decode_column(row: &SqliteRow, index: usize) -> Result<Value> {
         }
         "REAL" | "FLOAT" | "DOUBLE" | "NUMERIC" => {
             let value: f64 = row.try_get(index).context("decoding SQLite real")?;
-            Ok(Number::from_f64(value)
-                .map(Value::Number)
-                .unwrap_or(Value::Null))
+            Ok(Number::from_f64(value).map(Value::Number).unwrap_or(Value::Null))
         }
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).context("decoding SQLite blob")?;
@@ -95,13 +93,9 @@ fn decode_column(row: &SqliteRow, index: usize) -> Result<Value> {
             } else if let Ok(integer) = row.try_get::<i64, _>(index) {
                 Ok(Value::Number(Number::from(integer)))
             } else if let Ok(float) = row.try_get::<f64, _>(index) {
-                Ok(Number::from_f64(float)
-                    .map(Value::Number)
-                    .unwrap_or(Value::Null))
+                Ok(Number::from_f64(float).map(Value::Number).unwrap_or(Value::Null))
             } else {
-                let bytes: Vec<u8> = row
-                    .try_get(index)
-                    .context("decoding fallback SQLite value")?;
+                let bytes: Vec<u8> = row.try_get(index).context("decoding fallback SQLite value")?;
                 Ok(Value::String(BASE64.encode(bytes)))
             }
         }
@@ -124,12 +118,9 @@ mod tests {
 
     #[tokio::test]
     async fn query_rows_decodes_sqlite_types_in_read_only_mode() {
-        let path =
-            std::env::temp_dir().join(format!("janus-xtask-sqlite-test-{}.db", std::process::id()));
+        let path = std::env::temp_dir().join(format!("janus-xtask-sqlite-test-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let write_opts = SqliteConnectOptions::new()
-            .filename(&path)
-            .create_if_missing(true);
+        let write_opts = SqliteConnectOptions::new().filename(&path).create_if_missing(true);
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(write_opts)

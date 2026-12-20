@@ -16,27 +16,16 @@ fn stored(id: i64, rank: Option<i64>) -> StoredOrderItem {
     }
 }
 
-fn pending<'a>(
-    id: &'a str,
-    release_date: Option<&'a str>,
-) -> (&'a str, MediaType, Option<&'a str>) {
+fn pending<'a>(id: &'a str, release_date: Option<&'a str>) -> (&'a str, MediaType, Option<&'a str>) {
     (id, MediaType::Movie, release_date)
 }
 
-fn inserted_ids(
-    plan: &CustomOrderPlan,
-    pending_items: &[(&str, MediaType, Option<&str>)],
-) -> Vec<String> {
+fn inserted_ids(plan: &CustomOrderPlan, pending_items: &[(&str, MediaType, Option<&str>)]) -> Vec<String> {
     match plan {
         CustomOrderPlan::Writes { inserts, .. } => {
             let mut pairs: Vec<_> = inserts
                 .iter()
-                .map(|insert| {
-                    (
-                        insert.rank,
-                        pending_items[insert.pending_index].0.to_owned(),
-                    )
-                })
+                .map(|insert| (insert.rank, pending_items[insert.pending_index].0.to_owned()))
                 .collect();
             pairs.sort_by_key(|(rank, _)| *rank);
             pairs.into_iter().map(|(_, id)| id).collect()

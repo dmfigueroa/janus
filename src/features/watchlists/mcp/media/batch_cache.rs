@@ -1,12 +1,9 @@
 use crate::integrations::Providers;
 use crate::integrations::comicvine::{
-    ComicIssue, ComicvineCatalog, ComicvineFailure, ComicvineIssueDetail, ComicvineSearchPage,
-    ComicvineVolume,
+    ComicIssue, ComicvineCatalog, ComicvineFailure, ComicvineIssueDetail, ComicvineSearchPage, ComicvineVolume,
 };
 use crate::integrations::provider::BoxFuture;
-use crate::integrations::tmdb::{
-    TmdbCatalog, TmdbEpisode, TmdbFailure, TmdbKind, TmdbMovie, TmdbSearchPage, TmdbShow,
-};
+use crate::integrations::tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure, TmdbKind, TmdbMovie, TmdbSearchPage, TmdbShow};
 use std::{collections::HashMap, future::Future, hash::Hash, sync::Arc};
 use tokio::sync::Mutex;
 
@@ -51,12 +48,7 @@ struct BatchTmdb {
     seasons: Cache<(u64, i64), Vec<TmdbEpisode>>,
 }
 impl TmdbCatalog for BatchTmdb {
-    fn search<'a>(
-        &'a self,
-        k: TmdbKind,
-        q: &'a str,
-        p: u32,
-    ) -> BoxFuture<'a, Result<TmdbSearchPage, TmdbFailure>> {
+    fn search<'a>(&'a self, k: TmdbKind, q: &'a str, p: u32) -> BoxFuture<'a, Result<TmdbSearchPage, TmdbFailure>> {
         self.inner.search(k, q, p)
     }
     fn movie<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbMovie, TmdbFailure>> {
@@ -65,14 +57,8 @@ impl TmdbCatalog for BatchTmdb {
     fn show<'a>(&'a self, id: u64) -> BoxFuture<'a, Result<TmdbShow, TmdbFailure>> {
         Box::pin(cached(&self.shows, id, move || self.inner.show(id)))
     }
-    fn season<'a>(
-        &'a self,
-        id: u64,
-        s: i64,
-    ) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
-        Box::pin(cached(&self.seasons, (id, s), move || {
-            self.inner.season(id, s)
-        }))
+    fn season<'a>(&'a self, id: u64, s: i64) -> BoxFuture<'a, Result<Vec<TmdbEpisode>, TmdbFailure>> {
+        Box::pin(cached(&self.seasons, (id, s), move || self.inner.season(id, s)))
     }
 }
 
@@ -83,35 +69,16 @@ struct BatchComicvine {
     single_issues: Cache<String, ComicvineIssueDetail>,
 }
 impl ComicvineCatalog for BatchComicvine {
-    fn search<'a>(
-        &'a self,
-        q: &'a str,
-        p: u32,
-    ) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>> {
+    fn search<'a>(&'a self, q: &'a str, p: u32) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>> {
         self.inner.search(q, p)
     }
-    fn volume<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
-        Box::pin(cached(&self.volumes, id.to_owned(), || {
-            self.inner.volume(id)
-        }))
+    fn volume<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
+        Box::pin(cached(&self.volumes, id.to_owned(), || self.inner.volume(id)))
     }
-    fn issues<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
-        Box::pin(cached(&self.issues, id.to_owned(), || {
-            self.inner.issues(id)
-        }))
+    fn issues<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
+        Box::pin(cached(&self.issues, id.to_owned(), || self.inner.issues(id)))
     }
-    fn issue<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
-        Box::pin(cached(&self.single_issues, id.to_owned(), || {
-            self.inner.issue(id)
-        }))
+    fn issue<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
+        Box::pin(cached(&self.single_issues, id.to_owned(), || self.inner.issue(id)))
     }
 }

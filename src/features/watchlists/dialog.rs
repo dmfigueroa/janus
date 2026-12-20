@@ -163,10 +163,7 @@ pub fn submit_edit(
             FieldPatch::Replace(name) if !name.trim().is_empty() => Some(validate_len(name, true)?),
             _ => return Err(DialogFailure::Validation(NAME_REQUIRED)),
         };
-        let description = input
-            .description
-            .as_ref()
-            .try_map(|v| validate_len(v, false))?;
+        let description = input.description.as_ref().try_map(|v| validate_len(v, false))?;
         if matches!(input.item_order_mode, FieldPatch::Clear) {
             return Err(DialogFailure::Validation("Invalid order mode."));
         }
@@ -180,26 +177,14 @@ pub fn submit_edit(
     .map_err(|failure| rejected(DialogTarget::Edit(record), input, failure))
 }
 
-pub fn rejected(
-    target: DialogTarget<'_>,
-    input: &WatchlistDialogInput,
-    failure: DialogFailure,
-) -> DialogRejection {
+pub fn rejected(target: DialogTarget<'_>, input: &WatchlistDialogInput, failure: DialogFailure) -> DialogRejection {
     let mut form = match target {
         DialogTarget::Create => WatchlistForm::create(),
         DialogTarget::Edit(record) => WatchlistForm::edit(record),
     };
     form.name = input.name.value().cloned().unwrap_or(form.name);
-    form.description = input
-        .description
-        .value()
-        .cloned()
-        .unwrap_or(form.description);
-    form.item_order_mode = input
-        .item_order_mode
-        .value()
-        .cloned()
-        .unwrap_or(form.item_order_mode);
+    form.description = input.description.value().cloned().unwrap_or(form.description);
+    form.item_order_mode = input.item_order_mode.value().cloned().unwrap_or(form.item_order_mode);
     form.failure = Some(failure);
     DialogRejection {
         failure,

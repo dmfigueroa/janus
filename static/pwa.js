@@ -19,10 +19,7 @@ function handleUpdateFound() {
   if (!worker) return;
   worker.addEventListener(
     "statechange",
-    () =>
-      worker.state === "installed" &&
-      navigator.serviceWorker.controller &&
-      showUpdatePrompt(worker),
+    () => worker.state === "installed" && navigator.serviceWorker.controller && showUpdatePrompt(worker),
     { signal },
   );
 }
@@ -41,9 +38,7 @@ function registerServiceWorker() {
         () => updatePhase === UPDATE_PHASE.applying && window.location.reload(),
         { signal },
       );
-      registered
-        .update()
-        .catch((error) => console.error("PWA startup update check failed:", error));
+      registered.update().catch((error) => console.error("PWA startup update check failed:", error));
     })
     .catch((error) => console.error("PWA worker registration failed:", error));
 }

@@ -1,9 +1,6 @@
 use super::{
     McpCallError,
-    common::{
-        ann, batch_in, batch_out, batch_row, build_tool, int, internal_row, n,
-        run_transactional_batch, s,
-    },
+    common::{ann, batch_in, batch_out, batch_row, build_tool, int, internal_row, n, run_transactional_batch, s},
     parse::{json_integer, non_empty_array},
 };
 use crate::features::watchlists::{
@@ -33,11 +30,7 @@ static TOOLS: LazyLock<[(Target, Tool); 2]> = LazyLock::new(|| {
                     "removals",
                     json!({"type": "object", "properties": {"watchlistId": int(), "watchlistItemId": int()}}),
                 ),
-                batch_out(&[
-                    ("watchlistId", n()),
-                    ("affectedCount", n()),
-                    ("watchlistItemId", n()),
-                ]),
+                batch_out(&[("watchlistId", n()), ("affectedCount", n()), ("watchlistItemId", n())]),
                 destructive.clone(),
             ),
         ),
@@ -51,11 +44,7 @@ static TOOLS: LazyLock<[(Target, Tool); 2]> = LazyLock::new(|| {
                     "removals",
                     json!({"type": "object", "properties": {"watchlistId": int(), "parentId": s()}}),
                 ),
-                batch_out(&[
-                    ("watchlistId", n()),
-                    ("affectedCount", n()),
-                    ("parentId", s()),
-                ]),
+                batch_out(&[("watchlistId", n()), ("affectedCount", n()), ("parentId", s())]),
                 destructive,
             ),
         ),
@@ -67,14 +56,8 @@ pub(super) fn tools() -> &'static [(Target, Tool)] {
 }
 
 enum Command {
-    Item {
-        watchlist_id: i64,
-        item_id: i64,
-    },
-    Parent {
-        watchlist_id: i64,
-        parent_id: String,
-    },
+    Item { watchlist_id: i64, item_id: i64 },
+    Parent { watchlist_id: i64, parent_id: String },
 }
 
 pub(super) async fn call(
@@ -82,11 +65,7 @@ pub(super) async fn call(
     target: Target,
     arguments: Map<String, Value>,
 ) -> Result<Value, McpCallError> {
-    let entries = non_empty_array(
-        &arguments,
-        "removals",
-        "removals must be a non-empty array.",
-    )?;
+    let entries = non_empty_array(&arguments, "removals", "removals must be a non-empty array.")?;
     let label = match target {
         Target::Item => "remove_watchlist_items",
         Target::Parent => "remove_watchlist_parents",
@@ -103,32 +82,27 @@ pub(super) async fn call(
         |transaction, index, command, touched| {
             Box::pin(async move {
                 let outcome = match command {
-                    Command::Item {
-                        watchlist_id,
-                        item_id,
-                    } => remove_item_in(transaction, watchlist_id, item_id)
-                        .await
-                        .map(|r| {
+                    Command::Item { watchlist_id, item_id } => {
+                        remove_item_in(transaction, watchlist_id, item_id).await.map(|r| {
                             (
                                 watchlist_id,
                                 r.removed_count,
                                 RemovalResult::item_message().to_owned(),
                                 ("watchlistItemId", json!(item_id)),
                             )
-                        }),
+                        })
+                    }
                     Command::Parent {
                         watchlist_id,
                         parent_id,
-                    } => remove_parent_in(transaction, watchlist_id, &parent_id)
-                        .await
-                        .map(|r| {
-                            (
-                                watchlist_id,
-                                r.removed_count,
-                                r.parent_message(),
-                                ("parentId", json!(parent_id)),
-                            )
-                        }),
+                    } => remove_parent_in(transaction, watchlist_id, &parent_id).await.map(|r| {
+                        (
+                            watchlist_id,
+                            r.removed_count,
+                            r.parent_message(),
+                            ("parentId", json!(parent_id)),
+                        )
+                    }),
                 };
                 match outcome {
                     Ok((watchlist_id, count, message, (key, value))) => {
@@ -165,13 +139,8 @@ fn parse_entry(index: usize, entry: &Value, target: Target) -> Result<Command, V
     match target {
         Target::Item => {
             let raw_item = object.and_then(|m| m.get("watchlistItemId"));
-            if let (Some(watchlist_id), Some(item_id)) =
-                (watchlist_id, raw_item.and_then(json_integer))
-            {
-                return Ok(Command::Item {
-                    watchlist_id,
-                    item_id,
-                });
+            if let (Some(watchlist_id), Some(item_id)) = (watchlist_id, raw_item.and_then(json_integer)) {
+                return Ok(Command::Item { watchlist_id, item_id });
             }
             let mut row = batch_row(
                 index,
@@ -185,9 +154,7 @@ fn parse_entry(index: usize, entry: &Value, target: Target) -> Result<Command, V
             Err(row)
         }
         Target::Parent => {
-            let parent_id = object
-                .and_then(|m| m.get("parentId"))
-                .and_then(Value::as_str);
+            let parent_id = object.and_then(|m| m.get("parentId")).and_then(Value::as_str);
             if let (Some(watchlist_id), Some(parent_id)) = (watchlist_id, parent_id) {
                 return Ok(Command::Parent {
                     watchlist_id,

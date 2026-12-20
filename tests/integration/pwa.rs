@@ -19,10 +19,7 @@ async fn get(uri: &str) -> axum::response::Response {
 async fn manifest_installs_the_v2_shell_with_v1_identity() {
     let response = get(janus_v2::MANIFEST_PATH).await;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()[header::CONTENT_TYPE],
-        "application/manifest+json"
-    );
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/manifest+json");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
     let manifest: Value = serde_json::from_str(&body(response).await).unwrap();
     assert_eq!(manifest["short_name"], "Janus");
@@ -51,10 +48,7 @@ async fn manifest_installs_the_v2_shell_with_v1_identity() {
 #[tokio::test]
 async fn manifest_revalidates_instead_of_reusing_cached_bytes() {
     let response = get(janus_v2::MANIFEST_PATH).await;
-    let etag = response.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_string();
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_string();
     let revalidated = janus_v2::router()
         .oneshot(
             Request::builder()
@@ -80,10 +74,7 @@ async fn service_worker_keeps_to_the_v2_scope_and_revalidates() {
     );
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
     assert_eq!(response.headers()["service-worker-allowed"], "/");
-    let etag = response.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_string();
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_string();
     let worker = body(response).await;
     assert!(
         worker.contains(&format!("const VERSION = \"{}\";", janus_v2::PWA_VERSION)),
@@ -129,12 +120,7 @@ async fn service_worker_precaches_exactly_this_builds_static_assets() {
 async fn shared_layout_links_the_manifest_and_update_prompt() {
     let database = seeded_memory_db().await;
     let response = janus_v2::database_router(database)
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let layout = body(response).await;
@@ -144,12 +130,10 @@ async fn shared_layout_links_the_manifest_and_update_prompt() {
     assert!(!layout.contains("user-scalable=no"));
     assert!(!layout.contains("maximum-scale"));
     assert!(layout.contains(r#"<meta name="color-scheme" content="light dark" />"#));
-    assert!(layout.contains(
-        r##"<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />"##
-    ));
-    assert!(layout.contains(
-        r##"<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />"##
-    ));
+    assert!(
+        layout.contains(r##"<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />"##)
+    );
+    assert!(layout.contains(r##"<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />"##));
     assert!(layout.contains(r#"<link rel="manifest" href="/manifest.webmanifest" />"#));
     assert!(layout.contains(janus_v2::asset_url("favicon.png").unwrap()));
     assert!(janus_v2::asset_url("janus-logo.png").is_none());

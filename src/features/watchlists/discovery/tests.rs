@@ -21,14 +21,12 @@ fn item_binding_strategy() -> impl Strategy<Value = CursorBinding> {
         prop::option::of("[a-z0-9 ]{1,12}"),
         any::<bool>(),
     )
-        .prop_map(
-            |(watchlist_id, page_size, query, titles)| CursorBinding::Items {
-                watchlist_id,
-                page_size,
-                query,
-                titles,
-            },
-        )
+        .prop_map(|(watchlist_id, page_size, query, titles)| CursorBinding::Items {
+            watchlist_id,
+            page_size,
+            query,
+            titles,
+        })
 }
 
 fn binding_strategy() -> impl Strategy<Value = CursorBinding> {

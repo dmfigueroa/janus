@@ -9,8 +9,7 @@ mod seed;
 mod sync;
 
 pub use assets::{
-    EmbeddedAsset, MANIFEST_PATH, PWA_VERSION, RENDER_VERSION, SERVICE_WORKER_PATH, asset_url,
-    static_assets,
+    EmbeddedAsset, MANIFEST_PATH, PWA_VERSION, RENDER_VERSION, SERVICE_WORKER_PATH, asset_url, static_assets,
 };
 pub use database::{
     entities::{authors::Authors, lineup_kind::LineupKind, lineups::Model as LineupModel},
@@ -105,17 +104,11 @@ pub fn database_router(database: sea_orm::DatabaseConnection) -> Router {
     database_router_with_providers(database, Providers::from_env())
 }
 
-pub fn database_router_with(
-    database: sea_orm::DatabaseConnection,
-    catalog: Arc<dyn TmdbCatalog>,
-) -> Router {
+pub fn database_router_with(database: sea_orm::DatabaseConnection, catalog: Arc<dyn TmdbCatalog>) -> Router {
     database_router_with_providers(database, Providers::tmdb_only(catalog))
 }
 
-pub fn database_router_with_providers(
-    database: sea_orm::DatabaseConnection,
-    providers: Providers,
-) -> Router {
+pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, providers: Providers) -> Router {
     use features::lineups::web as lw;
     use features::search::web as sw;
     use features::watchlists::{lifecycle_http as lh, merge_web, move_web, remove_web, web as ww};
@@ -125,19 +118,13 @@ pub fn database_router_with_providers(
         sync: sync::InvalidationHub::new(),
     };
     let rotations = Router::new()
-        .route(
-            "/",
-            get(lw::manage_lineups_page).post(lw::create_lineup_submit),
-        )
+        .route("/", get(lw::manage_lineups_page).post(lw::create_lineup_submit))
         .route("/new", get(lw::new_lineup_form))
         .route("/editor-watchlists", get(lw::editor_watchlists))
         .route("/enable", post(lw::enable_lineup_submit))
         .route("/move", post(lw::move_lineup_submit))
         .route("/reorder", post(lw::reorder_lineups_submit))
-        .route(
-            "/custom/{id}",
-            get(lw::custom_lineup_page).post(lw::edit_lineup_submit),
-        )
+        .route("/custom/{id}", get(lw::custom_lineup_page).post(lw::edit_lineup_submit))
         .route("/custom/{id}/edit", get(lw::edit_lineup_form))
         .route(
             "/custom/{id}/delete",
@@ -147,10 +134,7 @@ pub fn database_router_with_providers(
         .route("/", get(ww::list).post(ww::create))
         .route("/poster-preview", get(ww::poster_preview))
         .route("/sections/{section}", get(ww::section_cards))
-        .route(
-            "/merge",
-            get(merge_web::merge_form).post(merge_web::merge_submit),
-        )
+        .route("/merge", get(merge_web::merge_form).post(merge_web::merge_submit))
         .route("/{id}", get(ww::detail).post(ww::update))
         .route("/{id}/view", post(ww::set_view))
         .route("/{id}/focus/{item_id}", get(ww::select_focus))
@@ -218,39 +202,33 @@ pub fn database_router_with_providers(
                 }),
             ),
     )
-    .layer(axum::middleware::from_fn(
-        features::watchlists::mcp::compatibility,
-    ))
+    .layer(axum::middleware::from_fn(features::watchlists::mcp::compatibility))
     .layer(axum::middleware::from_fn(http::revalidate_html))
     .layer(http::compression_layer())
 }
 
 pub use features::lineups::{
-    self, CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData,
-    LineupOverview, LineupReference, LineupRejection, LineupRejectionCode, SaveCustomLineup,
-    SystemLineup, SystemLineupKey, create_custom_lineup, delete_lineup, read_lineup,
-    read_lineup_management, read_lineup_overviews, read_lineups, reorder_lineups,
+    self, CustomLineup, Lineup, LineupChanges, LineupErrorField, LineupManagementData, LineupOverview, LineupReference,
+    LineupRejection, LineupRejectionCode, SaveCustomLineup, SystemLineup, SystemLineupKey, create_custom_lineup,
+    delete_lineup, read_lineup, read_lineup_management, read_lineup_overviews, read_lineups, reorder_lineups,
     save_custom_lineup, set_lineup_watchlists, update_lineup,
 };
 pub use features::search;
 pub use features::watchlists::mcp::{self, legacy_json_response};
 pub use features::watchlists::merge::{
-    MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest,
-    MergeTarget,
+    MergeInput, MergeInputTarget, MergeOutcome, MergeRejection, MergeRejectionCode, MergeRequest, MergeTarget,
 };
 pub use features::watchlists::{
-    CardAction, CardReceipt, DeleteOutcome, EpisodeLabel, FieldPatch, ItemAuthors,
-    ItemFieldUpdates, ItemMetadataError, ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType,
-    ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate, RemovalLabels, RemovalResult,
-    RotateCard, RotateOutcome, RotatedCard, RuntimeMinutes, SeasonNumber, SetWatched,
-    SetWatchedOutcome, SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView,
-    UndoOutcome, VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges,
-    WatchlistLifecycle, WatchlistRecord, WatchlistStats, WatchlistSummary, Watchlists, addition,
-    browse, build_stats, dialog,
+    CardAction, CardReceipt, DeleteOutcome, EpisodeLabel, FieldPatch, ItemAuthors, ItemFieldUpdates, ItemMetadataError,
+    ItemOrderMode, ItemTitle, LifecycleOutcome, MediaType, ParentRemovalPreview, ParentTitle, PosterPath, ReleaseDate,
+    RemovalLabels, RemovalResult, RotateCard, RotateOutcome, RotatedCard, RuntimeMinutes, SeasonNumber, SetWatched,
+    SetWatchedOutcome, SkipOutcome, SummarySelection, TimelineFilters, TimelineMode, TimelineView, UndoOutcome,
+    VoteAverage, WatchlistDetail, WatchlistItem, WatchlistItemChanges, WatchlistLifecycle, WatchlistRecord,
+    WatchlistStats, WatchlistSummary, Watchlists, addition, browse, build_stats, dialog,
     discovery::{
-        DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery,
-        GetDiscoveryRequest, GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults,
-        ProviderIdentity, SummaryDiscoveryRequest, SummaryPage,
+        DiscoveryError, DiscoveryOperation, ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest,
+        GetQuery, GroupedTitle, ItemPage, ItemQuery, ItemResults, ProviderIdentity, SummaryDiscoveryRequest,
+        SummaryPage,
     },
     format_vote_average, item_dialog, progress, stats_from_items,
 };

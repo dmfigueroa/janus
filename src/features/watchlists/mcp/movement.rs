@@ -53,10 +53,7 @@ fn make_tool(target: Target) -> Tool {
     };
     let mut entry = Map::from_iter([
         ("destinationWatchlistId".into(), int()),
-        (
-            "position".into(),
-            enm(&["beginning", "end", "before", "after"]),
-        ),
+        ("position".into(), enm(&["beginning", "end", "before", "after"])),
         ("referenceItemId".into(), pos()),
     ]);
     let mut extra = vec![("destinationWatchlistId", n()), ("affectedCount", n())];
@@ -113,23 +110,17 @@ async fn move_entry(lists: &Watchlists, index: usize, entry: &Value, target: Tar
         .copied()
         .chain([("destinationWatchlistId", "number")])
     {
-        if let Some(v) = entry.get(key).filter(|v| {
-            if kind == "number" {
-                v.is_number()
-            } else {
-                v.is_string()
-            }
-        }) {
+        if let Some(v) = entry
+            .get(key)
+            .filter(|v| if kind == "number" { v.is_number() } else { v.is_string() })
+        {
             result[key] = v.clone();
         }
     }
     result
 }
 
-fn parse_command(
-    entry: &Value,
-    target: Target,
-) -> Result<(MoveSource<'_>, i64, Option<InsertionIntent>), String> {
+fn parse_command(entry: &Value, target: Target) -> Result<(MoveSource<'_>, i64, Option<InsertionIntent>), String> {
     let required = match target {
         Target::Item => "watchlistItemId and destinationWatchlistId are required.",
         Target::Parent => "watchlistId, parentId, and destinationWatchlistId are required.",
@@ -145,20 +136,11 @@ fn parse_command(
     let source = match target {
         Target::Item => MoveSource::Item {
             watchlist_id: None,
-            item_id: object
-                .get("watchlistItemId")
-                .and_then(json_integer)
-                .ok_or(required)?,
+            item_id: object.get("watchlistItemId").and_then(json_integer).ok_or(required)?,
         },
         Target::Parent => MoveSource::Parent {
-            watchlist_id: object
-                .get("watchlistId")
-                .and_then(json_integer)
-                .ok_or(required)?,
-            parent_id: object
-                .get("parentId")
-                .and_then(Value::as_str)
-                .ok_or(required)?,
+            watchlist_id: object.get("watchlistId").and_then(json_integer).ok_or(required)?,
+            parent_id: object.get("parentId").and_then(Value::as_str).ok_or(required)?,
         },
     };
     Ok((

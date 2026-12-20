@@ -2,9 +2,7 @@ mod rotation;
 
 use crate::database::entities::lineups;
 use crate::features::lineups::storage::{self, StoredLineup};
-use crate::features::watchlists::{
-    CooldownCutoff, WatchlistRank, WatchlistSummary, Watchlists, summaries_by_ids,
-};
+use crate::features::watchlists::{CooldownCutoff, WatchlistRank, WatchlistSummary, Watchlists, summaries_by_ids};
 use rotation::RotationQueue;
 use sea_orm::DbErr;
 use std::collections::{HashMap, HashSet};
@@ -166,11 +164,7 @@ impl WatchNow {
         let mut visible: Vec<_> = configured
             .into_iter()
             .filter(|entry| entry.identity().enabled)
-            .filter_map(|entry| {
-                queues
-                    .remove(&entry.identity().id)
-                    .map(|queue| (entry, queue))
-            })
+            .filter_map(|entry| queues.remove(&entry.identity().id).map(|queue| (entry, queue)))
             .collect();
         let watch_now = if visible.is_empty() {
             Self::Empty
@@ -200,11 +194,7 @@ impl WatchNow {
             for (_, queue) in &mut visible {
                 queue.watchlist_ids.truncate(FEATURED_LIMIT);
             }
-            let mut shown: Vec<_> = visible
-                .iter()
-                .flat_map(|(_, q)| &q.watchlist_ids)
-                .copied()
-                .collect();
+            let mut shown: Vec<_> = visible.iter().flat_map(|(_, q)| &q.watchlist_ids).copied().collect();
             shown.sort_unstable();
             shown.dedup();
             let summaries = summaries_by_ids(&transaction, &shown).await?;
@@ -214,8 +204,7 @@ impl WatchNow {
                     .into_iter()
                     .map(|(entry, queue)| {
                         let reference = entry.reference();
-                        let (StoredLineup::System { identity, .. }
-                        | StoredLineup::Custom { identity }) = entry;
+                        let (StoredLineup::System { identity, .. } | StoredLineup::Custom { identity }) = entry;
                         LineupPreview {
                             identity,
                             reference,
@@ -250,11 +239,7 @@ impl RankedLineup {
     ) -> Self {
         let rotating: Vec<_> = ranks
             .iter()
-            .filter(|r| {
-                r.next_media_type.is_some()
-                    && !r.watchlist.is_paused()
-                    && !r.watchlist.is_cooling_down(cutoff)
-            })
+            .filter(|r| r.next_media_type.is_some() && !r.watchlist.is_paused() && !r.watchlist.is_cooling_down(cutoff))
             .collect();
         let (configured, eligible) = match &entry {
             StoredLineup::System { system_key, .. } => (
@@ -273,12 +258,7 @@ impl RankedLineup {
                 let has = |r: &&WatchlistRank| members.is_some_and(|m| m.contains(&r.watchlist.id));
                 (
                     ranks.iter().filter(has).map(|r| r.watchlist.id).collect(),
-                    rotating
-                        .iter()
-                        .copied()
-                        .filter(has)
-                        .map(|r| r.watchlist.id)
-                        .collect(),
+                    rotating.iter().copied().filter(has).map(|r| r.watchlist.id).collect(),
                 )
             }
         };
@@ -297,10 +277,7 @@ impl RankedLineup {
         };
         let eligible_watchlists = map_ids(&self.eligible);
         match self.entry {
-            StoredLineup::System {
-                identity,
-                system_key,
-            } => Lineup::System(SystemLineup {
+            StoredLineup::System { identity, system_key } => Lineup::System(SystemLineup {
                 identity,
                 system_key,
                 eligible_watchlists,

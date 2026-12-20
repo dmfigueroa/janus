@@ -150,17 +150,8 @@ pub async fn run(repo_root: &Path, command: VerifyCommand) -> Result<()> {
             .await?;
             println!("{}", serde_json::to_string_pretty(&output)?);
         }
-        VerifyCommand::Db {
-            run_id,
-            save,
-            query,
-        } => {
-            let output = lifecycle::query_database(lifecycle::DbOptions {
-                run_id,
-                save,
-                query,
-            })
-            .await?;
+        VerifyCommand::Db { run_id, save, query } => {
+            let output = lifecycle::query_database(lifecycle::DbOptions { run_id, save, query }).await?;
             println!("{}", serde_json::to_string_pretty(&output)?);
         }
         VerifyCommand::Cleanup { run_id } => {

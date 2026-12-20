@@ -1,6 +1,6 @@
 use janus_v2::{
-    ItemOrderMode, MediaType, TimelineFilters, TimelineMode, TimelineView, WatchlistDetail,
-    WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
+    ItemOrderMode, MediaType, TimelineFilters, TimelineMode, TimelineView, WatchlistDetail, WatchlistItem,
+    WatchlistRecord, WatchlistStats, WatchlistSummary,
 };
 
 fn item(id: i64, title: &str, release_date: Option<&str>, watched: bool) -> WatchlistItem {
@@ -119,9 +119,7 @@ fn custom_order_collapses_consecutive_watched_items_across_years() {
         "{html}"
     );
     assert!(
-        html.contains(
-            "hx-trigger=\"toggle[this.open && !!this.querySelector('.watched-run-loading')]\""
-        ),
+        html.contains("hx-trigger=\"toggle[this.open && !!this.querySelector('.watched-run-loading')]\""),
         "{html}"
     );
     assert!(html.contains("data-watched-run-ids=\"1,2,3\""), "{html}");
@@ -178,10 +176,7 @@ fn release_order_folds_adjacent_watched_years_into_one_span() {
         1,
         "{collapsed}"
     );
-    assert!(
-        collapsed.contains("data-watched-run-ids=\"1,2,3,4\""),
-        "{collapsed}"
-    );
+    assert!(collapsed.contains("data-watched-run-ids=\"1,2,3,4\""), "{collapsed}");
     assert!(
         collapsed.contains("<span class=\"watched-run-range\">1977–2008</span>"),
         "{collapsed}"
@@ -205,10 +200,7 @@ fn release_order_folds_adjacent_watched_years_into_one_span() {
             ..TimelineFilters::default()
         },
     ));
-    assert!(
-        expanded.contains("<div class=\"watched-run-rail\">"),
-        "{expanded}"
-    );
+    assert!(expanded.contains("<div class=\"watched-run-rail\">"), "{expanded}");
     assert!(
         expanded.contains("<span class=\"watched-run-subyear\">1977</span>"),
         "{expanded}"
@@ -232,11 +224,7 @@ fn release_order_folds_adjacent_watched_years_into_one_span() {
         &TimelineFilters::default(),
     ));
     assert_eq!(interior.matches("<h2>2020</h2>").count(), 1, "{interior}");
-    assert_eq!(
-        interior.matches("class=\"watched-run\"").count(),
-        1,
-        "{interior}"
-    );
+    assert_eq!(interior.matches("class=\"watched-run\"").count(), 1, "{interior}");
 }
 
 #[test]
@@ -260,19 +248,12 @@ fn focused_watched_item_opens_only_its_watched_run_eagerly() {
     assert!(html.contains("<article data-item-id=\"2\""), "{html}");
     assert!(html.contains("<article data-item-id=\"3\""), "{html}");
     assert!(!html.contains("<article data-item-id=\"4\""), "{html}");
-    assert_eq!(
-        html.matches("class=\"watched-run-loading\"").count(),
-        1,
-        "{html}"
-    );
+    assert_eq!(html.matches("class=\"watched-run-loading\"").count(), 1, "{html}");
     assert!(
         html.contains("hx-get=\"/watchlists/1/watched-run?start=4&amp;query=\""),
         "{html}"
     );
-    assert!(
-        !html.contains("hx-get=\"/watchlists/1/watched-run?start=1"),
-        "{html}"
-    );
+    assert!(!html.contains("hx-get=\"/watchlists/1/watched-run?start=1"), "{html}");
 }
 
 #[test]
@@ -293,10 +274,7 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
     assert!(first_run.contains("data-item-id=\"2\""), "{first_run}");
     assert!(!first_run.contains("data-item-id=\"3\""), "{first_run}");
     assert!(first_run.contains("data-item-id=\"4\""), "{first_run}");
-    assert!(
-        first_run.contains("<div class=\"watched-run-rail\">"),
-        "{first_run}"
-    );
+    assert!(first_run.contains("<div class=\"watched-run-rail\">"), "{first_run}");
     assert!(
         first_run.contains("<span class=\"watched-run-subyear\">2020</span>"),
         "{first_run}"
@@ -305,38 +283,20 @@ fn render_watched_run_returns_only_target_run_rows_and_respects_query() {
         first_run.contains("<span class=\"watched-run-subyear\">2021</span>"),
         "{first_run}"
     );
-    assert!(
-        !first_run.contains("<details class=\"watched-run\""),
-        "{first_run}"
-    );
+    assert!(!first_run.contains("<details class=\"watched-run\""), "{first_run}");
     assert!(!first_run.contains("class=\"queue-pick\""), "{first_run}");
-    assert!(
-        first_run.contains("class=\"index-accordion\""),
-        "{first_run}"
-    );
+    assert!(first_run.contains("class=\"index-accordion\""), "{first_run}");
     let unfiltered_first = TimelineView::render_watched_run(&snapshot, "", 1, TimelineMode::Index)
         .unwrap()
         .expect("unfiltered first watched run");
-    assert!(
-        unfiltered_first.contains("data-item-id=\"1\""),
-        "{unfiltered_first}"
-    );
-    assert!(
-        unfiltered_first.contains("data-item-id=\"2\""),
-        "{unfiltered_first}"
-    );
-    assert!(
-        !unfiltered_first.contains("data-item-id=\"4\""),
-        "{unfiltered_first}"
-    );
+    assert!(unfiltered_first.contains("data-item-id=\"1\""), "{unfiltered_first}");
+    assert!(unfiltered_first.contains("data-item-id=\"2\""), "{unfiltered_first}");
+    assert!(!unfiltered_first.contains("data-item-id=\"4\""), "{unfiltered_first}");
     let reel_run = TimelineView::render_watched_run(&snapshot, "alpha", 1, TimelineMode::Reel)
         .unwrap()
         .expect("reel watched run");
     assert!(reel_run.contains("class=\"queue-pick\""), "{reel_run}");
-    assert!(
-        !reel_run.contains("class=\"index-accordion\""),
-        "{reel_run}"
-    );
+    assert!(!reel_run.contains("class=\"index-accordion\""), "{reel_run}");
     assert!(
         TimelineView::render_watched_run(&snapshot, "alpha", 3, TimelineMode::Index)
             .unwrap()
@@ -363,10 +323,7 @@ fn filter_matches_title_parent_or_episode_fields() {
         ],
     );
     for query in ["episode", " SHOW ", "pilot"] {
-        let html = fragment(&TimelineView::new(
-            &snapshot,
-            &TimelineFilters::new(query, false),
-        ));
+        let html = fragment(&TimelineView::new(&snapshot, &TimelineFilters::new(query, false)));
         assert!(html.contains("data-item-id=\"2\""), "{query} {html}");
         assert!(!html.contains("data-item-id=\"1\""), "{query} {html}");
         assert!(!html.contains("data-item-id=\"3\""), "{query} {html}");
@@ -404,11 +361,7 @@ fn empty_filter_status_appears_on_page_and_fragment() {
 fn provider_poster_path_renders_tmdb_cdn_url() {
     let mut first = item(1, "First", Some("2020-01-02"), false);
     first.poster_path = Some("/poster.jpg".into());
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![first],
-        &TimelineFilters::default(),
-    ));
+    let html = fragment(&view(ItemOrderMode::Custom, vec![first], &TimelineFilters::default()));
     assert!(
         html.contains("src=\"https://image.tmdb.org/t/p/w200/poster.jpg\""),
         "{html}"
@@ -419,15 +372,8 @@ fn provider_poster_path_renders_tmdb_cdn_url() {
 fn https_poster_path_renders_unchanged() {
     let mut second = item(2, "Second", None, false);
     second.poster_path = Some("https://images.example/poster.jpg".into());
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![second],
-        &TimelineFilters::default(),
-    ));
-    assert!(
-        html.contains("src=\"https://images.example/poster.jpg\""),
-        "{html}"
-    );
+    let html = fragment(&view(ItemOrderMode::Custom, vec![second], &TimelineFilters::default()));
+    assert!(html.contains("src=\"https://images.example/poster.jpg\""), "{html}");
 }
 
 #[test]
@@ -447,13 +393,9 @@ fn timeline_items_share_one_detail_dialog_and_split_index_and_reel_markup() {
     book.media_type = MediaType::Book;
     book.poster_path = Some("https://images.example/book.jpg".into());
     let items = vec![movie, book];
-    let index_page = view(
-        ItemOrderMode::Custom,
-        items.clone(),
-        &TimelineFilters::default(),
-    )
-    .render_page()
-    .unwrap();
+    let index_page = view(ItemOrderMode::Custom, items.clone(), &TimelineFilters::default())
+        .render_page()
+        .unwrap();
     assert!(index_page.contains("data-view=\"index\""), "{index_page}");
     assert_eq!(index_page.matches("class=\"poster-slot\"").count(), 1);
     assert_eq!(index_page.matches("class=\"timeline-art ").count(), 0);
@@ -513,14 +455,8 @@ fn runtimes_render_in_item_meta() {
         html.contains("<span class=\"item-meta-runtime\">2h 6m</span>"),
         "{html}"
     );
-    assert!(
-        html.contains("<span class=\"item-meta-runtime\">45m</span>"),
-        "{html}"
-    );
-    assert!(
-        html.contains("<span class=\"item-meta-runtime\">1h</span>"),
-        "{html}"
-    );
+    assert!(html.contains("<span class=\"item-meta-runtime\">45m</span>"), "{html}");
+    assert!(html.contains("<span class=\"item-meta-runtime\">1h</span>"), "{html}");
     assert!(
         html.contains("<span class=\"item-meta-runtime\">1,284h</span>"),
         "{html}"
@@ -541,15 +477,8 @@ fn many_book_authors_collapse_with_full_title_tooltip() {
         ]
         .into(),
     );
-    let html = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![book],
-        &TimelineFilters::default(),
-    ));
-    assert!(
-        html.contains("Author One, Author Two, Author Three +2 more"),
-        "{html}"
-    );
+    let html = fragment(&view(ItemOrderMode::Custom, vec![book], &TimelineFilters::default()));
+    assert!(html.contains("Author One, Author Two, Author Three +2 more"), "{html}");
     assert!(
         html.contains("title=\"Author One, Author Two, Author Three, Author Four, Author Five\""),
         "{html}"
@@ -588,10 +517,7 @@ fn episode_row_renders_parent_sequence_and_release_date() {
     );
     assert!(index_html.contains("<span>S1 E2</span>"), "{index_html}");
     assert!(!index_html.contains("class=\"reel-label\""), "{index_html}");
-    assert!(
-        index_html.contains("<span>January 2, 2020</span>"),
-        "{index_html}"
-    );
+    assert!(index_html.contains("<span>January 2, 2020</span>"), "{index_html}");
     let reel_html = fragment(&view(
         ItemOrderMode::Custom,
         vec![first],
@@ -653,19 +579,14 @@ fn reel_prefixes_numeric_custom_episodes() {
 }
 
 fn assert_detail_pair(html: &str, label: &str, value: &str, wide: bool) {
-    let class = if wide {
-        "index-detail is-wide"
-    } else {
-        "index-detail"
-    };
+    let class = if wide { "index-detail is-wide" } else { "index-detail" };
     let compact: String = html
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join("");
-    let expected =
-        format!(r#"<div class="{class}"><dt>{label}</dt><dd dir="auto">{value}</dd></div>"#);
+    let expected = format!(r#"<div class="{class}"><dt>{label}</dt><dd dir="auto">{value}</dd></div>"#);
     assert!(compact.contains(&expected), "missing {expected} in {html}");
 }
 
@@ -687,15 +608,10 @@ fn movie_accordion_renders_lazy_trigger_and_details_panel() {
         "{row_html}"
     );
     assert!(
-        row_html.contains(
-            "hx-trigger=\"toggle[this.open && !!this.querySelector('.index-details-loading')]\""
-        ),
+        row_html.contains("hx-trigger=\"toggle[this.open && !!this.querySelector('.index-details-loading')]\""),
         "{row_html}"
     );
-    assert!(
-        row_html.contains(r#"<summary class="index-pick">"#),
-        "{row_html}"
-    );
+    assert!(row_html.contains(r#"<summary class="index-pick">"#), "{row_html}");
     assert!(!row_html.contains("class=\"index-details\""), "{row_html}");
     assert!(!row_html.contains("class=\"queue-pick\""), "{row_html}");
 
@@ -829,16 +745,11 @@ fn release_order_defers_only_below_the_fold_year_groups_and_not_nested_rows() {
     for id in 21..=25 {
         items.push(item(id, &format!("Later {id}"), Some("2021-01-01"), false));
     }
-    let html = fragment(&view(
-        ItemOrderMode::Release,
-        items,
-        &TimelineFilters::new("", false),
-    ));
+    let html = fragment(&view(ItemOrderMode::Release, items, &TimelineFilters::new("", false)));
     let first_group = html
         .find("<div class=\"timeline-year-group\">")
         .expect("above-the-fold year group should not be deferred");
-    let second_group_tag =
-        "<div class=\"timeline-year-group is-deferred\" style=\"--group-rows: 6\">";
+    let second_group_tag = "<div class=\"timeline-year-group is-deferred\" style=\"--group-rows: 6\">";
     let second_group = html
         .find(second_group_tag)
         .expect("below-the-fold year group should be deferred with relative row count");
@@ -869,16 +780,9 @@ fn timeline_markup_emits_explicit_state_classes_without_relying_on_has() {
         mode: TimelineMode::Reel,
         ..TimelineFilters::default()
     };
-    let custom_reel = fragment(&view(
-        ItemOrderMode::Custom,
-        vec![poster_movie],
-        &reel_filters,
-    ));
+    let custom_reel = fragment(&view(ItemOrderMode::Custom, vec![poster_movie], &reel_filters));
     assert!(custom_reel.contains("<watchlist-reorder"), "{custom_reel}");
-    assert!(
-        custom_reel.contains("class=\"is-up-next has-poster\""),
-        "{custom_reel}"
-    );
+    assert!(custom_reel.contains("class=\"is-up-next has-poster\""), "{custom_reel}");
     assert!(
         custom_reel.contains("class=\"item-content is-up-next\""),
         "{custom_reel}"

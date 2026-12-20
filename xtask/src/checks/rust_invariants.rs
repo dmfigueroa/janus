@@ -14,8 +14,7 @@ const WATCHLIST_STORAGE_PATH: &str = "features/watchlists/storage.rs";
 
 fn raw_watchlist_update_regex() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN
-        .get_or_init(|| Regex::new(r"(?i)\bUPDATE\s+watchlists\s+SET\b").expect("valid sql regex"))
+    PATTERN.get_or_init(|| Regex::new(r"(?i)\bUPDATE\s+watchlists\s+SET\b").expect("valid sql regex"))
 }
 
 fn direct_orm_watchlist_update_regex() -> &'static Regex {
@@ -30,18 +29,14 @@ fn direct_orm_watchlist_update_regex() -> &'static Regex {
 
 fn provider_key_regex() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| {
-        Regex::new(r#"ApiKey::Environment\(\s*"([A-Z0-9_]+)"\s*\)"#).expect("valid provider regex")
-    })
+    PATTERN.get_or_init(|| Regex::new(r#"ApiKey::Environment\(\s*"([A-Z0-9_]+)"\s*\)"#).expect("valid provider regex"))
 }
 
 pub fn check_watchlist_updates(relative_path: &str, source: &str) -> Vec<String> {
     if relative_path == WATCHLIST_STORAGE_PATH {
         return Vec::new();
     }
-    if !raw_watchlist_update_regex().is_match(source)
-        && !direct_orm_watchlist_update_regex().is_match(source)
-    {
+    if !raw_watchlist_update_regex().is_match(source) && !direct_orm_watchlist_update_regex().is_match(source) {
         return Vec::new();
     }
     vec![format!(
@@ -77,11 +72,7 @@ fn next_compose_section(section: ComposeSection, line: &str) -> ComposeSection {
         return ComposeSection::V2;
     }
     if line.starts_with(|character: char| !character.is_whitespace())
-        || (line.starts_with("  ")
-            && line
-                .as_bytes()
-                .get(2)
-                .is_some_and(|byte| !byte.is_ascii_whitespace()))
+        || (line.starts_with("  ") && line.as_bytes().get(2).is_some_and(|byte| !byte.is_ascii_whitespace()))
     {
         return ComposeSection::None;
     }
@@ -90,10 +81,7 @@ fn next_compose_section(section: ComposeSection, line: &str) -> ComposeSection {
     }
     if section == ComposeSection::Environment
         && line.starts_with("    ")
-        && line
-            .as_bytes()
-            .get(4)
-            .is_some_and(|byte| !byte.is_ascii_whitespace())
+        && line.as_bytes().get(4).is_some_and(|byte| !byte.is_ascii_whitespace())
     {
         return ComposeSection::V2;
     }
@@ -102,8 +90,7 @@ fn next_compose_section(section: ComposeSection, line: &str) -> ComposeSection {
 
 fn v2_environment_keys(compose_source: &str) -> BTreeSet<String> {
     static KEY_PATTERN: OnceLock<Regex> = OnceLock::new();
-    let key_regex =
-        KEY_PATTERN.get_or_init(|| Regex::new(r"^      ([A-Z0-9_]+):").expect("valid key regex"));
+    let key_regex = KEY_PATTERN.get_or_init(|| Regex::new(r"^      ([A-Z0-9_]+):").expect("valid key regex"));
     let mut section = ComposeSection::None;
     let mut keys = BTreeSet::new();
     for line in compose_source.lines() {
@@ -158,10 +145,7 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
     })?;
     let mut entries = Vec::with_capacity(rust_files.len());
     for file_path in rust_files {
-        entries.push((
-            relative_posix(&source_directory, &file_path),
-            read_text(&file_path)?,
-        ));
+        entries.push((relative_posix(&source_directory, &file_path), read_text(&file_path)?));
     }
 
     let mut violations = Vec::new();
@@ -179,11 +163,8 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
     violations.extend(check_compose_provider_keys(&provider_keys, &compose_source));
 
     let mut test_root_entries = Vec::new();
-    for entry in fs::read_dir(&tests_directory)
-        .with_context(|| format!("reading {}", tests_directory.display()))?
-    {
-        let entry =
-            entry.with_context(|| format!("reading entry in {}", tests_directory.display()))?;
+    for entry in fs::read_dir(&tests_directory).with_context(|| format!("reading {}", tests_directory.display()))? {
+        let entry = entry.with_context(|| format!("reading entry in {}", tests_directory.display()))?;
         test_root_entries.push(entry.file_name().to_string_lossy().into_owned());
     }
     violations.extend(check_integration_test_layout(&test_root_entries));
@@ -209,10 +190,8 @@ mod tests {
                 vec![watchlist_id.into()],
             )).await?;
         "#;
-        let addition_violations =
-            check_watchlist_updates("features/watchlists/addition/persist.rs", addition_mistake);
-        let watched_violations =
-            check_watchlist_updates("features/watchlists/write.rs", watched_mistake);
+        let addition_violations = check_watchlist_updates("features/watchlists/addition/persist.rs", addition_mistake);
+        let watched_violations = check_watchlist_updates("features/watchlists/write.rs", watched_mistake);
         assert_eq!(addition_violations.len(), 1);
         assert!(addition_violations[0].contains("update_watchlists"));
         assert!(addition_violations[0].contains("updated_at = CURRENT_TIMESTAMP"));
@@ -227,15 +206,15 @@ mod tests {
                 .col_expr(watchlists::Column::Name, Expr::val("Renamed"))
                 .exec(transaction).await?;
         "#;
-        let violations =
-            check_watchlist_updates("features/watchlists/write.rs", direct_entity_update);
+        let violations = check_watchlist_updates("features/watchlists/write.rs", direct_entity_update);
         assert_eq!(violations.len(), 1);
         assert!(violations[0].contains("update_watchlists"));
     }
 
     #[test]
     fn allows_watchlist_updates_inside_storage_owner() {
-        let owner = "watchlists::Entity::update_many().col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())";
+        let owner =
+            "watchlists::Entity::update_many().col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())";
         assert!(check_watchlist_updates("features/watchlists/storage.rs", owner).is_empty());
     }
 

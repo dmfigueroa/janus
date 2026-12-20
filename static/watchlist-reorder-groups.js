@@ -29,25 +29,17 @@ export class WatchlistReorderGroups {
     this.containers(watchlist).forEach((container) => Sortable.get(container)?.destroy());
   }
   static setDisabled(watchlist, disabled) {
-    this.containers(watchlist).forEach((container) =>
-      Sortable.get(container)?.option("disabled", disabled),
-    );
+    this.containers(watchlist).forEach((container) => Sortable.get(container)?.option("disabled", disabled));
   }
   static runItemIds(group) {
     const articleIds = [...group.querySelectorAll("article")].map((item) => item.dataset.itemId);
-    return articleIds.length > 0
-      ? articleIds
-      : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
+    return articleIds.length > 0 ? articleIds : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
   }
   static expandedIds(watchlist) {
-    return [...watchlist.querySelectorAll(":scope > details[open]")].flatMap((group) =>
-      this.runItemIds(group),
-    );
+    return [...watchlist.querySelectorAll(":scope > details[open]")].flatMap((group) => this.runItemIds(group));
   }
   static visibleRows(watchlist) {
-    return [...watchlist.querySelectorAll("article[data-item-id]")].filter(
-      (row) => row.getClientRects().length,
-    );
+    return [...watchlist.querySelectorAll("article[data-item-id]")].filter((row) => row.getClientRects().length);
   }
   static dropAnchor(watchlist, row) {
     const order = this.visibleRows(watchlist);
@@ -73,10 +65,7 @@ export class WatchlistReorderGroups {
         if (ids.includes(activeId)) {
           group.addEventListener(
             "htmx:afterSettle",
-            () =>
-              watchlist
-                .querySelector(`[data-item-id="${activeId}"] button`)
-                ?.focus({ preventScroll: true }),
+            () => watchlist.querySelector(`[data-item-id="${activeId}"] button`)?.focus({ preventScroll: true }),
             { once: true, signal },
           );
         }

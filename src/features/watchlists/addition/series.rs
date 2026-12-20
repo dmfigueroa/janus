@@ -1,12 +1,9 @@
 use super::super::{MediaType, Watchlists};
 use super::persist;
 use super::providers::{
-    ALREADY_IN_WATCHLIST, add_single, base_item, nonempty, persist_and_map, provider_error,
-    tmdb_error,
+    ALREADY_IN_WATCHLIST, add_single, base_item, nonempty, persist_and_map, provider_error, tmdb_error,
 };
-use super::{
-    ComicParent, InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure, internal_error,
-};
+use super::{ComicParent, InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure, internal_error};
 use crate::database::entities::watchlist_items;
 use crate::integrations::{
     comicvine::{ComicIssue, ComicvineCatalog, ComicvineFailure},
@@ -34,18 +31,11 @@ pub(super) async fn add_volume(
     insertion: Option<InsertionIntent>,
 ) -> WatchlistWriteResult {
     let parent_id = format!("comicvine:{volume_id}");
-    let existing = match persist::existing_parent_item_ids(
-        lists,
-        watchlist_id,
-        MediaType::Comic,
-        "comicvine",
-        &parent_id,
-    )
-    .await
-    {
-        Ok(existing) => existing,
-        Err(error) => return internal_error(error),
-    };
+    let existing =
+        match persist::existing_parent_item_ids(lists, watchlist_id, MediaType::Comic, "comicvine", &parent_id).await {
+            Ok(existing) => existing,
+            Err(error) => return internal_error(error),
+        };
     let (title, issues) = if title.is_empty() {
         match tokio::try_join!(catalog.volume(volume_id), catalog.issues(volume_id)) {
             Ok((volume, issues)) => (volume.title, issues),
@@ -110,21 +100,13 @@ pub(super) async fn add_issue(
             let parent_id = nonempty(Some(&detail.parent_id))
                 .or_else(|| parent.and_then(|parent| parent.provider_id.as_deref()))
                 .unwrap_or_default();
-            Ok(comic_item(
-                detail.issue,
-                format!("comicvine:{parent_id}"),
-                parent_title,
-            ))
+            Ok(comic_item(detail.issue, format!("comicvine:{parent_id}"), parent_title))
         },
     )
     .await
 }
 
-fn comic_item(
-    issue: ComicIssue,
-    parent_id: String,
-    parent_title: String,
-) -> watchlist_items::ActiveModel {
+fn comic_item(issue: ComicIssue, parent_id: String, parent_title: String) -> watchlist_items::ActiveModel {
     let mut item = base_item(
         issue.id,
         "comicvine",
@@ -187,14 +169,8 @@ pub(super) async fn add_episode(
         Ok(loaded) => loaded,
         Err(failure) => return tmdb_error(failure),
     };
-    let Some(episode) = episodes
-        .iter()
-        .find(|episode| episode.id == episode_id_text)
-    else {
-        return WatchlistWriteResult::failed(
-            WriteFailure::NotFound,
-            "TMDB episode was not found for this show.",
-        );
+    let Some(episode) = episodes.iter().find(|episode| episode.id == episode_id_text) else {
+        return WatchlistWriteResult::failed(WriteFailure::NotFound, "TMDB episode was not found for this show.");
     };
     let show_title = nonempty(name.as_deref())
         .or_else(|| nonempty(show_title))
@@ -213,21 +189,13 @@ async fn load_show(
     show_id: u64,
 ) -> Result<(Option<String>, Option<String>, Vec<TmdbEpisode>), TmdbFailure> {
     let show = catalog.show(show_id).await?;
-    let seasons: Vec<i64> = show
-        .seasons
-        .into_iter()
-        .filter(|season| *season != 0)
-        .collect();
+    let seasons: Vec<i64> = show.seasons.into_iter().filter(|season| *season != 0).collect();
     let lists: Vec<Vec<TmdbEpisode>> = stream::iter(seasons)
         .map(|season| catalog.season(show_id, season))
         .buffered(SEASON_CONCURRENCY)
         .try_collect()
         .await?;
-    Ok((
-        show.name,
-        show.poster_path,
-        lists.into_iter().flatten().collect(),
-    ))
+    Ok((show.name, show.poster_path, lists.into_iter().flatten().collect()))
 }
 
 fn map_episodes(
@@ -240,10 +208,7 @@ fn map_episodes(
     episodes
         .iter()
         .map(|episode| {
-            let poster = episode
-                .still_path
-                .clone()
-                .or_else(|| show_poster.map(str::to_owned));
+            let poster = episode.still_path.clone().or_else(|| show_poster.map(str::to_owned));
             let mut item = base_item(
                 episode.id.clone(),
                 "tmdb",
@@ -272,18 +237,11 @@ async fn persist_episodes(
     single: bool,
 ) -> WatchlistWriteResult {
     let parent_id = format!("tmdb:{show_id}");
-    let existing = match persist::existing_parent_item_ids(
-        lists,
-        watchlist_id,
-        MediaType::Episode,
-        "tmdb",
-        &parent_id,
-    )
-    .await
-    {
-        Ok(existing) => existing,
-        Err(error) => return internal_error(error),
-    };
+    let existing =
+        match persist::existing_parent_item_ids(lists, watchlist_id, MediaType::Episode, "tmdb", &parent_id).await {
+            Ok(existing) => existing,
+            Err(error) => return internal_error(error),
+        };
     let items: Vec<_> = items
         .into_iter()
         .filter(|i| !existing.contains(i.tmdb_id.as_ref()))

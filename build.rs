@@ -25,10 +25,7 @@ fn main() {
     let (pwa_code, pwa_ver) = render_pwa(&assets, pwa_dir);
     let render_ver = render_version(&pwa_ver, templates_dir, src_dir, askama_config);
     let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    write_if_changed(
-        &output.join("static_assets.rs"),
-        &render_manifest(&assets, &render_ver),
-    );
+    write_if_changed(&output.join("static_assets.rs"), &render_manifest(&assets, &render_ver));
     write_if_changed(&output.join("pwa_assets.rs"), &pwa_code);
 }
 
@@ -124,10 +121,7 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
     .expect("writing to a String cannot fail");
     code.push_str("pub static EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n");
     for asset in assets {
-        let source = asset
-            .source
-            .to_str()
-            .expect("static asset paths must be UTF-8");
+        let source = asset.source.to_str().expect("static asset paths must be UTF-8");
         let etag = format!("\"{}\"", asset.version);
         writeln!(
             code,
@@ -205,8 +199,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
         .replace("__PRECACHE_URLS__", &format!("[\n{precache_urls}\n]"));
 
     let mut code = String::new();
-    writeln!(code, "pub const PWA_VERSION: &str = {version:?};")
-        .expect("writing to a String cannot fail");
+    writeln!(code, "pub const PWA_VERSION: &str = {version:?};").expect("writing to a String cannot fail");
     push_generated_constant(&mut code, "MANIFEST_BODY", &manifest);
     push_generated_constant(&mut code, "SERVICE_WORKER_BODY", &worker);
     (code, version)
@@ -214,12 +207,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
 
 /// Deterministic fingerprint covering browser assets, Askama templates/config, and Rust sources.
 /// Optional paths (`templates/`, `askama.toml`) may be absent during Dockerfile's stub dependency build.
-fn render_version(
-    pwa_version: &str,
-    templates_dir: &Path,
-    src_dir: &Path,
-    askama_config: &Path,
-) -> String {
+fn render_version(pwa_version: &str, templates_dir: &Path, src_dir: &Path, askama_config: &Path) -> String {
     let mut hasher = Sha256::new();
     hash_chunk(&mut hasher, b"pwa", pwa_version.as_bytes());
     if askama_config.is_file() {
@@ -257,8 +245,7 @@ fn hash_chunk(hasher: &mut Sha256, label: &[u8], bytes: &[u8]) {
 fn read_template(directory: &Path, name: &str) -> String {
     let path = directory.join(name);
     println!("cargo:rerun-if-changed={}", path.display());
-    fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
 }
 
 fn asset_url(assets: &[Asset], path: &str) -> String {
@@ -289,8 +276,7 @@ fn pwa_version(assets: &[Asset], manifest: &str, worker: &str) -> String {
 
 fn push_generated_constant(code: &mut String, name: &str, content: &str) {
     let version = sha256_hex(content.as_bytes());
-    let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"))
-        .join(format!("{}.{name}", version));
+    let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR")).join(format!("{}.{name}", version));
     write_if_changed(&path, content);
     writeln!(
         code,

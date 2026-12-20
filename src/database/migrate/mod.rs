@@ -12,12 +12,7 @@ impl MigratorTrait for Migrator {
     }
 }
 
-const BASELINE_TABLES: [&str; 4] = [
-    "watchlists",
-    "watchlist_items",
-    "lineups",
-    "lineup_watchlists",
-];
+const BASELINE_TABLES: [&str; 4] = ["watchlists", "watchlist_items", "lineups", "lineup_watchlists"];
 
 pub async fn run(database: &DatabaseConnection) -> Result<(), DbErr> {
     Migrator::install(database).await?;
@@ -91,10 +86,7 @@ mod tests {
         std::env::temp_dir().join(format!(
             "janus-migrate-{}-{}.db",
             std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ))
     }
 
@@ -103,17 +95,8 @@ mod tests {
         let path = temp_db();
         let database = connect(&path).await;
         run(&database).await.unwrap();
-        assert_eq!(
-            application_table_count(&database).await.unwrap(),
-            BASELINE_TABLES.len()
-        );
-        assert_eq!(
-            Migrator::get_applied_migrations(&database)
-                .await
-                .unwrap()
-                .len(),
-            5
-        );
+        assert_eq!(application_table_count(&database).await.unwrap(), BASELINE_TABLES.len());
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 5);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -127,13 +110,7 @@ mod tests {
             .unwrap();
         run(&database).await.unwrap();
         run(&database).await.unwrap();
-        assert_eq!(
-            Migrator::get_applied_migrations(&database)
-                .await
-                .unwrap()
-                .len(),
-            5
-        );
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 5);
         let _ = std::fs::remove_file(&path);
     }
 }

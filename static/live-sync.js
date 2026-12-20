@@ -37,9 +37,7 @@ function onBeforeSwap({ detail }) {
 function onDialogClose() {
   if (pageIsEditing() || refreshDelivery !== REFRESH_DELIVERY.held) return;
   refreshDelivery = REFRESH_DELIVERY.live;
-  document.body.dispatchEvent(
-    new CustomEvent("live-invalidate", { bubbles: true, detail: { full: true } }),
-  );
+  document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail: { full: true } }));
 }
 
 function readPayload(data) {
@@ -104,11 +102,7 @@ document.body.addEventListener(
 );
 document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 document.addEventListener("close", onDialogClose, { signal, capture: true });
-document.addEventListener(
-  "visibilitychange",
-  () => document.visibilityState === "visible" && revalidate(),
-  { signal },
-);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && revalidate(), { signal });
 window.addEventListener("pagehide", closeSync, { signal });
 window.addEventListener("pageshow", ({ persisted }) => persisted && reopen(), { signal });
 document.addEventListener("resume", reopen, { signal });

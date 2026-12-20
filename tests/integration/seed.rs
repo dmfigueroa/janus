@@ -50,10 +50,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
     let SeedOutcome::Seeded(seeded) = outcome else {
         panic!("expected SeedOutcome::Seeded, got {outcome:?}");
     };
-    let seeded_summary: Vec<(&str, usize)> = seeded
-        .iter()
-        .map(|entry| (entry.name, entry.item_count))
-        .collect();
+    let seeded_summary: Vec<(&str, usize)> = seeded.iter().map(|entry| (entry.name, entry.item_count)).collect();
     assert_eq!(
         seeded_summary,
         vec![
@@ -66,15 +63,8 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
 
     let lists = Watchlists(database);
 
-    let mcu = lists
-        .detail(seeded[0].id)
-        .await
-        .expect("read MCU")
-        .expect("MCU exists");
-    assert_eq!(
-        mcu.watchlist.watchlist.item_order_mode,
-        ItemOrderMode::Release
-    );
+    let mcu = lists.detail(seeded[0].id).await.expect("read MCU").expect("MCU exists");
+    assert_eq!(mcu.watchlist.watchlist.item_order_mode, ItemOrderMode::Release);
     assert_eq!(mcu.watchlist.stats.total_items, 9);
     assert_eq!(mcu.watchlist.stats.watched_items, 6);
     assert!(mcu.items.iter().all(|item| {
@@ -90,10 +80,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
         .await
         .expect("read Star Wars")
         .expect("Star Wars exists");
-    assert_eq!(
-        star_wars.watchlist.watchlist.item_order_mode,
-        ItemOrderMode::Release
-    );
+    assert_eq!(star_wars.watchlist.watchlist.item_order_mode, ItemOrderMode::Release);
     assert_eq!(star_wars.watchlist.stats.total_items, 7);
     assert_eq!(star_wars.watchlist.stats.watched_items, 3);
     assert!(star_wars.items.iter().all(|item| {
@@ -109,10 +96,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
         .await
         .expect("read Anime & Manga")
         .expect("Anime & Manga exists");
-    assert_eq!(
-        anime_manga.watchlist.watchlist.item_order_mode,
-        ItemOrderMode::Release
-    );
+    assert_eq!(anime_manga.watchlist.watchlist.item_order_mode, ItemOrderMode::Release);
     assert_eq!(anime_manga.watchlist.stats.total_items, 7);
     assert_eq!(anime_manga.watchlist.stats.watched_items, 1);
     assert!(
@@ -131,14 +115,8 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
         manga_authors,
         vec![
             ("Berserk", Some(&Authors(vec!["Kentaro Miura".to_owned()]))),
-            (
-                "Vagabond",
-                Some(&Authors(vec!["Takehiko Inoue".to_owned()]))
-            ),
-            (
-                "Chainsaw Man",
-                Some(&Authors(vec!["Tatsuki Fujimoto".to_owned()]))
-            ),
+            ("Vagabond", Some(&Authors(vec!["Takehiko Inoue".to_owned()]))),
+            ("Chainsaw Man", Some(&Authors(vec!["Tatsuki Fujimoto".to_owned()]))),
         ]
     );
     assert!(
@@ -146,9 +124,7 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
             .items
             .iter()
             .filter(|item| item.media_type == MediaType::Anime)
-            .all(|item| item.source == "tmdb"
-                && item.runtime == Some(24)
-                && item.authors.is_none())
+            .all(|item| item.source == "tmdb" && item.runtime == Some(24) && item.authors.is_none())
     );
 
     let reading_list = lists
@@ -156,17 +132,10 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
         .await
         .expect("read Reading List")
         .expect("Reading List exists");
-    assert_eq!(
-        reading_list.watchlist.watchlist.item_order_mode,
-        ItemOrderMode::Custom
-    );
+    assert_eq!(reading_list.watchlist.watchlist.item_order_mode, ItemOrderMode::Custom);
     assert_eq!(reading_list.watchlist.stats.total_items, 4);
     assert_eq!(reading_list.watchlist.stats.watched_items, 1);
-    let ranks: Vec<Option<i64>> = reading_list
-        .items
-        .iter()
-        .map(|item| item.custom_rank)
-        .collect();
+    let ranks: Vec<Option<i64>> = reading_list.items.iter().map(|item| item.custom_rank).collect();
     assert_eq!(ranks, vec![Some(1), Some(2), Some(3), Some(4)]);
     let book_authors: Vec<(&str, Option<&Authors>)> = reading_list
         .items
@@ -180,15 +149,9 @@ async fn seed_preview_populates_empty_database_with_demo_watchlists_and_items() 
                 "The Name of the Wind",
                 Some(&Authors(vec!["Patrick Rothfuss".to_owned()]))
             ),
-            (
-                "The Way of Kings",
-                Some(&Authors(vec!["Brandon Sanderson".to_owned()]))
-            ),
+            ("The Way of Kings", Some(&Authors(vec!["Brandon Sanderson".to_owned()]))),
             ("Dune", Some(&Authors(vec!["Frank Herbert".to_owned()]))),
-            (
-                "Project Hail Mary",
-                Some(&Authors(vec!["Andy Weir".to_owned()]))
-            ),
+            ("Project Hail Mary", Some(&Authors(vec!["Andy Weir".to_owned()]))),
         ]
     );
     assert!(reading_list.items.iter().all(|item| {
@@ -217,10 +180,7 @@ async fn seed_preview_assigns_monotonic_unpaused_non_cooling_rotation_positions(
             .expect("read watchlist record")
             .expect("watchlist record exists");
         assert_eq!(record.paused_at, None);
-        let position = record
-            .last_watched_at
-            .as_deref()
-            .expect("last_watched_at set");
+        let position = record.last_watched_at.as_deref().expect("last_watched_at set");
         assert_eq!(record.rotation_entry_position.as_deref(), Some(position));
         positions.push(position.to_owned());
     }
@@ -250,10 +210,7 @@ async fn seed_preview_assigns_monotonic_unpaused_non_cooling_rotation_positions(
         eligible_names(SystemLineupKey::Movie),
         vec!["Marvel Cinematic Universe", "Star Wars"]
     );
-    assert_eq!(
-        eligible_names(SystemLineupKey::Comic),
-        vec!["Anime & Manga"]
-    );
+    assert_eq!(eligible_names(SystemLineupKey::Comic), vec!["Anime & Manga"]);
     assert_eq!(eligible_names(SystemLineupKey::Book), vec!["Reading List"]);
 }
 
@@ -266,20 +223,12 @@ async fn seed_preview_skips_when_already_seeded() {
     assert!(matches!(first, SeedOutcome::Seeded(ref items) if items.len() == 4));
 
     let second = seed_preview(&database).await.expect("second seed");
-    assert_eq!(
-        second,
-        SeedOutcome::Skipped {
-            existing_watchlists: 4
-        }
-    );
+    assert_eq!(second, SeedOutcome::Skipped { existing_watchlists: 4 });
 
     let lists = Watchlists(database);
     let summaries = lists.all_summaries().await.expect("read summaries");
     assert_eq!(summaries.len(), 4);
-    let total_items: i64 = summaries
-        .iter()
-        .map(|summary| summary.stats.total_items)
-        .sum();
+    let total_items: i64 = summaries.iter().map(|summary| summary.stats.total_items).sum();
     assert_eq!(total_items, 27);
 }
 
@@ -299,12 +248,7 @@ async fn seed_preview_skips_when_existing_watchlist_is_present() {
         .expect("create existing watchlist");
 
     let outcome = seed_preview(&database).await.expect("seed preview");
-    assert_eq!(
-        outcome,
-        SeedOutcome::Skipped {
-            existing_watchlists: 1
-        }
-    );
+    assert_eq!(outcome, SeedOutcome::Skipped { existing_watchlists: 1 });
 
     let summaries = lists.all_summaries().await.expect("read summaries");
     assert_eq!(summaries.len(), 1);
@@ -330,8 +274,10 @@ async fn seed_preview_movies_use_canonical_tmdb_ids_for_duplicate_detection() {
             .expect("read seeded movie watchlist")
             .expect("seeded movie watchlist exists");
         assert!(
-            detail.items.iter().all(|item| !item.tmdb_id.is_empty()
-                && item.tmdb_id.bytes().all(|byte| byte.is_ascii_digit())),
+            detail
+                .items
+                .iter()
+                .all(|item| !item.tmdb_id.is_empty() && item.tmdb_id.bytes().all(|byte| byte.is_ascii_digit())),
             "expected canonical numeric TMDB IDs in {}",
             detail.watchlist.watchlist.name
         );
@@ -418,10 +364,7 @@ mod binary_startup {
             }
             let mut child = command.spawn().expect("spawn janus-v2");
             let stdout_reader = drain(child.stdout.take().expect("stdout"), stdout_log);
-            let stderr_reader = drain(
-                child.stderr.take().expect("stderr"),
-                Arc::clone(&stderr_log),
-            );
+            let stderr_reader = drain(child.stderr.take().expect("stderr"), Arc::clone(&stderr_log));
             wait_until_live(port, &mut child, &stderr_log).await;
             Self {
                 child: Some(child),
@@ -462,11 +405,7 @@ mod binary_startup {
                 .args(["-s", "TERM", &child.id().to_string()])
                 .status()
                 .expect("send SIGTERM");
-            assert!(
-                kill.success(),
-                "kill failed\n{}",
-                log_text(&self.stderr_log)
-            );
+            assert!(kill.success(), "kill failed\n{}", log_text(&self.stderr_log));
             let status = wait_for_exit(&mut child, Duration::from_secs(5), &self.stderr_log);
             if let Some(reader) = self.stdout_reader.take() {
                 let _ = reader.join();
@@ -475,11 +414,7 @@ mod binary_startup {
                 let _ = reader.join();
             }
             let log = log_text(&self.stderr_log);
-            assert_eq!(
-                shell_exit_code(status),
-                Some(0),
-                "SIGTERM should exit 0\n{log}"
-            );
+            assert_eq!(shell_exit_code(status), Some(0), "SIGTERM should exit 0\n{log}");
             log
         }
     }
@@ -518,10 +453,7 @@ mod binary_startup {
                     log_text(log)
                 );
             }
-            if let Ok(response) = client
-                .get(format!("http://127.0.0.1:{port}/health/live"))
-                .send()
-                .await
+            if let Ok(response) = client.get(format!("http://127.0.0.1:{port}/health/live")).send().await
                 && response.status() == reqwest::StatusCode::OK
             {
                 return;
@@ -547,9 +479,7 @@ mod binary_startup {
 
     fn shell_exit_code(status: ExitStatus) -> Option<i32> {
         use std::os::unix::process::ExitStatusExt;
-        status
-            .code()
-            .or_else(|| status.signal().map(|signal| 128 + signal))
+        status.code().or_else(|| status.signal().map(|signal| 128 + signal))
     }
 
     #[tokio::test]

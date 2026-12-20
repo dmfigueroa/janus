@@ -6,8 +6,8 @@ use super::{
     poster_url,
 };
 use crate::http::{
-    FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request,
-    see_other_owned, tpl, vary_response,
+    FormOrJson, Representation, ResponseFormat, htmx_notice_response, is_htmx_request, see_other_owned, tpl,
+    vary_response,
 };
 use askama::Template;
 use axum::{
@@ -89,12 +89,7 @@ pub(crate) async fn form<const PARENT: bool>(
     let item = match lists.item(watchlist_id, item_id).await {
         Ok(Some(item)) => item,
         Ok(None) => {
-            return error(
-                format,
-                StatusCode::NOT_FOUND,
-                "not_found",
-                "Watchlist item not found.",
-            );
+            return error(format, StatusCode::NOT_FOUND, "not_found", "Watchlist item not found.");
         }
         Err(failure) => return internal_error(format, &failure),
     };
@@ -122,10 +117,7 @@ pub(crate) async fn form<const PARENT: bool>(
             custom: s.watchlist.item_order_mode == ItemOrderMode::Custom,
         })
         .collect();
-    if headers
-        .get("hx-target")
-        .is_some_and(|v| v == "item-move-options-wrap")
-    {
+    if headers.get("hx-target").is_some_and(|v| v == "item-move-options-wrap") {
         return vary_response(
             format,
             render_status(
@@ -199,10 +191,7 @@ pub(crate) async fn submit<const PARENT: bool>(
         Err(msg) => return error(format, StatusCode::BAD_REQUEST, "invalid_reference", msg),
     };
     let source = if PARENT {
-        MoveSource::ParentFromItem {
-            watchlist_id,
-            item_id,
-        }
+        MoveSource::ParentFromItem { watchlist_id, item_id }
     } else {
         MoveSource::Item {
             watchlist_id: Some(watchlist_id),
@@ -243,8 +232,7 @@ pub(crate) async fn submit<const PARENT: bool>(
         "destinationWatchlistId": fields.destination_watchlist_id, "affectedCount": result.affected_count(),
     });
     let response = if is_htmx_request(&headers) {
-        let event = json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" })
-            .to_string();
+        let event = json!({ "watchlist-item-moved": outcome, "dialog-close": "#item-move-dialog" }).to_string();
         htmx_notice_response(Some(&event), &result.message())
     } else if format.representation() == Representation::Json {
         Json(outcome).into_response()

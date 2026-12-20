@@ -5,9 +5,7 @@ mod view;
 
 pub(crate) use custom::{custom_form, submit_custom_item};
 
-use super::{
-    ListChoice, MediaSearchOutcome, SearchableMediaType, last_added_choices, search_media,
-};
+use super::{ListChoice, MediaSearchOutcome, SearchableMediaType, last_added_choices, search_media};
 use crate::AppState;
 use crate::features::watchlists::addition::{add_custom_item, add_provider_media};
 use crate::http::{FormOrJson, Representation, ResponseFormat, tpl, vary_response};
@@ -72,39 +70,31 @@ pub(crate) async fn search(
     headers: HeaderMap,
     Query(query): Query<SearchQuery>,
 ) -> Response {
-    let media_type =
-        SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
+    let media_type = SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let page = query.page.unwrap_or(1);
     let rep = format.representation();
     if rep == Representation::Json {
         let outcome = search_media(&state.providers, &query.query, media_type, page).await;
         return vary_response(format, Json(search_json(&outcome)).into_response());
     }
-    let is_screen = rep == Representation::Page
-        || headers.get("hx-target").and_then(|v| v.to_str().ok()) == Some("search-screen");
+    let is_screen =
+        rep == Representation::Page || headers.get("hx-target").and_then(|v| v.to_str().ok()) == Some("search-screen");
     if is_screen {
-        let (outcome, watchlists) = tokio::join!(
-            search_media(&state.providers, &query.query, media_type, page),
-            async {
+        let (outcome, watchlists) =
+            tokio::join!(search_media(&state.providers, &query.query, media_type, page), async {
                 state
                     .lists
                     .records()
                     .await
                     .map(|r| last_added_choices(&r))
                     .unwrap_or_default()
-            }
-        );
+            });
         let active = query
             .watchlist
             .and_then(|id| watchlists.iter().find(|c| c.id == id))
             .cloned();
         let view = search_view(query.query.trim(), media_type, &outcome, active);
-        let custom_form = CustomFormView::for_context(
-            query.query.trim(),
-            media_type,
-            watchlists,
-            query.watchlist,
-        );
+        let custom_form = CustomFormView::for_context(query.query.trim(), media_type, watchlists, query.watchlist);
         if rep == Representation::Page {
             render(
                 format,
@@ -124,15 +114,13 @@ pub(crate) async fn search(
             )
         }
     } else {
-        let (outcome, active_record) = tokio::join!(
-            search_media(&state.providers, &query.query, media_type, page),
-            async {
+        let (outcome, active_record) =
+            tokio::join!(search_media(&state.providers, &query.query, media_type, page), async {
                 match query.watchlist {
                     Some(id) => state.lists.record(id).await.ok().flatten(),
                     None => None,
                 }
-            }
-        );
+            });
         let view = search_view(
             query.query.trim(),
             media_type,
@@ -149,17 +137,11 @@ pub(crate) async fn detail(
     Query(query): Query<DetailQuery>,
 ) -> Response {
     if query.title.trim().is_empty() || query.provider_id.trim().is_empty() {
-        return vary_response(
-            format,
-            (StatusCode::BAD_REQUEST, "Invalid media.").into_response(),
-        );
+        return vary_response(format, (StatusCode::BAD_REQUEST, "Invalid media.").into_response());
     }
     let rep = format.representation();
     if rep == Representation::Json {
-        return vary_response(
-            format,
-            Json(detail_json(&detail_view(&query, &[]))).into_response(),
-        );
+        return vary_response(format, Json(detail_json(&detail_view(&query, &[]))).into_response());
     }
     let records = match state.lists.records().await {
         Ok(records) => records,

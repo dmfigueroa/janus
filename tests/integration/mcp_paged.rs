@@ -3,8 +3,8 @@ use crate::common;
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
 use janus_v2::mcp::paged::{contract, contracts, item_envelope, summary_envelope};
 use janus_v2::{
-    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, MediaType, SummaryPage, WatchlistItem,
-    WatchlistRecord, WatchlistStats, WatchlistSummary,
+    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, MediaType, SummaryPage, WatchlistItem, WatchlistRecord,
+    WatchlistStats, WatchlistSummary,
 };
 use serde_json::Value;
 

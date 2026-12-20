@@ -3,8 +3,8 @@ use super::{
     WatchlistItemChanges, preview_url_for,
 };
 use crate::features::watchlists::item_metadata::{
-    EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle,
-    PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage,
+    EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle, PosterPath, ReleaseDate,
+    RuntimeMinutes, SeasonNumber, VoteAverage,
 };
 use crate::features::watchlists::{FieldPatch, MediaType, WatchlistItem};
 
@@ -32,65 +32,64 @@ impl Default for MediaEditSpec {
 impl MediaEditSpec {
     pub fn for_media_type(media_type: MediaType) -> Self {
         use MediaType::*;
-        let (media_label, parent, episode, release_date_label, flags, poster_label) =
-            match media_type {
-                Movie => (
-                    "Movie",
-                    None,
-                    None,
-                    "Release date",
-                    (false, false, true, true),
-                    "Poster image",
-                ),
-                Episode => (
-                    "Episode",
-                    Some(("Show", "e.g. Severance")),
-                    Some(("Episode", "e.g. 1")),
-                    "Air date",
-                    (false, true, true, true),
-                    "Poster image",
-                ),
-                Book => (
-                    "Book",
-                    None,
-                    None,
-                    "Published date",
-                    (true, false, false, true),
-                    "Cover image",
-                ),
-                Game => (
-                    "Game",
-                    None,
-                    None,
-                    "Release date",
-                    (false, false, false, true),
-                    "Cover image",
-                ),
-                Comic => (
-                    "Comic",
-                    Some(("Series", "e.g. Saga")),
-                    Some(("Issue number", "e.g. 1")),
-                    "Cover date",
-                    (false, false, false, false),
-                    "Cover image",
-                ),
-                Anime => (
-                    "Anime",
-                    Some(("Series", "e.g. Cowboy Bebop")),
-                    Some(("Episode", "e.g. 1")),
-                    "Release date",
-                    (false, true, true, true),
-                    "Poster image",
-                ),
-                Manga => (
-                    "Manga",
-                    Some(("Series", "e.g. Berserk")),
-                    Some(("Chapter / volume", "e.g. 1")),
-                    "Release date",
-                    (true, false, false, true),
-                    "Cover image",
-                ),
-            };
+        let (media_label, parent, episode, release_date_label, flags, poster_label) = match media_type {
+            Movie => (
+                "Movie",
+                None,
+                None,
+                "Release date",
+                (false, false, true, true),
+                "Poster image",
+            ),
+            Episode => (
+                "Episode",
+                Some(("Show", "e.g. Severance")),
+                Some(("Episode", "e.g. 1")),
+                "Air date",
+                (false, true, true, true),
+                "Poster image",
+            ),
+            Book => (
+                "Book",
+                None,
+                None,
+                "Published date",
+                (true, false, false, true),
+                "Cover image",
+            ),
+            Game => (
+                "Game",
+                None,
+                None,
+                "Release date",
+                (false, false, false, true),
+                "Cover image",
+            ),
+            Comic => (
+                "Comic",
+                Some(("Series", "e.g. Saga")),
+                Some(("Issue number", "e.g. 1")),
+                "Cover date",
+                (false, false, false, false),
+                "Cover image",
+            ),
+            Anime => (
+                "Anime",
+                Some(("Series", "e.g. Cowboy Bebop")),
+                Some(("Episode", "e.g. 1")),
+                "Release date",
+                (false, true, true, true),
+                "Poster image",
+            ),
+            Manga => (
+                "Manga",
+                Some(("Series", "e.g. Berserk")),
+                Some(("Chapter / volume", "e.g. 1")),
+                "Release date",
+                (true, false, false, true),
+                "Cover image",
+            ),
+        };
         Self {
             media_label,
             parent_title_label: parent.map(|(l, _)| l),
@@ -119,9 +118,10 @@ pub(super) fn parse_changes(
                 Some(ItemInvalidField::Title),
             ));
         }
-        FieldPatch::Replace(raw) => Some(ItemTitle::parse(raw).map_err(|e| {
-            ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Title))
-        })?),
+        FieldPatch::Replace(raw) => Some(
+            ItemTitle::parse(raw)
+                .map_err(|e| ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Title)))?,
+        ),
     };
     let enc = input.encoding;
     let updates = ItemFieldUpdates {
@@ -133,18 +133,8 @@ pub(super) fn parse_changes(
             ParentTitle::parse,
         )?,
         authors: parse_authors(&input.authors, enc)?,
-        season: parse_opt(
-            &input.season,
-            enc,
-            ItemInvalidField::Season,
-            SeasonNumber::parse_str,
-        )?,
-        episode: parse_opt(
-            &input.episode,
-            enc,
-            ItemInvalidField::Episode,
-            EpisodeLabel::parse,
-        )?,
+        season: parse_opt(&input.season, enc, ItemInvalidField::Season, SeasonNumber::parse_str)?,
+        episode: parse_opt(&input.episode, enc, ItemInvalidField::Episode, EpisodeLabel::parse)?,
         release_date: parse_opt(
             &input.release_date,
             enc,
@@ -163,12 +153,7 @@ pub(super) fn parse_changes(
             ItemInvalidField::VoteAverage,
             VoteAverage::parse_str,
         )?,
-        poster_path: parse_opt(
-            &input.poster_path,
-            enc,
-            ItemInvalidField::PosterPath,
-            PosterPath::parse,
-        )?,
+        poster_path: parse_opt(&input.poster_path, enc, ItemInvalidField::PosterPath, PosterPath::parse)?,
     };
     WatchlistItemChanges::new(item.watchlist_id, item.id, updates)
         .map_err(|e| ItemEditFailure::Validation(e.message(), None))
@@ -181,12 +166,8 @@ fn parse_opt<T>(
     parse: impl FnOnce(&str) -> Result<T, ItemMetadataError>,
 ) -> Result<FieldPatch<T>, ItemEditFailure> {
     match field.as_ref() {
-        FieldPatch::Replace(v) if encoding == ItemEditEncoding::Form && v.trim().is_empty() => {
-            Ok(FieldPatch::Clear)
-        }
-        field => field.try_map(|v| {
-            parse(v).map_err(|e| ItemEditFailure::Validation(e.message(), Some(invalid_field)))
-        }),
+        FieldPatch::Replace(v) if encoding == ItemEditEncoding::Form && v.trim().is_empty() => Ok(FieldPatch::Clear),
+        field => field.try_map(|v| parse(v).map_err(|e| ItemEditFailure::Validation(e.message(), Some(invalid_field)))),
     }
 }
 
@@ -194,30 +175,22 @@ fn parse_authors(
     field: &FieldPatch<AuthorsDraft>,
     encoding: ItemEditEncoding,
 ) -> Result<FieldPatch<ItemAuthors>, ItemEditFailure> {
-    let invalid = |e: ItemMetadataError| {
-        ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Authors))
-    };
+    let invalid = |e: ItemMetadataError| ItemEditFailure::Validation(e.message(), Some(ItemInvalidField::Authors));
     match field {
         FieldPatch::Keep => Ok(FieldPatch::Keep),
         FieldPatch::Clear => Ok(FieldPatch::Clear),
-        FieldPatch::Replace(AuthorsDraft::Text(raw)) => {
-            match ItemAuthors::parse_lines(raw).map_err(invalid)? {
-                Some(authors) => Ok(FieldPatch::Replace(authors)),
-                None if encoding == ItemEditEncoding::Form => Ok(FieldPatch::Clear),
-                None => Err(invalid(ItemMetadataError::AuthorsEmpty)),
-            }
-        }
+        FieldPatch::Replace(AuthorsDraft::Text(raw)) => match ItemAuthors::parse_lines(raw).map_err(invalid)? {
+            Some(authors) => Ok(FieldPatch::Replace(authors)),
+            None if encoding == ItemEditEncoding::Form => Ok(FieldPatch::Clear),
+            None => Err(invalid(ItemMetadataError::AuthorsEmpty)),
+        },
         FieldPatch::Replace(AuthorsDraft::List(values)) => ItemAuthors::parse_list(values.clone())
             .map(FieldPatch::Replace)
             .map_err(invalid),
     }
 }
 
-pub(super) fn retained_form(
-    item: &WatchlistItem,
-    input: &ItemEditInput,
-    failure: ItemEditFailure,
-) -> ItemEditForm {
+pub(super) fn retained_form(item: &WatchlistItem, input: &ItemEditInput, failure: ItemEditFailure) -> ItemEditForm {
     let mut form = ItemEditForm::for_item(item);
     for (patch, slot) in [
         (&input.title, &mut form.title),

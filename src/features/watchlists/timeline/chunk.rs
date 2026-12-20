@@ -34,13 +34,7 @@ pub(crate) fn slice_window<T>(
     let remaining = &items[start..];
     let continues_year = start > 0
         && remaining.first().is_some_and(|first| {
-            span::previous_chunk_ends_in_year_group(
-                &items[..start],
-                year_of(first),
-                unwatched,
-                &is_watched,
-                &year_of,
-            )
+            span::previous_chunk_ends_in_year_group(&items[..start], year_of(first), unwatched, &is_watched, &year_of)
         });
     let minimum = remaining
         .iter()
@@ -152,9 +146,7 @@ mod tests {
             specs
                 .into_iter()
                 .enumerate()
-                .map(|(index, (watched, date))| {
-                    test_item(i64::try_from(index + 1).unwrap(), watched, date)
-                })
+                .map(|(index, (watched, date))| test_item(i64::try_from(index + 1).unwrap(), watched, date))
                 .collect()
         })
     }

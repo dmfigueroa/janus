@@ -3,8 +3,8 @@ use janus_v2::FieldPatch;
 use janus_v2::MediaType;
 use janus_v2::WatchlistItem;
 use janus_v2::item_dialog::{
-    AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput,
-    ItemEditRejection, ItemInvalidField, MediaEditSpec, WatchlistItemChanges, rejected, submit,
+    AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection, ItemInvalidField,
+    MediaEditSpec, WatchlistItemChanges, rejected, submit,
 };
 
 fn stored_item() -> WatchlistItem {
@@ -155,10 +155,7 @@ fn for_item_formats_metadata_fields_and_row_helpers() {
 
     let mut book = stored_item();
     book.media_type = MediaType::Book;
-    book.authors = Some(Authors(vec![
-        "Asimov, Isaac".into(),
-        "Brian Herbert".into(),
-    ]));
+    book.authors = Some(Authors(vec!["Asimov, Isaac".into(), "Brian Herbert".into()]));
     book.runtime = Some(0);
     book.vote_average = Some(0.0);
     let book_form = ItemEditForm::for_item(&book);
@@ -182,11 +179,7 @@ fn for_item_preview_url_follows_the_poster_shape() {
             Some("https://images.example.com/custom.jpg"),
             Some("https://images.example.com/custom.jpg"),
         ),
-        (
-            "http url",
-            Some("http://insecure.example.com/poster.jpg"),
-            None,
-        ),
+        ("http url", Some("http://insecure.example.com/poster.jpg"), None),
     ];
     for (label, poster_path, preview) in cases {
         let mut item = stored_item();
@@ -350,10 +343,7 @@ fn unsafe_poster_rejection_preserves_the_submitted_draft() {
     let rejection = submit_edit(&unsafe_poster_input()).unwrap_err();
     assert_eq!(rejection.form.title, "Draft title");
     assert_eq!(rejection.form.release_date, "2025");
-    assert_eq!(
-        rejection.form.poster_path,
-        "http://images.example.com/poster.jpg"
-    );
+    assert_eq!(rejection.form.poster_path, "http://images.example.com/poster.jpg");
 }
 
 #[test]

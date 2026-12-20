@@ -1,25 +1,17 @@
 use crate::features::watchlists::{
     ItemTitle, ReleaseDate,
     addition::{
-        CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
-        MediaAddition, WatchlistWriteResult, WriteFailure,
+        CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition, MediaAddition,
+        WatchlistWriteResult, WriteFailure,
     },
 };
 use crate::integrations::{comicvine, google_books, rawg};
 use serde::{Deserialize, Deserializer};
 
-pub(super) fn deserialize_optional_i64<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<i64>, D::Error> {
-    match Option::<String>::deserialize(deserializer)?
-        .as_deref()
-        .map(str::trim)
-    {
+pub(super) fn deserialize_optional_i64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
+    match Option::<String>::deserialize(deserializer)?.as_deref().map(str::trim) {
         None | Some("") => Ok(None),
-        Some(text) => text
-            .parse::<i64>()
-            .map(Some)
-            .map_err(serde::de::Error::custom),
+        Some(text) => text.parse::<i64>().map(Some).map_err(serde::de::Error::custom),
     }
 }
 
@@ -78,21 +70,16 @@ pub(super) fn build_custom_kind(
     })
 }
 
-pub(super) fn parse_custom_web_addition(
-    form: AddForm,
-) -> Result<CustomItemAddition, WatchlistWriteResult> {
+pub(super) fn parse_custom_web_addition(form: AddForm) -> Result<CustomItemAddition, WatchlistWriteResult> {
     let invalid = "Invalid custom item addition.";
     if form.watchlist_id <= 0 {
         return Err(validation(invalid));
     }
     let title = ItemTitle::parse(&form.title).map_err(|e| validation(e.message()))?;
-    let media_type =
-        CustomMediaType::parse(form.media_type.trim()).ok_or_else(|| validation(invalid))?;
+    let media_type = CustomMediaType::parse(form.media_type.trim()).ok_or_else(|| validation(invalid))?;
     let parse_date = |raw: &str| match raw.trim() {
         "" => Ok(None),
-        s => ReleaseDate::parse(s)
-            .map(Some)
-            .map_err(|e| validation(e.message())),
+        s => ReleaseDate::parse(s).map(Some).map_err(|e| validation(e.message())),
     };
     let (year, release_date) = (parse_date(&form.year)?, parse_date(&form.release_date)?);
     let position = parse_position(&form.insertion_position, invalid)?;
@@ -100,10 +87,7 @@ pub(super) fn parse_custom_web_addition(
         Some(id) if id <= 0 => return Err(validation(invalid)),
         other => other,
     };
-    match (
-        position.is_some_and(InsertionPosition::is_anchor),
-        reference,
-    ) {
+    match (position.is_some_and(InsertionPosition::is_anchor), reference) {
         (true, None) => {
             return Err(validation(
                 "referenceItemId is required when insertionPosition is before or after.",
@@ -117,11 +101,7 @@ pub(super) fn parse_custom_web_addition(
         _ => {}
     }
     let trim_opt = |raw: &str| (!raw.trim().is_empty()).then(|| raw.trim().to_owned());
-    let kind = build_custom_kind(
-        media_type,
-        trim_opt(&form.parent_title),
-        trim_opt(&form.episode),
-    )?;
+    let kind = build_custom_kind(media_type, trim_opt(&form.parent_title), trim_opt(&form.episode))?;
     Ok(CustomItemAddition {
         watchlist_id: form.watchlist_id,
         title,
@@ -198,10 +178,7 @@ pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWr
     }
 }
 
-pub(super) fn parse_position(
-    value: &str,
-    message: &str,
-) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
+pub(super) fn parse_position(value: &str, message: &str) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
     match value.trim() {
         "" => Ok(None),
         trimmed => InsertionPosition::parse(trimmed)

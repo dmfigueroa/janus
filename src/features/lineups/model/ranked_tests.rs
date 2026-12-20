@@ -48,15 +48,13 @@ fn spec_strategy() -> impl Strategy<Value = Spec> {
         any::<bool>(),
         any::<bool>(),
     )
-        .prop_map(
-            |(media_type, paused, cooling, fresh_entry, in_custom)| Spec {
-                media_type,
-                paused,
-                cooling,
-                fresh_entry,
-                in_custom,
-            },
-        )
+        .prop_map(|(media_type, paused, cooling, fresh_entry, in_custom)| Spec {
+            media_type,
+            paused,
+            cooling,
+            fresh_entry,
+            in_custom,
+        })
 }
 
 fn build_ranks(specs: &[Spec]) -> (Vec<WatchlistRank>, HashMap<i64, HashSet<i64>>) {
@@ -78,10 +76,7 @@ fn build_ranks(specs: &[Spec]) -> (Vec<WatchlistRank>, HashMap<i64, HashSet<i64>
         ranks.push(WatchlistRank {
             watchlist: WatchlistRecord {
                 created_at: format!("2024-01-{:02} 00:00:00", (index % 28) + 1),
-                rotation_entry_position: spec
-                    .fresh_entry
-                    .then(|| last_watched_at.clone())
-                    .flatten(),
+                rotation_entry_position: spec.fresh_entry.then(|| last_watched_at.clone()).flatten(),
                 last_watched_at,
                 paused_at: spec.paused.then(|| "2026-06-14 00:00:00".to_owned()),
                 ..test_record(id, format!("List {id}"))

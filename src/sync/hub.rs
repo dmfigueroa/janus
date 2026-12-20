@@ -63,10 +63,7 @@ impl InvalidationHub {
         Some(id)
     }
 
-    pub(crate) fn subscribe(
-        &self,
-        last_event_id: Option<u64>,
-    ) -> impl Stream<Item = LiveFrame> + Send + use<> {
+    pub(crate) fn subscribe(&self, last_event_id: Option<u64>) -> impl Stream<Item = LiveFrame> + Send + use<> {
         let receiver = self.inner.live.subscribe();
         let state = self.lock();
         let (prelude, skip_through) = replay(&state.recent, state.published, last_event_id);
@@ -99,29 +96,18 @@ impl InvalidationHub {
     }
 
     fn lock(&self) -> MutexGuard<'_, HubState> {
-        self.inner
-            .state
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
+        self.inner.state.lock().unwrap_or_else(|error| error.into_inner())
     }
 }
 
-fn replay(
-    recent: &VecDeque<Invalidation>,
-    latest: u64,
-    last_event_id: Option<u64>,
-) -> (Vec<LiveFrame>, u64) {
+fn replay(recent: &VecDeque<Invalidation>, latest: u64, last_event_id: Option<u64>) -> (Vec<LiveFrame>, u64) {
     let Some(last) = last_event_id else {
         return (Vec::new(), 0);
     };
     if last == latest {
         return (Vec::new(), latest);
     }
-    if last > latest
-        || recent
-            .front()
-            .is_none_or(|oldest| oldest.id > last.saturating_add(1))
-    {
+    if last > latest || recent.front().is_none_or(|oldest| oldest.id > last.saturating_add(1)) {
         return (vec![LiveFrame::Refresh { id: latest }], latest);
     }
     let prelude: Vec<_> = recent
@@ -152,10 +138,7 @@ mod tests {
         let hub = InvalidationHub::new();
         assert_eq!(hub.publish(&[]), None);
         assert_eq!(hub.publish(&[Scope::Watchlists]), Some(1));
-        assert_eq!(
-            hub.publish(&[Scope::Watchlist { id: 4 }, Scope::WatchNow]),
-            Some(2)
-        );
+        assert_eq!(hub.publish(&[Scope::Watchlist { id: 4 }, Scope::WatchNow]), Some(2));
     }
 
     #[tokio::test]
@@ -177,10 +160,7 @@ mod tests {
         assert_eq!(stream.next().await, invalidation(2, Scope::Lineups));
         assert_eq!(stream.next().await, invalidation(3, Scope::WatchNow));
         hub.publish(&[Scope::LineupCustom { id: 9 }]);
-        assert_eq!(
-            stream.next().await,
-            invalidation(4, Scope::LineupCustom { id: 9 })
-        );
+        assert_eq!(stream.next().await, invalidation(4, Scope::LineupCustom { id: 9 }));
     }
 
     #[tokio::test]
@@ -191,17 +171,9 @@ mod tests {
             hub.publish(&[Scope::Watchlists]);
         }
         let mut stream = std::pin::pin!(hub.subscribe(Some(1)));
-        assert_eq!(
-            stream.next().await,
-            Some(LiveFrame::Refresh {
-                id: published as u64
-            })
-        );
+        assert_eq!(stream.next().await, Some(LiveFrame::Refresh { id: published as u64 }));
         hub.publish(&[Scope::WatchNow]);
-        assert_eq!(
-            stream.next().await,
-            invalidation(published as u64 + 1, Scope::WatchNow)
-        );
+        assert_eq!(stream.next().await, invalidation(published as u64 + 1, Scope::WatchNow));
     }
 
     #[tokio::test]

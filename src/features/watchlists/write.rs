@@ -1,15 +1,11 @@
 use super::storage::{
-    bump_revision, immediate, next_rotation_position, read_next_rotation_position,
-    update_watchlists,
+    bump_revision, immediate, next_rotation_position, read_next_rotation_position, update_watchlists,
 };
 use super::{FieldPatch, ItemOrderMode, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
-    TransactionTrait,
-    sea_query::{
-        Alias, CommonTableExpression, Expr, ExprTrait, Func, Query, SimpleExpr, WindowStatement,
-    },
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect, TransactionTrait,
+    sea_query::{Alias, CommonTableExpression, Expr, ExprTrait, Func, Query, SimpleExpr, WindowStatement},
 };
 
 #[derive(Debug)]
@@ -61,10 +57,7 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(record)
     }
-    pub async fn update_watchlist(
-        &self,
-        changes: WatchlistChanges,
-    ) -> Result<UpdateOutcome, DbErr> {
+    pub async fn update_watchlist(&self, changes: WatchlistChanges) -> Result<UpdateOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let watchlist_id = changes.watchlist_id;
         let outcome = update_watchlist_in(&transaction, changes).await?;
@@ -146,10 +139,7 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     if let Some(name) = changes.name {
         update = update.col_expr(Column::Name, Expr::val(name));
     }
-    if let Some(value) = changes
-        .description
-        .into_sql_value(|v| (!v.is_empty()).then_some(v))
-    {
+    if let Some(value) = changes.description.into_sql_value(|v| (!v.is_empty()).then_some(v)) {
         update = update.col_expr(Column::Description, Expr::val(value));
     }
     if let Some(mode) = changes.item_order_mode {
@@ -163,9 +153,7 @@ pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
     connection: &C,
     watchlist_id: i64,
 ) -> Result<DeleteOutcome, DbErr> {
-    let deleted = watchlists::Entity::delete_by_id(watchlist_id)
-        .exec(connection)
-        .await?;
+    let deleted = watchlists::Entity::delete_by_id(watchlist_id).exec(connection).await?;
     Ok(if deleted.rows_affected > 0 {
         DeleteOutcome::Deleted
     } else {
@@ -211,10 +199,7 @@ pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     Ok(SetWatchedOutcome::Updated { watchlist_id })
 }
 
-async fn backfill_custom_ranks<C: ConnectionTrait>(
-    transaction: &C,
-    watchlist_id: i64,
-) -> Result<(), DbErr> {
+async fn backfill_custom_ranks<C: ConnectionTrait>(transaction: &C, watchlist_id: i64) -> Result<(), DbErr> {
     use watchlist_items::{Column, Entity};
     let has_unranked = Entity::find()
         .select_only()
@@ -230,10 +215,7 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
     }
     let max_rank = Entity::find()
         .select_only()
-        .expr(Func::coalesce([
-            Expr::col(Column::CustomRank).max(),
-            Expr::val(0_i64),
-        ]))
+        .expr(Func::coalesce([Expr::col(Column::CustomRank).max(), Expr::val(0_i64)]))
         .filter(Column::WatchlistId.eq(watchlist_id))
         .into_tuple::<i64>()
         .one(transaction)
@@ -260,9 +242,7 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
             Expr::col((Alias::new("release_order"), Alias::new("rank"))).add(max_rank),
         )
         .from(Alias::new("release_order"))
-        .and_where(
-            Expr::col((Entity, Column::Id)).equals((Alias::new("release_order"), Column::Id)),
-        )
+        .and_where(Expr::col((Entity, Column::Id)).equals((Alias::new("release_order"), Column::Id)))
         .to_owned()
         .with(Query::with().cte(cte).to_owned());
     transaction.execute(&update).await?;

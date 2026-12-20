@@ -5,12 +5,7 @@ use super::BrowseCard;
 const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w500/";
 
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {
-    for card in cards
-        .iter_mut()
-        .take(4)
-        .filter(|card| !card.cover.is_empty())
-        .take(2)
-    {
+    for card in cards.iter_mut().take(4).filter(|card| !card.cover.is_empty()).take(2) {
         card.priority_cover = true;
     }
 }
@@ -79,11 +74,7 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
     let next_item = stats.next_unwatched.as_ref();
     let (featured_title, featured_subtitle) = match next_item {
         None => (summary.watchlist.name.clone(), None),
-        Some(item) => match item
-            .parent_title
-            .as_deref()
-            .filter(|title| !title.is_empty())
-        {
+        Some(item) => match item.parent_title.as_deref().filter(|title| !title.is_empty()) {
             Some(parent) => (parent.to_owned(), Some(next_item_label(item))),
             None => (item.title.clone(), None),
         },
@@ -96,18 +87,11 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
         progress: stats.progress,
         complete: summary.is_completed(),
         show_progress: stats.watched_items > 0,
-        cover: super::super::poster_url(
-            stats.cover_image.as_deref().unwrap_or_default(),
-            TMDB_POSTER_PREFIX,
-        ),
+        cover: super::super::poster_url(stats.cover_image.as_deref().unwrap_or_default(), TMDB_POSTER_PREFIX),
         cover_is_episode: stats.cover_media_type == Some(MediaType::Episode),
         priority_cover: false,
         next_label: next_item.map(next_item_label),
-        paused_since: summary
-            .watchlist
-            .paused_at
-            .as_deref()
-            .and_then(format_paused_date),
+        paused_since: summary.watchlist.paused_at.as_deref().and_then(format_paused_date),
         paused_at_iso: summary.watchlist.paused_at.clone(),
         surface: context.surface,
         target: context.target,
@@ -127,11 +111,7 @@ pub(super) fn card(summary: &WatchlistSummary, context: CardContext<'_>) -> Brow
 }
 
 pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
-    let Some(episode) = item
-        .episode
-        .as_deref()
-        .filter(|episode| !episode.is_empty())
-    else {
+    let Some(episode) = item.episode.as_deref().filter(|episode| !episode.is_empty()) else {
         return item.title.clone();
     };
     if !matches!(item.media_type, MediaType::Episode | MediaType::Anime) {
@@ -147,21 +127,13 @@ pub(crate) fn next_item_label(item: &WatchlistItem) -> String {
 
 pub(crate) fn next_item_with_parent_label(item: &WatchlistItem) -> String {
     let detail = next_item_label(item);
-    let Some(parent_title) = item
-        .parent_title
-        .as_deref()
-        .filter(|title| !title.is_empty())
-    else {
+    let Some(parent_title) = item.parent_title.as_deref().filter(|title| !title.is_empty()) else {
         return detail;
     };
     if detail == item.title {
         return parent_title.to_owned();
     }
-    match detail
-        .split(" • ")
-        .next()
-        .filter(|marker| !marker.is_empty())
-    {
+    match detail.split(" • ").next().filter(|marker| !marker.is_empty()) {
         Some(marker) => format!("{parent_title} • {marker}"),
         None => parent_title.to_owned(),
     }

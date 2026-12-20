@@ -1,8 +1,8 @@
 use crate::AppState;
 use crate::features::watchlists::addition::WatchlistWriteResult;
 use crate::http::{
-    Representation, ResponseFormat, ascii_json, htmx_notice_response, render_notification_oob,
-    render_template, tpl, vary_response, with_api_vary,
+    Representation, ResponseFormat, ascii_json, htmx_notice_response, render_notification_oob, render_template, tpl,
+    vary_response, with_api_vary,
 };
 use askama::Template;
 use axum::{
@@ -30,9 +30,9 @@ pub(super) async fn resolve_scoped_context(
     watchlist_id: i64,
 ) -> Option<ScopedContextOob> {
     let raw_url = headers.get("hx-current-url")?.to_str().ok()?;
-    let without_scheme = raw_url.split_once("://").map_or(raw_url, |(_, rest)| {
-        rest.find('/').map_or("", |i| &rest[i..])
-    });
+    let without_scheme = raw_url
+        .split_once("://")
+        .map_or(raw_url, |(_, rest)| rest.find('/').map_or("", |i| &rest[i..]));
     let (path, query) = without_scheme.split('#').next()?.split_once('?')?;
     if path != "/search" {
         return None;
@@ -40,14 +40,7 @@ pub(super) async fn resolve_scoped_context(
     let pairs: Vec<(String, String)> = parse(query.as_bytes())
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    if pairs
-        .iter()
-        .find(|(k, _)| k == "watchlist")?
-        .1
-        .parse::<i64>()
-        .ok()?
-        == watchlist_id
-    {
+    if pairs.iter().find(|(k, _)| k == "watchlist")?.1.parse::<i64>().ok()? == watchlist_id {
         return None;
     }
     let record = state.lists.record(watchlist_id).await.ok()??;
@@ -71,9 +64,7 @@ pub(super) async fn resolve_scoped_context(
     }
     clear_href.append_pair("page", "1");
     let mut clear_get = Serializer::new(String::new());
-    clear_get
-        .append_pair("type", &media_type)
-        .append_pair("page", "1");
+    clear_get.append_pair("type", &media_type).append_pair("page", "1");
     Some(ScopedContextOob {
         id: watchlist_id,
         name: record.name,
@@ -96,9 +87,7 @@ pub(super) fn add_response(
         } else {
             match result.code() {
                 "not_found" => StatusCode::NOT_FOUND,
-                "provider_unavailable" | "provider_not_configured" => {
-                    StatusCode::SERVICE_UNAVAILABLE
-                }
+                "provider_unavailable" | "provider_not_configured" => StatusCode::SERVICE_UNAVAILABLE,
                 "internal_error" => StatusCode::INTERNAL_SERVER_ERROR,
                 _ => StatusCode::BAD_REQUEST,
             }
@@ -108,11 +97,9 @@ pub(super) fn add_response(
         }))).into_response());
     }
     if result.success() {
-        let trigger = json!({"dialog-close": "#search-dialog", "search-added": {"message": result.message()}}).to_string();
-        return vary_response(
-            format,
-            saved_with_oob(&trigger, result.message(), watchlist_id, scoped),
-        );
+        let trigger =
+            json!({"dialog-close": "#search-dialog", "search-added": {"message": result.message()}}).to_string();
+        return vary_response(format, saved_with_oob(&trigger, result.message(), watchlist_id, scoped));
     }
     if quick_add {
         return vary_response(format, htmx_notice_response(None, result.message()));
@@ -125,12 +112,10 @@ pub(super) fn add_response(
     )
 }
 
-pub(super) fn custom_saved_response(
-    message: &str,
-    watchlist_id: i64,
-    scoped: Option<&ScopedContextOob>,
-) -> Response {
-    let trigger = json!({"dialog-close": "#custom-item-dialog", "custom-item-created": {}, "search-added": {"message": message}}).to_string();
+pub(super) fn custom_saved_response(message: &str, watchlist_id: i64, scoped: Option<&ScopedContextOob>) -> Response {
+    let trigger =
+        json!({"dialog-close": "#custom-item-dialog", "custom-item-created": {}, "search-added": {"message": message}})
+            .to_string();
     saved_with_oob(&trigger, message, watchlist_id, scoped)
 }
 
@@ -141,13 +126,7 @@ fn saved_with_oob(
     scoped_context: Option<&ScopedContextOob>,
 ) -> Response {
     let Ok(notice) = render_notification_oob(message, None) else {
-        return with_api_vary(
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to render notification.",
-            )
-                .into_response(),
-        );
+        return with_api_vary((StatusCode::INTERNAL_SERVER_ERROR, "Unable to render notification.").into_response());
     };
     let Ok(oob) = (SearchSavedOob {
         watchlist_id,
@@ -157,14 +136,11 @@ fn saved_with_oob(
         return htmx_notice_response(Some(trigger), message);
     };
     let mut response = (StatusCode::OK, Html(format!("{notice}{oob}"))).into_response();
-    response.headers_mut().insert(
-        HeaderName::from_static("hx-reswap"),
-        HeaderValue::from_static("none"),
-    );
+    response
+        .headers_mut()
+        .insert(HeaderName::from_static("hx-reswap"), HeaderValue::from_static("none"));
     if let Ok(v) = HeaderValue::from_str(&ascii_json(trigger)) {
-        response
-            .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), v);
+        response.headers_mut().insert(HeaderName::from_static("hx-trigger"), v);
     }
     if let Some(s) = scoped_context
         && let Ok(v) = HeaderValue::from_str(&s.replace_url)
@@ -176,15 +152,10 @@ fn saved_with_oob(
     with_api_vary(response)
 }
 
-pub(super) fn render_open_dialog(
-    format: ResponseFormat,
-    template: &impl Template,
-    selector: &str,
-) -> Response {
+pub(super) fn render_open_dialog(format: ResponseFormat, template: &impl Template, selector: &str) -> Response {
     let mut response = render(format, template);
     if response.status() == StatusCode::OK
-        && let Ok(v) =
-            HeaderValue::from_str(&ascii_json(&json!({"dialog-open": selector}).to_string()))
+        && let Ok(v) = HeaderValue::from_str(&ascii_json(&json!({"dialog-open": selector}).to_string()))
     {
         response
             .headers_mut()
@@ -193,15 +164,8 @@ pub(super) fn render_open_dialog(
     response
 }
 
-pub(super) fn render_status(
-    format: ResponseFormat,
-    status: StatusCode,
-    template: &impl Template,
-) -> Response {
-    vary_response(
-        format,
-        render_template(status, template, "Unable to render search."),
-    )
+pub(super) fn render_status(format: ResponseFormat, status: StatusCode, template: &impl Template) -> Response {
+    vary_response(format, render_template(status, template, "Unable to render search."))
 }
 pub(super) fn render(format: ResponseFormat, template: &impl Template) -> Response {
     render_status(format, StatusCode::OK, template)

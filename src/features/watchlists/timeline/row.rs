@@ -50,15 +50,11 @@ impl Row {
     }
     pub(super) fn from_item(item: &WatchlistItem, custom_order: bool, deferred: bool) -> Self {
         let raw_date = item.release_date.as_deref().unwrap_or("");
-        let (authors, authors_full) =
-            if matches!(item.media_type, MediaType::Book | MediaType::Manga) {
-                item.authors
-                    .as_deref()
-                    .map(format_authors)
-                    .unwrap_or_default()
-            } else {
-                (String::new(), String::new())
-            };
+        let (authors, authors_full) = if matches!(item.media_type, MediaType::Book | MediaType::Manga) {
+            item.authors.as_deref().map(format_authors).unwrap_or_default()
+        } else {
+            (String::new(), String::new())
+        };
         let episode = item.episode.as_deref().unwrap_or("");
         let sequence = if episode.is_empty() || item.media_type == MediaType::Movie {
             String::new()
@@ -67,9 +63,7 @@ impl Row {
         } else if item.source == "custom" {
             episode.into()
         } else {
-            item.season
-                .map(|s| format!("S{s} E{episode}"))
-                .unwrap_or_default()
+            item.season.map(|s| format!("S{s} E{episode}")).unwrap_or_default()
         };
         let media_label = match item.media_type {
             MediaType::Movie => "Movie",

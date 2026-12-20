@@ -37,10 +37,7 @@ async fn baseline() -> (TempDb, DatabaseConnection) {
 
 async fn scalar(database: &DatabaseConnection, sql: &str) -> i64 {
     database
-        .query_one_raw(sea_orm::Statement::from_string(
-            sea_orm::DbBackend::Sqlite,
-            sql,
-        ))
+        .query_one_raw(sea_orm::Statement::from_string(sea_orm::DbBackend::Sqlite, sql))
         .await
         .unwrap()
         .unwrap()
@@ -51,7 +48,12 @@ async fn scalar(database: &DatabaseConnection, sql: &str) -> i64 {
 #[tokio::test]
 async fn migration_preserves_rows_defaults_indexes_sequences_and_cascades() {
     let (fixture, database) = baseline().await;
-    database.execute_unprepared("INSERT INTO watchlists (id, name) VALUES (900, 'Deleted'); DELETE FROM watchlists WHERE id = 900;").await.unwrap();
+    database
+        .execute_unprepared(
+            "INSERT INTO watchlists (id, name) VALUES (900, 'Deleted'); DELETE FROM watchlists WHERE id = 900;",
+        )
+        .await
+        .unwrap();
     janus_v2::open_database(&fixture.0).await.unwrap();
     janus_v2::open_database(&fixture.0).await.unwrap();
     assert_eq!(
@@ -62,15 +64,19 @@ async fn migration_preserves_rows_defaults_indexes_sequences_and_cascades() {
         .await,
         1
     );
-    assert_eq!(
-        scalar(&database, "SELECT count(*) FROM lineup_watchlists").await,
-        1
-    );
+    assert_eq!(scalar(&database, "SELECT count(*) FROM lineup_watchlists").await, 1);
     database
         .execute_unprepared("INSERT INTO watchlists (name) VALUES ('New')")
         .await
         .unwrap();
-    assert_eq!(scalar(&database, "SELECT id FROM watchlists WHERE name = 'New' AND item_order_mode = 'release' AND created_at IS NOT NULL").await, 901);
+    assert_eq!(
+        scalar(
+            &database,
+            "SELECT id FROM watchlists WHERE name = 'New' AND item_order_mode = 'release' AND created_at IS NOT NULL"
+        )
+        .await,
+        901
+    );
     assert!(
         database
             .execute_unprepared("INSERT INTO lineup_watchlists VALUES (8, 41)")
@@ -82,14 +88,8 @@ async fn migration_preserves_rows_defaults_indexes_sequences_and_cascades() {
         .execute_unprepared("DELETE FROM watchlists WHERE id = 41")
         .await
         .unwrap();
-    assert_eq!(
-        scalar(&database, "SELECT count(*) FROM watchlist_items").await,
-        0
-    );
-    assert_eq!(
-        scalar(&database, "SELECT count(*) FROM lineup_watchlists").await,
-        0
-    );
+    assert_eq!(scalar(&database, "SELECT count(*) FROM watchlist_items").await, 0);
+    assert_eq!(scalar(&database, "SELECT count(*) FROM lineup_watchlists").await, 0);
 }
 
 #[tokio::test]
@@ -121,10 +121,7 @@ async fn constraints_reject_invalid_updates_and_inserts_after_migration() {
         "INSERT INTO watchlist_items (watchlist_id, tmdb_id, media_type, title) VALUES (999, 'bad', 'book', 'Orphan')",
         "INSERT INTO lineup_watchlists VALUES (999, 41)",
     ] {
-        assert!(
-            database.execute_unprepared(sql).await.is_err(),
-            "accepted: {sql}"
-        );
+        assert!(database.execute_unprepared(sql).await.is_err(), "accepted: {sql}");
     }
     for authors in ["NULL", "'[]'", "'[\"Écrivain\",\"Author\"]'"] {
         database
@@ -159,18 +156,18 @@ async fn invalid_existing_rows_roll_back_the_entire_constraint_migration() {
             1
         );
         assert_eq!(
+            scalar(&database, "SELECT count(*) FROM watchlist_items WHERE id = 101").await,
+            1
+        );
+        assert_eq!(
             scalar(
                 &database,
-                "SELECT count(*) FROM watchlist_items WHERE id = 101"
+                "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'constrained_%' OR type = 'trigger'"
             )
             .await,
-            1
+            0
         );
-        assert_eq!(scalar(&database, "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'constrained_%' OR type = 'trigger'").await, 0);
-        assert_eq!(
-            scalar(&database, "SELECT count(*) FROM seaql_migrations").await,
-            1
-        );
+        assert_eq!(scalar(&database, "SELECT count(*) FROM seaql_migrations").await, 1);
     }
 }
 
@@ -191,9 +188,7 @@ async fn upgraded_database_leaves_rotation_entry_position_null_and_accepts_text_
     assert!(record.last_watched_at.is_some());
 
     database
-        .execute_unprepared(
-            "UPDATE watchlists SET rotation_entry_position = '2026-01-01 00:00:00.000' WHERE id = 41",
-        )
+        .execute_unprepared("UPDATE watchlists SET rotation_entry_position = '2026-01-01 00:00:00.000' WHERE id = 41")
         .await
         .unwrap();
     assert_eq!(
@@ -211,13 +206,5 @@ async fn upgraded_database_leaves_rotation_entry_position_null_and_accepts_text_
         .execute_unprepared("UPDATE watchlists SET rotation_entry_position = NULL WHERE id = 41")
         .await
         .unwrap();
-    assert_eq!(
-        lists
-            .record(41)
-            .await
-            .unwrap()
-            .unwrap()
-            .rotation_entry_position,
-        None
-    );
+    assert_eq!(lists.record(41).await.unwrap().unwrap().rotation_entry_position, None);
 }

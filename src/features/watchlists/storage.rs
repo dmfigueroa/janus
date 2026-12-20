@@ -3,11 +3,9 @@ use super::snapshot::{WatchlistItem, WatchlistRecord};
 pub(super) use super::summary_queries::{counts_for, has_unwatched_item};
 use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
-    SqliteTransactionMode, TransactionOptions, UpdateMany,
-    sea_query::{
-        Expr, ExprTrait, Func, OnConflict, Query, SelectStatement, SimpleExpr, SubQueryStatement,
-    },
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect, SqliteTransactionMode,
+    TransactionOptions, UpdateMany,
+    sea_query::{Expr, ExprTrait, Func, OnConflict, Query, SelectStatement, SimpleExpr, SubQueryStatement},
 };
 
 pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
@@ -33,10 +31,7 @@ pub(crate) fn immediate() -> TransactionOptions {
     }
 }
 
-pub(crate) async fn bump_revision<C: ConnectionTrait>(
-    database: &C,
-    watchlist_id: i64,
-) -> Result<(), DbErr> {
+pub(crate) async fn bump_revision<C: ConnectionTrait>(database: &C, watchlist_id: i64) -> Result<(), DbErr> {
     use watchlist_revisions::{Column, Entity};
     let mut insert = Query::insert();
     insert
@@ -53,10 +48,7 @@ pub(crate) async fn bump_revision<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn revision<C: ConnectionTrait>(
-    database: &C,
-    watchlist_id: i64,
-) -> Result<i64, DbErr> {
+pub(super) async fn revision<C: ConnectionTrait>(database: &C, watchlist_id: i64) -> Result<i64, DbErr> {
     Ok(watchlist_revisions::Entity::find_by_id(watchlist_id)
         .select_only()
         .column(watchlist_revisions::Column::Revision)
@@ -76,22 +68,15 @@ fn monotonic_stamp(column_expr: SimpleExpr) -> SimpleExpr {
         Expr::val(0),
     ]))
     .add(Expr::val(1.0_f64).div(Expr::val(86_400_000.0_f64)));
-    let max_day = Func::cust("MAX")
-        .arg(Func::cust("julianday").arg("now"))
-        .arg(next_slot);
-    Func::cust("strftime")
-        .arg(ROTATION_STAMP_FORMAT)
-        .arg(max_day)
-        .into()
+    let max_day = Func::cust("MAX").arg(Func::cust("julianday").arg("now")).arg(next_slot);
+    Func::cust("strftime").arg(ROTATION_STAMP_FORMAT).arg(max_day).into()
 }
 
 pub(super) fn next_rotation_position() -> SimpleExpr {
     monotonic_stamp(Expr::col(watchlists::Column::LastWatchedAt))
 }
 
-pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(
-    database: &C,
-) -> Result<String, DbErr> {
+pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(database: &C) -> Result<String, DbErr> {
     let select = Query::select().expr(next_rotation_position()).to_owned();
     database
         .query_one(&select)
@@ -101,22 +86,13 @@ pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(
 }
 
 pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {
-    watchlists::Entity::update_many()
-        .col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())
+    watchlists::Entity::update_many().col_expr(watchlists::Column::UpdatedAt, Expr::current_timestamp())
 }
 
-pub(super) async fn stamp_last_added(
-    transaction: &impl ConnectionTrait,
-    watchlist_id: i64,
-) -> Result<(), DbErr> {
+pub(super) async fn stamp_last_added(transaction: &impl ConnectionTrait, watchlist_id: i64) -> Result<(), DbErr> {
     use watchlists::Column;
-    let next_stamp = monotonic_stamp(
-        Func::coalesce([
-            Expr::col(Column::LastItemAddedAt),
-            Expr::col(Column::CreatedAt),
-        ])
-        .into(),
-    );
+    let next_stamp =
+        monotonic_stamp(Func::coalesce([Expr::col(Column::LastItemAddedAt), Expr::col(Column::CreatedAt)]).into());
     update_watchlists()
         .col_expr(Column::LastItemAddedAt, next_stamp)
         .filter(Column::Id.eq(watchlist_id))
@@ -125,16 +101,11 @@ pub(super) async fn stamp_last_added(
     Ok(())
 }
 
-pub(super) async fn watchlist<C: ConnectionTrait>(
-    database: &C,
-    id: i64,
-) -> Result<Option<WatchlistRecord>, DbErr> {
+pub(super) async fn watchlist<C: ConnectionTrait>(database: &C, id: i64) -> Result<Option<WatchlistRecord>, DbErr> {
     watchlists::Entity::find_by_id(id).one(database).await
 }
 
-pub(super) async fn all_watchlists<C: ConnectionTrait>(
-    database: &C,
-) -> Result<Vec<WatchlistRecord>, DbErr> {
+pub(super) async fn all_watchlists<C: ConnectionTrait>(database: &C) -> Result<Vec<WatchlistRecord>, DbErr> {
     watchlists::Entity::find().all(database).await
 }
 
@@ -155,10 +126,7 @@ pub(super) async fn items<C: ConnectionTrait>(
     mode: ItemOrderMode,
     limit: Option<u64>,
 ) -> Result<Vec<WatchlistItem>, DbErr> {
-    apply_text_filter(id, mode, "")
-        .limit(limit)
-        .all(database)
-        .await
+    apply_text_filter(id, mode, "").limit(limit).all(database).await
 }
 
 pub(super) async fn items_by_ids<C: ConnectionTrait>(
@@ -203,12 +171,7 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
     use watchlist_items::Column;
     apply_text_filter(watchlist_id, mode, normalized_query)
         .select_only()
-        .columns([
-            Column::Id,
-            Column::Title,
-            Column::IsWatched,
-            Column::ReleaseDate,
-        ])
+        .columns([Column::Id, Column::Title, Column::IsWatched, Column::ReleaseDate])
         .into_model::<ItemStub>()
         .all(database)
         .await
@@ -219,10 +182,7 @@ pub(crate) fn has_unwatched_subquery() -> SelectStatement {
     Query::select()
         .expr(Expr::val(1))
         .from(Entity)
-        .and_where(
-            Expr::col((Entity, Column::WatchlistId))
-                .equals((watchlists::Entity, watchlists::Column::Id)),
-        )
+        .and_where(Expr::col((Entity, Column::WatchlistId)).equals((watchlists::Entity, watchlists::Column::Id)))
         .and_where(Expr::col((Entity, Column::IsWatched)).eq(false))
         .to_owned()
 }
@@ -237,9 +197,7 @@ pub(super) fn text_match_expr(normalized_query: &str) -> SimpleExpr {
         )
         .gt(0)
     };
-    has(Column::Title)
-        .or(has(Column::ParentTitle))
-        .or(has(Column::Episode))
+    has(Column::Title).or(has(Column::ParentTitle)).or(has(Column::Episode))
 }
 
 pub(super) fn apply_text_filter(
@@ -247,18 +205,14 @@ pub(super) fn apply_text_filter(
     mode: ItemOrderMode,
     normalized_query: &str,
 ) -> sea_orm::Select<watchlist_items::Entity> {
-    let mut query = watchlist_items::Entity::find()
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id));
+    let mut query = watchlist_items::Entity::find().filter(watchlist_items::Column::WatchlistId.eq(watchlist_id));
     if !normalized_query.is_empty() {
         query = query.filter(text_match_expr(normalized_query));
     }
     mode.apply_order(query)
 }
 
-pub(super) async fn item_order_mode<C: ConnectionTrait>(
-    database: &C,
-    id: i64,
-) -> Result<Option<ItemOrderMode>, DbErr> {
+pub(super) async fn item_order_mode<C: ConnectionTrait>(database: &C, id: i64) -> Result<Option<ItemOrderMode>, DbErr> {
     watchlists::Entity::find_by_id(id)
         .select_only()
         .column(watchlists::Column::ItemOrderMode)

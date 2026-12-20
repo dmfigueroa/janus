@@ -143,9 +143,7 @@ impl Watchlists {
 pub(super) fn participant_ids(request: &MergeRequest) -> Vec<i64> {
     let sources = unique_ids(request.sources.iter().copied().map(WatchlistId::get));
     match request.target {
-        MergeTarget::Existing(id) if !sources.contains(&id.get()) => {
-            std::iter::once(id.get()).chain(sources).collect()
-        }
+        MergeTarget::Existing(id) if !sources.contains(&id.get()) => std::iter::once(id.get()).chain(sources).collect(),
         MergeTarget::Existing(_) | MergeTarget::New(_) => sources,
     }
 }

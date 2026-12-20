@@ -67,12 +67,11 @@ impl TimelineView {
         let to_row = |item| Row::from_item(item, snapshot.custom_order, false);
         let focused = snapshot.requested.as_ref().map(to_row);
         let default_focused = snapshot.default_focused.as_ref().map(to_row);
-        let previous = snapshot.previous.as_ref().map(to_row).or_else(|| {
-            previous_focus
-                .is_none()
-                .then(|| default_focused.clone())
-                .flatten()
-        });
+        let previous = snapshot
+            .previous
+            .as_ref()
+            .map(to_row)
+            .or_else(|| previous_focus.is_none().then(|| default_focused.clone()).flatten());
         let focus = focused.as_ref().map(|row| row.id);
         let mut pick_rows = Vec::with_capacity(2);
         if let Some(previous_row) = previous {
@@ -114,9 +113,10 @@ impl TimelineView {
             .filter(|item| item.matches_text(&normalized_query))
             .collect();
         let groups = group_items(&filtered, GroupingMode::from_view(custom, true));
-        let Some(index) = groups.iter().position(|group| {
-            group.watched && group.items.iter().any(|item| item.id == start_item_id)
-        }) else {
+        let Some(index) = groups
+            .iter()
+            .position(|group| group.watched && group.items.iter().any(|item| item.id == start_item_id))
+        else {
             return Ok(None);
         };
         let prev_year = index
@@ -127,15 +127,7 @@ impl TimelineView {
             .get(index + 1)
             .and_then(|next| next.items.first())
             .map(|item| item_year_str(item));
-        render_watched_run_items(
-            list.id,
-            custom,
-            &groups[index].items,
-            prev_year,
-            next_year,
-            query,
-            mode,
-        )
+        render_watched_run_items(list.id, custom, &groups[index].items, prev_year, next_year, query, mode)
     }
 
     pub(crate) fn render_watched_run_slice(

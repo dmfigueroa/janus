@@ -1,7 +1,5 @@
 use super::*;
-use crate::database::entities::{
-    lineup_kind::LineupKind, lineups, system_lineup_key::SystemLineupKey,
-};
+use crate::database::entities::{lineup_kind::LineupKind, lineups, system_lineup_key::SystemLineupKey};
 use proptest::prelude::*;
 
 fn sample_existing() -> Vec<storage::StoredLineup> {
@@ -38,17 +36,12 @@ fn sample_existing() -> Vec<storage::StoredLineup> {
 fn validate_custom_name_rejects_blank_and_overlong_names() {
     let existing = sample_existing();
     assert_eq!(
-        validate_custom_name("   ", &existing, None)
-            .unwrap_err()
-            .field,
+        validate_custom_name("   ", &existing, None).unwrap_err().field,
         Some(LineupErrorField::Name)
     );
     assert!(validate_custom_name(&"a".repeat(MAX_LINEUP_NAME_CHARS + 1), &existing, None).is_err());
     let exact = "a".repeat(MAX_LINEUP_NAME_CHARS);
-    assert_eq!(
-        validate_custom_name(&exact, &existing, None).unwrap(),
-        exact.as_str()
-    );
+    assert_eq!(validate_custom_name(&exact, &existing, None).unwrap(), exact.as_str());
 }
 
 #[test]

@@ -1,13 +1,11 @@
 use super::SystemLineupKey;
 use crate::database::entities::{lineup_watchlists, lineups, watchlists};
-use crate::features::watchlists::{
-    CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, select_rotating_watchlists,
-};
+use crate::features::watchlists::{CooldownCutoff, MediaType, NEXT_MEDIA_TYPE, select_rotating_watchlists};
 use sea_orm::{
     ConnectionTrait, DbErr,
     sea_query::{
-        Alias, Asterisk, CaseStatement, CommonTableExpression, Condition, Expr, ExprTrait, Func,
-        Order, Query, WindowStatement,
+        Alias, Asterisk, CaseStatement, CommonTableExpression, Condition, Expr, ExprTrait, Func, Order, Query,
+        WindowStatement,
     },
 };
 use std::collections::HashMap;
@@ -39,19 +37,10 @@ impl RotationQueue {
         let custom_exists = Query::select()
             .expr(Expr::val(1))
             .from(lineup_watchlists::Entity)
+            .and_where(Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::LineupId)).equals(lineup_id))
             .and_where(
-                Expr::col((
-                    lineup_watchlists::Entity,
-                    lineup_watchlists::Column::LineupId,
-                ))
-                .equals(lineup_id),
-            )
-            .and_where(
-                Expr::col((
-                    lineup_watchlists::Entity,
-                    lineup_watchlists::Column::WatchlistId,
-                ))
-                .equals(watchlist_id.clone()),
+                Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::WatchlistId))
+                    .equals(watchlist_id.clone()),
             )
             .to_owned();
         let sys_key = Expr::col((lineups::Entity, lineups::Column::SystemKey));
@@ -76,11 +65,7 @@ impl RotationQueue {
                 WindowStatement::partition_by(lineup_id),
                 Alias::new("eligible_count"),
             )
-            .expr_window_as(
-                Func::cust("row_number"),
-                order_window,
-                Alias::new("position"),
-            )
+            .expr_window_as(Func::cust("row_number"), order_window, Alias::new("position"))
             .from(lineups::Entity)
             .inner_join(rotating.clone(), join)
             .and_where(Expr::col((lineups::Entity, lineups::Column::Enabled)).eq(true))

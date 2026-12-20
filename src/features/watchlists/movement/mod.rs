@@ -2,27 +2,16 @@ mod persist;
 
 use super::{
     Watchlists,
-    addition::{
-        DestinationFailure, InsertionIntent, InsertionPosition, validate_addition_destination,
-    },
+    addition::{DestinationFailure, InsertionIntent, InsertionPosition, validate_addition_destination},
     storage::{immediate, watchlist},
 };
 use sea_orm::{DbErr, TransactionTrait};
 use std::borrow::Cow;
 
 pub enum MoveSource<'a> {
-    Item {
-        watchlist_id: Option<i64>,
-        item_id: i64,
-    },
-    ParentFromItem {
-        watchlist_id: i64,
-        item_id: i64,
-    },
-    Parent {
-        watchlist_id: i64,
-        parent_id: &'a str,
-    },
+    Item { watchlist_id: Option<i64>, item_id: i64 },
+    ParentFromItem { watchlist_id: i64, item_id: i64 },
+    Parent { watchlist_id: i64, parent_id: &'a str },
 }
 
 pub enum MoveResult {
@@ -52,9 +41,7 @@ impl MoveResult {
                 MoveFailure::ItemNotFound | MoveFailure::ParentNotFound => "not_found",
                 MoveFailure::Destination(destination) => destination.code(),
                 MoveFailure::NoParentGroup => "no_parent_group",
-                MoveFailure::SameListAnchor | MoveFailure::InvalidReference(_) => {
-                    "invalid_reference"
-                }
+                MoveFailure::SameListAnchor | MoveFailure::InvalidReference(_) => "invalid_reference",
                 MoveFailure::Duplicate => "duplicate",
                 MoveFailure::InternalError => "internal_error",
             },
@@ -124,9 +111,7 @@ async fn apply_move(
 ) -> Result<MoveResult, DbErr> {
     let items = match persist::select_source(transaction, &source).await? {
         Ok(items) => items,
-        Err(MoveFailure::NoParentGroup)
-            if watchlist(transaction, destination_id).await?.is_none() =>
-        {
+        Err(MoveFailure::NoParentGroup) if watchlist(transaction, destination_id).await?.is_none() => {
             return Ok(MoveResult::Rejected(MoveFailure::Destination(
                 DestinationFailure::NotFound,
             )));
@@ -139,9 +124,7 @@ async fn apply_move(
         )));
     };
     if matches!(source, MoveSource::Item { .. })
-        && items
-            .first()
-            .is_some_and(|item| item.watchlist_id == destination_id)
+        && items.first().is_some_and(|item| item.watchlist_id == destination_id)
         && insertion
             .map(InsertionIntent::position)
             .is_some_and(InsertionPosition::is_anchor)

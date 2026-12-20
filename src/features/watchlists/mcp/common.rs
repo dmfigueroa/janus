@@ -9,8 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{collections::HashSet, sync::Arc};
 
-pub(super) const INTERNAL_ERROR_MESSAGE: &str =
-    "The operation failed unexpectedly. Verify its state before retrying.";
+pub(super) const INTERNAL_ERROR_MESSAGE: &str = "The operation failed unexpectedly. Verify its state before retrying.";
 
 #[derive(Serialize)]
 pub(super) struct BatchEnvelope<T> {
@@ -23,12 +22,7 @@ pub(super) struct IndexedResult<T> {
     pub(super) outcome: T,
 }
 
-pub(super) fn batch_row(
-    index: usize,
-    success: bool,
-    code: &str,
-    message: impl serde::Serialize,
-) -> Value {
+pub(super) fn batch_row(index: usize, success: bool, code: &str, message: impl serde::Serialize) -> Value {
     json!({"index": index, "success": success, "code": code, "message": message})
 }
 pub(super) fn internal_row(index: usize) -> Value {
@@ -44,15 +38,9 @@ pub(super) async fn run_transactional_batch<Item, Outcome, F>(
     mut on_commit_failure: impl FnMut(usize, &mut Outcome),
 ) -> Vec<Outcome>
 where
-    F: for<'a> FnMut(
-        &'a DatabaseTransaction,
-        usize,
-        Item,
-        &'a mut HashSet<i64>,
-    ) -> BoxFuture<'a, Outcome>,
+    F: for<'a> FnMut(&'a DatabaseTransaction, usize, Item, &'a mut HashSet<i64>) -> BoxFuture<'a, Outcome>,
 {
-    let fallback = |entries: Vec<Result<Item, Outcome>>,
-                    error_fn: &mut dyn FnMut(usize) -> Outcome| {
+    let fallback = |entries: Vec<Result<Item, Outcome>>, error_fn: &mut dyn FnMut(usize) -> Outcome| {
         entries
             .into_iter()
             .enumerate()
@@ -123,10 +111,7 @@ pub(super) fn desc(mut schema: Value, text: &str) -> Value {
 }
 
 pub(super) fn obj(properties: Value, required: Option<Value>) -> Map<String, Value> {
-    let mut schema = Map::from_iter([
-        ("type".into(), "object".into()),
-        ("properties".into(), properties),
-    ]);
+    let mut schema = Map::from_iter([("type".into(), "object".into()), ("properties".into(), properties)]);
     if let Some(required) = required {
         schema.insert("required".into(), required);
     }
@@ -147,10 +132,7 @@ pub(super) fn output(properties: Value, required: Option<Value>) -> Arc<Map<Stri
 
 pub(super) fn batch_in(key: &str, items: Value) -> Map<String, Value> {
     let mut props = Map::new();
-    props.insert(
-        key.into(),
-        json!({"type": "array", "minItems": 1, "items": items}),
-    );
+    props.insert(key.into(), json!({"type": "array", "minItems": 1, "items": items}));
     obj(Value::Object(props), Some(json!([key])))
 }
 
@@ -171,9 +153,7 @@ pub(super) fn batch_out(extra: &[(&str, Value)]) -> Arc<Map<String, Value>> {
 }
 
 pub(super) fn ann(read_only: bool, destructive: bool, idempotent: Option<bool>) -> ToolAnnotations {
-    let base = ToolAnnotations::new()
-        .read_only(read_only)
-        .destructive(destructive);
+    let base = ToolAnnotations::new().read_only(read_only).destructive(destructive);
     idempotent.map_or(base.clone(), |value| base.idempotent(value))
 }
 

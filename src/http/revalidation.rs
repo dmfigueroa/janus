@@ -18,20 +18,13 @@ pub async fn revalidate_html(request: Request, next: Next) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("text/html"));
-    if !revalidating
-        || response.status() != StatusCode::OK
-        || !is_html
-        || response.headers().contains_key(header::ETAG)
+    if !revalidating || response.status() != StatusCode::OK || !is_html || response.headers().contains_key(header::ETAG)
     {
         return response;
     }
     let (mut parts, body) = response.into_parts();
     let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to read HTML response",
-        )
-            .into_response();
+        return (StatusCode::INTERNAL_SERVER_ERROR, "Unable to read HTML response").into_response();
     };
     let etag = format!("\"{:x}\"", Sha256::digest(&bytes));
     parts
@@ -63,10 +56,7 @@ pub(crate) fn cached_response(
     };
     let response_headers = response.headers_mut();
     response_headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    response_headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(cache_control),
-    );
+    response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache_control));
     response_headers.insert(header::ETAG, HeaderValue::from_static(etag));
     response
 }
@@ -130,10 +120,7 @@ struct Notice<'a> {
 }
 super::tpl!(NoticeFragment<'a>, "notification-oob.html", notice: &'a Notice<'a>);
 
-pub fn render_notification_oob(
-    message: &str,
-    undo: Option<UndoNotice<'_>>,
-) -> Result<String, askama::Error> {
+pub fn render_notification_oob(message: &str, undo: Option<UndoNotice<'_>>) -> Result<String, askama::Error> {
     use askama::Template;
     NoticeFragment {
         notice: &Notice { message, undo },
@@ -144,11 +131,7 @@ pub fn render_notification_oob(
 pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
     let Ok(html) = render_notification_oob(message, None) else {
         return super::with_api_vary(
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to render notification.",
-            )
-                .into_response(),
+            (StatusCode::INTERNAL_SERVER_ERROR, "Unable to render notification.").into_response(),
         );
     };
     let mut response = (StatusCode::OK, axum::response::Html(html)).into_response();

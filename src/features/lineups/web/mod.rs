@@ -4,20 +4,18 @@ mod manage;
 pub(crate) use editor::{
     create_lineup_submit, edit_lineup_form, edit_lineup_submit, editor_watchlists, new_lineup_form,
 };
-pub(crate) use manage::{
-    enable_lineup_submit, manage_lineups_page, move_lineup_submit, reorder_lineups_submit,
-};
+pub(crate) use manage::{enable_lineup_submit, manage_lineups_page, move_lineup_submit, reorder_lineups_submit};
 
 use super::manage_view::LineupDeleteView;
 use super::view::{CustomLineupView, WatchNowView};
 use super::{
-    CustomLineup, LineupError, LineupReference, LineupRejection, LineupRejectionCode, WatchNow,
-    delete_lineup, read_custom_lineup_eligible, read_custom_lineup_identity,
+    CustomLineup, LineupError, LineupReference, LineupRejection, LineupRejectionCode, WatchNow, delete_lineup,
+    read_custom_lineup_eligible, read_custom_lineup_identity,
 };
 use crate::features::{PrimaryNav, watchlists::Watchlists};
 use crate::http::{
-    ResponseFormat, WebClient, htmx_error_response, htmx_trigger_no_content, is_htmx_request,
-    json_response, parse_positive_id, see_other, tpl, with_api_vary,
+    ResponseFormat, WebClient, htmx_error_response, htmx_trigger_no_content, is_htmx_request, json_response,
+    parse_positive_id, see_other, tpl, with_api_vary,
 };
 use askama::Template;
 use axum::{
@@ -35,11 +33,7 @@ impl WebFailure {
     pub(super) const fn not_found() -> Self {
         Self(StatusCode::NOT_FOUND, "Lineup not found")
     }
-    pub(super) fn internal(
-        context: &str,
-        error: impl std::fmt::Display,
-        message: &'static str,
-    ) -> Self {
+    pub(super) fn internal(context: &str, error: impl std::fmt::Display, message: &'static str) -> Self {
         eprintln!("{context}: {error}");
         Self(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
@@ -61,11 +55,7 @@ pub(super) fn render_html<T: Template>(
         .map_err(|e| WebFailure::internal(context, e, msg))
 }
 
-pub(super) fn render_htmx_fragment<T: Template>(
-    template: &T,
-    status: StatusCode,
-    context: &str,
-) -> Response {
+pub(super) fn render_htmx_fragment<T: Template>(template: &T, status: StatusCode, context: &str) -> Response {
     match template.render() {
         Ok(html) => with_api_vary((status, Html(html)).into_response()),
         Err(error) => {
@@ -111,10 +101,7 @@ pub(super) fn failure_response(client: WebClient, status: StatusCode, message: &
         } else {
             "internal_error"
         };
-        json_response(
-            status,
-            json!({"success": false, "code": code, "message": message}),
-        )
+        json_response(status, json!({"success": false, "code": code, "message": message}))
     } else {
         with_api_vary((status, message.to_owned()).into_response())
     }
@@ -200,13 +187,7 @@ pub(crate) async fn delete_lineup_form(
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
     let identity = read_custom_lineup_identity(&lists, id)
         .await
-        .map_err(|e| {
-            WebFailure::internal(
-                "Delete lineup form read failed",
-                e,
-                "Unable to load lineup.",
-            )
-        })?
+        .map_err(|e| WebFailure::internal("Delete lineup form read failed", e, "Unable to load lineup."))?
         .ok_or_else(WebFailure::not_found)?;
     let form = LineupDeleteView {
         lineup_id: identity.id,
@@ -247,11 +228,7 @@ pub(crate) async fn delete_lineup_submit(
         Err(LineupError::Rejected(r)) if !client.htmx => rejection_response(client, r),
         Err(LineupError::Database(e)) if !client.htmx => {
             eprintln!("Delete lineup failed for {lineup_id}: {e}");
-            failure_response(
-                client,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                GENERIC_SAVE_ERROR,
-            )
+            failure_response(client, StatusCode::INTERNAL_SERVER_ERROR, GENERIC_SAVE_ERROR)
         }
         Err(error) => {
             let message = match error {
@@ -288,9 +265,7 @@ pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, 
     .render()
 }
 
-pub(crate) fn render_custom_lineup_fragment(
-    lineup: &CustomLineup,
-) -> Result<String, askama::Error> {
+pub(crate) fn render_custom_lineup_fragment(lineup: &CustomLineup) -> Result<String, askama::Error> {
     CustomLineupFragment {
         view: &CustomLineupView::from_lineup(lineup),
     }

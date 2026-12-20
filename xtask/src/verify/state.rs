@@ -25,13 +25,11 @@ pub struct RunState {
 
 pub fn sanitize_run_id(raw_run_id: &str) -> Result<String> {
     if raw_run_id.is_empty()
-        || !raw_run_id.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
-        })
+        || !raw_run_id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
     {
-        bail!(
-            "Invalid run ID \"{raw_run_id}\". Use letters, numbers, dots, underscores, or hyphens."
-        );
+        bail!("Invalid run ID \"{raw_run_id}\". Use letters, numbers, dots, underscores, or hyphens.");
     }
     Ok(raw_run_id.to_owned())
 }
@@ -68,15 +66,11 @@ pub fn evidence_directory_for(run_id: &str, override_directory: Option<&Path>) -
         return Ok(if directory.is_absolute() {
             directory.to_path_buf()
         } else {
-            env::current_dir()
-                .context("reading current directory")?
-                .join(directory)
+            env::current_dir().context("reading current directory")?.join(directory)
         });
     }
     let sanitized = sanitize_run_id(run_id)?;
-    Ok(env::temp_dir()
-        .join("janus-verify-evidence")
-        .join(sanitized))
+    Ok(env::temp_dir().join("janus-verify-evidence").join(sanitized))
 }
 
 pub fn state_path_for(run_id: &str) -> Result<PathBuf> {
@@ -96,8 +90,7 @@ pub fn read_state(run_id: &str) -> Result<RunState> {
 }
 
 pub fn write_state(state: &RunState) -> Result<()> {
-    fs::create_dir_all(&state.runtime_directory)
-        .with_context(|| format!("creating {}", state.runtime_directory))?;
+    fs::create_dir_all(&state.runtime_directory).with_context(|| format!("creating {}", state.runtime_directory))?;
     let path = state_path_for(&state.run_id)?;
     let mut json = serde_json::to_string_pretty(state)?;
     json.push('\n');

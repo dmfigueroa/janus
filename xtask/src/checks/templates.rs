@@ -5,11 +5,9 @@ use std::{
 };
 
 const VOID_TAGS: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
-    "wbr",
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
 ];
-const SYNC_REFERENCE: &str =
-    r##"templates/rotations-list.html (hx-sync="#lineup-reorder:queue all")"##;
+const SYNC_REFERENCE: &str = r##"templates/rotations-list.html (hx-sync="#lineup-reorder:queue all")"##;
 
 pub fn check_layout_htmx_config(layout_source: &str) -> Vec<String> {
     static META_REGEX: OnceLock<Regex> = OnceLock::new();
@@ -17,18 +15,14 @@ pub fn check_layout_htmx_config(layout_source: &str) -> Vec<String> {
     static IMPORT_MAP: OnceLock<Regex> = OnceLock::new();
     static MODULE_SCRIPT: OnceLock<Regex> = OnceLock::new();
 
-    let meta_regex = META_REGEX.get_or_init(|| {
-        Regex::new(r#"<meta\b[^>]*name=["']htmx-config["'][^>]*>"#).expect("valid meta regex")
-    });
-    let disable_regex = DISABLE_INHERITANCE.get_or_init(|| {
-        Regex::new(r#""disableInheritance"\s*:\s*true"#).expect("valid disableInheritance regex")
-    });
-    let import_map_regex = IMPORT_MAP.get_or_init(|| {
-        Regex::new(r#"<script\b[^>]*type=["']importmap["']"#).expect("valid importmap regex")
-    });
-    let module_script_regex = MODULE_SCRIPT.get_or_init(|| {
-        Regex::new(r#"<script\b[^>]*type=["']module["']"#).expect("valid module script regex")
-    });
+    let meta_regex = META_REGEX
+        .get_or_init(|| Regex::new(r#"<meta\b[^>]*name=["']htmx-config["'][^>]*>"#).expect("valid meta regex"));
+    let disable_regex = DISABLE_INHERITANCE
+        .get_or_init(|| Regex::new(r#""disableInheritance"\s*:\s*true"#).expect("valid disableInheritance regex"));
+    let import_map_regex = IMPORT_MAP
+        .get_or_init(|| Regex::new(r#"<script\b[^>]*type=["']importmap["']"#).expect("valid importmap regex"));
+    let module_script_regex = MODULE_SCRIPT
+        .get_or_init(|| Regex::new(r#"<script\b[^>]*type=["']module["']"#).expect("valid module script regex"));
 
     let mut violations = Vec::new();
     let disables_inheritance = meta_regex
@@ -53,10 +47,7 @@ pub fn check_layout_htmx_config(layout_source: &str) -> Vec<String> {
     violations
 }
 
-pub fn check_refresh_oob_coverage(
-    page_name: &str,
-    templates_by_name: &HashMap<String, String>,
-) -> Vec<String> {
+pub fn check_refresh_oob_coverage(page_name: &str, templates_by_name: &HashMap<String, String>) -> Vec<String> {
     let Some(page_source) = templates_by_name.get(page_name) else {
         return Vec::new();
     };
@@ -64,8 +55,7 @@ pub fn check_refresh_oob_coverage(
         return Vec::new();
     };
     static MAIN_REGEX: OnceLock<Regex> = OnceLock::new();
-    let main_regex =
-        MAIN_REGEX.get_or_init(|| Regex::new(r"(?s)<main\b.*?</main>").expect("valid main regex"));
+    let main_regex = MAIN_REGEX.get_or_init(|| Regex::new(r"(?s)<main\b.*?</main>").expect("valid main regex"));
     let stripped = main_regex.replace_all(page_source, "");
     let outside_main = expand_includes(&stripped, templates_by_name, 0);
     extract_pre_rendered_dialog_form_ids(&outside_main)
@@ -82,12 +72,10 @@ pub fn check_refresh_oob_coverage(
 pub fn check_disabled_elt(template_name: &str, source: &str) -> Vec<String> {
     static DOUBLE_QUOTE: OnceLock<Regex> = OnceLock::new();
     static SINGLE_QUOTE: OnceLock<Regex> = OnceLock::new();
-    let double_regex = DOUBLE_QUOTE.get_or_init(|| {
-        Regex::new(r#"\b(?:data-)?hx-disabled-elt\s*=\s*"([^"]*)""#).expect("valid regex")
-    });
-    let single_regex = SINGLE_QUOTE.get_or_init(|| {
-        Regex::new(r"\b(?:data-)?hx-disabled-elt\s*=\s*'([^']*)'").expect("valid regex")
-    });
+    let double_regex =
+        DOUBLE_QUOTE.get_or_init(|| Regex::new(r#"\b(?:data-)?hx-disabled-elt\s*=\s*"([^"]*)""#).expect("valid regex"));
+    let single_regex =
+        SINGLE_QUOTE.get_or_init(|| Regex::new(r"\b(?:data-)?hx-disabled-elt\s*=\s*'([^']*)'").expect("valid regex"));
 
     let mut matches: Vec<(usize, &str)> = double_regex
         .captures_iter(source)
@@ -119,12 +107,10 @@ pub fn check_lazy_trigger_once(template_name: &str, source: &str) -> Vec<String>
     static BRACKET_FILTER: OnceLock<Regex> = OnceLock::new();
     static ONCE_WORD: OnceLock<Regex> = OnceLock::new();
 
-    let open_tag = OPEN_TAG.get_or_init(|| {
-        Regex::new(r#"<[a-zA-Z][\w:-]*(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>"#).expect("valid regex")
-    });
+    let open_tag = OPEN_TAG
+        .get_or_init(|| Regex::new(r#"<[a-zA-Z][\w:-]*(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>"#).expect("valid regex"));
     let hx_get = HX_GET.get_or_init(|| Regex::new(r"\b(?:data-)?hx-get\s*=").expect("valid regex"));
-    let bracket_filter =
-        BRACKET_FILTER.get_or_init(|| Regex::new(r"\[[^\]]*\]").expect("valid regex"));
+    let bracket_filter = BRACKET_FILTER.get_or_init(|| Regex::new(r"\[[^\]]*\]").expect("valid regex"));
     let once_word = ONCE_WORD.get_or_init(|| Regex::new(r"\bonce\b").expect("valid regex"));
 
     let mut violations = Vec::new();
@@ -133,16 +119,11 @@ pub fn check_lazy_trigger_once(template_name: &str, source: &str) -> Vec<String>
         if !hx_get.is_match(tag) {
             continue;
         }
-        let Some(value) =
-            attribute_value(tag, "hx-trigger").or_else(|| attribute_value(tag, "data-hx-trigger"))
-        else {
+        let Some(value) = attribute_value(tag, "hx-trigger").or_else(|| attribute_value(tag, "data-hx-trigger")) else {
             continue;
         };
         let without_filters = bracket_filter.replace_all(&value, "");
-        if without_filters
-            .split(',')
-            .any(|part| once_word.is_match(part))
-        {
+        if without_filters.split(',').any(|part| once_word.is_match(part)) {
             violations.push(format!(
                 "templates/{template_name}: hx-trigger \"{value}\" on an hx-get element permanently disables retries after a transient failure. Replace the once modifier with a boolean DOM-state filter (for example toggle[this.open && !!this.querySelector('.section-loading')] or click[!document.getElementById('...').childElementCount])."
             ));
@@ -153,8 +134,7 @@ pub fn check_lazy_trigger_once(template_name: &str, source: &str) -> Vec<String>
 
 pub fn dynamic_swap_targets_from_source(source: &str) -> Vec<String> {
     static TARGET_REGEX: OnceLock<Regex> = OnceLock::new();
-    let regex = TARGET_REGEX
-        .get_or_init(|| Regex::new(r#""(#[A-Za-z][\w-]*)""#).expect("valid target regex"));
+    let regex = TARGET_REGEX.get_or_init(|| Regex::new(r#""(#[A-Za-z][\w-]*)""#).expect("valid target regex"));
     let mut targets = BTreeSet::new();
     for captures in regex.captures_iter(source) {
         if let Some(matched) = captures.get(1) {
@@ -177,10 +157,7 @@ pub fn check_contained_swap_sync(
             continue;
         }
         let expanded = expand_includes(
-            templates_by_name
-                .get(template_name)
-                .map(String::as_str)
-                .unwrap_or(""),
+            templates_by_name.get(template_name).map(String::as_str).unwrap_or(""),
             templates_by_name,
             0,
         );
@@ -189,27 +166,16 @@ pub fn check_contained_swap_sync(
     violations
 }
 
-fn expand_includes(
-    source: &str,
-    templates_by_name: &HashMap<String, String>,
-    depth: usize,
-) -> String {
+fn expand_includes(source: &str, templates_by_name: &HashMap<String, String>, depth: usize) -> String {
     if depth > 4 {
         return source.to_owned();
     }
     static INCLUDE_REGEX: OnceLock<Regex> = OnceLock::new();
-    let regex = INCLUDE_REGEX
-        .get_or_init(|| Regex::new(r#"\{%\s*include\s+"([^"]+)"\s*%\}"#).expect("valid regex"));
+    let regex = INCLUDE_REGEX.get_or_init(|| Regex::new(r#"\{%\s*include\s+"([^"]+)"\s*%\}"#).expect("valid regex"));
     regex
         .replace_all(source, |captures: &regex::Captures<'_>| {
-            let include_name = captures
-                .get(1)
-                .map(|matched| matched.as_str())
-                .unwrap_or("");
-            let target = templates_by_name
-                .get(include_name)
-                .map(String::as_str)
-                .unwrap_or("");
+            let include_name = captures.get(1).map(|matched| matched.as_str()).unwrap_or("");
+            let target = templates_by_name.get(include_name).map(String::as_str).unwrap_or("");
             expand_includes(target, templates_by_name, depth + 1)
         })
         .into_owned()
@@ -217,8 +183,7 @@ fn expand_includes(
 
 fn included_template_names(templates_by_name: &HashMap<String, String>) -> BTreeSet<String> {
     static INCLUDE_REGEX: OnceLock<Regex> = OnceLock::new();
-    let regex = INCLUDE_REGEX
-        .get_or_init(|| Regex::new(r#"\{%\s*include\s+"([^"]+)"\s*%\}"#).expect("valid regex"));
+    let regex = INCLUDE_REGEX.get_or_init(|| Regex::new(r#"\{%\s*include\s+"([^"]+)"\s*%\}"#).expect("valid regex"));
     let mut names = BTreeSet::new();
     for source in templates_by_name.values() {
         for captures in regex.captures_iter(source) {
@@ -232,9 +197,8 @@ fn included_template_names(templates_by_name: &HashMap<String, String>) -> BTree
 
 fn extract_refresh_oob_selectors(page_source: &str) -> Option<Vec<String>> {
     static REFRESH_REGEX: OnceLock<Regex> = OnceLock::new();
-    let regex = REFRESH_REGEX.get_or_init(|| {
-        Regex::new(r#"<[^>]*\bid=["']watchlist-refresh["'][^>]*>"#).expect("valid regex")
-    });
+    let regex =
+        REFRESH_REGEX.get_or_init(|| Regex::new(r#"<[^>]*\bid=["']watchlist-refresh["'][^>]*>"#).expect("valid regex"));
     let matched = regex.find(page_source)?.as_str();
     let selectors = attribute_value(matched, "hx-select-oob")
         .map(|value| {
@@ -251,10 +215,9 @@ fn extract_refresh_oob_selectors(page_source: &str) -> Option<Vec<String>> {
 fn extract_pre_rendered_dialog_form_ids(markup_outside_main: &str) -> Vec<String> {
     static DIALOG_REGEX: OnceLock<Regex> = OnceLock::new();
     static FORM_REGEX: OnceLock<Regex> = OnceLock::new();
-    let dialog_regex = DIALOG_REGEX
-        .get_or_init(|| Regex::new(r"(?s)<dialog\b[^>]*>(.*?)</dialog>").expect("valid regex"));
-    let form_regex = FORM_REGEX
-        .get_or_init(|| Regex::new(r"(?s)<form\b([^>]*)>(.*?)</form>").expect("valid regex"));
+    let dialog_regex =
+        DIALOG_REGEX.get_or_init(|| Regex::new(r"(?s)<dialog\b[^>]*>(.*?)</dialog>").expect("valid regex"));
+    let form_regex = FORM_REGEX.get_or_init(|| Regex::new(r"(?s)<form\b([^>]*)>(.*?)</form>").expect("valid regex"));
 
     let mut form_ids = Vec::new();
     for dialog in dialog_regex.captures_iter(markup_outside_main) {
@@ -299,10 +262,8 @@ fn attribute_value(attributes: &str, name: &str) -> Option<String> {
     while index + name_bytes.len() < bytes.len() {
         let offset = attributes[index..].find(name)?;
         let pos = index + offset;
-        let boundary_before = pos == 0
-            || !(bytes[pos - 1].is_ascii_alphanumeric()
-                || bytes[pos - 1] == b'-'
-                || bytes[pos - 1] == b'_');
+        let boundary_before =
+            pos == 0 || !(bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'-' || bytes[pos - 1] == b'_');
         let after_name = pos + name_bytes.len();
         if boundary_before {
             let mut cursor = after_name;
@@ -317,9 +278,7 @@ fn attribute_value(attributes: &str, name: &str) -> Option<String> {
                 if cursor < bytes.len() && (bytes[cursor] == b'"' || bytes[cursor] == b'\'') {
                     let quote = bytes[cursor];
                     let value_start = cursor + 1;
-                    if let Some(rel_end) =
-                        bytes[value_start..].iter().position(|byte| *byte == quote)
-                    {
+                    if let Some(rel_end) = bytes[value_start..].iter().position(|byte| *byte == quote) {
                         return Some(attributes[value_start..value_start + rel_end].to_owned());
                     }
                 }
@@ -408,8 +367,7 @@ fn visit_tag(
     seen: &mut BTreeSet<String>,
 ) {
     static TAG_HEAD: OnceLock<Regex> = OnceLock::new();
-    let tag_head =
-        TAG_HEAD.get_or_init(|| Regex::new(r"^<(/?)([a-zA-Z][\w:-]*)").expect("valid tag regex"));
+    let tag_head = TAG_HEAD.get_or_init(|| Regex::new(r"^<(/?)([a-zA-Z][\w:-]*)").expect("valid tag regex"));
     let Some(captures) = tag_head.captures(raw) else {
         return;
     };
@@ -440,14 +398,7 @@ fn visit_tag(
         return;
     }
 
-    note_request(
-        template_name,
-        attributes,
-        ancestors,
-        dynamic_targets,
-        violations,
-        seen,
-    );
+    note_request(template_name, attributes, ancestors, dynamic_targets, violations, seen);
     if name == "script" || name == "style" {
         *skipping = name;
         return;
@@ -476,8 +427,8 @@ fn note_request(
 ) {
     static REQUEST_ATTR: OnceLock<Regex> = OnceLock::new();
     static SYNC_ATTR: OnceLock<Regex> = OnceLock::new();
-    let request_attr = REQUEST_ATTR
-        .get_or_init(|| Regex::new(r"\bhx-(?:get|post|put|patch|delete)\s*=").expect("regex"));
+    let request_attr =
+        REQUEST_ATTR.get_or_init(|| Regex::new(r"\bhx-(?:get|post|put|patch|delete)\s*=").expect("regex"));
     let sync_attr = SYNC_ATTR.get_or_init(|| Regex::new(r"\bhx-sync\s*=").expect("regex"));
 
     if !request_attr.is_match(attributes) || sync_attr.is_match(attributes) {
@@ -501,11 +452,7 @@ fn note_request(
     }
 }
 
-fn target_contains_request(
-    target: &str,
-    ancestors: &[Ancestor],
-    dynamic_targets: &[String],
-) -> bool {
+fn target_contains_request(target: &str, ancestors: &[Ancestor], dynamic_targets: &[String]) -> bool {
     let selectors: Vec<String> = if !target.contains("{{") {
         target
             .split(',')
@@ -530,9 +477,7 @@ fn target_contains_request(
             .strip_prefix("closest ")
             .map(str::trim)
             .unwrap_or(selector.as_str());
-        ancestors
-            .iter()
-            .any(|ancestor| matches_selector(simple, ancestor))
+        ancestors.iter().any(|ancestor| matches_selector(simple, ancestor))
     })
 }
 
@@ -544,9 +489,9 @@ fn matches_selector(selector: &str, ancestor: &Ancestor) -> bool {
         return ancestor.classes.iter().any(|class| class == class_name);
     }
     let is_tag_name = selector.starts_with(|character: char| character.is_ascii_alphabetic())
-        && selector.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '_' | ':' | '-')
-        });
+        && selector
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | ':' | '-'));
     is_tag_name && ancestor.tag == selector.to_ascii_lowercase()
 }
 
@@ -619,14 +564,11 @@ mod tests {
 
     #[test]
     fn rejects_hx_disabled_elt_find_selectors() {
-        let past_mistake =
-            r#"<form id="watchlist-delete-form" hx-disabled-elt="find input, find button"></form>"#;
+        let past_mistake = r#"<form id="watchlist-delete-form" hx-disabled-elt="find input, find button"></form>"#;
         let violations = check_disabled_elt("watchlist-delete-form.html", past_mistake);
         assert_eq!(violations.len(), 1);
         assert!(violations[0].contains("querySelector"));
-        assert!(
-            violations[0].contains("#watchlist-delete-form input, #watchlist-delete-form button")
-        );
+        assert!(violations[0].contains("#watchlist-delete-form input, #watchlist-delete-form button"));
         assert!(violations[0].contains("<fieldset>"));
 
         let fixed = r##"<form id="watchlist-delete-form" hx-disabled-elt="#watchlist-delete-form input, #watchlist-delete-form button"></form>"##;
@@ -659,10 +601,7 @@ mod tests {
         assert!(card_violations[0].contains("transient failure"));
         assert!(card_violations[0].contains("DOM-state filter"));
         assert_eq!(section_violations.len(), 1);
-        assert!(
-            section_violations[0]
-                .contains("toggle[this.open && !!this.querySelector('.section-loading')]")
-        );
+        assert!(section_violations[0].contains("toggle[this.open && !!this.querySelector('.section-loading')]"));
 
         let valid = r##"
           <button
@@ -737,10 +676,8 @@ mod tests {
                     .to_owned(),
             ),
         ]);
-        let violations = check_contained_swap_sync(
-            &templates,
-            &["#watchlist-browse".to_owned(), "#watch-now".to_owned()],
-        );
+        let violations =
+            check_contained_swap_sync(&templates, &["#watchlist-browse".to_owned(), "#watch-now".to_owned()]);
         assert_eq!(violations.len(), 1);
         assert!(violations[0].contains("{{card.target}}"));
         assert!(violations[0].contains("rotations-list.html"));
@@ -765,8 +702,6 @@ mod tests {
                     .to_owned(),
             ),
         ]);
-        assert!(
-            check_contained_swap_sync(&templates, &["#watchlist-browse".to_owned()]).is_empty()
-        );
+        assert!(check_contained_swap_sync(&templates, &["#watchlist-browse".to_owned()]).is_empty());
     }
 }

@@ -25,9 +25,7 @@ pub fn spawn_detached(
         .append(true)
         .open(log_path)
         .with_context(|| format!("opening log file {}", log_path.display()))?;
-    let stderr_file = log_file
-        .try_clone()
-        .context("cloning log descriptor for stderr")?;
+    let stderr_file = log_file.try_clone().context("cloning log descriptor for stderr")?;
 
     let mut command = Command::new(binary);
     command
@@ -62,12 +60,7 @@ pub fn is_process_alive(pid: u32) -> bool {
 pub fn read_command_line(pid: u32) -> String {
     let proc_path = format!("/proc/{pid}/cmdline");
     fs::read(&proc_path)
-        .map(|bytes| {
-            String::from_utf8_lossy(&bytes)
-                .replace('\0', " ")
-                .trim()
-                .to_owned()
-        })
+        .map(|bytes| String::from_utf8_lossy(&bytes).replace('\0', " ").trim().to_owned())
         .unwrap_or_default()
 }
 

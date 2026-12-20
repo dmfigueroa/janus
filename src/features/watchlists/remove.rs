@@ -48,15 +48,12 @@ impl ItemRemoveForm {
                 "This will remove {} items from {parent_title}, including {} watched.",
                 preview.count, preview.watched_count
             ),
-            None => format!(
-                "This will remove {parent_title} from this watchlist. The affected item count is unavailable."
-            ),
+            None => {
+                format!("This will remove {parent_title} from this watchlist. The affected item count is unavailable.")
+            }
         };
         Self {
-            action: format!(
-                "/watchlists/{}/items/{}/remove-parent",
-                item.watchlist_id, item.id
-            ),
+            action: format!("/watchlists/{}/items/{}/remove-parent", item.watchlist_id, item.id),
             title: format!("{}?", labels.parent),
             confirm_label: labels.parent,
             item_title: None,
@@ -117,25 +114,14 @@ impl RemovalResult {
 
 impl Watchlists {
     /// Leaves watchlist timestamps and `custom_rank` gaps untouched to match v1's SQLite state.
-    pub async fn remove_item(
-        &self,
-        watchlist_id: i64,
-        item_id: i64,
-    ) -> Result<RemovalResult, DbErr> {
+    pub async fn remove_item(&self, watchlist_id: i64, item_id: i64) -> Result<RemovalResult, DbErr> {
         self.delete_and_bump(watchlist_id, watchlist_items::Column::Id.eq(item_id))
             .await
     }
 
-    pub async fn remove_parent(
-        &self,
-        watchlist_id: i64,
-        parent_id: &str,
-    ) -> Result<RemovalResult, DbErr> {
-        self.delete_and_bump(
-            watchlist_id,
-            watchlist_items::Column::ParentId.eq(parent_id),
-        )
-        .await
+    pub async fn remove_parent(&self, watchlist_id: i64, parent_id: &str) -> Result<RemovalResult, DbErr> {
+        self.delete_and_bump(watchlist_id, watchlist_items::Column::ParentId.eq(parent_id))
+            .await
     }
 
     async fn delete_and_bump(
@@ -157,8 +143,7 @@ impl Watchlists {
         watchlist_id: i64,
         parent_id: &str,
     ) -> Result<Option<ParentRemovalPreview>, DbErr> {
-        let watched_case =
-            Expr::case(Expr::col(watchlist_items::Column::IsWatched).eq(true), 1).finally(0);
+        let watched_case = Expr::case(Expr::col(watchlist_items::Column::IsWatched).eq(true), 1).finally(0);
         let watched_count = Func::coalesce([Expr::from(Func::sum(watched_case)), Expr::val(0)]);
         watchlist_items::Entity::find()
             .select_only()
@@ -192,12 +177,7 @@ pub(crate) async fn remove_item_in<C: sea_orm::ConnectionTrait>(
     watchlist_id: i64,
     item_id: i64,
 ) -> Result<RemovalResult, DbErr> {
-    delete_matching(
-        transaction,
-        watchlist_id,
-        watchlist_items::Column::Id.eq(item_id),
-    )
-    .await
+    delete_matching(transaction, watchlist_id, watchlist_items::Column::Id.eq(item_id)).await
 }
 
 pub(crate) async fn remove_parent_in<C: sea_orm::ConnectionTrait>(
@@ -248,22 +228,13 @@ mod tests {
                 }
             );
         }
-        assert_eq!(
-            RemovalResult::item_message(),
-            "Removed item from watchlist."
-        );
+        assert_eq!(RemovalResult::item_message(), "Removed item from watchlist.");
         for (count, expected) in [
             (0, "Removed 0 items from watchlist."),
             (1, "Removed 1 items from watchlist."),
             (3, "Removed 3 items from watchlist."),
         ] {
-            assert_eq!(
-                RemovalResult {
-                    removed_count: count
-                }
-                .parent_message(),
-                expected
-            );
+            assert_eq!(RemovalResult { removed_count: count }.parent_message(), expected);
         }
     }
 }

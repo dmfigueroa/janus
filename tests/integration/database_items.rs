@@ -5,8 +5,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{
-    body, install_reject_item_title_trigger, mcp_session, result, rpc, schema_snapshot,
-    seeded_memory_db, set_release_mode,
+    body, install_reject_item_title_trigger, mcp_session, result, rpc, schema_snapshot, seeded_memory_db,
+    set_release_mode,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -37,10 +37,7 @@ async fn web_edit_item_htmx_form() {
         form_html.contains("src=\"https://image.tmdb.org/t/p/w500/poster.jpg\""),
         "{form_html}"
     );
-    assert!(
-        form_html.contains("referrerpolicy=\"no-referrer\""),
-        "{form_html}"
-    );
+    assert!(form_html.contains("referrerpolicy=\"no-referrer\""), "{form_html}");
 }
 
 #[tokio::test]
@@ -127,14 +124,8 @@ async fn web_edit_item_invalid_htmx_keeps_draft() {
         invalid_html.contains("Release date must be a valid calendar date."),
         "{invalid_html}"
     );
-    assert!(
-        invalid_html.contains("value=\"Draft Title\""),
-        "{invalid_html}"
-    );
-    assert!(
-        invalid_html.contains("value=\"2025-02-29\""),
-        "{invalid_html}"
-    );
+    assert!(invalid_html.contains("value=\"Draft Title\""), "{invalid_html}");
+    assert!(invalid_html.contains("value=\"2025-02-29\""), "{invalid_html}");
     assert!(
         invalid_html.contains("value=\"http://invalid.example/p.jpg\""),
         "{invalid_html}"
@@ -162,10 +153,7 @@ async fn web_edit_item_json_empty_string_is_validation_error() {
         .await
         .unwrap();
     assert_eq!(invalid_json_empty_string.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(
-        invalid_json_empty_string.headers()["vary"],
-        "HX-Request, Accept"
-    );
+    assert_eq!(invalid_json_empty_string.headers()["vary"], "HX-Request, Accept");
     assert_eq!(
         serde_json::from_str::<Value>(&body(invalid_json_empty_string).await).unwrap()["code"],
         "validation_error"
@@ -180,12 +168,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
     let app = janus_v2::database_router(database.clone());
 
     let before_detail = lists.detail(41).await.unwrap().unwrap();
-    let before_item_101 = before_detail
-        .items
-        .iter()
-        .find(|item| item.id == 101)
-        .unwrap()
-        .clone();
+    let before_item_101 = before_detail.items.iter().find(|item| item.id == 101).unwrap().clone();
 
     let htmx_saved = app
         .oneshot(
@@ -204,13 +187,8 @@ async fn web_edit_item_htmx_save_triggers_saved() {
     assert_eq!(htmx_saved.status(), StatusCode::OK);
     assert_eq!(htmx_saved.headers()["hx-reswap"], "none");
     assert_eq!(htmx_saved.headers()["vary"], "HX-Request, Accept");
-    let trigger: Value =
-        serde_json::from_str(htmx_saved.headers()["hx-trigger"].to_str().unwrap()).unwrap();
-    assert!(
-        body(htmx_saved)
-            .await
-            .contains("Changes saved successfully")
-    );
+    let trigger: Value = serde_json::from_str(htmx_saved.headers()["hx-trigger"].to_str().unwrap()).unwrap();
+    assert!(body(htmx_saved).await.contains("Changes saved successfully"));
     assert_eq!(trigger["watchlist-item-saved"]["watchlistId"], 41);
     assert_eq!(trigger["watchlist-item-saved"]["watchlistItemId"], 101);
 
@@ -223,11 +201,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
         after_detail.watchlist.watchlist.last_watched_at,
         before_detail.watchlist.watchlist.last_watched_at
     );
-    let after_item_101 = after_detail
-        .items
-        .iter()
-        .find(|item| item.id == 101)
-        .unwrap();
+    let after_item_101 = after_detail.items.iter().find(|item| item.id == 101).unwrap();
     assert_eq!(after_item_101.title, "Trimmed From V2");
     assert_eq!(after_item_101.release_date.as_deref(), Some("2025"));
     assert_eq!(
@@ -241,13 +215,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
     assert_eq!(after_item_101.is_watched, before_item_101.is_watched);
     assert_eq!(after_item_101.added_at, before_item_101.added_at);
     assert_eq!(
-        after_detail
-            .watchlist
-            .stats
-            .next_unwatched
-            .as_ref()
-            .unwrap()
-            .title,
+        after_detail.watchlist.stats.next_unwatched.as_ref().unwrap().title,
         "Trimmed From V2"
     );
     assert_eq!(
@@ -256,10 +224,7 @@ async fn web_edit_item_htmx_save_triggers_saved() {
     );
 
     let summaries = lists.all_summaries().await.unwrap();
-    let summary_41 = summaries
-        .iter()
-        .find(|summary| summary.watchlist.id == 41)
-        .unwrap();
+    let summary_41 = summaries.iter().find(|summary| summary.watchlist.id == 41).unwrap();
     assert_eq!(
         summary_41.stats.next_unwatched.as_ref().unwrap().title,
         "Trimmed From V2"
@@ -366,10 +331,7 @@ async fn web_edit_item_database_failure_rerenders_draft() {
         db_error_html.contains("Failed to save changes. Please try again."),
         "{db_error_html}"
     );
-    assert!(
-        db_error_html.contains("value=\"Will Abort\""),
-        "{db_error_html}"
-    );
+    assert!(db_error_html.contains("value=\"Will Abort\""), "{db_error_html}");
     assert!(db_error_html.contains("value=\"2026\""), "{db_error_html}");
 }
 
@@ -385,10 +347,7 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover() {
         before.items.iter().map(|item| item.id).collect::<Vec<_>>(),
         vec![101, 102, 103]
     );
-    assert_eq!(
-        before.watchlist.stats.next_unwatched.as_ref().unwrap().id,
-        101
-    );
+    assert_eq!(before.watchlist.stats.next_unwatched.as_ref().unwrap().id, 101);
     let token_before = before.order_token.clone();
 
     let response = app
@@ -416,10 +375,7 @@ async fn release_order_edit_updates_order_token_next_unwatched_cover() {
         vec![103, 101, 102]
     );
     assert_ne!(after.order_token, token_before);
-    assert_eq!(
-        after.watchlist.stats.next_unwatched.as_ref().unwrap().id,
-        103
-    );
+    assert_eq!(after.watchlist.stats.next_unwatched.as_ref().unwrap().id, 103);
     assert_eq!(
         after.watchlist.stats.cover_image.as_deref(),
         Some("/earliest-cover.jpg")
@@ -588,10 +544,7 @@ async fn mcp_edit_watchlist_items_ordered_batch_outcomes() {
         "Poster image must be an HTTPS URL or a provider path beginning with /."
     );
     assert_eq!(results[4]["code"], "validation_error");
-    assert_eq!(
-        results[4]["message"],
-        "Release date must be YYYY or YYYY-MM-DD."
-    );
+    assert_eq!(results[4]["message"], "Release date must be YYYY or YYYY-MM-DD.");
     assert_eq!(results[5]["code"], "validation_error");
     assert_eq!(
         results[5]["message"],
@@ -636,15 +589,10 @@ async fn mcp_edit_watchlist_items_batch_isolates_internal_error() {
         .await,
     )
     .await;
-    let isolated_results = isolated_error["structuredContent"]["results"]
-        .as_array()
-        .unwrap();
+    let isolated_results = isolated_error["structuredContent"]["results"].as_array().unwrap();
     assert_eq!(isolated_results[0]["code"], "internal_error");
     assert_eq!(isolated_results[1]["code"], "edited");
-    assert_eq!(
-        lists.item(41, 103).await.unwrap().unwrap().title,
-        "Survives"
-    );
+    assert_eq!(lists.item(41, 103).await.unwrap().unwrap().title, "Survives");
 }
 
 async fn insert_test_item(
@@ -695,19 +643,13 @@ async fn web_edit_item_form_renders_media_specific_fields() {
 
     let episode_html = fetch_form(102).await;
     assert!(episode_html.contains(">Episode</p>"), "{episode_html}");
-    assert!(
-        episode_html.contains("name=\"parentTitle\""),
-        "{episode_html}"
-    );
+    assert!(episode_html.contains("name=\"parentTitle\""), "{episode_html}");
     assert!(episode_html.contains(">Show</label>"), "{episode_html}");
     assert!(episode_html.contains("name=\"season\""), "{episode_html}");
     assert!(episode_html.contains("name=\"episode\""), "{episode_html}");
     assert!(episode_html.contains(">Air date</label>"), "{episode_html}");
     assert!(episode_html.contains("name=\"runtime\""), "{episode_html}");
-    assert!(
-        episode_html.contains("name=\"voteAverage\""),
-        "{episode_html}"
-    );
+    assert!(episode_html.contains("name=\"voteAverage\""), "{episode_html}");
     assert!(!episode_html.contains("name=\"authors\""), "{episode_html}");
 
     let book_html = fetch_form(103).await;
@@ -751,10 +693,7 @@ async fn web_edit_item_form_renders_media_specific_fields() {
     let manga_html = fetch_form(205).await;
     assert!(manga_html.contains(">Manga</p>"), "{manga_html}");
     assert!(manga_html.contains("name=\"authors\""), "{manga_html}");
-    assert!(
-        manga_html.contains(">Chapter / volume</label>"),
-        "{manga_html}"
-    );
+    assert!(manga_html.contains(">Chapter / volume</label>"), "{manga_html}");
     assert!(!manga_html.contains("name=\"season\""), "{manga_html}");
     assert!(!manga_html.contains("name=\"runtime\""), "{manga_html}");
 }
@@ -789,11 +728,7 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
         }
     };
 
-    post_form(
-        103,
-        "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2",
-    )
-    .await;
+    post_form(103, "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2").await;
     let book = lists.item(41, 103).await.unwrap().unwrap();
     assert_eq!(
         book.authors.as_deref(),
@@ -826,11 +761,7 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
         Some(&["Asimov, Isaac".to_owned()][..])
     );
 
-    post_form(
-        103,
-        "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2",
-    )
-    .await;
+    post_form(103, "title=Dune&authors=Frank+Herbert%0ABrian+Herbert&voteAverage=9.2").await;
 
     post_form(
         102,
@@ -864,16 +795,12 @@ async fn web_edit_item_htmx_saves_and_clears_media_metadata() {
     )
     .await;
     let manga = lists.item(41, 205).await.unwrap().unwrap();
-    assert_eq!(
-        manga.authors.as_deref(),
-        Some(&["Kentaro Miura".to_owned()][..])
-    );
+    assert_eq!(manga.authors.as_deref(), Some(&["Kentaro Miura".to_owned()][..]));
 
     let detail = lists.detail(41).await.unwrap().unwrap();
-    let timeline_html =
-        janus_v2::TimelineView::new(&detail, &janus_v2::TimelineFilters::new("", false))
-            .render_fragment("")
-            .unwrap();
+    let timeline_html = janus_v2::TimelineView::new(&detail, &janus_v2::TimelineFilters::new("", false))
+        .render_fragment("")
+        .unwrap();
     assert!(
         timeline_html.contains("Frank Herbert, Brian Herbert"),
         "{timeline_html}"
@@ -932,10 +859,7 @@ async fn web_edit_item_json_edits_and_clears_media_metadata() {
     assert_eq!(saved.status(), StatusCode::OK);
     let item = lists.item(41, 102).await.unwrap().unwrap();
     assert_eq!(item.parent_title.as_deref(), Some("Severance"));
-    assert_eq!(
-        item.authors.as_deref(),
-        Some(&["Dan Erickson".to_owned()][..])
-    );
+    assert_eq!(item.authors.as_deref(), Some(&["Dan Erickson".to_owned()][..]));
     assert_eq!(item.season, Some(2));
     assert_eq!(item.episode.as_deref(), Some("3"));
     assert_eq!(item.runtime, Some(54));
@@ -961,11 +885,7 @@ async fn web_edit_item_json_edits_and_clears_media_metadata() {
             )
             .await
             .unwrap();
-        assert_eq!(
-            rejected.status(),
-            StatusCode::BAD_REQUEST,
-            "{invalid_payload}"
-        );
+        assert_eq!(rejected.status(), StatusCode::BAD_REQUEST, "{invalid_payload}");
     }
 
     let cleared = app

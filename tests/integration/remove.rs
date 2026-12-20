@@ -2,8 +2,8 @@ use crate::common::seeded_memory_db;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use janus_v2::{
-    Lineup, LineupReference, ParentRemovalPreview, RemovalResult, WatchlistLifecycle, Watchlists,
-    create_custom_lineup, read_lineup, set_lineup_watchlists,
+    Lineup, LineupReference, ParentRemovalPreview, RemovalResult, WatchlistLifecycle, Watchlists, create_custom_lineup,
+    read_lineup, set_lineup_watchlists,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::{Value as Json, json};
@@ -16,11 +16,7 @@ async fn lists() -> Watchlists {
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
     lists
         .0
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .unwrap();
 }
@@ -163,10 +159,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     assert_eq!(completed.watchlist.stats.total_items, 1);
     assert_eq!(completed.watchlist.stats.watched_items, 1);
     assert_eq!(completed.watchlist.stats.progress, 100);
-    assert_eq!(
-        completed.watchlist.lifecycle(),
-        WatchlistLifecycle::Completed
-    );
+    assert_eq!(completed.watchlist.lifecycle(), WatchlistLifecycle::Completed);
 
     // Removing the final item makes the list Empty; custom lineup keeps it configured.
     assert_eq!(
@@ -177,10 +170,7 @@ async fn remove_item_preserves_custom_order_rotation_pause_lineup_and_derived_li
     assert_eq!(empty.watchlist.stats.total_items, 0);
     assert_eq!(empty.watchlist.lifecycle(), WatchlistLifecycle::Empty);
 
-    let Some(Lineup::Custom(lineup)) = read_lineup(&lists, LineupReference::Custom(lineup_id))
-        .await
-        .unwrap()
-    else {
+    let Some(Lineup::Custom(lineup)) = read_lineup(&lists, LineupReference::Custom(lineup_id)).await.unwrap() else {
         panic!("expected custom lineup");
     };
     assert_eq!(
@@ -228,10 +218,7 @@ async fn remove_parent_and_preview_scope_to_watchlist_across_media_types_and_cus
         })
     );
     assert_eq!(
-        lists
-            .parent_removal_preview(42, custom_parent)
-            .await
-            .unwrap(),
+        lists.parent_removal_preview(42, custom_parent).await.unwrap(),
         Some(ParentRemovalPreview {
             count: 2,
             watched_count: 1,
@@ -392,12 +379,6 @@ async fn mcp_remove_tools_preserve_batch_order_and_isolate_malformed_entries() {
         })
     );
 
-    let empty_items = call_mcp(
-        &app,
-        &session,
-        "remove_watchlist_items",
-        json!({ "removals": [] }),
-    )
-    .await;
+    let empty_items = call_mcp(&app, &session, "remove_watchlist_items", json!({ "removals": [] })).await;
     assert_eq!(empty_items["result"]["isError"], json!(true));
 }

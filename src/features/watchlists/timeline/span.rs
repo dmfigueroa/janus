@@ -18,19 +18,13 @@ impl GroupingMode {
             (false, true) => Self::ReleaseFoldWatched,
         }
     }
-    pub(super) fn joins(
-        self,
-        first: &WatchlistItem,
-        first_year: &str,
-        next: &WatchlistItem,
-    ) -> bool {
+    pub(super) fn joins(self, first: &WatchlistItem, first_year: &str, next: &WatchlistItem) -> bool {
         match self {
             Self::CustomAll => true,
             Self::CustomFoldWatched => next.is_watched == first.is_watched,
             Self::ReleaseAll => item_year_str(next) == first_year,
             Self::ReleaseFoldWatched => {
-                next.is_watched == first.is_watched
-                    && (first.is_watched || item_year_str(next) == first_year)
+                next.is_watched == first.is_watched && (first.is_watched || item_year_str(next) == first_year)
             }
         }
     }
@@ -53,9 +47,7 @@ impl WatchedSpan {
     ) -> Option<Self> {
         let first_year = items.first().map_or("", |i| item_year_str(i));
         let last_year = items.last().map_or("", |i| item_year_str(i));
-        if first_year == last_year
-            && (prev_year == Some(first_year) || next_year == Some(last_year))
-        {
+        if first_year == last_year && (prev_year == Some(first_year) || next_year == Some(last_year)) {
             return None;
         }
         let range_label = if first_year == last_year {

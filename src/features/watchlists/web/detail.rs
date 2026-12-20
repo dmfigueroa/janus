@@ -33,11 +33,7 @@ pub(super) fn resolve_mode(explicit: Option<TimelineMode>, headers: &HeaderMap) 
 }
 
 pub(super) fn cookie_vary_html(html: String) -> Response {
-    (
-        [(header::VARY, HeaderValue::from_static("Cookie"))],
-        Html(html),
-    )
-        .into_response()
+    ([(header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response()
 }
 
 pub async fn detail(
@@ -56,10 +52,7 @@ pub async fn detail(
             .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
         let html = TimelineView::render_chunk_slice(&slice, &timeline_filters)
             .map_err(failure)?
-            .ok_or((
-                StatusCode::CONFLICT,
-                "The timeline changed. Refresh the watchlist.",
-            ))?;
+            .ok_or((StatusCode::CONFLICT, "The timeline changed. Refresh the watchlist."))?;
         return Ok(cookie_vary_html(html));
     }
     let initial_rows = (!timeline_filters.mode.is_reel()
@@ -72,16 +65,7 @@ pub async fn detail(
             id,
             headers.get(header::IF_NONE_MATCH),
             initial_rows,
-            |w, counts, rev| {
-                detail_etag(
-                    crate::RENDER_VERSION,
-                    w,
-                    counts,
-                    rev,
-                    &timeline_filters,
-                    expand,
-                )
-            },
+            |w, counts, rev| detail_etag(crate::RENDER_VERSION, w, counts, rev, &timeline_filters, expand),
         )
         .await
         .map_err(failure)?

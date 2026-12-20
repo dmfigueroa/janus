@@ -5,9 +5,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{body, mcp_session, result, rpc, schema_snapshot, seeded_memory_db};
-use janus_v2::{
-    DeleteOutcome, LineupReference, Watchlists, create_custom_lineup, set_lineup_watchlists,
-};
+use janus_v2::{DeleteOutcome, LineupReference, Watchlists, create_custom_lineup, set_lineup_watchlists};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::json;
 use tower::ServiceExt;
@@ -34,19 +32,10 @@ async fn count(lists: &Watchlists, sql: &str, id: i64) -> i64 {
 #[tokio::test]
 async fn delete_watchlist_removes_the_row_and_reports_a_second_delete_as_missing() {
     let lists = open().await;
-    assert_eq!(
-        lists.delete_watchlist(41).await.unwrap(),
-        DeleteOutcome::Deleted
-    );
+    assert_eq!(lists.delete_watchlist(41).await.unwrap(), DeleteOutcome::Deleted);
     assert!(lists.record(41).await.unwrap().is_none());
-    assert_eq!(
-        lists.delete_watchlist(41).await.unwrap(),
-        DeleteOutcome::NotFound
-    );
-    assert_eq!(
-        lists.delete_watchlist(999_999).await.unwrap(),
-        DeleteOutcome::NotFound
-    );
+    assert_eq!(lists.delete_watchlist(41).await.unwrap(), DeleteOutcome::NotFound);
+    assert_eq!(lists.delete_watchlist(999_999).await.unwrap(), DeleteOutcome::NotFound);
 }
 
 #[tokio::test]
@@ -61,23 +50,11 @@ async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other
         ))
         .await
         .unwrap();
-    let kept_items = count(
-        &lists,
-        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-        42,
-    )
-    .await;
+    let kept_items = count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 42).await;
     assert_eq!(kept_items, 1);
-    let doomed_items = count(
-        &lists,
-        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-        41,
-    )
-    .await;
+    let doomed_items = count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41).await;
     assert!(doomed_items > 0);
-    let lineup_id = create_custom_lineup(&lists, "Delete cascade")
-        .await
-        .unwrap();
+    let lineup_id = create_custom_lineup(&lists, "Delete cascade").await.unwrap();
     set_lineup_watchlists(&lists, LineupReference::Custom(lineup_id), &[41, 42])
         .await
         .unwrap();
@@ -91,22 +68,11 @@ async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other
         1
     );
 
-    assert_eq!(
-        lists.delete_watchlist(41).await.unwrap(),
-        DeleteOutcome::Deleted
-    );
+    assert_eq!(lists.delete_watchlist(41).await.unwrap(), DeleteOutcome::Deleted);
 
+    assert_eq!(count(&lists, "SELECT COUNT(*) FROM watchlists WHERE id=?", 41).await, 0);
     assert_eq!(
-        count(&lists, "SELECT COUNT(*) FROM watchlists WHERE id=?", 41).await,
-        0
-    );
-    assert_eq!(
-        count(
-            &lists,
-            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-            41,
-        )
-        .await,
+        count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41,).await,
         0
     );
     assert_eq!(
@@ -118,17 +84,9 @@ async fn delete_watchlist_cascades_items_and_lineup_memberships_and_leaves_other
         .await,
         0
     );
+    assert_eq!(count(&lists, "SELECT COUNT(*) FROM watchlists WHERE id=?", 42).await, 1);
     assert_eq!(
-        count(&lists, "SELECT COUNT(*) FROM watchlists WHERE id=?", 42).await,
-        1
-    );
-    assert_eq!(
-        count(
-            &lists,
-            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-            42,
-        )
-        .await,
+        count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 42,).await,
         kept_items
     );
     assert_eq!(
@@ -194,37 +152,13 @@ async fn send(
 #[tokio::test]
 async fn detail_and_home_pages_include_the_delete_dialog() {
     let app = router().await;
-    let detail = body(
-        send(
-            &app,
-            "GET",
-            "/watchlists/41",
-            "text/html",
-            "text/html",
-            false,
-            "",
-        )
-        .await,
-    )
-    .await;
+    let detail = body(send(&app, "GET", "/watchlists/41", "text/html", "text/html", false, "").await).await;
     assert!(detail.contains("data-watchlist-delete-open"));
     assert!(detail.contains("Delete watchlist"));
     assert!(detail.contains("id=\"watchlist-delete-dialog\""));
     assert!(detail.contains("commandfor=\"watchlist-delete-dialog\""));
     assert!(detail.contains("/watchlists/41/delete?surface=detail"));
-    let home = body(
-        send(
-            &app,
-            "GET",
-            "/watchlists",
-            "text/html",
-            "text/html",
-            false,
-            "",
-        )
-        .await,
-    )
-    .await;
+    let home = body(send(&app, "GET", "/watchlists", "text/html", "text/html", false, "").await).await;
     assert!(home.contains("/watchlists/41/menu?surface=browse"));
     assert!(home.contains("id=\"watchlist-delete-dialog\""));
     let menu = body(
@@ -261,9 +195,7 @@ async fn delete_form_describes_the_watchlist_for_html_and_json() {
     )
     .await;
     assert!(html.contains("Delete watchlist?"));
-    assert!(html.contains(
-        "This permanently deletes this watchlist and all its items. This cannot be undone."
-    ));
+    assert!(html.contains("This permanently deletes this watchlist and all its items. This cannot be undone."));
     assert!(html.contains("Type the watchlist name to confirm"));
     assert!(html.contains("Copy watchlist name"));
     assert!(html.contains("name=\"surface\" value=\"home\""));
@@ -322,12 +254,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
 
     let lists = open().await;
     let app = janus_v2::database_router(lists.0.clone());
-    let doomed = count(
-        &lists,
-        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-        41,
-    )
-    .await;
+    let doomed = count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41).await;
     assert!(doomed > 0);
     let json_response = send(
         &app,
@@ -351,12 +278,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
         })
     );
     assert_eq!(
-        count(
-            &lists,
-            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-            41,
-        )
-        .await,
+        count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41,).await,
         0
     );
     assert!(lists.record(42).await.unwrap().is_some());
@@ -390,10 +312,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
     )
     .await;
     assert_eq!(watch_now.status(), StatusCode::NOT_FOUND);
-    assert_eq!(
-        watch_now.headers()["x-janus-message"],
-        "Watchlist not found."
-    );
+    assert_eq!(watch_now.headers()["x-janus-message"], "Watchlist not found.");
     assert!(body(watch_now).await.contains("Watchlist not found."));
 
     let missing = send(
@@ -421,9 +340,7 @@ async fn web_delete_redirects_html_sends_htmx_home_and_returns_json() {
 #[tokio::test]
 async fn delete_watchlists_returns_ordered_rows_and_cascades() {
     let lists = open().await;
-    let lineup = create_custom_lineup(&lists, "Delete cascade")
-        .await
-        .unwrap();
+    let lineup = create_custom_lineup(&lists, "Delete cascade").await.unwrap();
     set_lineup_watchlists(&lists, LineupReference::Custom(lineup), &[41, 42])
         .await
         .unwrap();
@@ -444,17 +361,9 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
     )
     .await;
     assert_eq!(empty["isError"], true);
-    assert_eq!(
-        empty["content"][0]["text"],
-        "watchlistIds must be a non-empty array"
-    );
+    assert_eq!(empty["content"][0]["text"], "watchlistIds must be a non-empty array");
 
-    let doomed = count(
-        &lists,
-        "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-        41,
-    )
-    .await;
+    let doomed = count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41).await;
     assert!(doomed > 0);
     let response = result(
         rpc(
@@ -513,12 +422,7 @@ async fn delete_watchlists_returns_ordered_rows_and_cascades() {
         ])
     );
     assert_eq!(
-        count(
-            &lists,
-            "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?",
-            41,
-        )
-        .await,
+        count(&lists, "SELECT COUNT(*) FROM watchlist_items WHERE watchlist_id=?", 41,).await,
         0
     );
     assert_eq!(
@@ -548,14 +452,8 @@ async fn delete_confirmation_patterns_match_literal_names_with_punctuation() {
     let app = janus_v2::database_router(lists.0.clone());
     for (name, expected_pattern) in [
         ("Sci-Fi", r"\s*Sci-Fi\s*"),
-        (
-            "Movies (2026) [a-z] .+?",
-            r"\s*Movies \(2026\) \[a-z\] \.\+\?\s*",
-        ),
-        (
-            r"Books | Comics {new} \ 🚀",
-            r"\s*Books \| Comics \{new\} \\ 🚀\s*",
-        ),
+        ("Movies (2026) [a-z] .+?", r"\s*Movies \(2026\) \[a-z\] \.\+\?\s*"),
+        (r"Books | Comics {new} \ 🚀", r"\s*Books \| Comics \{new\} \\ 🚀\s*"),
         ("A/B & <C>", r"\s*A/B &#38; &#60;C&#62;\s*"),
     ] {
         lists

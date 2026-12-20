@@ -24,11 +24,7 @@ pub struct WatchlistMcp {
 
 impl WatchlistMcp {
     pub(crate) fn new(lists: Watchlists, providers: Providers, sync: InvalidationHub) -> Self {
-        Self {
-            lists,
-            providers,
-            sync,
-        }
+        Self { lists, providers, sync }
     }
 }
 
@@ -65,17 +61,9 @@ fn routes() -> impl Iterator<Item = Route> {
         .chain(lineups::contracts().iter().map(Route::Lineups))
         .chain(media::tools().iter().map(|(op, t)| Route::Media(*op, t)))
         .chain(batched::contracts().iter().map(Route::Batched))
-        .chain(
-            remove::tools()
-                .iter()
-                .map(|(target, t)| Route::Remove(*target, t)),
-        )
+        .chain(remove::tools().iter().map(|(target, t)| Route::Remove(*target, t)))
         .chain(std::iter::once(Route::Merge(merge::tool())))
-        .chain(
-            movement::tools()
-                .iter()
-                .map(|(target, t)| Route::Movement(*target, t)),
-        )
+        .chain(movement::tools().iter().map(|(target, t)| Route::Movement(*target, t)))
 }
 
 fn route(name: &str) -> Option<Route> {
@@ -113,15 +101,9 @@ impl ServerHandler for WatchlistMcp {
             Route::Paged(c) => paged::call(&self.lists, c, args).await,
             Route::Lineups(c) => lineups::call(&self.lists, c, args).await,
             Route::Batched(c) => batched::call(&self.lists, c, args).await,
-            Route::Media(media::MediaTool::Search, _) => {
-                media::call_search(&self.providers, args).await
-            }
-            Route::Media(media::MediaTool::Add, _) => {
-                media::call_add(&self.lists, &self.providers, args).await
-            }
-            Route::Media(media::MediaTool::AddCustom, _) => {
-                media::call_add_custom(&self.lists, args).await
-            }
+            Route::Media(media::MediaTool::Search, _) => media::call_search(&self.providers, args).await,
+            Route::Media(media::MediaTool::Add, _) => media::call_add(&self.lists, &self.providers, args).await,
+            Route::Media(media::MediaTool::AddCustom, _) => media::call_add_custom(&self.lists, args).await,
             Route::Remove(target, _) => remove::call(&self.lists, target, args).await,
             Route::Movement(target, _) => movement::call(&self.lists, target, args).await,
             Route::Merge(_) => merge::call(&self.lists, args).await,
@@ -147,10 +129,7 @@ impl ServerHandler for WatchlistMcp {
 }
 
 /// Preserve v1's externally visible legacy transport responses around the SDK.
-pub async fn compatibility(
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
+pub async fn compatibility(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
     let mcp = request.uri().path() == "/mcp";
     let (deleting, posting) = (
         request.method() == axum::http::Method::DELETE,
@@ -188,11 +167,7 @@ pub async fn legacy_json_response(response: axum::response::Response) -> axum::r
             return (StatusCode::PAYLOAD_TOO_LARGE, "MCP response exceeds 8 MiB").into_response();
         }
         Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Unable to read MCP response",
-            )
-                .into_response();
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Unable to read MCP response").into_response();
         }
     };
     let Some(message) = String::from_utf8_lossy(&bytes)
@@ -207,11 +182,7 @@ pub async fn legacy_json_response(response: axum::response::Response) -> axum::r
         header::CONTENT_TYPE,
         header::HeaderValue::from_static("application/json"),
     );
-    for key in [
-        header::CONTENT_LENGTH,
-        header::CACHE_CONTROL,
-        header::CONNECTION,
-    ] {
+    for key in [header::CONTENT_LENGTH, header::CACHE_CONTROL, header::CONNECTION] {
         parts.headers.remove(key);
     }
     axum::response::Response::from_parts(parts, axum::body::Body::from(message.to_string()))

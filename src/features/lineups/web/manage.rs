@@ -1,18 +1,15 @@
-use super::{
-    GENERIC_SAVE_ERROR, failure_response, rejection_response, rejection_status,
-    render_htmx_fragment,
-};
+use super::{GENERIC_SAVE_ERROR, failure_response, rejection_response, rejection_status, render_htmx_fragment};
 use crate::features::PrimaryNav;
 use crate::features::lineups::manage_view::ManageLineupsView;
 use crate::features::lineups::write::{LineupMoveDirection, move_lineup};
 use crate::features::lineups::{
-    LineupChanges, LineupError, LineupReference, read_lineup_overviews, read_lineups,
-    reorder_lineups, rules::parse_json_reference, update_lineup,
+    LineupChanges, LineupError, LineupReference, read_lineup_overviews, read_lineups, reorder_lineups,
+    rules::parse_json_reference, update_lineup,
 };
 use crate::features::watchlists::{Watchlists, mcp::lineups::list_envelope};
 use crate::http::{
-    FormOrJson, ResponseFormat, WebClient, htmx_error_response, is_json_content_type,
-    json_response, parse_form_bool, see_other, set_header, tpl, with_api_vary,
+    FormOrJson, ResponseFormat, WebClient, htmx_error_response, is_json_content_type, json_response, parse_form_bool,
+    see_other, set_header, tpl, with_api_vary,
 };
 use askama::Template;
 use axum::{
@@ -42,11 +39,7 @@ pub(crate) async fn manage_lineups_page(
     let client = WebClient::from(&headers, format);
     let fail = |ctx: &str, err: &dyn std::fmt::Display| {
         eprintln!("{ctx}: {err}");
-        failure_response(
-            client,
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Unable to load lineups.",
-        )
+        failure_response(client, StatusCode::INTERNAL_SERVER_ERROR, "Unable to load lineups.")
     };
     if client.is_json() {
         return match read_lineups(&lists).await {
@@ -99,16 +92,10 @@ pub(crate) async fn enable_lineup_submit(
         return non_htmx_outcome(client, "Enable lineup failed", outcome);
     }
     htmx_overviews(&lists, "Enable lineup failed", outcome, |view, msg| {
-        if let Some(row) =
-            msg.and_then(|_| view.rows.iter_mut().find(|r| r.reference_token == token))
-        {
+        if let Some(row) = msg.and_then(|_| view.rows.iter_mut().find(|r| r.reference_token == token)) {
             row.row_error = msg.map(str::to_owned);
         }
-        render_htmx_fragment(
-            &ManageLineupsFragment { view },
-            StatusCode::OK,
-            "Manage Lineups",
-        )
+        render_htmx_fragment(&ManageLineupsFragment { view }, StatusCode::OK, "Manage Lineups")
     })
     .await
 }
@@ -122,13 +109,7 @@ pub(crate) async fn reorder_lineups_submit(
     let client = WebClient::from(&headers, format);
     match parse_reorder(&headers, &body) {
         Ok((refs, moved)) => {
-            reorder_response(
-                &lists,
-                client,
-                moved.as_deref(),
-                reorder_lineups(&lists, &refs).await,
-            )
-            .await
+            reorder_response(&lists, client, moved.as_deref(), reorder_lineups(&lists, &refs).await).await
         }
         Err(message) => failure_response(client, StatusCode::BAD_REQUEST, message),
     }
@@ -211,30 +192,19 @@ async fn htmx_overviews(
     response
 }
 
-fn non_htmx_outcome(
-    client: WebClient,
-    context: &str,
-    outcome: Result<(), LineupError>,
-) -> Response {
+fn non_htmx_outcome(client: WebClient, context: &str, outcome: Result<(), LineupError>) -> Response {
     match outcome {
         Ok(()) if client.is_json() => json_response(StatusCode::OK, json!({"success": true})),
         Ok(()) => see_other("/rotations"),
         Err(LineupError::Rejected(r)) => rejection_response(client, r),
         Err(LineupError::Database(e)) => {
             eprintln!("{context}: {e}");
-            failure_response(
-                client,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                GENERIC_SAVE_ERROR,
-            )
+            failure_response(client, StatusCode::INTERNAL_SERVER_ERROR, GENERIC_SAVE_ERROR)
         }
     }
 }
 
-fn parse_enable(
-    headers: &HeaderMap,
-    body: &Bytes,
-) -> Result<(LineupReference, bool), &'static str> {
+fn parse_enable(headers: &HeaderMap, body: &Bytes) -> Result<(LineupReference, bool), &'static str> {
     if is_json_content_type(headers) {
         let map: serde_json::Map<String, serde_json::Value> =
             serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
@@ -261,10 +231,7 @@ fn parse_enable(
     ))
 }
 
-fn parse_reorder(
-    headers: &HeaderMap,
-    body: &Bytes,
-) -> Result<(Vec<LineupReference>, Option<String>), &'static str> {
+fn parse_reorder(headers: &HeaderMap, body: &Bytes) -> Result<(Vec<LineupReference>, Option<String>), &'static str> {
     if is_json_content_type(headers) {
         let map: serde_json::Map<String, serde_json::Value> =
             serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
@@ -273,13 +240,7 @@ fn parse_reorder(
             .or_else(|| map.get("lineups"))
             .and_then(|v| v.as_array())
             .ok_or("Invalid JSON payload.")?;
-        return Ok((
-            items
-                .iter()
-                .map(parse_json_reference)
-                .collect::<Result<_, _>>()?,
-            None,
-        ));
+        return Ok((items.iter().map(parse_json_reference).collect::<Result<_, _>>()?, None));
     }
     let (mut refs, mut moved) = (Vec::new(), None);
     for (k, v) in form_urlencoded::parse(body) {

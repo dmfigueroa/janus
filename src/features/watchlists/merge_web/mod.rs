@@ -10,10 +10,7 @@ use axum::{
     response::Response,
 };
 use form_urlencoded::parse;
-use present::{
-    Draft, Listed, destination_from_mode, dialog_json, form_html, internal, merged, refuse,
-    row_from,
-};
+use present::{Draft, Listed, destination_from_mode, dialog_json, form_html, internal, merged, refuse, row_from};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
@@ -65,11 +62,7 @@ pub async fn merge_form(
     form_html(&listed, &Draft::default(), None, None)
 }
 
-pub async fn merge_submit(
-    State(lists): State<Watchlists>,
-    format: ResponseFormat,
-    request: Request<Body>,
-) -> Response {
+pub async fn merge_submit(State(lists): State<Watchlists>, format: ResponseFormat, request: Request<Body>) -> Response {
     let json = is_json_content_type(request.headers());
     let bytes = http_body_util::BodyExt::collect(request.into_body())
         .await

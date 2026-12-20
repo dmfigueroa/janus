@@ -69,10 +69,7 @@ pub(crate) fn format_authors(authors: &[String]) -> (String, String) {
         return (full.clone(), full);
     }
     let visible = authors[..MAX_VISIBLE_AUTHORS].join(", ");
-    (
-        format!("{visible} +{} more", authors.len() - MAX_VISIBLE_AUTHORS),
-        full,
-    )
+    (format!("{visible} +{} more", authors.len() - MAX_VISIBLE_AUTHORS), full)
 }
 
 pub(crate) fn display_year_str(date: &str) -> &str {

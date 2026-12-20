@@ -1,6 +1,6 @@
 use janus_v2::{
-    DiscoveryError, ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery,
-    ItemQuery, ProviderIdentity,
+    DiscoveryError, ExactSelector, FindDiscoveryRequest, FindQuery, GetDiscoveryRequest, GetQuery, ItemQuery,
+    ProviderIdentity,
 };
 
 fn find_request() -> FindDiscoveryRequest {
@@ -110,10 +110,7 @@ fn provider_selector_requires_every_identity_field() {
             ..find_request()
         },
     ] {
-        assert!(matches!(
-            validate_find(request),
-            Err(DiscoveryError::InvalidInput(_))
-        ));
+        assert!(matches!(validate_find(request), Err(DiscoveryError::InvalidInput(_))));
     }
 }
 
@@ -158,11 +155,5 @@ fn get_accepts_any_positive_watchlist_id() {
         ..Default::default()
     })
     .unwrap();
-    assert!(matches!(
-        query,
-        ItemQuery::Get(GetQuery {
-            watchlist_id: 41,
-            ..
-        })
-    ));
+    assert!(matches!(query, ItemQuery::Get(GetQuery { watchlist_id: 41, .. })));
 }

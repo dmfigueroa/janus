@@ -10,9 +10,7 @@ use super::summary::{self, WatchlistSummary};
 pub(crate) use super::summary_queries::{all_summaries_in, hydrate, hydrate_with_counts};
 use super::timeline_load::snapshot_from_limited_items;
 
-pub use crate::database::entities::{
-    watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord,
-};
+pub use crate::database::entities::{watchlist_items::Model as WatchlistItem, watchlists::Model as WatchlistRecord};
 
 impl WatchlistRecord {
     pub(crate) fn compare_recency(&self, other: &Self) -> std::cmp::Ordering {
@@ -95,11 +93,7 @@ impl Watchlists {
         let Some(snapshot) = self.snapshot(id).await? else {
             return Ok(None);
         };
-        let order_token = order_token(
-            id,
-            snapshot.watchlist.watchlist.item_order_mode,
-            &snapshot.items,
-        );
+        let order_token = order_token(id, snapshot.watchlist.watchlist.item_order_mode, &snapshot.items);
         Ok(Some(WatchlistDetail {
             watchlist: snapshot.watchlist,
             items: snapshot.items,
@@ -175,14 +169,7 @@ impl Watchlists {
             || requested.is_none()
             || requested.as_ref().is_some_and(WatchlistItem::is_unwatched);
         let default_focused = if needs_default {
-            storage::default_focused_item(
-                &transaction,
-                watchlist_id,
-                mode,
-                normalized_query,
-                unwatched_only,
-            )
-            .await?
+            storage::default_focused_item(&transaction, watchlist_id, mode, normalized_query, unwatched_only).await?
         } else {
             None
         };
@@ -211,11 +198,7 @@ impl Watchlists {
         storage::watchlist(&self.0, id).await
     }
 
-    pub async fn item(
-        &self,
-        watchlist_id: i64,
-        item_id: i64,
-    ) -> Result<Option<WatchlistItem>, DbErr> {
+    pub async fn item(&self, watchlist_id: i64, item_id: i64) -> Result<Option<WatchlistItem>, DbErr> {
         storage::item_in_watchlist(&self.0, watchlist_id, item_id).await
     }
 
@@ -226,10 +209,7 @@ impl Watchlists {
         Ok(summaries)
     }
 
-    pub(super) async fn summaries_for<T, F>(
-        &self,
-        select: F,
-    ) -> Result<(Vec<WatchlistSummary>, T), DbErr>
+    pub(super) async fn summaries_for<T, F>(&self, select: F) -> Result<(Vec<WatchlistSummary>, T), DbErr>
     where
         F: FnOnce(&[WatchlistRecord]) -> (Vec<i64>, T),
     {
@@ -246,11 +226,7 @@ pub(crate) fn order_token(id: i64, mode: ItemOrderMode, items: &[WatchlistItem])
     order_token_from_ids(id, mode, items.iter().map(|item| item.id))
 }
 
-pub(crate) fn order_token_from_ids(
-    id: i64,
-    mode: ItemOrderMode,
-    ids: impl IntoIterator<Item = i64>,
-) -> String {
+pub(crate) fn order_token_from_ids(id: i64, mode: ItemOrderMode, ids: impl IntoIterator<Item = i64>) -> String {
     let mut hasher = Sha256::new();
     let mut buffer = String::with_capacity(32);
     let _ = write!(buffer, "{id}:{}:", mode.as_str());

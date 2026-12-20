@@ -14,9 +14,7 @@ fn script_tag_regex() -> &'static Regex {
 
 fn type_module_regex() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| {
-        Regex::new(r#"\btype\s*=\s*["']module["']"#).expect("valid type=module regex")
-    })
+    PATTERN.get_or_init(|| Regex::new(r#"\btype\s*=\s*["']module["']"#).expect("valid type=module regex"))
 }
 
 pub fn asset_constant_name(asset_path: &str) -> String {

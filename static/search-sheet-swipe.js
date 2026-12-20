@@ -22,8 +22,7 @@ function syncSwipeSurface(dialog) {
   else dialog.dataset.swipeSurface = dialog.scrollHeight > dialog.clientHeight ? "top" : "full";
 }
 
-const targetClosest = (target, selector) =>
-  target instanceof Element ? target.closest(selector) : null;
+const targetClosest = (target, selector) => (target instanceof Element ? target.closest(selector) : null);
 
 function canStartSwipe(dialog, { pointerType, target }) {
   if (!dialog.open || !isMobileSheet() || pointerType === "mouse") return false;
@@ -64,10 +63,7 @@ function beginDragIfPulledDown(state, deltaX, deltaY) {
 function handlePointerMove(state, { pointerId, clientX, clientY }) {
   if (pointerId !== state.pointerId) return;
   const deltaY = clientY - state.startY;
-  if (
-    state.phase !== SWIPE_PHASE.dragging &&
-    !beginDragIfPulledDown(state, clientX - state.startX, deltaY)
-  ) {
+  if (state.phase !== SWIPE_PHASE.dragging && !beginDragIfPulledDown(state, clientX - state.startX, deltaY)) {
     return;
   }
   state.dialog.style.transform = `translate3d(0, ${dampedOffset(deltaY)}px, 0)`;
@@ -119,8 +115,7 @@ function bindSheetSwipe(dialog) {
   dialog.addEventListener("pointermove", (event) => handlePointerMove(state, event), { signal });
   dialog.addEventListener(
     "pointerup",
-    ({ pointerId, clientY }) =>
-      pointerId === state.pointerId && finishSwipe(state, clientY - state.startY, false),
+    ({ pointerId, clientY }) => pointerId === state.pointerId && finishSwipe(state, clientY - state.startY, false),
     { signal },
   );
   dialog.addEventListener(

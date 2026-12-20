@@ -69,14 +69,11 @@ impl Watchlists {
             }));
         };
         let run_ids: Vec<i64> = stubs[start..end].iter().map(|s| s.id).collect();
-        let prev_year = start
-            .checked_sub(1)
-            .map(|i| stub_year(&stubs[i]).to_owned());
+        let prev_year = start.checked_sub(1).map(|i| stub_year(&stubs[i]).to_owned());
         let next_year = stubs.get(end).map(|s| stub_year(s).to_owned());
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &run_ids).await?;
         transaction.commit().await?;
-        let mut by_id: HashMap<i64, WatchlistItem> =
-            fetched.into_iter().map(|i| (i.id, i)).collect();
+        let mut by_id: HashMap<i64, WatchlistItem> = fetched.into_iter().map(|i| (i.id, i)).collect();
         Ok(Some(WatchedRunSlice {
             watchlist,
             items: run_ids.iter().filter_map(|id| by_id.remove(id)).collect(),
@@ -97,8 +94,7 @@ impl Watchlists {
         };
         let mode = watchlist.item_order_mode;
         let normalized_query = filters.normalized_query();
-        let stubs =
-            storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
+        let stubs = storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
         if !stubs.iter().any(|s| s.id == after) {
             transaction.commit().await?;
             return Ok(Some(TimelineChunkSlice {
@@ -110,9 +106,7 @@ impl Watchlists {
                 next_after: None,
             }));
         }
-        let focus = filters
-            .focus
-            .filter(|fid| stubs.iter().any(|s| s.id == *fid));
+        let focus = filters.focus.filter(|fid| stubs.iter().any(|s| s.id == *fid));
         let focus_slice: Vec<i64> = focus.into_iter().collect();
         let (start, end, next_after, continues_year) = slice_window(
             &stubs,
@@ -126,17 +120,11 @@ impl Watchlists {
         let slice = &stubs[start..end];
         let eager_ids = eager_ids_for_chunk(slice, filters.unwatched, focus);
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &eager_ids).await?;
-        let default_focused = storage::default_focused_item(
-            &transaction,
-            watchlist_id,
-            mode,
-            &normalized_query,
-            filters.unwatched,
-        )
-        .await?;
+        let default_focused =
+            storage::default_focused_item(&transaction, watchlist_id, mode, &normalized_query, filters.unwatched)
+                .await?;
         transaction.commit().await?;
-        let mut by_id: HashMap<i64, WatchlistItem> =
-            fetched.into_iter().map(|i| (i.id, i)).collect();
+        let mut by_id: HashMap<i64, WatchlistItem> = fetched.into_iter().map(|i| (i.id, i)).collect();
         let items = slice
             .iter()
             .map(|s| {

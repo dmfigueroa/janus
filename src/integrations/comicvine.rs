@@ -6,9 +6,7 @@ use futures::stream::{self, StreamExt, TryStreamExt};
 use serde::{Deserialize, de::DeserializeOwned};
 
 pub use crate::integrations::provider::ProviderFailure as ComicvineFailure;
-pub use crate::integrations::provider::{
-    FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport,
-};
+pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
 
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const ID_DECIMAL_MESSAGE: &str = "Provider ID must be a positive decimal integer.";
@@ -54,23 +52,10 @@ pub struct ComicvineIssueDetail {
 }
 
 pub trait ComicvineCatalog: Send + Sync {
-    fn search<'a>(
-        &'a self,
-        query: &'a str,
-        page: u32,
-    ) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>>;
-    fn volume<'a>(
-        &'a self,
-        volume_id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>>;
-    fn issues<'a>(
-        &'a self,
-        volume_id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>>;
-    fn issue<'a>(
-        &'a self,
-        issue_id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>>;
+    fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>>;
+    fn volume<'a>(&'a self, volume_id: &'a str) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>>;
+    fn issues<'a>(&'a self, volume_id: &'a str) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>>;
+    fn issue<'a>(&'a self, issue_id: &'a str) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>>;
 }
 
 define_provider_client!(
@@ -87,28 +72,18 @@ impl<T: JsonTransport> ComicvineClient<T> {
             .ok_or(ComicvineFailure::Unavailable)
     }
 
-    async fn issue_page(
-        &self,
-        volume_id: &str,
-        offset: u32,
-    ) -> Result<(Vec<ComicIssue>, u32), ComicvineFailure> {
+    async fn issue_page(&self, volume_id: &str, offset: u32) -> Result<(Vec<ComicIssue>, u32), ComicvineFailure> {
         let url = format!(
             "https://comicvine.gamespot.com/api/issues/?format=json&filter=volume:{volume_id}&sort=issue_number:asc&field_list=id,name,issue_number,image,cover_date&limit={ISSUE_PAGE_LIMIT}&offset={offset}"
         );
         let body: Envelope<Vec<IssueBody>> = self.fetch(&url).await?;
-        let total = body
-            .number_of_total_results
-            .ok_or(ComicvineFailure::Unavailable)?;
+        let total = body.number_of_total_results.ok_or(ComicvineFailure::Unavailable)?;
         Ok((body.results.into_iter().map(Into::into).collect(), total))
     }
 }
 
 impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
-    fn search<'a>(
-        &'a self,
-        query: &'a str,
-        page: u32,
-    ) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>> {
+    fn search<'a>(&'a self, query: &'a str, page: u32) -> BoxFuture<'a, Result<ComicvineSearchPage, ComicvineFailure>> {
         Box::pin(async move {
             let url = format!(
                 "https://comicvine.gamespot.com/api/search/?format=json&resources=volume&query={}&page={page}&limit={PAGE_SIZE}",
@@ -117,17 +92,12 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
             let body: Envelope<Vec<VolumeBody>> = self.fetch(&url).await?;
             Ok(ComicvineSearchPage {
                 hits: body.results.into_iter().map(Into::into).collect(),
-                total_results: body
-                    .number_of_total_results
-                    .ok_or(ComicvineFailure::Unavailable)?,
+                total_results: body.number_of_total_results.ok_or(ComicvineFailure::Unavailable)?,
             })
         })
     }
 
-    fn volume<'a>(
-        &'a self,
-        volume_id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
+    fn volume<'a>(&'a self, volume_id: &'a str) -> BoxFuture<'a, Result<ComicvineVolume, ComicvineFailure>> {
         Box::pin(async move {
             let id = validate_id(volume_id).map_err(|_| ComicvineFailure::Unavailable)?;
             let body: Envelope<VolumeResult> = self
@@ -141,10 +111,7 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
         })
     }
 
-    fn issues<'a>(
-        &'a self,
-        volume_id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
+    fn issues<'a>(&'a self, volume_id: &'a str) -> BoxFuture<'a, Result<Vec<ComicIssue>, ComicvineFailure>> {
         Box::pin(async move {
             let id = validate_id(volume_id).map_err(|_| ComicvineFailure::Unavailable)?;
             let (mut issues, total) = self.issue_page(id, 0).await?;
@@ -166,10 +133,7 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
         })
     }
 
-    fn issue<'a>(
-        &'a self,
-        issue_id: &'a str,
-    ) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
+    fn issue<'a>(&'a self, issue_id: &'a str) -> BoxFuture<'a, Result<ComicvineIssueDetail, ComicvineFailure>> {
         Box::pin(async move {
             let id = validate_id(issue_id).map_err(|_| ComicvineFailure::Unavailable)?;
             let body: Envelope<IssueDetailResult> = self
@@ -187,12 +151,7 @@ impl<T: JsonTransport> ComicvineCatalog for ComicvineClient<T> {
 }
 
 pub fn validate_id(value: &str) -> Result<&str, &'static str> {
-    validate_positive_decimal(
-        value,
-        PROVIDER_ID_REQUIRED,
-        ID_DECIMAL_MESSAGE,
-        ID_DECIMAL_MESSAGE,
-    )
+    validate_positive_decimal(value, PROVIDER_ID_REQUIRED, ID_DECIMAL_MESSAGE, ID_DECIMAL_MESSAGE)
 }
 
 #[derive(Deserialize)]
@@ -263,12 +222,8 @@ impl From<VolumeBody> for ComicvineSearchHit {
 
 impl From<IssueBody> for ComicIssue {
     fn from(item: IssueBody) -> Self {
-        let title = blank(item.name).unwrap_or_else(|| {
-            format!(
-                "Issue #{}",
-                item.issue_number.as_deref().unwrap_or("undefined")
-            )
-        });
+        let title = blank(item.name)
+            .unwrap_or_else(|| format!("Issue #{}", item.issue_number.as_deref().unwrap_or("undefined")));
         Self {
             id: item.id.to_string(),
             title,

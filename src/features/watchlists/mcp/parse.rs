@@ -27,8 +27,7 @@ impl PresentInteger {
 pub(super) fn json_integer(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| {
         let num = value.as_f64()?;
-        (num.is_finite() && num.fract() == 0.0 && num >= i64::MIN as f64 && num < i64::MAX as f64)
-            .then_some(num as i64)
+        (num.is_finite() && num.fract() == 0.0 && num >= i64::MIN as f64 && num < i64::MAX as f64).then_some(num as i64)
     })
 }
 
@@ -96,15 +95,10 @@ pub(super) fn parse_insertion(
     let position = match entry.get(position_key) {
         None => None,
         Some(Value::Null) if allow_null => None,
-        Some(Value::String(value)) => {
-            Some(InsertionPosition::parse(value).ok_or_else(|| invalid_message.to_owned())?)
-        }
+        Some(Value::String(value)) => Some(InsertionPosition::parse(value).ok_or_else(|| invalid_message.to_owned())?),
         Some(_) => return Err(invalid_message.to_owned()),
     };
-    match (
-        position.is_some_and(InsertionPosition::is_anchor),
-        reference,
-    ) {
+    match (position.is_some_and(InsertionPosition::is_anchor), reference) {
         (true, None) => Err(format!(
             "referenceItemId is required when {position_key} is before or after."
         )),
@@ -138,10 +132,7 @@ pub(super) fn field_patch<'a, T>(
     }
 }
 
-pub(super) fn present_integer(
-    object: &Map<String, Value>,
-    key: &str,
-) -> Result<PresentInteger, ShapeError> {
+pub(super) fn present_integer(object: &Map<String, Value>, key: &str) -> Result<PresentInteger, ShapeError> {
     match object.get(key) {
         None => Ok(PresentInteger::Absent),
         Some(Value::Number(number)) => Ok(number
@@ -151,9 +142,7 @@ pub(super) fn present_integer(
     }
 }
 
-pub(super) fn item_order_mode(
-    object: &Map<String, Value>,
-) -> Result<Option<ItemOrderMode>, ShapeError> {
+pub(super) fn item_order_mode(object: &Map<String, Value>) -> Result<Option<ItemOrderMode>, ShapeError> {
     present(object, "itemOrderMode", |value| {
         value.as_str().and_then(ItemOrderMode::parse)
     })

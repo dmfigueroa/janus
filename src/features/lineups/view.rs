@@ -49,9 +49,7 @@ impl WatchNowView {
         match watch_now {
             WatchNow::Empty => Self::Empty,
             WatchNow::Stage(staged) => Self::Stage(WatchNowStage::from(staged)),
-            WatchNow::Picker(previews) => {
-                Self::Picker(previews.iter().map(WatchNowPick::from).collect())
-            }
+            WatchNow::Picker(previews) => Self::Picker(previews.iter().map(WatchNowPick::from).collect()),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -85,14 +83,7 @@ impl CustomLineupView {
         let mut cards: Vec<_> = lineup
             .eligible_watchlists
             .iter()
-            .map(|s| {
-                lineup_card(
-                    s,
-                    WatchlistSurface::Lineup,
-                    &scope,
-                    Some(lineup.identity.id),
-                )
-            })
+            .map(|s| lineup_card(s, WatchlistSurface::Lineup, &scope, Some(lineup.identity.id)))
             .collect();
         mark_priority_covers(&mut cards);
         let empty = cards.is_empty();

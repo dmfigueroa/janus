@@ -433,8 +433,7 @@ button.watchlist-actions-trigger {
     margin-block-start: var(--size-2);
     margin-inline-start: var(--size-2);
     padding-inline-start: var(--size-3);
-    border-inline-start: var(--border-size-2) solid
-      color-mix(in srgb, var(--accent) 32%, var(--border));
+    border-inline-start: var(--border-size-2) solid color-mix(in srgb, var(--accent) 32%, var(--border));
   }
   .watched-run-subyear-row:not(:first-child) {
     margin-block-start: var(--size-2);

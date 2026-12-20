@@ -1,9 +1,8 @@
 //! Single Condition coverage for watchlist item metadata parsers.
 
 use janus_v2::{
-    EpisodeLabel, FieldPatch, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle,
-    ParentTitle, PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage,
-    WatchlistItemChanges, format_vote_average,
+    EpisodeLabel, FieldPatch, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle, PosterPath,
+    ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges, format_vote_average,
 };
 
 #[test]
@@ -24,10 +23,7 @@ fn item_title_rejects_blank_values() {
 
 #[test]
 fn parent_title_trims_and_validates_bounds() {
-    assert_eq!(
-        ParentTitle::parse("  Severance  ").unwrap().into_inner(),
-        "Severance"
-    );
+    assert_eq!(ParentTitle::parse("  Severance  ").unwrap().into_inner(), "Severance");
     for blank in ["", "   "] {
         assert_eq!(
             ParentTitle::parse(blank).unwrap_err(),
@@ -44,8 +40,7 @@ fn parent_title_trims_and_validates_bounds() {
 
 #[test]
 fn item_authors_parse_list_trims_and_enforces_limits() {
-    let authors =
-        ItemAuthors::parse_list(vec!["  Frank Herbert ".into(), "Neil Gaiman".into()]).unwrap();
+    let authors = ItemAuthors::parse_list(vec!["  Frank Herbert ".into(), "Neil Gaiman".into()]).unwrap();
     assert_eq!(authors.as_slice(), &["Frank Herbert", "Neil Gaiman"]);
     assert_eq!(
         ItemAuthors::parse_list(vec![]).unwrap_err(),
@@ -76,10 +71,7 @@ fn item_authors_parse_lines_preserves_commas_and_drops_blank_lines() {
     let parsed = ItemAuthors::parse_lines(" Asimov, Isaac \r\n\n Martin Luther King, Jr. \n")
         .unwrap()
         .unwrap();
-    assert_eq!(
-        parsed.as_slice(),
-        &["Asimov, Isaac", "Martin Luther King, Jr."]
-    );
+    assert_eq!(parsed.as_slice(), &["Asimov, Isaac", "Martin Luther King, Jr."]);
     let too_long = "x".repeat(121);
     assert_eq!(
         ItemAuthors::parse_lines(&too_long).unwrap_err(),
@@ -164,15 +156,9 @@ fn release_date_rejects_impossible_calendar_dates() {
 #[test]
 fn runtime_minutes_validates_positive_whole_numbers() {
     for valid in [1, 45, 100_000] {
-        assert_eq!(
-            RuntimeMinutes::parse_i64(valid).unwrap().into_inner(),
-            valid
-        );
+        assert_eq!(RuntimeMinutes::parse_i64(valid).unwrap().into_inner(), valid);
     }
-    assert_eq!(
-        RuntimeMinutes::parse_str("  128 ").unwrap().into_inner(),
-        128
-    );
+    assert_eq!(RuntimeMinutes::parse_str("  128 ").unwrap().into_inner(), 128);
     for invalid in [0, -10, 100_001] {
         assert_eq!(
             RuntimeMinutes::parse_i64(invalid).unwrap_err(),
@@ -193,10 +179,7 @@ fn vote_average_validates_range_and_formats_cleanly() {
     assert_eq!(VoteAverage::parse_f64(0.0).unwrap().into_inner(), 0.0);
     assert_eq!(VoteAverage::parse_f64(-0.0).unwrap().into_inner(), 0.0);
     assert_eq!(VoteAverage::parse_f64(10.0).unwrap().into_inner(), 10.0);
-    assert_eq!(
-        VoteAverage::parse_str("  7.65  ").unwrap().into_inner(),
-        7.65
-    );
+    assert_eq!(VoteAverage::parse_str("  7.65  ").unwrap().into_inner(), 7.65);
     for invalid in [-0.1, 10.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(
             VoteAverage::parse_f64(invalid).unwrap_err(),
@@ -222,10 +205,7 @@ fn vote_average_validates_range_and_formats_cleanly() {
 #[test]
 fn poster_path_accepts_https_urls() {
     let https = PosterPath::parse("https://images.example.com/posters/movie.jpg").unwrap();
-    assert_eq!(
-        https.preview_url(),
-        "https://images.example.com/posters/movie.jpg"
-    );
+    assert_eq!(https.preview_url(), "https://images.example.com/posters/movie.jpg");
     assert!(PosterPath::parse("https://images.example.com:8443/p.jpg?w=500#top").is_ok());
     assert!(PosterPath::parse("https://[::1]/poster.jpg").is_ok());
 }

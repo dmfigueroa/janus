@@ -13,9 +13,7 @@ pub(super) use chunk::slice_window;
 
 use super::dialog::WatchlistForm;
 use super::format::format_count;
-use super::{
-    ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary,
-};
+use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary};
 use askama::Template;
 use row::{Row, poster};
 use runs::{ReleaseSection, Run, TimelineSections};
@@ -125,13 +123,7 @@ impl TimelineView {
         filters: &TimelineFilters,
         expanded_item_ids: &[i64],
     ) -> Self {
-        Self::from_parts(
-            &snapshot.watchlist,
-            &snapshot.items,
-            filters,
-            expanded_item_ids,
-            None,
-        )
+        Self::from_parts(&snapshot.watchlist, &snapshot.items, filters, expanded_item_ids, None)
     }
 
     fn from_parts(
@@ -146,15 +138,9 @@ impl TimelineView {
         let query = filters.normalized_query();
         let custom = list.item_order_mode == ItemOrderMode::Custom;
         let description = list.description.clone().unwrap_or_default();
-        let description_expandable =
-            description.chars().count() > 220 || description.lines().count() > 3;
-        let filtered: Vec<&WatchlistItem> = items
-            .iter()
-            .filter(|item| item.matches_text(&query))
-            .collect();
-        let focus = filters
-            .focus
-            .filter(|id| filtered.iter().any(|item| item.id == *id));
+        let description_expandable = description.chars().count() > 220 || description.lines().count() > 3;
+        let filtered: Vec<&WatchlistItem> = items.iter().filter(|item| item.matches_text(&query)).collect();
+        let focus = filters.focus.filter(|id| filtered.iter().any(|item| item.id == *id));
         let mut eager_ids = expanded_item_ids.to_vec();
         if let Some(focused_id) = focus {
             eager_ids.push(focused_id);
@@ -224,14 +210,11 @@ impl TimelineView {
     }
 
     fn focused_id(&self) -> Option<i64> {
-        self.focus
-            .or_else(|| self.default_focused_row().map(|row| row.id))
+        self.focus.or_else(|| self.default_focused_row().map(|row| row.id))
     }
 
     fn focus_query(&self) -> String {
-        self.focus
-            .map(|id| format!("&focus={id}"))
-            .unwrap_or_default()
+        self.focus.map(|id| format!("&focus={id}")).unwrap_or_default()
     }
 
     pub fn render_page(&self) -> Result<String, askama::Error> {
@@ -276,9 +259,9 @@ impl TimelineView {
 fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
     let parent = items.get(1)?.parent_title.as_deref().unwrap_or("");
     (!parent.is_empty()
-        && items.iter().all(|item| {
-            item.media_type == MediaType::Episode && item.parent_title.as_deref() == Some(parent)
-        }))
+        && items
+            .iter()
+            .all(|item| item.media_type == MediaType::Episode && item.parent_title.as_deref() == Some(parent)))
     .then(|| parent.to_owned())
 }
 

@@ -18,9 +18,7 @@ fn items_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
         specs
             .into_iter()
             .enumerate()
-            .map(|(index, (watched, date))| {
-                test_item(i64::try_from(index + 1).unwrap(), watched, date)
-            })
+            .map(|(index, (watched, date))| test_item(i64::try_from(index + 1).unwrap(), watched, date))
             .collect()
     })
 }

@@ -61,11 +61,7 @@ fn sigterm_drains_in_flight_request() {
         .expect("read timeout");
     held.set_write_timeout(Some(Duration::from_secs(5)))
         .expect("write timeout");
-    write!(
-        held,
-        "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-    )
-    .expect("partial headers");
+    write!(held, "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n").expect("partial headers");
 
     send_sigterm(server.child.as_ref().expect("child"), &server.log);
     thread::sleep(Duration::from_millis(400));
@@ -88,8 +84,7 @@ fn sigterm_drains_in_flight_request() {
 
     held.write_all(b"\r\n").expect("finish headers");
     let mut buffer = Vec::new();
-    held.read_to_end(&mut buffer)
-        .expect("read drained response");
+    held.read_to_end(&mut buffer).expect("read drained response");
     let text = String::from_utf8_lossy(&buffer);
     assert!(
         text.contains("200") && text.contains("live"),
@@ -253,8 +248,7 @@ fn health_is_live(port: u16) -> bool {
     stream
         .set_write_timeout(Some(Duration::from_secs(2)))
         .expect("write timeout");
-    let request =
-        format!("GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let request = format!("GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
@@ -280,7 +274,5 @@ fn wait_for_exit(child: &mut Child, limit: Duration, log: &Arc<Mutex<String>>) -
 
 fn shell_exit_code(status: ExitStatus) -> Option<i32> {
     use std::os::unix::process::ExitStatusExt;
-    status
-        .code()
-        .or_else(|| status.signal().map(|signal| 128 + signal))
+    status.code().or_else(|| status.signal().map(|signal| 128 + signal))
 }

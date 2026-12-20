@@ -99,19 +99,10 @@ async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_wri
     let app = janus_v2::database_router(seeded_memory_db().await);
     let page = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert!(
-        body(page)
-            .await
-            .contains("name=\"focus\" value=\"101\" disabled")
-    );
+    assert!(body(page).await.contains("name=\"focus\" value=\"101\" disabled"));
     let selected = app
         .oneshot(
             Request::builder()
@@ -133,12 +124,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
 
     let index_response = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists/41")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(index_response.status(), 200);
@@ -146,10 +132,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     let index_html = body(index_response).await;
     assert!(index_html.contains("data-view=\"index\""), "{index_html}");
     assert!(!index_html.contains("class=\"queue-pick\""), "{index_html}");
-    assert!(
-        !index_html.contains("class=\"index-details\""),
-        "{index_html}"
-    );
+    assert!(!index_html.contains("class=\"index-details\""), "{index_html}");
     assert!(
         index_html.contains("hx-get=\"/watchlists/41/items/101/details\""),
         "{index_html}"
@@ -169,27 +152,12 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         .await
         .unwrap();
     assert_eq!(switched.status(), 200);
-    let set_cookie = switched.headers()["set-cookie"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    assert!(
-        set_cookie.starts_with("janus_watchlist_view=reel;"),
-        "{set_cookie}"
-    );
+    let set_cookie = switched.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(set_cookie.starts_with("janus_watchlist_view=reel;"), "{set_cookie}");
     let switched_html = body(switched).await;
-    assert!(
-        switched_html.contains("data-view=\"reel\""),
-        "{switched_html}"
-    );
-    assert!(
-        switched_html.contains("class=\"queue-pick\""),
-        "{switched_html}"
-    );
-    assert!(
-        !switched_html.contains("class=\"index-accordion\""),
-        "{switched_html}"
-    );
+    assert!(switched_html.contains("data-view=\"reel\""), "{switched_html}");
+    assert!(switched_html.contains("class=\"queue-pick\""), "{switched_html}");
+    assert!(!switched_html.contains("class=\"index-accordion\""), "{switched_html}");
 
     let reel_page = app
         .clone()
@@ -207,10 +175,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     let reel_html = body(reel_page).await;
     assert!(reel_html.contains("data-view=\"reel\""), "{reel_html}");
     assert!(reel_html.contains("class=\"queue-pick\""), "{reel_html}");
-    assert!(
-        !reel_html.contains("class=\"index-accordion\""),
-        "{reel_html}"
-    );
+    assert!(!reel_html.contains("class=\"index-accordion\""), "{reel_html}");
 
     let reel_watched_run = app
         .clone()
@@ -226,10 +191,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     assert_eq!(reel_watched_run.status(), 200);
     let run_html = body(reel_watched_run).await;
     assert!(run_html.contains("class=\"queue-pick\""), "{run_html}");
-    assert!(
-        !run_html.contains("class=\"index-accordion\""),
-        "{run_html}"
-    );
+    assert!(!run_html.contains("class=\"index-accordion\""), "{run_html}");
 
     let details = app
         .clone()
@@ -244,14 +206,8 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         .unwrap();
     assert_eq!(details.status(), 200);
     let details_html = body(details).await;
-    assert!(
-        details_html.contains("class=\"index-panel-body\""),
-        "{details_html}"
-    );
-    assert!(
-        details_html.contains("class=\"index-details\""),
-        "{details_html}"
-    );
+    assert!(details_html.contains("class=\"index-panel-body\""), "{details_html}");
+    assert!(details_html.contains("class=\"index-details\""), "{details_html}");
 
     let missing_details = app
         .oneshot(
@@ -312,14 +268,8 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
         .unwrap();
     assert_eq!(watched_previous.status(), 200);
     let watched_html = body(watched_previous).await;
-    assert!(
-        watched_html.contains("id=\"focus-item-102\""),
-        "{watched_html}"
-    );
-    assert!(
-        watched_html.contains("id=\"focus-item-103\""),
-        "{watched_html}"
-    );
+    assert!(watched_html.contains("id=\"focus-item-102\""), "{watched_html}");
+    assert!(watched_html.contains("id=\"focus-item-103\""), "{watched_html}");
     assert_eq!(watched_html.matches("class=\"queue-pick\"").count(), 2);
 
     // Missing item falls back to default focus with a disabled timeline-focus input.
@@ -339,14 +289,8 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
         missing_html.contains("name=\"focus\" value=\"101\" disabled"),
         "{missing_html}"
     );
-    assert!(
-        missing_html.contains("id=\"focus-item-103\""),
-        "{missing_html}"
-    );
-    assert!(
-        missing_html.contains("id=\"focus-item-101\""),
-        "{missing_html}"
-    );
+    assert!(missing_html.contains("id=\"focus-item-103\""), "{missing_html}");
+    assert!(missing_html.contains("id=\"focus-item-101\""), "{missing_html}");
 
     // Query filters the default previous focus when focus query param is absent.
     let filtered_default = app
@@ -360,14 +304,8 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
         .unwrap();
     assert_eq!(filtered_default.status(), 200);
     let filtered_html = body(filtered_default).await;
-    assert!(
-        filtered_html.contains("id=\"focus-item-103\""),
-        "{filtered_html}"
-    );
-    assert!(
-        !filtered_html.contains("id=\"focus-item-101\""),
-        "{filtered_html}"
-    );
+    assert!(filtered_html.contains("id=\"focus-item-103\""), "{filtered_html}");
+    assert!(!filtered_html.contains("id=\"focus-item-101\""), "{filtered_html}");
     assert_eq!(filtered_html.matches("class=\"queue-pick\"").count(), 1);
 }
 
@@ -421,15 +359,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     assert_eq!(cached.headers()[header::CACHE_CONTROL], "no-cache");
     assert_eq!(cached.headers()[header::VARY], "Cookie");
     assert!(cached.headers().get(header::CONTENT_ENCODING).is_none());
-    assert!(
-        cached
-            .into_body()
-            .collect()
-            .await
-            .unwrap()
-            .to_bytes()
-            .is_empty()
-    );
+    assert!(cached.into_body().collect().await.unwrap().to_bytes().is_empty());
 
     // Changing view cookie or filters invalidates the ETag.
     let reel = app
@@ -475,10 +405,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
         .await
         .unwrap();
     assert_eq!(after_edit.status(), StatusCode::OK);
-    let etag_after_edit = after_edit.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let etag_after_edit = after_edit.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_ne!(etag_after_edit, etag);
     assert!(body(after_edit).await.contains("Renamed First"));
 
@@ -491,9 +418,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
                 .uri("/watchlists/41/reorder")
                 .header("HX-Request", "true")
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(Body::from(
-                    "movedItemId=103&referenceItemId=101&position=before",
-                ))
+                .body(Body::from("movedItemId=103&referenceItemId=101&position=before"))
                 .unwrap(),
         )
         .await
@@ -512,10 +437,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
         .await
         .unwrap();
     assert_eq!(after_reorder.status(), StatusCode::OK);
-    let etag_after_reorder = after_reorder.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let etag_after_reorder = after_reorder.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_ne!(etag_after_reorder, etag_after_edit);
 
     // Deleting the watchlist returns 404 even when the client sends the previous ETag.

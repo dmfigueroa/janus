@@ -1,9 +1,7 @@
 use crate::common;
 
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
-use janus_v2::mcp::batched::{
-    BatchEntry, CreatedWatchlist, contract, contracts, internal_error, render,
-};
+use janus_v2::mcp::batched::{BatchEntry, CreatedWatchlist, contract, contracts, internal_error, render};
 use serde_json::Value;
 
 fn assert_batch_output(name: &str, value: &Value) {
@@ -72,14 +70,10 @@ fn edit_item_results_satisfy_the_edit_items_schema() {
 #[test]
 fn watched_results_satisfy_the_watched_schema() {
     let rendered = render(vec![
-        BatchEntry::done("watched_updated", "Watchlist item watched state updated.")
-            .with_watchlist_item_id(101),
+        BatchEntry::done("watched_updated", "Watchlist item watched state updated.").with_watchlist_item_id(101),
         BatchEntry::failed("not_found", "Item not found.").with_watchlist_item_id(999),
-        BatchEntry::failed(
-            "validation_error",
-            "watchlistItemId and isWatched are required.",
-        )
-        .with_watchlist_item_id(101),
+        BatchEntry::failed("validation_error", "watchlistItemId and isWatched are required.")
+            .with_watchlist_item_id(101),
         internal_error(),
     ]);
     assert_batch_output("set_watchlist_items_watched", &rendered);
@@ -89,8 +83,7 @@ fn watched_results_satisfy_the_watched_schema() {
 fn skip_results_satisfy_the_skip_schema() {
     let rendered = render(vec![
         BatchEntry::done("skipped", "Watchlist skipped.").with_watchlist_id(41),
-        BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.")
-            .with_watchlist_id(42),
+        BatchEntry::failed("validation_error", "Paused watchlists cannot be skipped.").with_watchlist_id(42),
         BatchEntry::failed("not_found", "Watchlist not found.").with_watchlist_id(999_999),
         internal_error(),
     ]);

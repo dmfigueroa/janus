@@ -5,10 +5,7 @@ let pointerOption = null;
 function syncTargetLabel(input) {
   const picker = input.closest("details.search-watchlist-picker");
   if (!picker) return null;
-  const name = input
-    .closest("label.search-watchlist-option")
-    ?.querySelector("span")
-    ?.textContent?.trim();
+  const name = input.closest("label.search-watchlist-option")?.querySelector("span")?.textContent?.trim();
   const targetName = picker.querySelector("[data-search-target-name]");
   if (name && targetName) {
     targetName.textContent = name;
@@ -18,16 +15,11 @@ function syncTargetLabel(input) {
 }
 
 function handleChange({ target }) {
-  if (
-    !(target instanceof HTMLInputElement) ||
-    target.type !== "radio" ||
-    target.name !== "watchlistId"
-  ) {
+  if (!(target instanceof HTMLInputElement) || target.type !== "radio" || target.name !== "watchlistId") {
     return;
   }
   const picker = syncTargetLabel(target);
-  const wasPointer =
-    pointerOption !== null && pointerOption === target.closest("label.search-watchlist-option");
+  const wasPointer = pointerOption !== null && pointerOption === target.closest("label.search-watchlist-option");
   pointerOption = null;
   if (picker && wasPointer) picker.open = false;
 }
@@ -47,8 +39,7 @@ const { signal } = createPageController();
 document.addEventListener(
   "pointerdown",
   ({ target }) => {
-    pointerOption =
-      target instanceof Element ? target.closest("label.search-watchlist-option") : null;
+    pointerOption = target instanceof Element ? target.closest("label.search-watchlist-option") : null;
   },
   { signal },
 );

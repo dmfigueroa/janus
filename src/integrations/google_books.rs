@@ -1,13 +1,10 @@
 use crate::integrations::provider::{
-    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component,
-    scale_rating, year_of,
+    ApiKey, BoxFuture, JsonTransport, blank, define_provider_client, encode_component, scale_rating, year_of,
 };
 use serde::Deserialize;
 
 pub use crate::integrations::provider::ProviderFailure as GoogleBooksFailure;
-pub use crate::integrations::provider::{
-    FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport,
-};
+pub use crate::integrations::provider::{FixtureBody, FixtureCall, FixtureRoute, FixtureTransport, LiveTransport};
 
 pub const PROVIDER_ID_REQUIRED: &str = "Provider ID is required.";
 pub const BOOK_ID_MESSAGE: &str = "Provider ID must be a Google Books volume id.";

@@ -4,11 +4,7 @@ pub(super) const BASELINE_NAME: &str = "m20251205_baseline";
 
 pub(super) fn all() -> Vec<Box<dyn MigrationTrait>> {
     vec![
-        Box::new(Step::Sql(
-            BASELINE_NAME,
-            None,
-            &[include_str!("../baseline.sql")],
-        )),
+        Box::new(Step::Sql(BASELINE_NAME, None, &[include_str!("../baseline.sql")])),
         Box::new(Step::Constraints),
         Box::new(Step::Sql(
             "m20261214_rotation_entry_position",
@@ -124,17 +120,14 @@ async fn rebuild_constrained_tables(manager: &SchemaManager<'_>) -> Result<(), D
         connection.execute_unprepared(&sql).await?;
     }
     for (table, _) in TABLES.into_iter().rev() {
-        connection
-            .execute_unprepared(&format!("DROP TABLE {table}"))
-            .await?;
+        connection.execute_unprepared(&format!("DROP TABLE {table}")).await?;
     }
     for (table, _) in TABLES {
         let sql = format!("ALTER TABLE constrained_{table} RENAME TO {table}");
         connection.execute_unprepared(&sql).await?;
     }
     for sequence in sequences {
-        let (name, value): (String, i64) =
-            (sequence.try_get("", "name")?, sequence.try_get("", "seq")?);
+        let (name, value): (String, i64) = (sequence.try_get("", "name")?, sequence.try_get("", "seq")?);
         if TABLES.iter().any(|(table, _)| *table == name) {
             connection
                 .execute(

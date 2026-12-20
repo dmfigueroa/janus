@@ -7,8 +7,8 @@ use crate::features::watchlists::{
     storage::{bump_revision, stamp_last_added},
 };
 use sea_orm::{
-    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    QueryFilter, QuerySelect, Set,
+    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect,
+    Set,
 };
 use std::collections::HashSet;
 
@@ -28,14 +28,8 @@ pub(super) async fn select_source(
     source: &MoveSource<'_>,
 ) -> Result<Result<Vec<watchlist_items::Model>, MoveFailure>, DbErr> {
     let (watchlist_id, item_id) = match *source {
-        MoveSource::Item {
-            watchlist_id,
-            item_id,
-        } => (watchlist_id, item_id),
-        MoveSource::ParentFromItem {
-            watchlist_id,
-            item_id,
-        } => (Some(watchlist_id), item_id),
+        MoveSource::Item { watchlist_id, item_id } => (watchlist_id, item_id),
+        MoveSource::ParentFromItem { watchlist_id, item_id } => (Some(watchlist_id), item_id),
         MoveSource::Parent {
             watchlist_id,
             parent_id,
@@ -52,13 +46,7 @@ pub(super) async fn select_source(
         let Some(parent_id) = item.parent_id.filter(|id| !id.is_empty()) else {
             return Ok(Err(MoveFailure::NoParentGroup));
         };
-        return select_parent(
-            transaction,
-            watchlist_id,
-            &parent_id,
-            Some(ItemOrderMode::Custom),
-        )
-        .await;
+        return select_parent(transaction, watchlist_id, &parent_id, Some(ItemOrderMode::Custom)).await;
     }
     Ok(Ok(vec![item]))
 }
@@ -108,9 +96,7 @@ pub(super) async fn move_rows(
             active.custom_rank = Set(first_rank.map(|rank| rank + base_offset + offset as i64));
             active
         });
-        Entity::insert_many(inserts)
-            .exec_without_returning(transaction)
-            .await?;
+        Entity::insert_many(inserts).exec_without_returning(transaction).await?;
         Entity::delete_many()
             .filter(Column::Id.is_in(chunk.iter().map(|item| item.id)))
             .exec(transaction)
@@ -137,10 +123,7 @@ async fn prepare_custom_insertion(
         .into_partial_model()
         .all(transaction)
         .await?;
-    let identities: HashSet<_> = existing
-        .iter()
-        .map(|r| (r.tmdb_id.as_str(), r.media_type))
-        .collect();
+    let identities: HashSet<_> = existing.iter().map(|r| (r.tmdb_id.as_str(), r.media_type)).collect();
     if items
         .iter()
         .any(|item| identities.contains(&(item.tmdb_id.as_str(), item.media_type)))
@@ -151,10 +134,7 @@ async fn prepare_custom_insertion(
         InsertionIntent::Beginning => 0,
         InsertionIntent::End => existing.len(),
         intent @ (InsertionIntent::Before(id) | InsertionIntent::After(id)) => {
-            let Some(position) = existing
-                .iter()
-                .position(|r| r.id == id && r.custom_rank.is_some())
-            else {
+            let Some(position) = existing.iter().position(|r| r.id == id && r.custom_rank.is_some()) else {
                 return Ok(Err(MoveFailure::InvalidReference(Some(id))));
             };
             position + usize::from(matches!(intent, InsertionIntent::After(_)))
@@ -162,14 +142,7 @@ async fn prepare_custom_insertion(
     };
     if item_order::is_dense(existing.iter().map(|r| r.custom_rank)) {
         if index < existing.len() && !items.is_empty() {
-            item_order::shift(
-                transaction,
-                destination_id,
-                index as i64 + 1,
-                None,
-                items.len() as i64,
-            )
-            .await?;
+            item_order::shift(transaction, destination_id, index as i64 + 1, None, items.len() as i64).await?;
         }
     } else {
         let updates: Vec<(i64, i64)> = existing
@@ -199,8 +172,7 @@ async fn has_destination_duplicate(
             .into_tuple()
             .all(transaction)
             .await?;
-        let existing_set: HashSet<(&str, MediaType)> =
-            existing.iter().map(|(id, mt)| (id.as_str(), *mt)).collect();
+        let existing_set: HashSet<(&str, MediaType)> = existing.iter().map(|(id, mt)| (id.as_str(), *mt)).collect();
         if chunk
             .iter()
             .any(|item| existing_set.contains(&(item.tmdb_id.as_str(), item.media_type)))

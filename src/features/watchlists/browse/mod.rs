@@ -1,17 +1,12 @@
 mod card;
 mod plan;
 
-pub(crate) use card::{
-    lineup_card, mark_priority_covers, next_item_label, next_item_with_parent_label,
-};
+pub(crate) use card::{lineup_card, mark_priority_covers, next_item_label, next_item_with_parent_label};
 
 use super::format::format_count;
 use super::snapshot::hydrate_with_counts;
 use super::storage::{self, ItemCounts};
-use super::{
-    WatchlistLifecycle, WatchlistRecord, WatchlistSummary, WatchlistSurface, Watchlists,
-    compare_recency,
-};
+use super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary, WatchlistSurface, Watchlists, compare_recency};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use card::{CardContext, card};
 use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
@@ -122,10 +117,7 @@ impl BrowseMode {
     }
 }
 
-fn serialize_browse_mode<S: serde::Serializer>(
-    mode: &BrowseMode,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
+fn serialize_browse_mode<S: serde::Serializer>(mode: &BrowseMode, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(mode.is_search())
 }
 
@@ -170,17 +162,11 @@ impl BrowseView {
         format!("/watchlists?{}", params.finish())
     }
 
-    pub fn build(
-        summaries: &[WatchlistSummary],
-        filters: &BrowseFilters,
-    ) -> Result<Self, BrowseError> {
+    pub fn build(summaries: &[WatchlistSummary], filters: &BrowseFilters) -> Result<Self, BrowseError> {
         plan::from_summaries(summaries, filters)
     }
 
-    pub fn section_cards(
-        summaries: &[WatchlistSummary],
-        section_key: &str,
-    ) -> Option<Vec<BrowseCard>> {
+    pub fn section_cards(summaries: &[WatchlistSummary], section_key: &str) -> Option<Vec<BrowseCard>> {
         let lifecycle = WatchlistLifecycle::from_section_key(section_key)?;
         let mut ordered: Vec<_> = summaries
             .iter()
@@ -195,23 +181,16 @@ impl BrowseView {
         )
     }
 
-    pub(crate) async fn load(
-        lists: &Watchlists,
-        filters: &BrowseFilters,
-    ) -> Result<Self, BrowseLoadError> {
+    pub(crate) async fn load(lists: &Watchlists, filters: &BrowseFilters) -> Result<Self, BrowseLoadError> {
         let transaction = lists.0.begin().await?;
         let (headers, counts) = headers_with_counts(&transaction).await?;
         let planned = plan::from_records(&headers, &counts, filters)?;
-        let summaries =
-            hydrate_with_counts(&transaction, headers, &counts, &planned.card_ids).await?;
+        let summaries = hydrate_with_counts(&transaction, headers, &counts, &planned.card_ids).await?;
         transaction.commit().await?;
         Ok(planned.finish(&summaries))
     }
 
-    pub(crate) async fn load_section(
-        lists: &Watchlists,
-        section_key: &str,
-    ) -> Result<Option<Vec<BrowseCard>>, DbErr> {
+    pub(crate) async fn load_section(lists: &Watchlists, section_key: &str) -> Result<Option<Vec<BrowseCard>>, DbErr> {
         let Some(lifecycle) = WatchlistLifecycle::from_section_key(section_key) else {
             return Ok(None);
         };
@@ -221,11 +200,8 @@ impl BrowseView {
             .into_iter()
             .filter(|header| {
                 let item_counts = counts.get(&header.id).copied().unwrap_or_default();
-                WatchlistLifecycle::classify(
-                    item_counts.total_items,
-                    item_counts.watched_items,
-                    header.is_paused(),
-                ) == lifecycle
+                WatchlistLifecycle::classify(item_counts.total_items, item_counts.watched_items, header.is_paused())
+                    == lifecycle
             })
             .collect();
         matched.sort_by(WatchlistRecord::compare_recency);
@@ -233,10 +209,7 @@ impl BrowseView {
         let summaries = hydrate_with_counts(&transaction, matched, &counts, &matched_ids).await?;
         transaction.commit().await?;
         Ok(Some(
-            summaries
-                .iter()
-                .map(|summary| browse_card(summary, "", ""))
-                .collect(),
+            summaries.iter().map(|summary| browse_card(summary, "", "")).collect(),
         ))
     }
 }
@@ -283,8 +256,7 @@ impl BrowseKeyset {
     }
 
     pub(super) fn is_before(&self, record: &WatchlistRecord) -> bool {
-        (&self.last_watched_at, &self.created_at, self.id)
-            < (&record.last_watched_at, &record.created_at, record.id)
+        (&self.last_watched_at, &self.created_at, self.id) < (&record.last_watched_at, &record.created_at, record.id)
     }
 }
 
@@ -297,9 +269,7 @@ struct Cursor {
 }
 
 fn decode(cursor: &str, search: Option<&str>) -> Result<BrowseKeyset, BrowseError> {
-    let bytes = URL_SAFE_NO_PAD
-        .decode(cursor)
-        .map_err(|_| BrowseError::InvalidCursor)?;
+    let bytes = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| BrowseError::InvalidCursor)?;
     let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| BrowseError::InvalidCursor)?;
     (cursor.search.as_deref() == search)
         .then_some(cursor.key)

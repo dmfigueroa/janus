@@ -22,9 +22,7 @@ fn movie_page() -> serde_json::Value {
     })
 }
 
-fn configured_client(
-    routes: Vec<FixtureRoute>,
-) -> (TmdbClient<FixtureTransport>, FixtureTransport) {
+fn configured_client(routes: Vec<FixtureRoute>) -> (TmdbClient<FixtureTransport>, FixtureTransport) {
     let transport = FixtureTransport::new(routes);
     let client = TmdbClient::with_key(transport.clone(), Some("test-tmdb-key".into()));
     (client, transport)
@@ -36,10 +34,7 @@ async fn fixture_search_reports_page_totals() {
         path_contains: "/search/movie".into(),
         body: FixtureBody::Json(movie_page()),
     }]);
-    let page = client
-        .search(TmdbKind::Movie, "Fight Club", 1)
-        .await
-        .unwrap();
+    let page = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap();
     assert_eq!(page.total_pages, 1);
     assert_eq!(page.total_results, 1);
     assert_eq!(page.hits.len(), 1);
@@ -51,10 +46,7 @@ async fn fixture_search_maps_hit_identity() {
         path_contains: "/search/movie".into(),
         body: FixtureBody::Json(movie_page()),
     }]);
-    let page = client
-        .search(TmdbKind::Movie, "Fight Club", 1)
-        .await
-        .unwrap();
+    let page = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap();
     let hit = &page.hits[0];
     assert_eq!(hit.id, "550");
     assert_eq!(hit.media_type, TmdbKind::Movie);
@@ -69,10 +61,7 @@ async fn fixture_search_builds_image_urls() {
         path_contains: "/search/movie".into(),
         body: FixtureBody::Json(movie_page()),
     }]);
-    let page = client
-        .search(TmdbKind::Movie, "Fight Club", 1)
-        .await
-        .unwrap();
+    let page = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap();
     let hit = &page.hits[0];
     assert_eq!(
         hit.poster.as_deref(),
@@ -90,10 +79,7 @@ async fn fixture_search_requests_safe_query_with_key() {
         path_contains: "/search/movie".into(),
         body: FixtureBody::Json(movie_page()),
     }]);
-    let _ = client
-        .search(TmdbKind::Movie, "Fight Club", 1)
-        .await
-        .unwrap();
+    let _ = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap();
     let calls = transport.calls();
     assert_eq!(calls.len(), 1);
     assert!(calls[0].url.contains("/search/movie"));
@@ -109,10 +95,7 @@ async fn missing_key_does_not_call_the_transport() {
         body: FixtureBody::Json(movie_page()),
     }]);
     let client = TmdbClient::with_key(transport.clone(), None);
-    let error = client
-        .search(TmdbKind::Movie, "Fight Club", 1)
-        .await
-        .unwrap_err();
+    let error = client.search(TmdbKind::Movie, "Fight Club", 1).await.unwrap_err();
     assert_eq!(error, TmdbFailure::NotConfigured);
     assert!(transport.calls().is_empty());
 }

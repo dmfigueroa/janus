@@ -56,10 +56,7 @@ async fn init_session(app: &axum::Router) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let session = response.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers()["mcp-session-id"].to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let notified = app
         .clone()
@@ -119,8 +116,7 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
 fn structured(payload: &Value) -> &Value {
     assert!(payload.get("error").is_none(), "{payload}");
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value =
-        serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(&text, &payload["result"]["structuredContent"]);
     &payload["result"]["structuredContent"]
 }
@@ -137,10 +133,7 @@ impl Harness {
         let database = seeded_memory_db().await;
         let app = janus_v2::database_router_with(
             database,
-            Arc::new(TmdbClient::with_key(
-                transport.clone(),
-                Some("test-tmdb-key".into()),
-            )),
+            Arc::new(TmdbClient::with_key(transport.clone(), Some("test-tmdb-key".into()))),
         );
         let session = init_session(&app).await;
         Self {
@@ -172,8 +165,7 @@ async fn media_search_tools_list() {
         )
         .await
         .unwrap();
-    let listed: Value =
-        serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let listed: Value = serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let tool = listed["result"]["tools"]
         .as_array()
         .unwrap()
@@ -185,12 +177,7 @@ async fn media_search_tools_list() {
         tool["annotations"],
         json!({"readOnlyHint": true, "destructiveHint": false})
     );
-    assert!(
-        tool["description"]
-            .as_str()
-            .unwrap()
-            .contains("TMDB for movies and TV")
-    );
+    assert!(tool["description"].as_str().unwrap().contains("TMDB for movies and TV"));
 }
 
 #[tokio::test]

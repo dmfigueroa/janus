@@ -48,10 +48,7 @@ impl Providers {
     pub fn tmdb_only(tmdb: Arc<dyn TmdbCatalog>) -> Self {
         Self {
             tmdb,
-            rawg: Arc::new(rawg::RawgClient::with_key(
-                provider::LiveTransport::query("key"),
-                None,
-            )),
+            rawg: Arc::new(rawg::RawgClient::with_key(provider::LiveTransport::query("key"), None)),
             google_books: Arc::new(google_books::GoogleBooksClient::with_key(
                 provider::LiveTransport::query("key"),
                 None,

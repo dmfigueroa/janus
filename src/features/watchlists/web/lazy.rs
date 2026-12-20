@@ -23,10 +23,7 @@ pub async fn section_cards(
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist section not found"))?;
-    SectionCardsTemplate { cards }
-        .render()
-        .map(Html)
-        .map_err(failure)
+    SectionCardsTemplate { cards }.render().map(Html).map_err(failure)
 }
 
 #[derive(Deserialize, Default)]
@@ -82,10 +79,7 @@ pub async fn card_menu(
         can_skip,
         paused,
     };
-    CardMenuTemplate { card }
-        .render()
-        .map(Html)
-        .map_err(failure)
+    CardMenuTemplate { card }.render().map(Html).map_err(failure)
 }
 
 #[derive(Deserialize)]
@@ -127,10 +121,7 @@ pub async fn item_menu(
         remove: RemovalLabels::for_media_type(stored.media_type),
         move_parent: move_web::parent_label(stored.media_type),
     };
-    ItemMenuTemplate { item }
-        .render()
-        .map(Html)
-        .map_err(failure)
+    ItemMenuTemplate { item }.render().map(Html).map_err(failure)
 }
 
 pub async fn item_details(
@@ -142,9 +133,7 @@ pub async fn item_details(
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist item not found"))?;
-    TimelineView::render_item_details(&stored)
-        .map(Html)
-        .map_err(failure)
+    TimelineView::render_item_details(&stored).map(Html).map_err(failure)
 }
 
 #[derive(Deserialize)]

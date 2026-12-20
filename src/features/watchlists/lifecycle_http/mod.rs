@@ -3,8 +3,7 @@ mod response;
 use super::Watchlists;
 use super::browse;
 use super::lifecycle::{
-    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome,
-    UndoOutcome,
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome, UndoOutcome,
 };
 use super::web::ListFilters;
 use crate::http::{FormOrJson, ResponseFormat};
@@ -51,9 +50,7 @@ async fn finish(
 }
 
 fn parse_card_action(body: &LifecycleBody) -> Result<(i64, CardAction, &'static str), Rejection> {
-    let item_id = body
-        .item_id
-        .ok_or(Rejection::BadRequest("itemId is required."))?;
+    let item_id = body.item_id.ok_or(Rejection::BadRequest("itemId is required."))?;
     let (action, name) = match body.action.as_str() {
         "watched" => (CardAction::Watched, "watched"),
         "skip" => (CardAction::Skip, "skip"),
@@ -111,11 +108,7 @@ pub(crate) async fn resume(
         "Resume",
         id,
         lists.resume_watchlist(id).await,
-        Saved::plain(
-            "resumed",
-            "Watchlist resumed.",
-            "Watchlist returned to rotation.",
-        ),
+        Saved::plain("resumed", "Watchlist resumed.", "Watchlist returned to rotation."),
     );
     finish(lists, id, filters, body, headers, format, result).await
 }
@@ -192,10 +185,7 @@ pub(crate) async fn rotate(
                     )),
                 })
             }
-            Ok(RotateOutcome::Inactive) => Err(Rejection::Conflict(
-                "inactive",
-                "This watchlist is no longer active.",
-            )),
+            Ok(RotateOutcome::Inactive) => Err(Rejection::Conflict("inactive", "This watchlist is no longer active.")),
             Ok(RotateOutcome::Stale) => Err(Rejection::Conflict(
                 "stale",
                 "The next item changed. Refresh and try again.",
@@ -219,9 +209,7 @@ pub(crate) async fn undo(
 ) -> Response {
     let result = match parse_card_action(&body) {
         Err(r) => Err(r),
-        Ok(_) if body.applied_position.is_empty() => {
-            Err(Rejection::BadRequest("appliedPosition is required."))
-        }
+        Ok(_) if body.applied_position.is_empty() => Err(Rejection::BadRequest("appliedPosition is required.")),
         Ok((item_id, action, _)) => {
             let receipt = CardReceipt {
                 watchlist_id: id,
@@ -231,11 +219,7 @@ pub(crate) async fn undo(
                 applied_position: body.applied_position.clone(),
             };
             match lists.undo_card(receipt).await {
-                Ok(UndoOutcome::Restored) => Ok(Saved::plain(
-                    "restored",
-                    "Watchlist card undone.",
-                    "Undone.",
-                )),
+                Ok(UndoOutcome::Restored) => Ok(Saved::plain("restored", "Watchlist card undone.", "Undone.")),
                 Ok(UndoOutcome::Unavailable) => Err(Rejection::Conflict(
                     "unavailable",
                     "This watchlist changed since that action. Undo is no longer available.",

@@ -27,15 +27,7 @@ fn show(name: Option<&str>, seasons: &[i64], poster: Option<&str>) -> Value {
     })
 }
 
-fn episode(
-    id: u64,
-    name: &str,
-    season: i64,
-    number: i64,
-    still: Option<&str>,
-    vote: f64,
-    runtime: i64,
-) -> Value {
+fn episode(id: u64, name: &str, season: i64, number: i64, still: Option<&str>, vote: f64, runtime: i64) -> Value {
     json!({
         "id": id,
         "name": name,
@@ -259,8 +251,7 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
 fn structured(payload: &Value) -> Value {
     assert!(payload.get("error").is_none(), "{payload}");
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value =
-        serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(text, payload["result"]["structuredContent"]);
     payload["result"]["structuredContent"].clone()
 }
@@ -364,10 +355,7 @@ async fn media_tv_episode_add_metadata_and_duplicate() {
         .await,
     );
     assert_eq!(episode["results"][0]["code"], "added");
-    assert_eq!(
-        episode["results"][0]["message"],
-        "Added 1 episode to watchlist"
-    );
+    assert_eq!(episode["results"][0]["message"], "Added 1 episode to watchlist");
     assert_eq!(episode["results"][0]["affectedCount"], 1);
     let stored = harness
         .database
@@ -380,28 +368,13 @@ async fn media_tv_episode_add_metadata_and_duplicate() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Second Wave"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "parent_id").unwrap(),
-        "tmdb:1399"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Show"
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Second Wave");
+    assert_eq!(stored.try_get::<String>("", "parent_id").unwrap(), "tmdb:1399");
+    assert_eq!(stored.try_get::<String>("", "parent_title").unwrap(), "Canonical Show");
     assert_eq!(stored.try_get::<i64>("", "season").unwrap(), 1);
     assert_eq!(stored.try_get::<String>("", "episode").unwrap(), "2");
-    assert_eq!(
-        stored.try_get::<String>("", "poster_path").unwrap(),
-        "/show.jpg"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "release_date").unwrap(),
-        "2024-01-01"
-    );
+    assert_eq!(stored.try_get::<String>("", "poster_path").unwrap(), "/show.jpg");
+    assert_eq!(stored.try_get::<String>("", "release_date").unwrap(), "2024-01-01");
     assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 44);
     assert_eq!(stored.try_get::<i64>("", "is_watched").unwrap(), 0);
 
@@ -483,10 +456,7 @@ async fn media_tv_show_expand_new_and_no_new_episodes() {
     );
     assert_eq!(expanded["results"][0]["code"], "added");
     assert_eq!(expanded["results"][0]["affectedCount"], 2);
-    assert_eq!(
-        expanded["results"][0]["message"],
-        "Added 2 new episodes to watchlist"
-    );
+    assert_eq!(expanded["results"][0]["message"], "Added 2 new episodes to watchlist");
     assert_eq!(
         ids(&harness.database, 42).await,
         vec!["1002".to_owned(), "1001".to_owned(), "2001".to_owned()]
@@ -507,10 +477,7 @@ async fn media_tv_show_expand_new_and_no_new_episodes() {
         .await,
     );
     assert_eq!(again["results"][0]["code"], "no_new_items");
-    assert_eq!(
-        again["results"][0]["message"],
-        "No new episodes found for this show"
-    );
+    assert_eq!(again["results"][0]["message"], "No new episodes found for this show");
     assert_eq!(again["results"][0]["affectedCount"], 0);
     assert_eq!(ids(&harness.database, 42).await.len(), 3);
 }
@@ -535,10 +502,7 @@ async fn media_tv_custom_order_end_renumbers() {
     );
     assert_eq!(ordered["results"][0]["code"], "added");
     assert_eq!(ordered["results"][0]["affectedCount"], 6);
-    assert_eq!(
-        ordered["results"][0]["message"],
-        "Added 6 new episodes to watchlist"
-    );
+    assert_eq!(ordered["results"][0]["message"], "Added 6 new episodes to watchlist");
     let ordered_ids = harness
         .database
         .query_all_raw(Statement::from_sql_and_values(
@@ -586,10 +550,7 @@ async fn media_tv_show_without_episodes_skips_season_calls() {
         .await,
     );
     assert_eq!(specials["results"][0]["code"], "no_new_items");
-    assert_eq!(
-        specials["results"][0]["message"],
-        "No episodes found for this show"
-    );
+    assert_eq!(specials["results"][0]["message"], "No episodes found for this show");
     assert!(
         !harness
             .transport
@@ -647,12 +608,7 @@ async fn media_tv_batch_tv_failure_isolates_movie() {
     assert_eq!(batch["results"][1]["index"], 1);
     assert_eq!(batch["results"][1]["code"], "added");
     assert_eq!(batch["results"][1]["affectedCount"], 1);
-    assert!(
-        ids(&harness.database, 42)
-            .await
-            .iter()
-            .all(|id| id != "4501")
-    );
+    assert!(ids(&harness.database, 42).await.iter().all(|id| id != "4501"));
 }
 
 #[tokio::test]
@@ -683,9 +639,7 @@ async fn media_tv_direct_add_fallback_parent_titles() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        fallback_title
-            .try_get::<String>("", "parent_title")
-            .unwrap(),
+        fallback_title.try_get::<String>("", "parent_title").unwrap(),
         "Search Title"
     );
     let unknown = add_provider_media(

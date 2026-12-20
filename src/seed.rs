@@ -1,11 +1,8 @@
 use crate::database::entities::{
-    authors::Authors, item_order_mode::ItemOrderMode, media_type::MediaType, watchlist_items,
-    watchlists,
+    authors::Authors, item_order_mode::ItemOrderMode, media_type::MediaType, watchlist_items, watchlists,
 };
 use crate::features::watchlists::storage::{immediate, read_next_rotation_position};
-use sea_orm::{
-    ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, Set, TransactionTrait,
-};
+use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, Set, TransactionTrait};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SeedOutcome {
@@ -75,9 +72,7 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
     let existing_watchlists = watchlists::Entity::find().count(&transaction).await?;
     if existing_watchlists > 0 {
         transaction.rollback().await?;
-        return Ok(SeedOutcome::Skipped {
-            existing_watchlists,
-        });
+        return Ok(SeedOutcome::Skipped { existing_watchlists });
     }
     let mut seeded = Vec::with_capacity(DEMO_WATCHLISTS.len());
     for &(name, description, mode, rows) in DEMO_WATCHLISTS {
@@ -114,12 +109,7 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
     Ok(SeedOutcome::Seeded(seeded))
 }
 
-fn parse_row(
-    watchlist_id: i64,
-    mode: ItemOrderMode,
-    index: usize,
-    line: &str,
-) -> Option<watchlist_items::ActiveModel> {
+fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -> Option<watchlist_items::ActiveModel> {
     let cols: Vec<_> = line.split('|').collect();
     let media_type = MediaType::parse(cols.get(4)?)?;
     let source = match media_type {

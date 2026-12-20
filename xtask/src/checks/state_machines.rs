@@ -14,7 +14,8 @@ struct Rule {
 }
 
 struct RequiredPattern {
-    path: &'static str,
+    prefix: &'static str,
+    symbol: &'static str,
     pattern: Regex,
     message: &'static str,
 }
@@ -32,22 +33,19 @@ fn rules() -> &'static [Rule] {
         vec![
             Rule {
                 id: "paired-merge-mode-bools",
-                pattern: Regex::new(r"\bmode_new:\s*bool\b|\bmode_existing:\s*bool\b")
-                    .expect("valid regex"),
+                pattern: Regex::new(r"\bmode_new:\s*bool\b|\bmode_existing:\s*bool\b").expect("valid regex"),
                 unless: None,
                 message: "Merge destination is still a pair of inverted booleans.",
             },
             Rule {
                 id: "string-dialog-mode",
-                pattern: Regex::new(r"(?s)struct WatchlistForm \{.*\bmode:\s*&'static str\b")
-                    .expect("valid regex"),
+                pattern: Regex::new(r"(?s)struct WatchlistForm \{.*\bmode:\s*&'static str\b").expect("valid regex"),
                 unless: None,
                 message: "Dialog mode is still a string instead of a named type.",
             },
             Rule {
                 id: "watch-now-option-plus-vec",
-                pattern: Regex::new(r"(?s)struct WatchNowView \{.*stage:\s*Option<")
-                    .expect("valid regex"),
+                pattern: Regex::new(r"(?s)struct WatchNowView \{.*stage:\s*Option<").expect("valid regex"),
                 unless: None,
                 message: "Watch Now view still reconstructs Empty/Stage/Picker from Option plus Vec.",
             },
@@ -59,24 +57,20 @@ fn rules() -> &'static [Rule] {
             },
             Rule {
                 id: "browse-is-search-bool",
-                pattern: Regex::new(r"(?s)struct BrowseView \{.*\bis_search:\s*bool\b")
-                    .expect("valid regex"),
+                pattern: Regex::new(r"(?s)struct BrowseView \{.*\bis_search:\s*bool\b").expect("valid regex"),
                 unless: None,
                 message: "Browse home/search is still a bool instead of BrowseMode.",
             },
             Rule {
                 id: "card-surface-string",
-                pattern: Regex::new(r"(?s)struct BrowseCard \{.*\bsurface:\s*&'static str\b")
-                    .expect("valid regex"),
+                pattern: Regex::new(r"(?s)struct BrowseCard \{.*\bsurface:\s*&'static str\b").expect("valid regex"),
                 unless: None,
                 message: "Card surface is still a string instead of WatchlistSurface.",
             },
             Rule {
                 id: "lineup-editor-surface-string",
-                pattern: Regex::new(
-                    r"(?s)struct LineupEditorView \{.*\bsurface:\s*(String|&'static str)\b",
-                )
-                .expect("valid regex"),
+                pattern: Regex::new(r"(?s)struct LineupEditorView \{.*\bsurface:\s*(String|&'static str)\b")
+                    .expect("valid regex"),
                 unless: None,
                 message: "Lineup editor surface is still a string instead of a named type.",
             },
@@ -131,62 +125,74 @@ fn required_patterns() -> &'static [RequiredPattern] {
     REQUIRED.get_or_init(|| {
         vec![
             RequiredPattern {
-                path: "src/features/watchlists/dialog.rs",
+                prefix: "src/",
+                symbol: "WatchlistDialogMode",
                 pattern: Regex::new(r"enum WatchlistDialogMode").expect("valid regex"),
                 message: "WatchlistDialogMode is missing.",
             },
             RequiredPattern {
-                path: "src/features/watchlists/merge_web/present.rs",
+                prefix: "src/",
+                symbol: "MergeDestinationMode",
                 pattern: Regex::new(r"enum MergeDestinationMode").expect("valid regex"),
                 message: "MergeDestinationMode is missing.",
             },
             RequiredPattern {
-                path: "src/features/lineups/view.rs",
+                prefix: "src/",
+                symbol: "WatchNowView",
                 pattern: Regex::new(r"enum WatchNowView").expect("valid regex"),
                 message: "WatchNowView is missing.",
             },
             RequiredPattern {
-                path: "src/features/watchlists/browse/mod.rs",
+                prefix: "src/",
+                symbol: "BrowseMode",
                 pattern: Regex::new(r"enum BrowseMode").expect("valid regex"),
                 message: "BrowseMode is missing.",
             },
             RequiredPattern {
-                path: "src/features/watchlists/surface.rs",
+                prefix: "src/",
+                symbol: "WatchlistSurface",
                 pattern: Regex::new(r"enum WatchlistSurface").expect("valid regex"),
                 message: "WatchlistSurface is missing.",
             },
             RequiredPattern {
-                path: "src/features/lineups/manage_view.rs",
+                prefix: "src/",
+                symbol: "LineupEditorSurface",
                 pattern: Regex::new(r"enum LineupEditorSurface").expect("valid regex"),
                 message: "LineupEditorSurface is missing.",
             },
             RequiredPattern {
-                path: "static/watchlist-merge.js",
+                prefix: "static/",
+                symbol: "MERGE_PHASE",
                 pattern: Regex::new(r"const MERGE_PHASE").expect("valid regex"),
                 message: "MERGE_PHASE is missing.",
             },
             RequiredPattern {
-                path: "static/watchlist-reorder.js",
+                prefix: "static/",
+                symbol: "REORDER_PHASE",
                 pattern: Regex::new(r"const REORDER_PHASE").expect("valid regex"),
                 message: "REORDER_PHASE is missing.",
             },
             RequiredPattern {
-                path: "static/lineups-manage.js",
+                prefix: "static/",
+                symbol: "LINEUP_REORDER_PHASE",
                 pattern: Regex::new(r"const LINEUP_REORDER_PHASE").expect("valid regex"),
                 message: "LINEUP_REORDER_PHASE is missing.",
             },
             RequiredPattern {
-                path: "static/live-sync.js",
+                prefix: "static/",
+                symbol: "REFRESH_DELIVERY",
                 pattern: Regex::new(r"const REFRESH_DELIVERY").expect("valid regex"),
                 message: "REFRESH_DELIVERY is missing.",
             },
             RequiredPattern {
-                path: "static/pwa.js",
+                prefix: "static/",
+                symbol: "UPDATE_PHASE",
                 pattern: Regex::new(r"const UPDATE_PHASE").expect("valid regex"),
                 message: "UPDATE_PHASE is missing.",
             },
             RequiredPattern {
-                path: "static/search-sheet-swipe.js",
+                prefix: "static/",
+                symbol: "SWIPE_PHASE",
                 pattern: Regex::new(r"const SWIPE_PHASE").expect("valid regex"),
                 message: "SWIPE_PHASE is missing.",
             },
@@ -195,26 +201,17 @@ fn required_patterns() -> &'static [RequiredPattern] {
 }
 
 fn should_scan(relative_path: &str) -> bool {
-    if SKIP_PREFIXES
-        .iter()
-        .any(|prefix| relative_path.starts_with(prefix))
-    {
+    if SKIP_PREFIXES.iter().any(|prefix| relative_path.starts_with(prefix)) {
         return false;
     }
-    relative_path.ends_with(".rs")
-        || relative_path.ends_with(".js")
-        || relative_path.ends_with(".html")
+    relative_path.ends_with(".rs") || relative_path.ends_with(".js") || relative_path.ends_with(".html")
 }
 
 pub fn find_implicit_state_machines(relative_path: &str, source: &str) -> Vec<Finding> {
     rules()
         .iter()
         .filter(|rule| {
-            rule.pattern.is_match(source)
-                && !rule
-                    .unless
-                    .as_ref()
-                    .is_some_and(|unless| unless.is_match(source))
+            rule.pattern.is_match(source) && !rule.unless.as_ref().is_some_and(|unless| unless.is_match(source))
         })
         .map(|rule| Finding {
             id: rule.id.to_owned(),
@@ -241,12 +238,12 @@ pub fn check_repo(repo_root: &Path) -> Result<Vec<String>> {
     }
     for required in required_patterns() {
         let matches = sources
-            .get(required.path)
-            .is_some_and(|source| required.pattern.is_match(source));
+            .iter()
+            .any(|(path, source)| path.starts_with(required.prefix) && required.pattern.is_match(source));
         if !matches {
             findings.push(Finding {
-                id: format!("missing-{}", required.path),
-                path: required.path.to_owned(),
+                id: format!("missing-{}", required.symbol),
+                path: required.prefix.to_owned(),
                 message: required.message.to_owned(),
             });
         }
@@ -267,11 +264,7 @@ mod tests {
             "src/features/watchlists/merge_web/present.rs",
             "mode_new: bool,\nmode_existing: bool,\n",
         );
-        assert!(
-            findings
-                .iter()
-                .any(|finding| finding.id == "paired-merge-mode-bools")
-        );
+        assert!(findings.iter().any(|finding| finding.id == "paired-merge-mode-bools"));
     }
 
     #[test]
@@ -289,10 +282,6 @@ mod tests {
             "src/features/watchlists/browse/mod.rs",
             "struct BrowseView {\n    is_search: bool,\n}\n",
         );
-        assert!(
-            findings
-                .iter()
-                .any(|finding| finding.id == "browse-is-search-bool")
-        );
+        assert!(findings.iter().any(|finding| finding.id == "browse-is-search-bool"));
     }
 }

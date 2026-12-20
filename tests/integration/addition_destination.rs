@@ -32,10 +32,7 @@ fn custom_order_accepts_an_explicit_position() {
 #[test]
 fn release_order_rejects_anchor_positions() {
     assert_eq!(
-        validate_addition_destination(
-            Some(ItemOrderMode::Release),
-            Some(InsertionPosition::Before)
-        ),
+        validate_addition_destination(Some(ItemOrderMode::Release), Some(InsertionPosition::Before)),
         Err(DestinationFailure::NotCustomMode)
     );
 }

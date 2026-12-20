@@ -2,9 +2,7 @@ use super::super::timeline::TimelineView;
 use super::super::write::{SetWatched, SetWatchedOutcome};
 use super::super::{WatchedPatchSnapshot, Watchlists};
 use super::{Failure, Filters, failure, load_timeline};
-use crate::http::{
-    FormOrJson, Representation, ResponseFormat, json_response, set_header, with_api_vary,
-};
+use crate::http::{FormOrJson, Representation, ResponseFormat, json_response, set_header, with_api_vary};
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -74,29 +72,19 @@ pub async fn set_item_watched(
             let mut timeline_filters = filters.timeline(&headers);
             let old_focus = fields.focus.or(timeline_filters.focus);
             timeline_filters.focus = old_focus;
-            if timeline_filters.unwatched
-                && fields.is_watched
-                && timeline_filters.focus == Some(item_id)
-            {
+            if timeline_filters.unwatched && fields.is_watched && timeline_filters.focus == Some(item_id) {
                 timeline_filters.focus = None;
             }
             let patch = lists
-                .watched_patch_snapshot(
-                    watchlist_id,
-                    item_id,
-                    &timeline_filters,
-                    old_focus,
-                    changed,
-                )
+                .watched_patch_snapshot(watchlist_id, item_id, &timeline_filters, old_focus, changed)
                 .await
                 .map_err(failure)?
                 .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
             let response = match patch {
-                WatchedPatchSnapshot::Surgical(snapshot) => Html(
-                    TimelineView::render_watched_patch(&snapshot, &timeline_filters)
-                        .map_err(failure)?,
-                )
-                .into_response(),
+                WatchedPatchSnapshot::Surgical(snapshot) => {
+                    Html(TimelineView::render_watched_patch(&snapshot, &timeline_filters).map_err(failure)?)
+                        .into_response()
+                }
                 WatchedPatchSnapshot::FullReload => {
                     let html = load_timeline(&lists, watchlist_id, timeline_filters, &[])
                         .await?
@@ -119,9 +107,7 @@ pub async fn set_item_watched(
             item_id,
         )),
         Err(error) => {
-            eprintln!(
-                "Watched state update failed for watchlist {watchlist_id}, item {item_id}: {error}"
-            );
+            eprintln!("Watched state update failed for watchlist {watchlist_id}, item {item_id}: {error}");
             Ok(watched_json(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 false,

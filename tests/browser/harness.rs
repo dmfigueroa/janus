@@ -193,19 +193,13 @@ fn chrome_capabilities() -> Map<String, Value> {
         chrome_options.insert("binary".to_owned(), json!(binary.to_string_lossy()));
     }
     let mut caps = Map::new();
-    caps.insert(
-        "goog:chromeOptions".to_owned(),
-        Value::Object(chrome_options),
-    );
+    caps.insert("goog:chromeOptions".to_owned(), Value::Object(chrome_options));
     caps
 }
 
 fn firefox_capabilities() -> Map<String, Value> {
     let mut caps = Map::new();
-    caps.insert(
-        "moz:firefoxOptions".to_owned(),
-        json!({ "args": ["-headless"] }),
-    );
+    caps.insert("moz:firefoxOptions".to_owned(), json!({ "args": ["-headless"] }));
     caps
 }
 
@@ -337,11 +331,7 @@ async fn seed_browser_fixture(database: &DatabaseConnection) {
 
 async fn execute(database: &DatabaseConnection, sql: &str, values: Vec<DbValue>) {
     database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .expect("seed browser fixture SQL");
 }

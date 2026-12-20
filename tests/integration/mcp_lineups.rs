@@ -3,13 +3,12 @@ use crate::common;
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
 use common::{mcp_session, result, rpc, seeded_memory_db};
 use janus_v2::mcp::lineups::{
-    batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry,
-    batch_success_entry, command_envelope, contract, contracts, get_envelope, list_envelope,
+    batch_created_entry, batch_envelope, batch_invalid_entry, batch_rejection_entry, batch_success_entry,
+    command_envelope, contract, contracts, get_envelope, list_envelope,
 };
 use janus_v2::{
-    CustomLineup, ItemOrderMode, Lineup, LineupErrorField, LineupRejection, LineupRejectionCode,
-    MediaType, SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord, WatchlistStats,
-    WatchlistSummary,
+    CustomLineup, ItemOrderMode, Lineup, LineupErrorField, LineupRejection, LineupRejectionCode, MediaType,
+    SystemLineup, SystemLineupKey, WatchlistItem, WatchlistRecord, WatchlistStats, WatchlistSummary,
 };
 use serde_json::{Value, json};
 
@@ -97,10 +96,7 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
         eligible_watchlists: vec![summary()],
     });
 
-    assert_lineup_output(
-        "list_lineups",
-        &list_envelope(&[system.clone(), custom.clone()]),
-    );
+    assert_lineup_output("list_lineups", &list_envelope(&[system.clone(), custom.clone()]));
     assert_lineup_output("get_lineup", &get_envelope(Some(&system)));
     assert_lineup_output("get_lineup", &get_envelope(Some(&custom)));
     assert_lineup_output("get_lineup", &get_envelope(None));
@@ -144,10 +140,7 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
         &command_envelope(Err(forbidden_rejection.clone())),
     );
     assert_lineup_output("reorder_lineups", &command_envelope(Ok(())));
-    assert_lineup_output(
-        "reorder_lineups",
-        &command_envelope(Err(forbidden_rejection)),
-    );
+    assert_lineup_output("reorder_lineups", &command_envelope(Err(forbidden_rejection)));
 }
 
 async fn call_tool(app: &axum::Router, session: &str, tool: &str, arguments: Value) -> Value {
@@ -194,13 +187,7 @@ async fn lineup_envelopes_omit_cooling_watchlists() {
     assert!(eligible_ids(before).contains(&41), "{before}");
     let count = before["eligibleCount"].as_i64().unwrap();
 
-    let skipped = call_tool(
-        &app,
-        &session,
-        "skip_watchlists",
-        json!({"watchlistIds": [41]}),
-    )
-    .await;
+    let skipped = call_tool(&app, &session, "skip_watchlists", json!({"watchlistIds": [41]})).await;
     assert_eq!(
         skipped["structuredContent"]["results"][0]["code"], "skipped",
         "{skipped}"

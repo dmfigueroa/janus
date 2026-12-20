@@ -1,8 +1,8 @@
 use super::super::{MediaType, Watchlists};
 use super::persist::{self, PersistResult};
 use super::{
-    CustomItemAddition, CustomItemKind, InsertionIntent, Unchanged, WatchlistWriteResult,
-    WriteFailure, check_destination, from_destination, internal_error,
+    CustomItemAddition, CustomItemKind, InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure,
+    check_destination, from_destination, internal_error,
 };
 use crate::database::entities::watchlist_items;
 use crate::integrations::{
@@ -14,8 +14,7 @@ use sea_orm::Set;
 use std::{fmt::Write as _, future::Future};
 
 pub(super) const ALREADY_IN_WATCHLIST: &str = "Already in watchlist";
-pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str =
-    "TV shows must come from TMDB so Janus can expand them into episodes.";
+pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str = "TV shows must come from TMDB so Janus can expand them into episodes.";
 
 pub fn new_custom_id() -> String {
     format!("custom-{}", uuid::Uuid::new_v4())
@@ -33,17 +32,11 @@ pub fn custom_parent_id(parent_title: &str) -> String {
     encoded
 }
 
-pub(super) fn provider_error(
-    not_configured: bool,
-    label: &str,
-    subject: &str,
-) -> WatchlistWriteResult {
+pub(super) fn provider_error(not_configured: bool, label: &str, subject: &str) -> WatchlistWriteResult {
     if not_configured {
         WatchlistWriteResult::failed(
             WriteFailure::ProviderNotConfigured,
-            format!(
-                "{subject} additions are unavailable because the {label}integration is not configured."
-            ),
+            format!("{subject} additions are unavailable because the {label}integration is not configured."),
         )
     } else {
         WatchlistWriteResult::failed(
@@ -66,9 +59,7 @@ pub(super) async fn persist_and_map(
     unchanged: Unchanged,
 ) -> WatchlistWriteResult {
     match persist::persist_items(lists, watchlist_id, items, insertion).await {
-        Ok(PersistResult::Inserted(count)) => {
-            WatchlistWriteResult::from_count(count, added_message(count), unchanged)
-        }
+        Ok(PersistResult::Inserted(count)) => WatchlistWriteResult::from_count(count, added_message(count), unchanged),
         Ok(PersistResult::Destination(failure)) => from_destination(failure),
         Ok(PersistResult::InvalidReference { reference_item_id }) => WatchlistWriteResult::failed(
             WriteFailure::InvalidReference,
@@ -78,9 +69,7 @@ pub(super) async fn persist_and_map(
     }
 }
 
-pub(super) async fn add_single<
-    F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>,
->(
+pub(super) async fn add_single<F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>>(
     lists: &Watchlists,
     watchlist_id: i64,
     provider_id: &str,
@@ -222,13 +211,10 @@ pub(super) async fn add_book(
         insertion,
         "Added to watchlist",
         async {
-            let details = catalog.book(google_books_id).await.map_err(|f| {
-                provider_error(
-                    matches!(f, GoogleBooksFailure::NotConfigured),
-                    "",
-                    "Google Books",
-                )
-            })?;
+            let details = catalog
+                .book(google_books_id)
+                .await
+                .map_err(|f| provider_error(matches!(f, GoogleBooksFailure::NotConfigured), "", "Google Books"))?;
             let mut item = base_item(
                 google_books_id.to_owned(),
                 "google_books",
@@ -245,12 +231,8 @@ pub(super) async fn add_book(
     .await
 }
 
-pub async fn add_custom_item(
-    lists: &Watchlists,
-    addition: &CustomItemAddition,
-) -> WatchlistWriteResult {
-    if let Err(failure) = check_destination(lists, addition.watchlist_id, addition.insertion).await
-    {
+pub async fn add_custom_item(lists: &Watchlists, addition: &CustomItemAddition) -> WatchlistWriteResult {
+    if let Err(failure) = check_destination(lists, addition.watchlist_id, addition.insertion).await {
         return failure;
     }
     let (media_type, parent_id, parent_title, episode) = match &addition.kind {
@@ -259,15 +241,9 @@ pub async fn add_custom_item(
         CustomItemKind::Game => (MediaType::Game, None, None, None),
         CustomItemKind::Comic => (MediaType::Comic, None, None, None),
         CustomItemKind::UnsupportedTelevision => {
-            return WatchlistWriteResult::failed(
-                WriteFailure::Unsupported,
-                UNSUPPORTED_TV_SOURCE_MESSAGE,
-            );
+            return WatchlistWriteResult::failed(WriteFailure::Unsupported, UNSUPPORTED_TV_SOURCE_MESSAGE);
         }
-        CustomItemKind::Episode {
-            parent_title,
-            episode,
-        } => (
+        CustomItemKind::Episode { parent_title, episode } => (
             MediaType::Episode,
             Some(custom_parent_id(parent_title)),
             Some(parent_title.clone()),
@@ -287,10 +263,7 @@ pub async fn add_custom_item(
         media_type,
         addition.title.as_str().to_owned(),
         None,
-        addition
-            .release_date
-            .as_ref()
-            .map(|d| d.as_str().to_owned()),
+        addition.release_date.as_ref().map(|d| d.as_str().to_owned()),
     );
     item.parent_id = Set(parent_id);
     item.parent_title = Set(parent_title);

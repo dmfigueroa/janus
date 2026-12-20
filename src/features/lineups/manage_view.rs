@@ -50,11 +50,7 @@ impl ManageLineupsView {
                         format!(
                             "Custom · {} {} · {} available now",
                             format_count(*configured_count),
-                            if *configured_count == 1 {
-                                "list"
-                            } else {
-                                "lists"
-                            },
+                            if *configured_count == 1 { "list" } else { "lists" },
                             format_count(*eligible_count)
                         ),
                     ),
@@ -80,14 +76,8 @@ impl ManageLineupsView {
     pub fn moved_status(&self, reference: Option<&str>) -> Option<String> {
         let target = reference?;
         self.rows.iter().enumerate().find_map(|(index, row)| {
-            (row.reference_token == target).then(|| {
-                format!(
-                    "{} moved to position {} of {}.",
-                    row.name,
-                    index + 1,
-                    self.rows.len()
-                )
-            })
+            (row.reference_token == target)
+                .then(|| format!("{} moved to position {} of {}.", row.name, index + 1, self.rows.len()))
         })
     }
 }
@@ -165,16 +155,12 @@ impl LineupEditorView {
             .into_iter()
             .map(|(id, name, total)| {
                 let checked = selected.contains(&id);
-                let visible = (needle.is_empty() || name.to_lowercase().contains(&needle))
-                    && (!draft.selected_only || checked);
+                let visible =
+                    (needle.is_empty() || name.to_lowercase().contains(&needle)) && (!draft.selected_only || checked);
                 LineupWatchlistChoice {
                     id,
                     name,
-                    item_count_label: format!(
-                        "{} item{}",
-                        format_count(total),
-                        if total == 1 { "" } else { "s" }
-                    ),
+                    item_count_label: format!("{} item{}", format_count(total), if total == 1 { "" } else { "s" }),
                     checked,
                     visible,
                 }
@@ -183,11 +169,7 @@ impl LineupEditorView {
         let selected_count = choices.iter().filter(|c| c.checked).count();
         let has_visible_choices = choices.iter().any(|c| c.visible);
         let (title, submit_label, action) = match lineup_id {
-            Some(id) => (
-                "Edit lineup",
-                "Save changes",
-                format!("/rotations/custom/{id}"),
-            ),
+            Some(id) => ("Edit lineup", "Save changes", format!("/rotations/custom/{id}")),
             None => ("Create lineup", "Create lineup", "/rotations".to_owned()),
         };
         Self {

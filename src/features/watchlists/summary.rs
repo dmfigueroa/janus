@@ -66,11 +66,7 @@ impl WatchlistSummary {
         self.watchlist.is_paused()
     }
     pub fn lifecycle(&self) -> WatchlistLifecycle {
-        WatchlistLifecycle::classify(
-            self.stats.total_items,
-            self.stats.watched_items,
-            self.is_paused(),
-        )
+        WatchlistLifecycle::classify(self.stats.total_items, self.stats.watched_items, self.is_paused())
     }
     pub fn eligible(&self) -> bool {
         self.lifecycle() == WatchlistLifecycle::Rotation
@@ -101,11 +97,7 @@ impl SummarySelection {
     }
 }
 
-pub fn build_stats(
-    total_items: i64,
-    watched_items: i64,
-    selection: SummarySelection,
-) -> WatchlistStats {
+pub fn build_stats(total_items: i64, watched_items: i64, selection: SummarySelection) -> WatchlistStats {
     WatchlistStats {
         total_items,
         watched_items,
@@ -119,11 +111,7 @@ pub fn build_stats(
 pub fn stats_from_items(items: &[WatchlistItem]) -> WatchlistStats {
     let watched = items.iter().filter(|i| i.is_watched).count() as i64;
     let next = items.iter().find(|i| i.is_unwatched()).cloned();
-    build_stats(
-        items.len() as i64,
-        watched,
-        SummarySelection::new(next, items.first()),
-    )
+    build_stats(items.len() as i64, watched, SummarySelection::new(next, items.first()))
 }
 
 pub fn progress(total_items: i64, watched_items: i64) -> u64 {

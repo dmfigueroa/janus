@@ -2,9 +2,7 @@ use super::item_order;
 use super::storage::{bump_revision, immediate};
 use super::{ItemOrderMode, Watchlists};
 use crate::database::entities::watchlist_items::{Column, Entity};
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
-};
+use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -84,10 +82,7 @@ pub(crate) enum ReorderPlan {
     Renumber(Vec<(i64, i64)>),
 }
 
-pub(crate) fn plan_reorder(
-    items: &[(i64, Option<i64>)],
-    input: &Reorder,
-) -> Result<ReorderPlan, ReorderFailure> {
+pub(crate) fn plan_reorder(items: &[(i64, Option<i64>)], input: &Reorder) -> Result<ReorderPlan, ReorderFailure> {
     if input.moved_item_id == input.reference_item_id {
         return Err(ReorderFailure::InvalidReorder);
     }
@@ -108,11 +103,7 @@ pub(crate) fn plan_reorder(
             return Ok(ReorderPlan::Noop);
         }
         let (low, high, delta) = if source_index < destination_index {
-            (
-                source_index as i64 + 2,
-                destination_index as i64 + 1,
-                -1_i64,
-            )
+            (source_index as i64 + 2, destination_index as i64 + 1, -1_i64)
         } else {
             (destination_index as i64 + 1, source_index as i64, 1_i64)
         };
@@ -170,9 +161,7 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
             item_order::shift(transaction, id, low, Some(high), delta).await?;
             item_order::set_single(transaction, id, moved_id, moved_rank).await?;
         }
-        Ok(ReorderPlan::Renumber(changed)) => {
-            item_order::assign_chunked(transaction, id, &changed).await?
-        }
+        Ok(ReorderPlan::Renumber(changed)) => item_order::assign_chunked(transaction, id, &changed).await?,
     }
     Ok(ReorderOutcome::Reordered)
 }

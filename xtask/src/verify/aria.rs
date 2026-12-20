@@ -45,9 +45,7 @@ pub fn parse_role_target(expression: &str) -> Result<RoleQuery> {
     if let Some((role_part, name_part)) = cleaned.split_once(",name=") {
         let role = role_part.trim();
         if role.is_empty() {
-            bail!(
-                "Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\"."
-            );
+            bail!("Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\".");
         }
         Ok(RoleQuery {
             role: role.to_ascii_lowercase(),
@@ -57,9 +55,7 @@ pub fn parse_role_target(expression: &str) -> Result<RoleQuery> {
     } else {
         let role = cleaned.trim();
         if role.is_empty() || role.contains(',') {
-            bail!(
-                "Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\"."
-            );
+            bail!("Invalid role target \"{expression}\". Use \"role=<role>,name=<accessible name>\".");
         }
         Ok(RoleQuery {
             role: role.to_ascii_lowercase(),
@@ -108,11 +104,7 @@ fn roles_match(cdp_role: &str, requested_role: &str) -> bool {
         ("rootwebarea", "document")
             | ("disclosuretriangle", "button")
             | (
-                "popupbutton"
-                    | "comboboxgrouping"
-                    | "comboboxmenu"
-                    | "comboboxselect"
-                    | "textfieldwithcombobox",
+                "popupbutton" | "comboboxgrouping" | "comboboxmenu" | "comboboxselect" | "textfieldwithcombobox",
                 "combobox"
             )
             | ("textfield", "textbox")
@@ -123,14 +115,9 @@ fn roles_match(cdp_role: &str, requested_role: &str) -> bool {
 }
 
 pub fn format_aria_snapshot(nodes: &[AxNode], root_backend_node_id: Option<i64>) -> String {
-    let by_id: HashMap<&str, &AxNode> = nodes
-        .iter()
-        .map(|node| (node.node_id.as_str(), node))
-        .collect();
+    let by_id: HashMap<&str, &AxNode> = nodes.iter().map(|node| (node.node_id.as_str(), node)).collect();
     let root = match root_backend_node_id {
-        Some(target_id) => nodes
-            .iter()
-            .find(|node| node.backend_dom_node_id == Some(target_id)),
+        Some(target_id) => nodes.iter().find(|node| node.backend_dom_node_id == Some(target_id)),
         None => nodes.first(),
     };
     let Some(root) = root else {
@@ -141,12 +128,7 @@ pub fn format_aria_snapshot(nodes: &[AxNode], root_backend_node_id: Option<i64>)
     lines.join("\n")
 }
 
-fn render_node(
-    node: &AxNode,
-    by_id: &HashMap<&str, &AxNode>,
-    depth: usize,
-    lines: &mut Vec<String>,
-) {
+fn render_node(node: &AxNode, by_id: &HashMap<&str, &AxNode>, depth: usize, lines: &mut Vec<String>) {
     let role = ax_string(node.role.as_ref()).unwrap_or_default();
     let name = ax_string(node.name.as_ref()).unwrap_or_default();
     let is_structural = node.ignored
@@ -174,11 +156,7 @@ fn render_node(
     if role == "StaticText" {
         let trimmed = name.trim();
         if !trimmed.is_empty() {
-            lines.push(format!(
-                "{}- text: {}",
-                "  ".repeat(depth),
-                quote_yaml(trimmed)
-            ));
+            lines.push(format!("{}- text: {}", "  ".repeat(depth), quote_yaml(trimmed)));
         }
         return;
     }

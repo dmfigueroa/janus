@@ -299,9 +299,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
     --index-controls-space: calc(var(--control-size) + var(--status-control-size) + var(--size-2));
   }
   @media (max-width: 30rem) and (pointer: coarse) {
-    --index-controls-space: calc(
-      var(--control-size-lg) + var(--status-control-size) + var(--size-2)
-    );
+    --index-controls-space: calc(var(--control-size-lg) + var(--status-control-size) + var(--size-2));
   }
   @media (min-width: 48rem) {
     .item-content {
@@ -335,11 +333,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .watched-run.is-span .watched-run-rail > :not(article) {
     grid-column: 1 / -1;
   }
-  :is(
-    .timeline-year-group,
-    .watched-run[open]::details-content,
-    .watched-run.is-span .watched-run-rail
-  ) {
+  :is(.timeline-year-group, .watched-run[open]::details-content, .watched-run.is-span .watched-run-rail) {
     display: grid;
     grid-template-columns: var(--reel-columns);
     gap: var(--size-3);

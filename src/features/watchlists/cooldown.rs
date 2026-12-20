@@ -16,9 +16,7 @@ impl CooldownCutoff {
     }
 
     pub(crate) fn current() -> Self {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or(Duration::ZERO);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
         let cutoff = now.saturating_sub(Duration::from_secs(86_400));
         let secs = i64::try_from(cutoff.as_secs()).unwrap_or(0);
         let millis = cutoff.subsec_millis();
@@ -32,11 +30,8 @@ impl CooldownCutoff {
         Condition::any()
             .add(watchlists::Column::LastWatchedAt.is_null())
             .add(
-                Expr::col((
-                    watchlists::Entity,
-                    watchlists::Column::RotationEntryPosition,
-                ))
-                .equals((watchlists::Entity, watchlists::Column::LastWatchedAt)),
+                Expr::col((watchlists::Entity, watchlists::Column::RotationEntryPosition))
+                    .equals((watchlists::Entity, watchlists::Column::LastWatchedAt)),
             )
             .add(watchlists::Column::LastWatchedAt.lte(self.0.as_str()))
     }
@@ -45,8 +40,7 @@ impl CooldownCutoff {
 impl WatchlistRecord {
     pub(crate) fn is_cooling_down(&self, cutoff: &CooldownCutoff) -> bool {
         self.last_watched_at.as_deref().is_some_and(|position| {
-            self.rotation_entry_position.as_deref() != Some(position)
-                && position > cutoff.0.as_str()
+            self.rotation_entry_position.as_deref() != Some(position) && position > cutoff.0.as_str()
         })
     }
 }
@@ -69,9 +63,8 @@ mod tests {
     }
 
     fn timestamp_strategy() -> impl Strategy<Value = String> {
-        (0_u32..=23, 0_u32..=59, 0_u32..=59, 0_u32..=999).prop_map(|(hour, minute, sec, millis)| {
-            format!("2026-06-15 {hour:02}:{minute:02}:{sec:02}.{millis:03}")
-        })
+        (0_u32..=23, 0_u32..=59, 0_u32..=59, 0_u32..=999)
+            .prop_map(|(hour, minute, sec, millis)| format!("2026-06-15 {hour:02}:{minute:02}:{sec:02}.{millis:03}"))
     }
 
     #[test]

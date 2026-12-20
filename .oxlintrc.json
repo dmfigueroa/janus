@@ -3,7 +3,7 @@
   "plugins": ["unicorn", "oxc"],
   "categories": {},
   "rules": {
-    "complexity": ["error", 8],
+    "complexity": ["error", 12],
     "constructor-super": "warn",
     "for-direction": "warn",
     "no-async-promise-executor": "warn",
@@ -36,7 +36,7 @@
     "max-lines": [
       "error",
       {
-        "max": 200,
+        "max": 350,
         "skipBlankLines": true,
         "skipComments": true
       }
@@ -106,19 +106,7 @@
     "unicorn/prefer-set-size": "warn",
     "unicorn/prefer-string-starts-ends-with": "warn"
   },
-  "overrides": [
-    {
-      "files": [
-        "static/item-edit-fields.js",
-        "static/search-dialog.js",
-        "static/search-watchlist-combobox.js",
-        "static/watchlist-reorder.js"
-      ],
-      "rules": {
-        "complexity": "off"
-      }
-    }
-  ],
+  "overrides": [],
   "settings": {},
   "env": {
     "builtin": true

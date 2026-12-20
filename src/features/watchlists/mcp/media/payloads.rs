@@ -1,7 +1,6 @@
 use super::super::parse::parse_insertion;
 use crate::features::watchlists::addition::{
-    ComicParent, CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent,
-    MediaAddition,
+    ComicParent, CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, MediaAddition,
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::integrations::{comicvine, google_books, rawg};
@@ -16,18 +15,9 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
         .and_then(Value::as_i64)
         .filter(|id| *id > 0)
         .ok_or(invalid)?;
-    let provider = entry
-        .get("provider")
-        .and_then(Value::as_str)
-        .ok_or(invalid)?;
-    let provider_id = entry
-        .get("providerId")
-        .and_then(Value::as_str)
-        .ok_or(invalid)?;
-    let media_type = entry
-        .get("mediaType")
-        .and_then(Value::as_str)
-        .ok_or(invalid)?;
+    let provider = entry.get("provider").and_then(Value::as_str).ok_or(invalid)?;
+    let provider_id = entry.get("providerId").and_then(Value::as_str).ok_or(invalid)?;
+    let media_type = entry.get("mediaType").and_then(Value::as_str).ok_or(invalid)?;
     // Checked after provider ids so a bad id fails before a bad anchor.
     let insertion = parse_insertion(entry, "insertionPosition", true, invalid, false);
     match (provider, media_type) {
@@ -62,9 +52,7 @@ pub fn parse_addition(entry: &Map<String, Value>) -> Result<MediaAddition, Strin
             google_books_id: google_books::validate_id(provider_id)?.to_owned(),
             insertion: insertion?,
         }),
-        ("comicvine", "comic" | "comic_issue") => {
-            parse_comic(entry, watchlist_id, provider_id, media_type, insertion)
-        }
+        ("comicvine", "comic" | "comic_issue") => parse_comic(entry, watchlist_id, provider_id, media_type, insertion),
         ("anilist", "anime" | "manga") => {
             if provider_id.trim().is_empty() {
                 return Err("Provider ID is required.".into());
@@ -114,9 +102,7 @@ fn parse_comic(
 fn optional_trimmed(map: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match map.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(value)) => {
-            Ok((!value.trim().is_empty()).then(|| value.trim().to_owned()))
-        }
+        Some(Value::String(value)) => Ok((!value.trim().is_empty()).then(|| value.trim().to_owned())),
         Some(_) => Err("Invalid media addition.".into()),
     }
 }
@@ -172,9 +158,7 @@ pub fn parse_custom_addition(entry: &Map<String, Value>) -> Result<CustomItemAdd
     let date = |key| {
         entry
             .get(key)
-            .map(|v| {
-                ReleaseDate::parse(v.as_str().ok_or(invalid)?).map_err(|e| e.message().to_owned())
-            })
+            .map(|v| ReleaseDate::parse(v.as_str().ok_or(invalid)?).map_err(|e| e.message().to_owned()))
             .transpose()
     };
     let non_empty = |key, empty: &str| {

@@ -11,8 +11,7 @@ use axum::{
 use http_body_util::BodyExt;
 use janus_v2::integrations::Providers;
 use janus_v2::integrations::comicvine::{
-    ComicvineCatalog, ComicvineClient, ComicvineFailure, FixtureBody, FixtureRoute,
-    FixtureTransport, validate_id,
+    ComicvineCatalog, ComicvineClient, ComicvineFailure, FixtureBody, FixtureRoute, FixtureTransport, validate_id,
 };
 use janus_v2::integrations::google_books::{FixtureTransport as BookTransport, GoogleBooksClient};
 use janus_v2::integrations::rawg::{FixtureTransport as GameTransport, RawgClient};
@@ -22,9 +21,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn fixture_client(
-    routes: Vec<FixtureRoute>,
-) -> (ComicvineClient<FixtureTransport>, FixtureTransport) {
+fn fixture_client(routes: Vec<FixtureRoute>) -> (ComicvineClient<FixtureTransport>, FixtureTransport) {
     let transport = FixtureTransport::new(routes);
     let client = ComicvineClient::with_key(transport.clone(), Some("test-comic-key".into()));
     (client, transport)
@@ -82,10 +79,7 @@ async fn search_page_two_requests_limit_and_maps_the_hit() {
     let hit = &page.hits[0];
     assert_eq!(hit.id, "4050");
     assert_eq!(hit.title, "Saga");
-    assert_eq!(
-        hit.poster.as_deref(),
-        Some("https://cdn.example/medium.jpg")
-    );
+    assert_eq!(hit.poster.as_deref(), Some("https://cdn.example/medium.jpg"));
     assert_eq!(hit.year.as_deref(), Some("2012"));
     assert_eq!(hit.overview.as_deref(), Some("Deck text"));
 
@@ -221,17 +215,10 @@ async fn issue_details_carry_the_parent_volume() {
     assert_eq!(detail.issue.title, "Issue One");
     assert_eq!(detail.issue.issue_number.as_deref(), Some("7"));
     assert_eq!(detail.issue.cover_date.as_deref(), Some("2012-03-14"));
-    assert_eq!(
-        detail.issue.poster.as_deref(),
-        Some("https://cdn.example/issue.jpg")
-    );
+    assert_eq!(detail.issue.poster.as_deref(), Some("https://cdn.example/issue.jpg"));
     assert_eq!(detail.parent_id, "4050");
     assert_eq!(detail.parent_title.as_deref(), Some("Canonical Volume"));
-    assert!(
-        transport.calls()[0]
-            .url
-            .contains("/api/issue/4000-9001/?format=json")
-    );
+    assert!(transport.calls()[0].url.contains("/api/issue/4000-9001/?format=json"));
 }
 
 #[tokio::test]
@@ -241,10 +228,7 @@ async fn missing_key_is_not_configured_without_a_call() {
         body: FixtureBody::Json(json!({"error": "OK", "results": {}})),
     }]);
     let client = ComicvineClient::with_key(transport.clone(), None);
-    assert_eq!(
-        client.issue("9001").await.unwrap_err(),
-        ComicvineFailure::NotConfigured
-    );
+    assert_eq!(client.issue("9001").await.unwrap_err(), ComicvineFailure::NotConfigured);
     assert!(transport.calls().is_empty());
 }
 
@@ -279,10 +263,7 @@ fn boundary_messages_name_the_problem() {
         validate_id("12a"),
         Err("Provider ID must be a positive decimal integer.")
     );
-    assert_eq!(
-        validate_id("0"),
-        Err("Provider ID must be a positive decimal integer.")
-    );
+    assert_eq!(validate_id("0"), Err("Provider ID must be a positive decimal integer."));
     assert_eq!(
         validate_id("9007199254740992"),
         Err("Provider ID must be a positive decimal integer.")
@@ -315,10 +296,7 @@ impl Harness {
                 BookTransport::new(vec![]),
                 Some("books-key".into()),
             )),
-            Arc::new(ComicvineClient::with_key(
-                comics.clone(),
-                key.map(str::to_owned),
-            )),
+            Arc::new(ComicvineClient::with_key(comics.clone(), key.map(str::to_owned))),
         );
         let app = janus_v2::database_router_with_providers(database.clone(), providers);
         let session = init_session(&app).await;
@@ -601,14 +579,8 @@ async fn web_add_comic_volume_expands_issues() {
     assert_eq!(status, StatusCode::OK);
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 2);
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_title").unwrap(),
-        "Saga"
-    );
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_id").unwrap(),
-        "comicvine:4050"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_title").unwrap(), "Saga");
+    assert_eq!(stored[0].try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
 }
 
 #[tokio::test]
@@ -654,10 +626,7 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
     .await;
     assert_eq!(added["results"][0]["code"], "added");
     assert_eq!(added["results"][0]["affectedCount"], 2);
-    assert_eq!(
-        added["results"][0]["message"],
-        "Added 2 issues to watchlist"
-    );
+    assert_eq!(added["results"][0]["message"], "Added 2 issues to watchlist");
 
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 2);
@@ -665,14 +634,8 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
     assert_eq!(first.try_get::<String>("", "source").unwrap(), "comicvine");
     assert_eq!(first.try_get::<String>("", "media_type").unwrap(), "comic");
     assert_eq!(first.try_get::<String>("", "title").unwrap(), "First Issue");
-    assert_eq!(
-        first.try_get::<String>("", "parent_id").unwrap(),
-        "comicvine:4050"
-    );
-    assert_eq!(
-        first.try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Volume"
-    );
+    assert_eq!(first.try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
+    assert_eq!(first.try_get::<String>("", "parent_title").unwrap(), "Canonical Volume");
     assert_eq!(first.try_get::<String>("", "episode").unwrap(), "1");
     assert_eq!(
         first.try_get::<Option<String>>("", "poster_path").unwrap(),
@@ -685,19 +648,10 @@ async fn mcp_volume_addition_expands_issues_then_reports_no_new_items() {
     assert_eq!(first.try_get::<f64>("", "vote_average").unwrap(), 0.0);
     assert_eq!(first.try_get::<i64>("", "runtime").unwrap(), 0);
 
-    let repeated = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        addition,
-    )
-    .await;
+    let repeated = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", addition).await;
     assert_eq!(repeated["results"][0]["code"], "no_new_items");
     assert_eq!(repeated["results"][0]["affectedCount"], 0);
-    assert_eq!(
-        repeated["results"][0]["message"],
-        "No new issues found for this volume"
-    );
+    assert_eq!(repeated["results"][0]["message"], "No new issues found for this volume");
 }
 
 #[tokio::test]
@@ -727,10 +681,7 @@ async fn mcp_volume_with_no_issues_reports_no_issues() {
     .await;
     assert_eq!(result["results"][0]["code"], "no_new_items");
     assert_eq!(result["results"][0]["affectedCount"], 0);
-    assert_eq!(
-        result["results"][0]["message"],
-        "No issues found for this volume"
-    );
+    assert_eq!(result["results"][0]["message"], "No issues found for this volume");
     assert!(rows(&harness.database, 42).await.is_empty());
 }
 
@@ -759,22 +710,13 @@ async fn mcp_single_issue_stores_the_canonical_parent_then_duplicates() {
     assert_eq!(added["results"][0]["message"], "Added 1 issue to watchlist");
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 1);
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_id").unwrap(),
-        "comicvine:4050"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
     assert_eq!(
         stored[0].try_get::<String>("", "parent_title").unwrap(),
         "Canonical Volume"
     );
 
-    let duplicate = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        addition,
-    )
-    .await;
+    let duplicate = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", addition).await;
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
     assert_eq!(duplicate["results"][0]["affectedCount"], 0);
     assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
@@ -807,10 +749,7 @@ async fn mcp_parented_comic_adds_one_issue_and_ignores_volume_expansion() {
     assert_eq!(result["results"][0]["affectedCount"], 1);
     let stored = rows(&harness.database, 42).await;
     assert_eq!(stored.len(), 1);
-    assert_eq!(
-        stored[0].try_get::<String>("", "parent_id").unwrap(),
-        "comicvine:4050"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "parent_id").unwrap(), "comicvine:4050");
     assert_eq!(
         stored[0].try_get::<String>("", "parent_title").unwrap(),
         "Canonical Volume"
@@ -868,11 +807,7 @@ async fn mcp_custom_order_selected_issues_add_then_duplicate() {
             },
             FixtureRoute {
                 path_contains: "4000-9002".into(),
-                body: FixtureBody::Json(issue_response(
-                    9002,
-                    "Second Selected Issue",
-                    Some("Canonical Volume"),
-                )),
+                body: FixtureBody::Json(issue_response(9002, "Second Selected Issue", Some("Canonical Volume"))),
             },
         ],
         Some("comic-key"),
@@ -974,14 +909,8 @@ async fn mcp_custom_order_volume_expansion_anchors_and_isolates_entries() {
     assert_eq!(result["results"][1]["code"], "validation_error");
 
     let stored = rows(&harness.database, 41).await;
-    assert_eq!(
-        stored[0].try_get::<String>("", "source").unwrap(),
-        "comicvine"
-    );
-    assert_eq!(
-        stored[1].try_get::<String>("", "source").unwrap(),
-        "comicvine"
-    );
+    assert_eq!(stored[0].try_get::<String>("", "source").unwrap(), "comicvine");
+    assert_eq!(stored[1].try_get::<String>("", "source").unwrap(), "comicvine");
     assert!(rows(&harness.database, 41).await.len() > 2);
 }
 

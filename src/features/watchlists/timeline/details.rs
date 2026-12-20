@@ -31,11 +31,7 @@ fn spec_for(media_type: MediaType) -> (&'static str, &'static str, &'static str,
 }
 
 fn sequence_field(kind: SequenceKind, item: &WatchlistItem) -> Option<DetailField> {
-    let episode = item
-        .episode
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+    let episode = item.episode.as_deref().map(str::trim).filter(|value| !value.is_empty());
     let (label, value) = match kind {
         SequenceKind::None => return None,
         SequenceKind::Episode => {
@@ -66,24 +62,11 @@ pub(super) fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {
     let mut push = |label: &'static str, value: String, wide: bool| {
         fields.push(DetailField { label, value, wide });
     };
-    if let Some(parent_title) = item
-        .parent_title
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
+    if let Some(parent_title) = item.parent_title.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         push(parent_label, parent_title.to_owned(), true);
     }
-    if let Some(authors) = item
-        .authors
-        .as_deref()
-        .filter(|authors| !authors.is_empty())
-    {
-        let label = if authors.len() == 1 {
-            "Author"
-        } else {
-            "Authors"
-        };
+    if let Some(authors) = item.authors.as_deref().filter(|authors| !authors.is_empty()) {
+        let label = if authors.len() == 1 { "Author" } else { "Authors" };
         push(label, authors.join(", "), true);
     }
     push("Type", type_label.to_owned(), false);
@@ -102,10 +85,7 @@ pub(super) fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {
     if !runtime.is_empty() {
         push("Runtime", runtime, false);
     }
-    if let Some(rating) = item
-        .vote_average
-        .filter(|rating| rating.is_finite() && *rating > 0.0)
-    {
+    if let Some(rating) = item.vote_average.filter(|rating| rating.is_finite() && *rating > 0.0) {
         push("Rating", format!("{rating:.1} / 10"), false);
     }
     let source = item.source.trim();

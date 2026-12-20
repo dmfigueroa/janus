@@ -27,10 +27,7 @@ impl<T> FieldPatch<T> {
             Self::Replace(value) => parse(value).map(FieldPatch::Replace),
         }
     }
-    pub(super) fn into_sql_value<V>(
-        self,
-        map: impl FnOnce(T) -> Option<V>,
-    ) -> Option<sea_orm::Value>
+    pub(super) fn into_sql_value<V>(self, map: impl FnOnce(T) -> Option<V>) -> Option<sea_orm::Value>
     where
         Option<V>: Into<sea_orm::Value>,
     {
@@ -68,29 +65,25 @@ pub use crate::database::entities::media_type::MediaType;
 pub(crate) use cooldown::CooldownCutoff;
 pub(crate) use format::poster_url;
 pub use item_metadata::{
-    EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle,
-    PosterPath, ReleaseDate, RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges,
-    format_vote_average,
+    EpisodeLabel, ItemAuthors, ItemFieldUpdates, ItemMetadataError, ItemTitle, ParentTitle, PosterPath, ReleaseDate,
+    RuntimeMinutes, SeasonNumber, VoteAverage, WatchlistItemChanges, format_vote_average,
 };
 pub use item_order::ItemOrderMode;
 pub(crate) use item_order::{NEXT_MEDIA_TYPE, WatchlistRank, select_rotating_watchlists};
 pub use lifecycle::{
-    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome,
-    UndoOutcome,
+    CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome, UndoOutcome,
 };
 pub use remove::{ParentRemovalPreview, RemovalLabels, RemovalResult};
 pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
 pub use summary::{
-    SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats,
-    compare_recency, progress, stats_from_items,
+    SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats, compare_recency, progress,
+    stats_from_items,
 };
 pub(crate) use summary_queries::{CountedWatchlist, summaries_by_ids};
 pub(crate) use surface::WatchlistSurface;
 pub use timeline::{TimelineFilters, TimelineMode, TimelineView};
-pub(crate) use watched_patch::{
-    PatchEdit, SurgicalWatchedSnapshot, WatchedPatchSnapshot, WatchedRunItems,
-};
+pub(crate) use watched_patch::{PatchEdit, SurgicalWatchedSnapshot, WatchedPatchSnapshot, WatchedRunItems};
 pub use write::{DeleteOutcome, SetWatched, SetWatchedOutcome};
 
 pub mod addition;

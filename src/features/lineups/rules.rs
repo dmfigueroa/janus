@@ -115,9 +115,7 @@ pub(super) fn validate_custom_name<'a>(
 ) -> Result<&'a str, LineupRejection> {
     let trimmed = raw_name.trim();
     if trimmed.is_empty() {
-        return Err(LineupRejection::name_validation(
-            "Enter a name for this lineup.",
-        ));
+        return Err(LineupRejection::name_validation("Enter a name for this lineup."));
     }
     if trimmed.chars().count() > MAX_LINEUP_NAME_CHARS {
         return Err(LineupRejection::name_validation(
@@ -135,17 +133,12 @@ pub(super) fn validate_custom_name<'a>(
             "{} is reserved for an automatic lineup.",
             e.identity().name
         ))),
-        Some(_) => Err(LineupRejection::name_validation(
-            "That lineup name is already used.",
-        )),
+        Some(_) => Err(LineupRejection::name_validation("That lineup name is already used.")),
         None => Ok(trimmed),
     }
 }
 
-pub(super) async fn valid_watchlists<C: ConnectionTrait>(
-    connection: &C,
-    ids: &[i64],
-) -> Result<bool, DbErr> {
+pub(super) async fn valid_watchlists<C: ConnectionTrait>(connection: &C, ids: &[i64]) -> Result<bool, DbErr> {
     if ids.is_empty() {
         return Ok(true);
     }
@@ -173,9 +166,7 @@ pub(super) fn resolve_complete_order(
         .collect()
 }
 
-pub(crate) fn parse_json_reference(
-    value: &serde_json::Value,
-) -> Result<LineupReference, &'static str> {
+pub(crate) fn parse_json_reference(value: &serde_json::Value) -> Result<LineupReference, &'static str> {
     if let Some(token) = value.as_str() {
         return token.parse();
     }

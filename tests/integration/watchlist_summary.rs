@@ -1,6 +1,6 @@
 use janus_v2::{
-    ItemOrderMode, MediaType, SummarySelection, WatchlistItem, WatchlistLifecycle, WatchlistRecord,
-    WatchlistStats, WatchlistSummary, build_stats, progress, stats_from_items,
+    ItemOrderMode, MediaType, SummarySelection, WatchlistItem, WatchlistLifecycle, WatchlistRecord, WatchlistStats,
+    WatchlistSummary, build_stats, progress, stats_from_items,
 };
 
 fn item(id: i64, watched: bool, poster: Option<&str>, media: MediaType) -> WatchlistItem {

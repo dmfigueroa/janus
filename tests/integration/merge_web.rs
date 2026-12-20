@@ -79,11 +79,7 @@ async fn merge_dialog_negotiates_html_and_json() {
 
     let json = app
         .clone()
-        .oneshot(get(
-            "/watchlists/merge?ids=41&ids=42",
-            "application/json",
-            false,
-        ))
+        .oneshot(get("/watchlists/merge?ids=41&ids=42", "application/json", false))
         .await
         .unwrap();
     assert_eq!(json.status(), StatusCode::OK);
@@ -93,11 +89,7 @@ async fn merge_dialog_negotiates_html_and_json() {
     assert_eq!(json["watchlists"][1]["itemOrderMode"], "release");
 
     let missing = app
-        .oneshot(get(
-            "/watchlists/merge?ids=41&ids=999999",
-            "application/json",
-            false,
-        ))
+        .oneshot(get("/watchlists/merge?ids=41&ids=999999", "application/json", false))
         .await
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
@@ -141,12 +133,8 @@ async fn merge_submit_reports_validation_success_and_not_found() {
         .await
         .unwrap();
     assert_eq!(missing_target.status(), StatusCode::BAD_REQUEST);
-    let missing_target: serde_json::Value =
-        serde_json::from_str(&text(missing_target).await).unwrap();
-    assert_eq!(
-        missing_target["message"],
-        "Please select a target watchlist"
-    );
+    let missing_target: serde_json::Value = serde_json::from_str(&text(missing_target).await).unwrap();
+    assert_eq!(missing_target["message"], "Please select a target watchlist");
 
     let merged = app
         .clone()

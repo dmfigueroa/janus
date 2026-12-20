@@ -37,10 +37,7 @@ pub fn contracts() -> &'static [Contract] {
 }
 
 fn build_contracts() -> Vec<Contract> {
-    let (media, keys) = (
-        enm(&media_type_strings()),
-        enm(&SystemLineupKey::all_as_str()),
-    );
+    let (media, keys) = (enm(&media_type_strings()), enm(&SystemLineupKey::all_as_str()));
     let reference = json!({"anyOf": [
         req_obj(json!({"kind": {"type": "string", "const": "system"}, "key": keys})),
         req_obj(json!({"kind": {"type": "string", "const": "custom"}, "id": pos()})),
@@ -55,10 +52,7 @@ fn build_contracts() -> Vec<Contract> {
     custom["configuredWatchlists"] = summaries;
     custom["configuredCount"] = n();
     let lineup = json!({"anyOf": [req_obj(system), req_obj(custom)]});
-    let list_out = output(
-        json!({"lineups": arr(lineup.clone())}),
-        Some(json!(["lineups"])),
-    );
+    let list_out = output(json!({"lineups": arr(lineup.clone())}), Some(json!(["lineups"])));
     let get_out = output(
         json!({"success": b(), "lineup": lineup, "code": s(), "message": s()}),
         Some(json!(["success"])),
@@ -126,15 +120,8 @@ pub(super) async fn call(
                         .map(|v| v.as_str().map(str::to_owned).ok_or(()))
                         .transpose()
                         .ok()?;
-                    let enabled = map
-                        .get("enabled")
-                        .map(|v| v.as_bool().ok_or(()))
-                        .transpose()
-                        .ok()?;
-                    Some((
-                        parse_ref_value(map.get("reference")?)?,
-                        LineupChanges { name, enabled },
-                    ))
+                    let enabled = map.get("enabled").map(|v| v.as_bool().ok_or(())).transpose().ok()?;
+                    Some((parse_ref_value(map.get("reference")?)?, LineupChanges { name, enabled }))
                 });
                 match parsed {
                     Some((r, changes)) => update_lineup(lists, r, changes)
@@ -176,10 +163,7 @@ pub(super) async fn call(
                 parse_ref_value,
                 "reorder_lineups: invalid lineup references.",
             )?;
-            Ok(run_cmd(
-                "reorder_lineups",
-                reorder_lineups(lists, &refs).await,
-            ))
+            Ok(run_cmd("reorder_lineups", reorder_lineups(lists, &refs).await))
         }
     }
 }
@@ -206,11 +190,9 @@ fn parse_ref_value(value: &Value) -> Option<LineupReference> {
 }
 
 fn parse_ref(value: Option<&Value>, tool: &str) -> Result<LineupReference, McpCallError> {
-    value.and_then(parse_ref_value).ok_or_else(|| {
-        McpCallError::InvalidRequest(format!(
-            "Invalid arguments for tool {tool}: invalid reference."
-        ))
-    })
+    value
+        .and_then(parse_ref_value)
+        .ok_or_else(|| McpCallError::InvalidRequest(format!("Invalid arguments for tool {tool}: invalid reference.")))
 }
 
 fn run_cmd(tool: &str, outcome: Result<(), LineupError>) -> Value {
@@ -224,11 +206,7 @@ fn run_cmd(tool: &str, outcome: Result<(), LineupError>) -> Value {
     }
 }
 
-async fn run_batch<
-    'a,
-    F: Fn(usize, &'a Value) -> Fut,
-    Fut: Future<Output = Result<Value, LineupError>>,
->(
+async fn run_batch<'a, F: Fn(usize, &'a Value) -> Fut, Fut: Future<Output = Result<Value, LineupError>>>(
     tool: &str,
     arguments: &'a Map<String, Value>,
     run_entry: F,
@@ -293,9 +271,8 @@ fn rejection_json(rejection: LineupRejection, index: Option<usize>) -> Value {
 
 fn lineup_json(lineup: &Lineup) -> Value {
     let id = lineup.identity();
-    let summaries = |list: &[crate::features::watchlists::WatchlistSummary]| {
-        list.iter().map(summary_json).collect::<Vec<_>>()
-    };
+    let summaries =
+        |list: &[crate::features::watchlists::WatchlistSummary]| list.iter().map(summary_json).collect::<Vec<_>>();
     match lineup {
         Lineup::System(l) => json!({
             "id": id.id, "name": id.name, "enabled": id.enabled, "rank": id.rank,

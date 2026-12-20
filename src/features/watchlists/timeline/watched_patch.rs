@@ -72,10 +72,7 @@ impl TimelineView {
                 first_id: items.first_id,
                 item_ids: items.item_ids.clone(),
                 span: None,
-                rows: items
-                    .eager_items
-                    .as_ref()
-                    .map(|list| list.iter().map(to_row).collect()),
+                rows: items.eager_items.as_ref().map(|list| list.iter().map(to_row).collect()),
             })
         };
         let view = WatchedPatchView {
@@ -98,14 +95,7 @@ impl TimelineView {
         WatchedPatchTemplate { view: &view }.render()
     }
 
-    pub(crate) fn render_watched_full_reload(
-        &self,
-        message: &str,
-    ) -> Result<String, askama::Error> {
-        FullReloadFragment {
-            view: self,
-            message,
-        }
-        .render()
+    pub(crate) fn render_watched_full_reload(&self, message: &str) -> Result<String, askama::Error> {
+        FullReloadFragment { view: self, message }.render()
     }
 }

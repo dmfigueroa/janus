@@ -84,10 +84,7 @@ async fn pwa_manifest_service_worker_precache_scope_and_update_prompt() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        sw_and_cache["scope"].as_str(),
-        Some(format!("{base}/").as_str())
-    );
+    assert_eq!(sw_and_cache["scope"].as_str(), Some(format!("{base}/").as_str()));
     assert_eq!(
         sw_and_cache["scriptURL"].as_str(),
         Some(format!("{base}/sw.js").as_str())

@@ -13,9 +13,7 @@ use janus_v2::integrations::comicvine::ComicvineClient;
 use janus_v2::integrations::google_books::{
     FixtureRoute as BookRoute, FixtureTransport as BookTransport, GoogleBooksClient,
 };
-use janus_v2::integrations::rawg::{
-    FixtureRoute as GameRoute, FixtureTransport as GameTransport, RawgClient,
-};
+use janus_v2::integrations::rawg::{FixtureRoute as GameRoute, FixtureTransport as GameTransport, RawgClient};
 use janus_v2::integrations::tmdb::{FixtureTransport as TmdbTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -41,10 +39,7 @@ impl Harness {
                 Some("tmdb-key".into()),
             )),
             Arc::new(RawgClient::with_key(games.clone(), Some("rawg-key".into()))),
-            Arc::new(GoogleBooksClient::with_key(
-                books.clone(),
-                Some("books-key".into()),
-            )),
+            Arc::new(GoogleBooksClient::with_key(books.clone(), Some("books-key".into()))),
             Arc::new(ComicvineClient::with_key(
                 janus_v2::integrations::comicvine::LiveTransport::query("api_key"),
                 None,
@@ -331,34 +326,20 @@ async fn mcp_add_game_persists_canonical_metadata_then_duplicates() {
     let stored = row(&harness.database, "3498").await;
     assert_eq!(stored.try_get::<String>("", "source").unwrap(), "rawg");
     assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "game");
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Canonical Hades"
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Hades");
     assert_eq!(
         stored.try_get::<Option<String>>("", "poster_path").unwrap(),
         Some("/hades.jpg".to_owned())
     );
     assert_eq!(
-        stored
-            .try_get::<Option<String>>("", "release_date")
-            .unwrap(),
+        stored.try_get::<Option<String>>("", "release_date").unwrap(),
         Some("2020-09-17".to_owned())
     );
     assert!((stored.try_get::<f64>("", "vote_average").unwrap() - 8.8).abs() < 1e-9);
     assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 0);
-    assert_eq!(
-        stored.try_get::<Option<String>>("", "authors").unwrap(),
-        None
-    );
+    assert_eq!(stored.try_get::<Option<String>>("", "authors").unwrap(), None);
 
-    let duplicate = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        additions,
-    )
-    .await;
+    let duplicate = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", additions).await;
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
     assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
     assert_eq!(harness.games.calls().len(), 1);
@@ -386,15 +367,9 @@ async fn mcp_add_book_persists_authors_json() {
     assert_eq!(added["results"][0]["code"], "added");
 
     let stored = row(&harness.database, "book-42").await;
-    assert_eq!(
-        stored.try_get::<String>("", "source").unwrap(),
-        "google_books"
-    );
+    assert_eq!(stored.try_get::<String>("", "source").unwrap(), "google_books");
     assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "book");
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Canonical Book"
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Book");
     assert_eq!(
         stored.try_get::<Option<String>>("", "poster_path").unwrap(),
         Some("https://example.com/cover.jpg&zoom=0".to_owned())
@@ -420,10 +395,7 @@ async fn web_add_game_reports_durable_row() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 42,
             "provider": "rawg",
@@ -486,10 +458,7 @@ async fn configured_outage_and_missing_key_use_distinct_codes() {
         ]}),
     )
     .await;
-    assert_eq!(
-        not_configured["results"][0]["code"],
-        "provider_not_configured"
-    );
+    assert_eq!(not_configured["results"][0]["code"], "provider_not_configured");
 }
 
 #[tokio::test]

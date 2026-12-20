@@ -10,9 +10,7 @@ function capture({ detail }) {
       ? null
       : {
           scrollY: window.scrollY,
-          open: [...detail.target.querySelectorAll("details.watchlist-section[open]")].map(
-            ({ id }) => id,
-          ),
+          open: [...detail.target.querySelectorAll("details.watchlist-section[open]")].map(({ id }) => id),
         };
 }
 

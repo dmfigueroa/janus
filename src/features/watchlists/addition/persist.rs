@@ -5,8 +5,8 @@ use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_ord
 use super::{DestinationFailure, InsertionIntent, validate_addition_destination};
 use crate::database::entities::watchlist_items::{self, Column, Entity};
 use sea_orm::{
-    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
-    QuerySelect, Set, TransactionTrait, TryInsertResult,
+    ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, Set,
+    TransactionTrait, TryInsertResult,
 };
 use std::collections::HashSet;
 
@@ -25,10 +25,7 @@ pub(super) fn invalid_reference_message(reference_item_id: Option<i64>) -> Strin
     }
 }
 
-pub(super) async fn order_mode(
-    lists: &Watchlists,
-    watchlist_id: i64,
-) -> Result<Option<ItemOrderMode>, DbErr> {
+pub(super) async fn order_mode(lists: &Watchlists, watchlist_id: i64) -> Result<Option<ItemOrderMode>, DbErr> {
     item_order_mode(&lists.0, watchlist_id).await
 }
 
@@ -92,9 +89,7 @@ async fn write_items(
     insertion: Option<InsertionIntent>,
 ) -> Result<PersistResult, DbErr> {
     let mode = item_order_mode(transaction, watchlist_id).await?;
-    if let Err(failure) =
-        validate_addition_destination(mode, insertion.map(InsertionIntent::position))
-    {
+    if let Err(failure) = validate_addition_destination(mode, insertion.map(InsertionIntent::position)) {
         return Ok(PersistResult::Destination(failure));
     }
     let inserted = match mode {
@@ -102,9 +97,7 @@ async fn write_items(
         Some(ItemOrderMode::Custom) => match insertion {
             Some(insertion) => insert_custom(transaction, watchlist_id, items, insertion).await?,
             None => {
-                return Ok(PersistResult::Destination(
-                    DestinationFailure::InsertionChoiceRequired,
-                ));
+                return Ok(PersistResult::Destination(DestinationFailure::InsertionChoiceRequired));
             }
         },
         Some(ItemOrderMode::Release) => insert_release(transaction, watchlist_id, items).await?,
@@ -125,9 +118,7 @@ async fn insert_release(
 ) -> Result<PersistResult, DbErr> {
     let mut inserted = 0u64;
     for chunk in items.chunks(INSERT_CHUNK_SIZE) {
-        let models = chunk
-            .iter()
-            .map(|item| prepare_insert(watchlist_id, item, None));
+        let models = chunk.iter().map(|item| prepare_insert(watchlist_id, item, None));
         if let TryInsertResult::Inserted(count) = Entity::insert_many(models)
             .on_conflict_do_nothing_on([Column::WatchlistId, Column::TmdbId, Column::MediaType])
             .exec_without_returning(transaction)
@@ -169,12 +160,10 @@ async fn insert_custom(
             apply_rank_updates(transaction, watchlist_id, &existing, &updates).await?;
             let mut count = 0u64;
             for chunk in inserts.chunks(INSERT_CHUNK_SIZE) {
-                let models = chunk.iter().map(|ins| {
-                    prepare_insert(watchlist_id, &items[ins.pending_index], Some(ins.rank))
-                });
-                count += Entity::insert_many(models)
-                    .exec_without_returning(transaction)
-                    .await?;
+                let models = chunk
+                    .iter()
+                    .map(|ins| prepare_insert(watchlist_id, &items[ins.pending_index], Some(ins.rank)));
+                count += Entity::insert_many(models).exec_without_returning(transaction).await?;
             }
             Ok(PersistResult::Inserted(count))
         }
@@ -197,10 +186,7 @@ async fn apply_rank_updates(
     item_order::assign_chunked(transaction, watchlist_id, &pairs).await
 }
 
-fn contiguous_suffix_shift(
-    existing: &[StoredOrderItem],
-    updates: &[RankUpdate],
-) -> Option<(i64, i64)> {
+fn contiguous_suffix_shift(existing: &[StoredOrderItem], updates: &[RankUpdate]) -> Option<(i64, i64)> {
     if !item_order::is_dense(existing.iter().map(|item| item.custom_rank)) {
         return None;
     }
@@ -212,10 +198,7 @@ fn contiguous_suffix_shift(
     updates
         .iter()
         .enumerate()
-        .all(|(offset, u)| {
-            u.old_rank == Some(first_old + offset as i64)
-                && u.rank == first_old + offset as i64 + delta
-        })
+        .all(|(offset, u)| u.old_rank == Some(first_old + offset as i64) && u.rank == first_old + offset as i64 + delta)
         .then_some((first_old, delta))
 }
 

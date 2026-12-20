@@ -7,19 +7,18 @@ pub(crate) mod web;
 mod write;
 
 pub use model::{
-    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupPreview, LineupReference,
-    StagedLineup, SystemLineup, SystemLineupKey, WatchNow,
+    CustomLineup, Lineup, LineupManagementData, LineupOverview, LineupPreview, LineupReference, StagedLineup,
+    SystemLineup, SystemLineupKey, WatchNow,
 };
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 pub use write::{
-    LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups,
-    save_custom_lineup, set_lineup_watchlists, update_lineup,
+    LineupChanges, SaveCustomLineup, create_custom_lineup, delete_lineup, reorder_lineups, save_custom_lineup,
+    set_lineup_watchlists, update_lineup,
 };
 
 use crate::database::entities::lineups;
 use crate::features::watchlists::{
-    CooldownCutoff, WatchlistRank, WatchlistRecord, Watchlists, all_summaries_in, compare_recency,
-    hydrate,
+    CooldownCutoff, WatchlistRank, WatchlistRecord, Watchlists, all_summaries_in, compare_recency, hydrate,
 };
 use model::RankedLineup;
 use sea_orm::{DbErr, TransactionTrait};
@@ -50,22 +49,14 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
 
 pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
     let (transaction, configured) = storage::begin_seeded_read(&lists.0).await?;
-    let custom_counts =
-        storage::custom_lineup_overview_counts(&transaction, &CooldownCutoff::current()).await?;
+    let custom_counts = storage::custom_lineup_overview_counts(&transaction, &CooldownCutoff::current()).await?;
     transaction.commit().await?;
     Ok(configured
         .into_iter()
         .map(|entry| match entry {
-            storage::StoredLineup::System {
-                identity,
-                system_key,
-            } => LineupOverview::System {
-                identity,
-                system_key,
-            },
+            storage::StoredLineup::System { identity, system_key } => LineupOverview::System { identity, system_key },
             storage::StoredLineup::Custom { identity } => {
-                let (configured_count, eligible_count) =
-                    custom_counts.get(&identity.id).copied().unwrap_or((0, 0));
+                let (configured_count, eligible_count) = custom_counts.get(&identity.id).copied().unwrap_or((0, 0));
                 LineupOverview::Custom {
                     identity,
                     configured_count,
@@ -76,10 +67,7 @@ pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverv
         .collect())
 }
 
-pub async fn read_lineup(
-    lists: &Watchlists,
-    reference: LineupReference,
-) -> Result<Option<Lineup>, DbErr> {
+pub async fn read_lineup(lists: &Watchlists, reference: LineupReference) -> Result<Option<Lineup>, DbErr> {
     if let LineupReference::Custom(id) = reference {
         return read_custom_lineup(lists, id, false)
             .await
@@ -92,12 +80,7 @@ pub async fn read_lineup(
     };
     let ranks = WatchlistRank::load_sorted(&transaction).await?;
     let ranked = RankedLineup::build(entry, &ranks, &HashMap::new(), &CooldownCutoff::current());
-    let shown: HashSet<i64> = ranked
-        .configured
-        .iter()
-        .chain(&ranked.eligible)
-        .copied()
-        .collect();
+    let shown: HashSet<i64> = ranked.configured.iter().chain(&ranked.eligible).copied().collect();
     let headers: Vec<_> = ranks
         .iter()
         .filter(|r| shown.contains(&r.watchlist.id))
@@ -110,17 +93,11 @@ pub async fn read_lineup(
     Ok(Some(ranked.into_lineup(&by_id)))
 }
 
-pub(crate) async fn read_custom_lineup_eligible(
-    lists: &Watchlists,
-    id: i64,
-) -> Result<Option<CustomLineup>, DbErr> {
+pub(crate) async fn read_custom_lineup_eligible(lists: &Watchlists, id: i64) -> Result<Option<CustomLineup>, DbErr> {
     read_custom_lineup(lists, id, true).await
 }
 
-pub(crate) async fn read_custom_lineup_identity(
-    lists: &Watchlists,
-    id: i64,
-) -> Result<Option<lineups::Model>, DbErr> {
+pub(crate) async fn read_custom_lineup_identity(lists: &Watchlists, id: i64) -> Result<Option<lineups::Model>, DbErr> {
     storage::custom_lineup_by_id(&lists.0, id).await
 }
 
@@ -138,11 +115,7 @@ pub(crate) async fn read_custom_lineup_edit_state(
     Ok(Some((identity, member_ids)))
 }
 
-async fn read_custom_lineup(
-    lists: &Watchlists,
-    id: i64,
-    eligible_only: bool,
-) -> Result<Option<CustomLineup>, DbErr> {
+async fn read_custom_lineup(lists: &Watchlists, id: i64, eligible_only: bool) -> Result<Option<CustomLineup>, DbErr> {
     if id <= 0 {
         return Ok(None);
     }
@@ -152,12 +125,8 @@ async fn read_custom_lineup(
         return Ok(None);
     };
     let cutoff = CooldownCutoff::current();
-    let mut headers = storage::custom_lineup_member_watchlists(
-        &transaction,
-        id,
-        eligible_only.then_some(&cutoff),
-    )
-    .await?;
+    let mut headers =
+        storage::custom_lineup_member_watchlists(&transaction, id, eligible_only.then_some(&cutoff)).await?;
     headers.sort_by(WatchlistRecord::compare_recency);
     let ids: Vec<_> = headers.iter().map(|h| h.id).collect();
     let summaries = hydrate(&transaction, headers, &ids).await?;

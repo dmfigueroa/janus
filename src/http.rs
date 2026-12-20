@@ -1,12 +1,9 @@
 //! Shared browser/API transport policy. Feature handlers own their representations.
 mod revalidation;
 
-pub use revalidation::{
-    UndoNotice, htmx_notice_response, render_notification_oob, revalidate_html,
-};
+pub use revalidation::{UndoNotice, htmx_notice_response, render_notification_oob, revalidate_html};
 pub(crate) use revalidation::{
-    cached_response, compression_layer, if_none_match_matches, not_modified_with_vary,
-    with_html_etag,
+    cached_response, compression_layer, if_none_match_matches, not_modified_with_vary, with_html_etag,
 };
 
 use askama::Template;
@@ -104,10 +101,7 @@ pub fn with_hx_trigger(mut response: Response, payload: &impl Serialize) -> Resp
 }
 
 pub fn htmx_trigger_no_content(payload: &impl Serialize) -> Response {
-    with_api_vary(with_hx_trigger(
-        StatusCode::NO_CONTENT.into_response(),
-        payload,
-    ))
+    with_api_vary(with_hx_trigger(StatusCode::NO_CONTENT.into_response(), payload))
 }
 
 pub(crate) fn ascii_json(json: &str) -> String {
@@ -133,16 +127,11 @@ pub fn see_other(location: &'static str) -> Response {
 }
 
 pub fn see_other_owned(location: String) -> Response {
-    let location =
-        HeaderValue::from_str(&location).expect("redirect paths are valid header values");
+    let location = HeaderValue::from_str(&location).expect("redirect paths are valid header values");
     with_api_vary((StatusCode::SEE_OTHER, [(header::LOCATION, location)]).into_response())
 }
 
-pub(crate) fn render_template(
-    status: StatusCode,
-    template: &impl Template,
-    fallback: &'static str,
-) -> Response {
+pub(crate) fn render_template(status: StatusCode, template: &impl Template, fallback: &'static str) -> Response {
     match template.render() {
         Ok(html) => (status, Html(html)).into_response(),
         Err(error) => {
@@ -152,11 +141,7 @@ pub(crate) fn render_template(
     }
 }
 
-pub(crate) fn render_api_template(
-    status: StatusCode,
-    template: impl Template,
-    fallback: &'static str,
-) -> Response {
+pub(crate) fn render_api_template(status: StatusCode, template: impl Template, fallback: &'static str) -> Response {
     with_api_vary(render_template(status, &template, fallback))
 }
 
@@ -177,9 +162,8 @@ pub(crate) fn htmx_oob_error(
         return json_response(status, json_body);
     }
     let mut response = if client.htmx {
-        let html = format!(
-            r#"<p id="{id}" class="form-error" role="alert" {attr} hx-swap-oob="outerHTML">{message}</p>"#
-        );
+        let html =
+            format!(r#"<p id="{id}" class="form-error" role="alert" {attr} hx-swap-oob="outerHTML">{message}</p>"#);
         let mut res = (status, Html(html)).into_response();
         set_header(&mut res, "hx-reswap", "none");
         if let Some(t) = trigger {

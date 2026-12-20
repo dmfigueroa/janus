@@ -129,8 +129,7 @@ impl Watchlists {
             return Ok(None);
         };
         let custom_order = mode == ItemOrderMode::Custom;
-        let stubs =
-            storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
+        let stubs = storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
         let counts = if normalized_query.is_empty() {
             storage::ItemCounts {
                 total_items: stubs.len() as i64,
@@ -142,17 +141,13 @@ impl Watchlists {
                 .remove(&watchlist_id)
                 .unwrap_or_default()
         };
-        let Some(planned) =
-            plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed)
-        else {
+        let Some(planned) = plan::plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed) else {
             transaction.commit().await?;
             return Ok(Some(WatchedPatchSnapshot::FullReload));
         };
-        let fetched =
-            storage::items_by_ids(&transaction, watchlist_id, &planned.needed_ids()).await?;
+        let fetched = storage::items_by_ids(&transaction, watchlist_id, &planned.needed_ids()).await?;
         transaction.commit().await?;
-        let items: HashMap<i64, WatchlistItem> =
-            fetched.into_iter().map(|item| (item.id, item)).collect();
+        let items: HashMap<i64, WatchlistItem> = fetched.into_iter().map(|item| (item.id, item)).collect();
         let Some(edit) = plan::build_edit(&planned, &items) else {
             return Ok(Some(WatchedPatchSnapshot::FullReload));
         };

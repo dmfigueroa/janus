@@ -1,6 +1,5 @@
 use super::super::item_dialog::{
-    self, AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput,
-    ItemEditRejection,
+    self, AuthorsDraft, ItemEditEncoding, ItemEditFailure, ItemEditForm, ItemEditInput, ItemEditRejection,
 };
 use super::super::write::UpdateOutcome;
 use super::super::{FieldPatch, Watchlists};
@@ -33,11 +32,7 @@ struct RawFields<A, S, R, V> {
 }
 
 impl<A, S: ToString, R: ToString, V: ToString> RawFields<A, S, R, V> {
-    fn into_input(
-        self,
-        authors: impl FnOnce(A) -> AuthorsDraft,
-        encoding: ItemEditEncoding,
-    ) -> ItemEditInput {
+    fn into_input(self, authors: impl FnOnce(A) -> AuthorsDraft, encoding: ItemEditEncoding) -> ItemEditInput {
         ItemEditInput {
             title: self.title,
             parent_title: self.parent_title,
@@ -58,21 +53,15 @@ impl<S: Send + Sync> FromRequest<S> for ItemEditBody {
     type Rejection = Response;
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         if is_json_content_type(request.headers()) {
-            let Json(fields) =
-                Json::<RawFields<Vec<String>, i64, i64, f64>>::from_request(request, state)
-                    .await
-                    .map_err(IntoResponse::into_response)?;
-            Ok(Self(
-                fields.into_input(AuthorsDraft::List, ItemEditEncoding::Json),
-            ))
+            let Json(fields) = Json::<RawFields<Vec<String>, i64, i64, f64>>::from_request(request, state)
+                .await
+                .map_err(IntoResponse::into_response)?;
+            Ok(Self(fields.into_input(AuthorsDraft::List, ItemEditEncoding::Json)))
         } else {
-            let Form(fields) =
-                Form::<RawFields<String, String, String, String>>::from_request(request, state)
-                    .await
-                    .map_err(IntoResponse::into_response)?;
-            Ok(Self(
-                fields.into_input(AuthorsDraft::Text, ItemEditEncoding::Form),
-            ))
+            let Form(fields) = Form::<RawFields<String, String, String, String>>::from_request(request, state)
+                .await
+                .map_err(IntoResponse::into_response)?;
+            Ok(Self(fields.into_input(AuthorsDraft::Text, ItemEditEncoding::Form)))
         }
     }
 }
@@ -121,10 +110,7 @@ fn render_form(status: StatusCode, form: &ItemEditForm) -> Response {
     )
 }
 
-fn item_rejection_response(
-    client: WebClient,
-    ItemEditRejection { failure, form }: ItemEditRejection,
-) -> Response {
+fn item_rejection_response(client: WebClient, ItemEditRejection { failure, form }: ItemEditRejection) -> Response {
     let status = match failure {
         ItemEditFailure::Validation(_, _) => StatusCode::BAD_REQUEST,
         ItemEditFailure::NotFound => StatusCode::NOT_FOUND,
@@ -161,10 +147,7 @@ pub async fn edit_item_form(
                 item_id,
             )
         } else {
-            render_form(
-                StatusCode::NOT_FOUND,
-                &ItemEditForm::missing(watchlist_id, item_id),
-            )
+            render_form(StatusCode::NOT_FOUND, &ItemEditForm::missing(watchlist_id, item_id))
         });
     };
     if client.is_json() {
@@ -205,12 +188,11 @@ pub async fn edit_item(
             let trigger = json!({
                 "watchlist-item-saved": { "watchlistId": watchlist_id, "watchlistItemId": item_id, "message": message },
                 "dialog-close": "#item-edit-dialog"
-            }).to_string();
+            })
+            .to_string();
             htmx_notice_response(Some(&trigger), message)
         }
-        Ok(UpdateOutcome::Updated) if client.is_html() => {
-            see_other_owned(format!("/watchlists/{watchlist_id}"))
-        }
+        Ok(UpdateOutcome::Updated) if client.is_html() => see_other_owned(format!("/watchlists/{watchlist_id}")),
         Ok(UpdateOutcome::Updated) => item_json(
             StatusCode::OK,
             true,
@@ -219,18 +201,12 @@ pub async fn edit_item(
             watchlist_id,
             item_id,
         ),
-        Ok(UpdateOutcome::NotFound) => item_rejection_response(
-            client,
-            item_dialog::rejected(&item, &input, ItemEditFailure::NotFound),
-        ),
+        Ok(UpdateOutcome::NotFound) => {
+            item_rejection_response(client, item_dialog::rejected(&item, &input, ItemEditFailure::NotFound))
+        }
         Err(error) => {
-            eprintln!(
-                "Watchlist item edit failed for watchlist {watchlist_id}, item {item_id}: {error}"
-            );
-            item_rejection_response(
-                client,
-                item_dialog::rejected(&item, &input, ItemEditFailure::Internal),
-            )
+            eprintln!("Watchlist item edit failed for watchlist {watchlist_id}, item {item_id}: {error}");
+            item_rejection_response(client, item_dialog::rejected(&item, &input, ItemEditFailure::Internal))
         }
     })
 }

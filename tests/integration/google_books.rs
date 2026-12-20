@@ -1,8 +1,7 @@
 //! Fixture-backed Google Books client: URLs, mapping, and ID validation.
 
 use janus_v2::integrations::google_books::{
-    FixtureBody, FixtureRoute, FixtureTransport, GoogleBooksCatalog, GoogleBooksClient,
-    GoogleBooksFailure,
+    FixtureBody, FixtureRoute, FixtureTransport, GoogleBooksCatalog, GoogleBooksClient, GoogleBooksFailure,
 };
 use serde_json::json;
 
@@ -60,10 +59,7 @@ async fn search_maps_authors_and_rewrites_the_poster() {
         Some(["Author One".to_owned(), "Author Two".to_owned()].as_slice())
     );
     assert_eq!(hit.title, "Test Book");
-    assert_eq!(
-        hit.poster.as_deref(),
-        Some("https://example.com/cover.jpg&zoom=0")
-    );
+    assert_eq!(hit.poster.as_deref(), Some("https://example.com/cover.jpg&zoom=0"));
     assert_eq!(hit.year.as_deref(), Some("2024"));
     assert_eq!(hit.release_date.as_deref(), Some("2024-02-03"));
     assert_eq!(hit.rating, Some(9.0));
@@ -132,13 +128,7 @@ async fn malformed_body_is_unavailable() {
 #[tokio::test]
 async fn adversarial_ids_are_rejected_before_a_call() {
     let (client, transport) = client(vec![]);
-    for id in [
-        "..",
-        "../foo",
-        "?key=x",
-        "../volumes/other-endpoint",
-        "has space",
-    ] {
+    for id in ["..", "../foo", "?key=x", "../volumes/other-endpoint", "has space"] {
         let error = client.book(id).await.unwrap_err();
         assert_eq!(error, GoogleBooksFailure::Unavailable, "{id}");
     }

@@ -30,11 +30,7 @@ pub(crate) async fn events(
         .subscribe(cursor)
         .map(|frame| Ok::<_, Infallible>(frame_event(frame)));
     let mut response = Sse::new(stream)
-        .keep_alive(
-            KeepAlive::new()
-                .interval(Duration::from_secs(15))
-                .text("ping"),
-        )
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping"))
         .into_response();
     response.headers_mut().insert(
         HeaderName::from_static("x-accel-buffering"),
@@ -70,25 +66,15 @@ mod tests {
     use std::time::Duration;
     use tower::ServiceExt;
 
-    async fn open(
-        hub: InvalidationHub,
-        uri: &str,
-        last_event_id: Option<&str>,
-    ) -> axum::response::Response {
+    async fn open(hub: InvalidationHub, uri: &str, last_event_id: Option<&str>) -> axum::response::Response {
         let mut request = Request::builder().uri(uri);
         if let Some(last_event_id) = last_event_id {
             request = request.header("last-event-id", last_event_id);
         }
         let app = Router::new().route("/sync", get(events)).with_state(hub);
-        let response = app
-            .oneshot(request.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let response = app.oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.headers()[header::CONTENT_TYPE],
-            "text/event-stream"
-        );
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "text/event-stream");
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
         assert_eq!(response.headers()["x-accel-buffering"], "no");
         response
@@ -163,20 +149,14 @@ mod tests {
         hub.publish(&[Scope::Watchlists]);
         hub.publish(&[Scope::Lineups]);
         hub.publish(&[Scope::WatchNow]);
-        let query_body =
-            next_event(&mut open(hub.clone(), "/sync?last=1", None).await.into_body()).await;
+        let query_body = next_event(&mut open(hub.clone(), "/sync?last=1", None).await.into_body()).await;
         assert!(
-            query_body.contains("id: 2\n")
-                && query_body.contains("lineups")
-                && !query_body.contains("watch-now"),
+            query_body.contains("id: 2\n") && query_body.contains("lineups") && !query_body.contains("watch-now"),
             "{query_body}"
         );
-        let header_body =
-            next_event(&mut open(hub, "/sync?last=0", Some("2")).await.into_body()).await;
+        let header_body = next_event(&mut open(hub, "/sync?last=0", Some("2")).await.into_body()).await;
         assert!(
-            header_body.contains("id: 3\n")
-                && header_body.contains("watch-now")
-                && !header_body.contains("lineups"),
+            header_body.contains("id: 3\n") && header_body.contains("watch-now") && !header_body.contains("lineups"),
             "{header_body}"
         );
     }
@@ -188,9 +168,7 @@ mod tests {
         hub.publish(&[Scope::WatchNow]);
         let body = next_event(&mut response.into_body()).await;
         assert!(
-            body.contains("event: invalidate\n")
-                && body.contains("id: 1\n")
-                && !body.contains("event: refresh"),
+            body.contains("event: invalidate\n") && body.contains("id: 1\n") && !body.contains("event: refresh"),
             "{body}"
         );
     }

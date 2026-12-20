@@ -24,10 +24,7 @@ impl Harness {
         let database = seeded_memory_db().await;
         let app = janus_v2::database_router_with(
             database.clone(),
-            Arc::new(TmdbClient::with_key(
-                transport.clone(),
-                Some("fixture-key".into()),
-            )),
+            Arc::new(TmdbClient::with_key(transport.clone(), Some("fixture-key".into()))),
         );
         Self {
             database,
@@ -88,11 +85,7 @@ async fn send(
 
 async fn query(database: &DatabaseConnection, sql: &str) -> Vec<sea_orm::QueryResult> {
     database
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            vec![],
-        ))
+        .query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, vec![]))
         .await
         .unwrap()
 }
@@ -115,9 +108,7 @@ async fn search_web_nav_shell_no_tmdb_calls() {
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("Discover"));
     assert!(page.contains("Find movies, shows, games, books, and comics."));
-    assert!(page.contains(
-        "Anime and manga categories are deprecated while we revisit provider data quality."
-    ));
+    assert!(page.contains("Anime and manga categories are deprecated while we revisit provider data quality."));
     assert!(page.contains("Enter a search term to find media."));
     assert!(page.contains("href=\"/search\""));
     assert!(page.contains("aria-current=\"page\""));
@@ -212,9 +203,7 @@ async fn search_web_htmx_provider_unavailable_game() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(game.contains(
-        "Search is temporarily unavailable for this media type. Please try again later."
-    ));
+    assert!(game.contains("Search is temporarily unavailable for this media type. Please try again later."));
     assert!(game.contains("role=\"alert\""));
     assert_eq!(harness.transport.calls().len(), 0);
 }
@@ -315,23 +304,17 @@ async fn search_web_detail_anticipates_last_added_explicit_context_and_single_li
     let harness = Harness::new(vec![]).await;
     harness
         .database
-        .execute_unprepared(
-            "UPDATE watchlists SET created_at = '2020-01-01 00:00:00', last_item_added_at = NULL",
-        )
+        .execute_unprepared("UPDATE watchlists SET created_at = '2020-01-01 00:00:00', last_item_added_at = NULL")
         .await
         .unwrap();
     harness
         .database
-        .execute_unprepared(
-            "UPDATE watchlists SET created_at = '2020-01-02 00:00:00' WHERE id = 41",
-        )
+        .execute_unprepared("UPDATE watchlists SET created_at = '2020-01-02 00:00:00' WHERE id = 41")
         .await
         .unwrap();
     harness
         .database
-        .execute_unprepared(
-            "UPDATE watchlists SET last_item_added_at = '2020-01-03 00:00:00' WHERE id = 42",
-        )
+        .execute_unprepared("UPDATE watchlists SET last_item_added_at = '2020-01-03 00:00:00' WHERE id = 42")
         .await
         .unwrap();
 
@@ -454,12 +437,8 @@ async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("id=\"search-context\""));
     assert!(page.contains("href=\"/watchlists/41\""));
-    assert!(page.contains(
-        "id=\"search-active-watchlist\" type=\"hidden\" name=\"watchlist\" value=\"41\""
-    ));
-    assert!(page.contains(
-        "id=\"search-quick-watchlist-id\" type=\"hidden\" name=\"watchlistId\" value=\"41\""
-    ));
+    assert!(page.contains("id=\"search-active-watchlist\" type=\"hidden\" name=\"watchlist\" value=\"41\""));
+    assert!(page.contains("id=\"search-quick-watchlist-id\" type=\"hidden\" name=\"watchlistId\" value=\"41\""));
     assert!(page.contains("&amp;watchlist=41") || page.contains("&watchlist=41"));
     assert!(page.contains("class=\"search-quick-add\""));
     assert!(page.contains("name=\"quickAdd\" value=\"true\""));
@@ -470,14 +449,7 @@ async fn search_web_contextual_watchlist_enables_quick_add_and_preserves_context
         "search hit cards must not open #search-dialog before /search/detail swaps"
     );
 
-    let (status, _, empty_contextual) = send(
-        &harness.app,
-        "GET",
-        "/search?type=book&watchlist=41",
-        &[],
-        "",
-    )
-    .await;
+    let (status, _, empty_contextual) = send(&harness.app, "GET", "/search?type=book&watchlist=41", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(empty_contextual.contains("hx-get=\"/search/custom?query=&amp;type=book\""));
     assert!(empty_contextual.contains("hx-include=\"#search-preferred-watchlist\""));
@@ -531,10 +503,7 @@ async fn search_web_add_json_missing_watchlist() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 999,
             "provider": "tmdb",
@@ -609,14 +578,8 @@ async fn search_web_add_htmx_success_and_db_row() {
     )
     .await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(
-        rows[0].try_get::<String>("", "title").unwrap(),
-        "Canonical Movie Title"
-    );
-    assert_eq!(
-        rows[0].try_get::<Option<i64>>("", "is_watched").unwrap(),
-        Some(0)
-    );
+    assert_eq!(rows[0].try_get::<String>("", "title").unwrap(), "Canonical Movie Title");
+    assert_eq!(rows[0].try_get::<Option<i64>>("", "is_watched").unwrap(), Some(0));
 }
 
 #[tokio::test]
@@ -645,10 +608,7 @@ async fn search_web_add_json_duplicate_no_refetch() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 42,
             "provider": "tmdb",
@@ -684,10 +644,7 @@ async fn search_web_add_json_provider_unavailable_no_row() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 42,
             "provider": "tmdb",
@@ -773,9 +730,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        &format!(
-            "providerId={draft_id}&title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41"
-        ),
+        &format!("providerId={draft_id}&title=%20%20&mediaType=book&year=2026&overview=Draft&watchlistId=41"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -791,9 +746,7 @@ async fn search_web_custom_item_entry_points_and_validation() {
             ("content-type", "application/x-www-form-urlencoded"),
             ("hx-request", "true"),
         ],
-        &format!(
-            "providerId={draft_id}&title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41"
-        ),
+        &format!("providerId={draft_id}&title=Valid&mediaType=movie&year=2026-02-30&watchlistId=41"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -869,10 +822,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
         &harness.app,
         "POST",
         "/search/custom",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "title": "JSON Draft Item",
             "mediaType": "book",
@@ -903,21 +853,13 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        headers["hx-trigger"]
-            .to_str()
-            .unwrap()
-            .contains("Added to watchlist")
-    );
+    assert!(headers["hx-trigger"].to_str().unwrap().contains("Added to watchlist"));
 
     let (status, _, duplicate_json) = send(
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 41,
             "provider": "custom",
@@ -947,9 +889,7 @@ async fn search_web_custom_item_single_step_add_and_json_compat() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        tv_alert.contains("TV shows must come from TMDB so Janus can expand them into episodes.")
-    );
+    assert!(tv_alert.contains("TV shows must come from TMDB so Janus can expand them into episodes."));
 
     let (status, _, watchlist_page) = send(&harness.app, "GET", "/watchlists/41", &[], "").await;
     assert_eq!(status, StatusCode::OK);
@@ -965,10 +905,7 @@ async fn search_web_add_missing_anchor_keeps_invalid_reference_response() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 41,
             "provider": "tmdb",

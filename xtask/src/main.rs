@@ -11,10 +11,7 @@ use clap::{Parser, Subcommand};
 use std::{path::Path, process::Command};
 
 #[derive(Debug, Parser)]
-#[command(
-    name = "xtask",
-    about = "Hermetic Rust developer and CI tasks for Janus"
-)]
+#[command(name = "xtask", about = "Hermetic Rust developer and CI tasks for Janus")]
 struct Cli {
     #[command(subcommand)]
     command: TaskCommand,
@@ -59,12 +56,7 @@ async fn main() -> Result<()> {
 }
 
 async fn run_lint(repo_root: &Path) -> Result<()> {
-    tools::run_tool(
-        tools::Tool::Oxlint,
-        &["--config", ".oxlintrc.json", "."],
-        repo_root,
-    )
-    .await?;
+    tools::run_tool(tools::Tool::Oxlint, &["--config", ".oxlintrc.json", "."], repo_root).await?;
     checks::run_all_fitness_checks(repo_root)
 }
 

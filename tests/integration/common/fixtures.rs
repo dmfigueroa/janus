@@ -1,6 +1,4 @@
-use sea_orm::{
-    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value,
-};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -30,18 +28,10 @@ pub async fn seed_baseline(database: &DatabaseConnection) {
         database,
         "INSERT INTO watchlists(id, name, description, item_order_mode, created_at, updated_at) \
          VALUES(41, ?, ?, 'custom', '2020-01-01 12:30:00', '2020-01-01T12:30:00.000Z')",
-        vec![
-            "Café 東京 <collection>".into(),
-            "Existing collection".into(),
-        ],
+        vec!["Café 東京 <collection>".into(), "Existing collection".into()],
     )
     .await;
-    execute(
-        database,
-        "INSERT INTO watchlists(id, name) VALUES(42, 'ΟΣ')",
-        vec![],
-    )
-    .await;
+    execute(database, "INSERT INTO watchlists(id, name) VALUES(42, 'ΟΣ')", vec![]).await;
     let insert_item = "INSERT INTO watchlist_items(\
         id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
         episode, custom_rank, is_watched, authors, release_date, poster_path\
@@ -319,11 +309,7 @@ pub async fn set_rollback_journal(path: &Path) {
 
 async fn execute(database: &DatabaseConnection, sql: &str, values: Vec<Value>) {
     database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .expect("fixture SQL statement");
 }
@@ -346,9 +332,7 @@ async fn connect_single_file(path: &Path, busy_timeout: Duration) -> DatabaseCon
                 .read_only(false)
                 .busy_timeout(busy_timeout)
         });
-    Database::connect(options)
-        .await
-        .expect("connect file sqlite")
+    Database::connect(options).await.expect("connect file sqlite")
 }
 
 /// File-backed SQLite database for tests that specifically exercise filesystem
@@ -375,9 +359,7 @@ impl TempDb {
     }
 
     pub async fn open(&self) -> DatabaseConnection {
-        janus_v2::open_database(&self.0)
-            .await
-            .expect("open temp database")
+        janus_v2::open_database(&self.0).await.expect("open temp database")
     }
 }
 
@@ -491,17 +473,12 @@ impl HeldWrite {
                     .await
                     .expect("begin held write");
                 database
-                    .execute_unprepared(
-                        "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 41",
-                    )
+                    .execute_unprepared("UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 41")
                     .await
                     .expect("update in held write");
                 let _ = ready_tx.send(());
                 if commit_rx.recv().is_ok() {
-                    database
-                        .execute_unprepared("COMMIT")
-                        .await
-                        .expect("commit held write");
+                    database.execute_unprepared("COMMIT").await.expect("commit held write");
                     let _ = done_tx.send(());
                 } else {
                     let _ = database.execute_unprepared("ROLLBACK").await;

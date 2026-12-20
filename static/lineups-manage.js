@@ -58,9 +58,7 @@ class LineupReorder extends HTMLElement {
   }
   initSortable() {
     this.#sortable?.destroy();
-    this.#sortable = createSortable(this.querySelector("#lineups-list"), (item) =>
-      this.saveOrder(item),
-    );
+    this.#sortable = createSortable(this.querySelector("#lineups-list"), (item) => this.saveOrder(item));
   }
   handleAfterSwap({ detail }) {
     const target = detail?.target;
@@ -117,9 +115,7 @@ class LineupReorder extends HTMLElement {
     this.#grabbed = item;
     this.#grabOrigin = this.items();
     handle.setAttribute("aria-pressed", "true");
-    this.announce(
-      `Picked up ${item.dataset.lineupName}. Use arrow keys to move, Enter or Space to drop.`,
-    );
+    this.announce(`Picked up ${item.dataset.lineupName}. Use arrow keys to move, Enter or Space to drop.`);
   }
   stepItem(item, offset, commit) {
     const items = this.items();
@@ -139,11 +135,7 @@ class LineupReorder extends HTMLElement {
       .map((entry) => entry.dataset.lineupRef)
       .join(",");
     try {
-      await dispatchReorder(
-        this,
-        { references, moved: item.dataset.lineupRef },
-        this.#events?.signal,
-      );
+      await dispatchReorder(this, { references, moved: item.dataset.lineupRef }, this.#events?.signal);
     } finally {
       this.#phase = LINEUP_REORDER_PHASE.idle;
       this.#sortable?.option("disabled", false);

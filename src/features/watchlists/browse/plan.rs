@@ -5,8 +5,8 @@ use super::super::format::format_count;
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::{
-    BrowseError, BrowseFilters, BrowseKeyset, BrowseMode, BrowseSection, BrowseView,
-    MAX_LOADED_WATERMARK, PAGE_SIZE, browse_card, decode, encode, mark_priority_covers,
+    BrowseError, BrowseFilters, BrowseKeyset, BrowseMode, BrowseSection, BrowseView, MAX_LOADED_WATERMARK, PAGE_SIZE,
+    browse_card, decode, encode, mark_priority_covers,
 };
 
 struct BrowseRow<'a> {
@@ -17,11 +17,7 @@ struct BrowseRow<'a> {
 
 impl BrowseRow<'_> {
     fn lifecycle(&self) -> WatchlistLifecycle {
-        WatchlistLifecycle::classify(
-            self.total_items,
-            self.watched_items,
-            self.record.is_paused(),
-        )
+        WatchlistLifecycle::classify(self.total_items, self.watched_items, self.record.is_paused())
     }
 }
 
@@ -47,12 +43,7 @@ impl PlannedBrowse {
         if self.prioritize_covers {
             mark_priority_covers(&mut cards);
         }
-        if let Some(primary) = self
-            .view
-            .sections
-            .iter_mut()
-            .find(|section| !section.collapsible)
-        {
+        if let Some(primary) = self.view.sections.iter_mut().find(|section| !section.collapsible) {
             primary.cards = cards;
         }
         self.view
@@ -104,9 +95,9 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
     let limit = if after.is_some() {
         PAGE_SIZE
     } else {
-        filters.loaded.map_or(PAGE_SIZE, |count| {
-            count.clamp(PAGE_SIZE, MAX_LOADED_WATERMARK)
-        })
+        filters
+            .loaded
+            .map_or(PAGE_SIZE, |count| count.clamp(PAGE_SIZE, MAX_LOADED_WATERMARK))
     };
     let cursor = if filters.append {
         String::new()
@@ -132,10 +123,7 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
         let total_matches = ordered.len();
         let (card_ids, next_keyset) = page_ids(&ordered, after.as_ref(), limit);
         let search_key = Some(needle);
-        let next_cursor = next_keyset
-            .as_ref()
-            .map(|next| encode(next, &search_key))
-            .transpose()?;
+        let next_cursor = next_keyset.as_ref().map(|next| encode(next, &search_key)).transpose()?;
         let sections = (!card_ids.is_empty())
             .then_some(BrowseSection {
                 title: None,
@@ -181,10 +169,7 @@ fn plan(rows: &[BrowseRow<'_>], filters: &BrowseFilters) -> Result<PlannedBrowse
     }
     rotation.sort_by(|left, right| left.record.compare_recency(right.record));
     let (card_ids, next_keyset) = page_ids(&rotation, after.as_ref(), limit);
-    let next_cursor = next_keyset
-        .as_ref()
-        .map(|next| encode(next, &None))
-        .transpose()?;
+    let next_cursor = next_keyset.as_ref().map(|next| encode(next, &None)).transpose()?;
     let mut sections = vec![BrowseSection {
         title: Some("Watchlists"),
         key: "",
@@ -239,10 +224,7 @@ fn page_ids(
     let next_keyset = remaining
         .next()
         .and_then(|_| page.last().map(|row| BrowseKeyset::from_record(row.record)));
-    (
-        page.into_iter().map(|row| row.record.id).collect(),
-        next_keyset,
-    )
+    (page.into_iter().map(|row| row.record.id).collect(), next_keyset)
 }
 
 #[cfg(test)]

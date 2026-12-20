@@ -1,15 +1,14 @@
 use crate::common::{TempDb, empty_memory_db, seeded_memory_db};
 use janus_v2::{
-    CardAction, CardReceipt, FieldPatch, ItemTitle, LifecycleOutcome, Lineup, LineupChanges,
-    LineupErrorField, LineupReference, LineupRejectionCode, RotateCard, RotateOutcome,
-    SaveCustomLineup, SetWatched, SkipOutcome, SystemLineupKey, UndoOutcome, WatchlistSummary,
-    Watchlists,
+    CardAction, CardReceipt, FieldPatch, ItemTitle, LifecycleOutcome, Lineup, LineupChanges, LineupErrorField,
+    LineupReference, LineupRejectionCode, RotateCard, RotateOutcome, SaveCustomLineup, SetWatched, SkipOutcome,
+    SystemLineupKey, UndoOutcome, WatchlistSummary, Watchlists,
     addition::{CustomItemAddition, CustomItemKind, add_custom_item},
     create_custom_lineup, delete_lineup,
     dialog::{NewWatchlist, WatchlistChanges},
     lineups::WatchNow,
-    read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup,
-    set_lineup_watchlists, update_lineup,
+    read_lineup, read_lineup_management, read_lineups, reorder_lineups, save_custom_lineup, set_lineup_watchlists,
+    update_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 
@@ -20,11 +19,7 @@ async fn lists() -> Watchlists {
 async fn execute(lists: &Watchlists, sql: &str, values: Vec<Value>) {
     lists
         .0
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .unwrap();
 }
@@ -50,14 +45,7 @@ async fn insert_watchlist(
     .await;
 }
 
-async fn insert_item(
-    lists: &Watchlists,
-    id: i64,
-    watchlist_id: i64,
-    media_type: &str,
-    title: &str,
-    is_watched: bool,
-) {
+async fn insert_item(lists: &Watchlists, id: i64, watchlist_id: i64, media_type: &str, title: &str, is_watched: bool) {
     execute(
         lists,
         "INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, is_watched, added_at) \
@@ -109,18 +97,8 @@ async fn starts_with_five_enabled_automatic_lineups_in_default_order_idempotentl
                 true,
                 1
             ),
-            (
-                LineupReference::System(SystemLineupKey::Game),
-                "Games".into(),
-                true,
-                2
-            ),
-            (
-                LineupReference::System(SystemLineupKey::Book),
-                "Books".into(),
-                true,
-                3
-            ),
+            (LineupReference::System(SystemLineupKey::Game), "Games".into(), true, 2),
+            (LineupReference::System(SystemLineupKey::Book), "Books".into(), true, 3),
             (
                 LineupReference::System(SystemLineupKey::Comic),
                 "Comics".into(),
@@ -205,10 +183,7 @@ async fn every_lineup_read_files_a_watchlist_under_its_next_unwatched_item() {
         (SystemLineupKey::Comic, vec![3]),
     ] {
         let reference = LineupReference::System(key);
-        let managed = managed
-            .iter()
-            .find(|lineup| lineup.reference() == reference)
-            .unwrap();
+        let managed = managed.iter().find(|lineup| lineup.reference() == reference).unwrap();
         assert_eq!(
             (
                 eligible_ids(&lists, reference).await,
@@ -236,14 +211,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         Some("2024-02-01 00:00:00"),
     )
     .await;
-    insert_watchlist(
-        &lists,
-        4,
-        "Completed Member",
-        Some("2024-01-01 00:00:00"),
-        None,
-    )
-    .await;
+    insert_watchlist(&lists, 4, "Completed Member", Some("2024-01-01 00:00:00"), None).await;
     insert_watchlist(&lists, 5, "Empty Member", None, None).await;
 
     insert_item(&lists, 10, 1, "movie", "Film A", false).await;
@@ -328,10 +296,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
     assert_eq!(movie_ids, vec![1]);
 
     assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
-    let after_skip = read_lineup(&lists, LineupReference::Custom(50))
-        .await
-        .unwrap()
-        .unwrap();
+    let after_skip = read_lineup(&lists, LineupReference::Custom(50)).await.unwrap().unwrap();
     let after_skip_ids: Vec<i64> = after_skip
         .eligible_watchlists()
         .iter()
@@ -339,14 +304,8 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         .collect();
     assert_eq!(after_skip_ids, vec![2]);
 
-    assert_eq!(
-        lists.pause_watchlist(2).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
-    let after_pause = read_lineup(&lists, LineupReference::Custom(50))
-        .await
-        .unwrap()
-        .unwrap();
+    assert_eq!(lists.pause_watchlist(2).await.unwrap(), LifecycleOutcome::Updated);
+    let after_pause = read_lineup(&lists, LineupReference::Custom(50)).await.unwrap().unwrap();
     let Lineup::Custom(after_pause) = after_pause else {
         panic!("expected custom lineup");
     };
@@ -360,10 +319,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         Vec::<i64>::new()
     );
 
-    assert_eq!(
-        lists.resume_watchlist(2).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.resume_watchlist(2).await.unwrap(), LifecycleOutcome::Updated);
     let _ = lists
         .set_watched(SetWatched {
             item_id: 40,
@@ -373,10 +329,7 @@ async fn preserves_custom_membership_enabled_state_names_display_order_and_eligi
         })
         .await
         .unwrap();
-    let reopened = read_lineup(&lists, LineupReference::Custom(50))
-        .await
-        .unwrap()
-        .unwrap();
+    let reopened = read_lineup(&lists, LineupReference::Custom(50)).await.unwrap().unwrap();
     assert_eq!(
         reopened
             .eligible_watchlists()
@@ -405,12 +358,7 @@ async fn read_lineup_rejects_missing_non_positive_and_system_id_as_custom() {
             .unwrap()
             .is_none()
     );
-    assert!(
-        read_lineup(&lists, LineupReference::Custom(0))
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(read_lineup(&lists, LineupReference::Custom(0)).await.unwrap().is_none());
     assert!(
         read_lineup(&lists, LineupReference::Custom(-5))
             .await
@@ -465,9 +413,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     insert_item(&lists, 10, 1, "movie", "Film A", false).await;
     insert_item(&lists, 20, 2, "book", "Book B", false).await;
 
-    let weekend_id = create_custom_lineup(&lists, "  Weekend Binge  ")
-        .await
-        .unwrap();
+    let weekend_id = create_custom_lineup(&lists, "  Weekend Binge  ").await.unwrap();
     let initial = read_lineup_management(&lists).await.unwrap();
     assert_eq!(initial.lineups.len(), 6);
     assert_eq!(initial.watchlists.len(), 3);
@@ -492,10 +438,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         .unwrap();
     assert_eq!(reserved_err.code, LineupRejectionCode::ValidationError);
     assert_eq!(reserved_err.field, Some(LineupErrorField::Name));
-    assert_eq!(
-        reserved_err.message,
-        "Movies is reserved for an automatic lineup."
-    );
+    assert_eq!(reserved_err.message, "Movies is reserved for an automatic lineup.");
 
     let duplicate_err = create_custom_lineup(&lists, "WEEKEND BINGE")
         .await
@@ -600,10 +543,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     .into_rejection()
     .unwrap();
     assert_eq!(rename_system.code, LineupRejectionCode::Forbidden);
-    assert_eq!(
-        rename_system.message,
-        "Automatic lineups cannot be renamed."
-    );
+    assert_eq!(rename_system.message, "Automatic lineups cannot be renamed.");
     let still_disabled = read_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
         .await
         .unwrap()
@@ -624,10 +564,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     .unwrap();
     assert_eq!(atomic_custom.code, LineupRejectionCode::ValidationError);
     assert_eq!(atomic_custom.field, Some(LineupErrorField::Name));
-    assert_eq!(
-        atomic_custom.message,
-        "TV is reserved for an automatic lineup."
-    );
+    assert_eq!(atomic_custom.message, "TV is reserved for an automatic lineup.");
     let weekend_still_disabled = read_lineup(&lists, LineupReference::Custom(weekend_id))
         .await
         .unwrap()
@@ -649,20 +586,13 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     assert_eq!(no_fields.code, LineupRejectionCode::ValidationError);
     assert_eq!(no_fields.message, "Provide a name or enabled state.");
 
-    let system_members = set_lineup_watchlists(
-        &lists,
-        LineupReference::System(SystemLineupKey::Movie),
-        &[1],
-    )
-    .await
-    .unwrap_err()
-    .into_rejection()
-    .unwrap();
+    let system_members = set_lineup_watchlists(&lists, LineupReference::System(SystemLineupKey::Movie), &[1])
+        .await
+        .unwrap_err()
+        .into_rejection()
+        .unwrap();
     assert_eq!(system_members.code, LineupRejectionCode::Forbidden);
-    assert_eq!(
-        system_members.message,
-        "Automatic lineup membership is dynamic."
-    );
+    assert_eq!(system_members.message, "Automatic lineup membership is dynamic.");
 
     let dup_members = set_lineup_watchlists(&lists, LineupReference::Custom(weekend_id), &[1, 1])
         .await
@@ -670,10 +600,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         .into_rejection()
         .unwrap();
     assert_eq!(dup_members.code, LineupRejectionCode::ValidationError);
-    assert_eq!(
-        dup_members.message,
-        "Watchlist IDs must be distinct and exist."
-    );
+    assert_eq!(dup_members.message, "Watchlist IDs must be distinct and exist.");
 
     let missing_member_save = save_custom_lineup(
         &lists,
@@ -687,14 +614,8 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
     .unwrap_err()
     .into_rejection()
     .unwrap();
-    assert_eq!(
-        missing_member_save.code,
-        LineupRejectionCode::ValidationError
-    );
-    assert_eq!(
-        missing_member_save.message,
-        "One or more watchlists no longer exist."
-    );
+    assert_eq!(missing_member_save.code, LineupRejectionCode::ValidationError);
+    assert_eq!(missing_member_save.message, "One or more watchlists no longer exist.");
 
     let system_delete = delete_lineup(&lists, LineupReference::System(SystemLineupKey::Movie))
         .await
@@ -702,24 +623,15 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
         .into_rejection()
         .unwrap();
     assert_eq!(system_delete.code, LineupRejectionCode::Forbidden);
-    assert_eq!(
-        system_delete.message,
-        "Automatic lineups cannot be deleted."
-    );
+    assert_eq!(system_delete.message, "Automatic lineups cannot be deleted.");
 
     let incomplete_reorder = reorder_lineups(&lists, &[LineupReference::Custom(weekend_id)])
         .await
         .unwrap_err()
         .into_rejection()
         .unwrap();
-    assert_eq!(
-        incomplete_reorder.code,
-        LineupRejectionCode::ValidationError
-    );
-    assert_eq!(
-        incomplete_reorder.message,
-        "Provide every lineup exactly once."
-    );
+    assert_eq!(incomplete_reorder.code, LineupRejectionCode::ValidationError);
+    assert_eq!(incomplete_reorder.message, "Provide every lineup exactly once.");
 
     let desired_order = vec![
         LineupReference::Custom(weekend_id),
@@ -752,10 +664,7 @@ async fn creates_edits_toggles_sets_memberships_reorders_and_deletes_lineups() {
 
     let violations = lists
         .0
-        .query_all_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA foreign_key_check",
-        ))
+        .query_all_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA foreign_key_check"))
         .await
         .unwrap();
     assert!(violations.is_empty());
@@ -808,10 +717,7 @@ async fn age_rotation(lists: &Watchlists, modifier: &str) {
 }
 
 fn ids(summaries: &[WatchlistSummary]) -> Vec<i64> {
-    summaries
-        .iter()
-        .map(|summary| summary.watchlist.id)
-        .collect()
+    summaries.iter().map(|summary| summary.watchlist.id).collect()
 }
 
 async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64> {
@@ -819,13 +725,8 @@ async fn eligible_ids(lists: &Watchlists, reference: LineupReference) -> Vec<i64
     let eligible = ids(lineup.eligible_watchlists());
     let visible = lineup.identity().enabled && !eligible.is_empty();
     let first = |limit: usize| eligible.iter().take(limit).copied().collect::<Vec<_>>();
-    let staged = match WatchNow::load(lists, Some(&watch_now_key(reference)))
-        .await
-        .unwrap()
-    {
-        WatchNow::Stage(staged) if staged.reference == reference => {
-            Some((ids(&staged.next_up), staged.has_more))
-        }
+    let staged = match WatchNow::load(lists, Some(&watch_now_key(reference))).await.unwrap() {
+        WatchNow::Stage(staged) if staged.reference == reference => Some((ids(&staged.next_up), staged.has_more)),
         _ => None,
     };
     assert_eq!(
@@ -898,15 +799,7 @@ async fn create_movie_list(lists: &Watchlists, first_item_id: i64) -> i64 {
         .await
         .unwrap();
     insert_item(lists, first_item_id, created.id, "movie", "Fresh A", false).await;
-    insert_item(
-        lists,
-        first_item_id + 1,
-        created.id,
-        "movie",
-        "Fresh B",
-        false,
-    )
-    .await;
+    insert_item(lists, first_item_id + 1, created.id, "movie", "Fresh B", false).await;
     created.id
 }
 
@@ -993,10 +886,7 @@ async fn undo_returns_the_watchlist_to_its_place() {
     let receipt = rotate(&lists, 1, CardAction::Watched).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![2]);
 
-    assert_eq!(
-        lists.undo_card(receipt).await.unwrap(),
-        UndoOutcome::Restored
-    );
+    assert_eq!(lists.undo_card(receipt).await.unwrap(), UndoOutcome::Restored);
 
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
 }
@@ -1009,10 +899,7 @@ async fn undo_of_a_second_turn_keeps_the_first_cool_down() {
     age_rotation(&lists, "-1 hour").await;
     let receipt = rotate(&lists, 1, CardAction::Skip).await;
 
-    assert_eq!(
-        lists.undo_card(receipt).await.unwrap(),
-        UndoOutcome::Restored
-    );
+    assert_eq!(lists.undo_card(receipt).await.unwrap(), UndoOutcome::Restored);
     assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
 
     age_rotation(&lists, "-23 hours").await;
@@ -1029,10 +916,7 @@ async fn undo_of_a_first_turn_on_a_new_watchlist_restores_immediate_eligibility(
     let receipt = rotate(&lists, fresh, CardAction::Watched).await;
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2]);
 
-    assert_eq!(
-        lists.undo_card(receipt).await.unwrap(),
-        UndoOutcome::Restored
-    );
+    assert_eq!(lists.undo_card(receipt).await.unwrap(), UndoOutcome::Restored);
 
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![1, 2, fresh]);
 }
@@ -1045,14 +929,8 @@ async fn newly_created_watchlists_on_an_empty_database_appear_immediately_in_cre
     let second = create_movie_list(&lists, 20).await;
     let third = create_movie_list(&lists, 30).await;
 
-    assert_eq!(
-        eligible_ids(&lists, MOVIES).await,
-        vec![first, second, third]
-    );
-    assert_eq!(
-        lists.skip_watchlist(first).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(eligible_ids(&lists, MOVIES).await, vec![first, second, third]);
+    assert_eq!(lists.skip_watchlist(first).await.unwrap(), SkipOutcome::Skipped);
     assert_eq!(eligible_ids(&lists, MOVIES).await, vec![second, third]);
 }
 
@@ -1062,14 +940,8 @@ async fn pause_and_resume_do_not_end_a_cool_down() {
     seed_two_movie_lists(&lists).await;
     assert_eq!(lists.skip_watchlist(1).await.unwrap(), SkipOutcome::Skipped);
 
-    assert_eq!(
-        lists.pause_watchlist(1).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
-    assert_eq!(
-        lists.resume_watchlist(1).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.pause_watchlist(1).await.unwrap(), LifecycleOutcome::Updated);
+    assert_eq!(lists.resume_watchlist(1).await.unwrap(), LifecycleOutcome::Updated);
 
     assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![2]);
 }
@@ -1122,13 +994,7 @@ async fn routine_edits_leave_a_ready_watchlist_on_watch_now() {
     assert!(added.success(), "{added:?}");
     assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
 
-    assert_eq!(
-        lists.pause_watchlist(1).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
-    assert_eq!(
-        lists.resume_watchlist(1).await.unwrap(),
-        LifecycleOutcome::Updated
-    );
+    assert_eq!(lists.pause_watchlist(1).await.unwrap(), LifecycleOutcome::Updated);
+    assert_eq!(lists.resume_watchlist(1).await.unwrap(), LifecycleOutcome::Updated);
     assert_eq!(eligible_ids(&lists, WEEKEND).await, vec![1, 2]);
 }

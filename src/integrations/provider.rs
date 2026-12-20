@@ -44,9 +44,7 @@ where
     for attempt in 1..=3u32 {
         match attempt_fn().await {
             Ok(value) => return Ok(value),
-            Err(Attempt::Transient)
-                if attempt < 3 && started.elapsed() < Duration::from_secs(20) =>
-            {
+            Err(Attempt::Transient) if attempt < 3 && started.elapsed() < Duration::from_secs(20) => {
                 let delay = Duration::from_millis(300)
                     .saturating_mul(1 << (attempt - 1))
                     .min(Duration::from_secs(2));
@@ -140,19 +138,11 @@ impl Default for LiveTransport {
 }
 
 pub trait JsonTransport: Send + Sync {
-    fn get_json<'a>(
-        &'a self,
-        url: &'a str,
-        api_key: &'a str,
-    ) -> BoxFuture<'a, Result<Value, ProviderFailure>>;
+    fn get_json<'a>(&'a self, url: &'a str, api_key: &'a str) -> BoxFuture<'a, Result<Value, ProviderFailure>>;
 }
 
 impl JsonTransport for LiveTransport {
-    fn get_json<'a>(
-        &'a self,
-        url: &'a str,
-        api_key: &'a str,
-    ) -> BoxFuture<'a, Result<Value, ProviderFailure>> {
+    fn get_json<'a>(&'a self, url: &'a str, api_key: &'a str) -> BoxFuture<'a, Result<Value, ProviderFailure>> {
         Box::pin(with_retries(|| self.once(url, api_key)))
     }
 }
@@ -215,11 +205,7 @@ impl FixtureTransport {
 }
 
 impl JsonTransport for FixtureTransport {
-    fn get_json<'a>(
-        &'a self,
-        url: &'a str,
-        api_key: &'a str,
-    ) -> BoxFuture<'a, Result<Value, ProviderFailure>> {
+    fn get_json<'a>(&'a self, url: &'a str, api_key: &'a str) -> BoxFuture<'a, Result<Value, ProviderFailure>> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -228,11 +214,7 @@ impl JsonTransport for FixtureTransport {
                     url: url.to_owned(),
                     api_key: api_key.to_owned(),
                 });
-            match self
-                .routes
-                .iter()
-                .find(|route| url.contains(&route.path_contains))
-            {
+            match self.routes.iter().find(|route| url.contains(&route.path_contains)) {
                 Some(FixtureRoute {
                     body: FixtureBody::Json(body),
                     ..
@@ -255,9 +237,7 @@ pub(super) fn year_of(date: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 pub(super) fn scale_rating(rating: Option<f64>) -> Option<f64> {
-    rating
-        .filter(|rating| *rating != 0.0)
-        .map(|rating| rating * 2.0)
+    rating.filter(|rating| *rating != 0.0).map(|rating| rating * 2.0)
 }
 pub(super) fn parse_value<R: DeserializeOwned>(value: Value) -> Result<R, ProviderFailure> {
     serde_json::from_value(value).map_err(|_| ProviderFailure::Unavailable)

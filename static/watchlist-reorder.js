@@ -46,12 +46,7 @@ class WatchlistReorder extends HTMLElement {
     return document.getElementById("reorder-recovery");
   }
   handlePointerStart({ target }) {
-    if (
-      !this.#sortableReady &&
-      !this.blocked() &&
-      target instanceof Element &&
-      target.closest(".reorder-handle")
-    ) {
+    if (!this.#sortableReady && !this.blocked() && target instanceof Element && target.closest(".reorder-handle")) {
       WatchlistReorderGroups.initialize(this);
       this.#sortableReady = true;
     }
@@ -109,8 +104,7 @@ class WatchlistReorder extends HTMLElement {
   }
   isOwnRequest({ detail }) {
     const source =
-      detail?.requestConfig?.elt ??
-      (detail?.xhr && detail.xhr === this.pendingXhr ? this.pendingSource : null);
+      detail?.requestConfig?.elt ?? (detail?.xhr && detail.xhr === this.pendingXhr ? this.pendingSource : null);
     return Boolean(source) && [this, this.recovery].includes(source) && detail?.target === this;
   }
   announce(message) {
@@ -147,13 +141,7 @@ class WatchlistReorder extends HTMLElement {
     this.restore(expanded, activeId, scroll);
   }
   request(source, trigger, values) {
-    return WatchlistReorderGroups.dispatchRequest(
-      this,
-      source,
-      trigger,
-      values,
-      this.#events?.signal,
-    );
+    return WatchlistReorderGroups.dispatchRequest(this, source, trigger, values, this.#events?.signal);
   }
   restore(expanded, activeId, scroll) {
     WatchlistReorderGroups.restoreExpanded(this, expanded, activeId, this.#events?.signal);
@@ -180,12 +168,8 @@ class WatchlistReorder extends HTMLElement {
     event.preventDefault();
     const anchor = WatchlistReorderGroups.keyboardAnchor(this, row, event.key);
     if (!anchor) return;
-    anchor.reference.insertAdjacentElement(
-      anchor.position === "before" ? "beforebegin" : "afterend",
-      row,
-    );
+    anchor.reference.insertAdjacentElement(anchor.position === "before" ? "beforebegin" : "afterend", row);
     this.save(row, anchor.reference, anchor.position);
   }
 }
-if (!customElements.get("watchlist-reorder"))
-  customElements.define("watchlist-reorder", WatchlistReorder);
+if (!customElements.get("watchlist-reorder")) customElements.define("watchlist-reorder", WatchlistReorder);

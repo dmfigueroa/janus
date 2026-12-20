@@ -66,18 +66,8 @@ macro_rules! bounded_int_newtype {
 }
 
 trimmed_text_newtype!(ItemTitle, MAX_ITEM_TITLE_CHARS, TitleRequired, TitleTooLong);
-trimmed_text_newtype!(
-    ParentTitle,
-    MAX_ITEM_TITLE_CHARS,
-    ParentTitleBlank,
-    ParentTitleTooLong
-);
-trimmed_text_newtype!(
-    EpisodeLabel,
-    MAX_EPISODE_CHARS,
-    EpisodeBlank,
-    EpisodeTooLong
-);
+trimmed_text_newtype!(ParentTitle, MAX_ITEM_TITLE_CHARS, ParentTitleBlank, ParentTitleTooLong);
+trimmed_text_newtype!(EpisodeLabel, MAX_EPISODE_CHARS, EpisodeBlank, EpisodeTooLong);
 bounded_int_newtype!(SeasonNumber, 0, MAX_SEASON, SeasonInvalid);
 bounded_int_newtype!(RuntimeMinutes, 1, MAX_RUNTIME_MINUTES, RuntimeInvalid);
 
@@ -237,8 +227,5 @@ pub fn format_vote_average(value: Option<f64>) -> String {
         return String::new();
     };
     let formatted = rating.to_string();
-    formatted
-        .strip_suffix(".0")
-        .unwrap_or(&formatted)
-        .to_owned()
+    formatted.strip_suffix(".0").unwrap_or(&formatted).to_owned()
 }

@@ -31,9 +31,7 @@ impl InsertionIntent {
             None => None,
             Some(InsertionPosition::Beginning) => Some(Self::Beginning),
             Some(InsertionPosition::End) => Some(Self::End),
-            Some(InsertionPosition::Before) => {
-                Some(Self::Before(reference_item_id.ok_or(missing)?))
-            }
+            Some(InsertionPosition::Before) => Some(Self::Before(reference_item_id.ok_or(missing)?)),
             Some(InsertionPosition::After) => Some(Self::After(reference_item_id.ok_or(missing)?)),
         })
     }
@@ -84,9 +82,7 @@ pub fn validate_addition_destination(
 ) -> Result<(), DestinationFailure> {
     match order_mode {
         None => Err(DestinationFailure::NotFound),
-        Some(ItemOrderMode::Custom) if position.is_none() => {
-            Err(DestinationFailure::InsertionChoiceRequired)
-        }
+        Some(ItemOrderMode::Custom) if position.is_none() => Err(DestinationFailure::InsertionChoiceRequired),
         Some(ItemOrderMode::Release) if position.is_some_and(InsertionPosition::is_anchor) => {
             Err(DestinationFailure::NotCustomMode)
         }
@@ -205,10 +201,7 @@ pub enum CustomItemKind {
     Game,
     Comic,
     UnsupportedTelevision,
-    Episode {
-        parent_title: String,
-        episode: String,
-    },
+    Episode { parent_title: String, episode: String },
 }
 impl CustomItemKind {
     pub fn media_type(&self) -> CustomMediaType {

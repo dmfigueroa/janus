@@ -1,8 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrowFunctionExpression, BinaryExpression, BindingPattern, CallExpression, Expression,
-    FormalParameters, Function, FunctionBody, IdentifierReference, ObjectPropertyKind, Statement,
-    StaticMemberExpression,
+    ArrowFunctionExpression, BinaryExpression, BindingPattern, CallExpression, Expression, FormalParameters, Function,
+    FunctionBody, IdentifierReference, ObjectPropertyKind, Statement, StaticMemberExpression,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -30,8 +29,7 @@ pub fn check_script_source(file_path: &str, source: &str) -> Vec<String> {
     }
 
     let allocator = Allocator::default();
-    let source_type =
-        SourceType::from_path(Path::new(file_path)).unwrap_or_else(|_| SourceType::mjs());
+    let source_type = SourceType::from_path(Path::new(file_path)).unwrap_or_else(|_| SourceType::mjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
     let mut visitor = ScriptGuardrailVisitor::new(file_path);
     visitor.visit_program(&parsed.program);
@@ -41,8 +39,7 @@ pub fn check_script_source(file_path: &str, source: &str) -> Vec<String> {
 
 pub fn check_parameter_destructuring(file_path: &str, source: &str) -> Vec<String> {
     let allocator = Allocator::default();
-    let source_type =
-        SourceType::from_path(Path::new(file_path)).unwrap_or_else(|_| SourceType::mjs());
+    let source_type = SourceType::from_path(Path::new(file_path)).unwrap_or_else(|_| SourceType::mjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
     let mut visitor = ParameterDestructuringVisitor {
         file_path,
@@ -142,11 +139,7 @@ impl<'path> ScriptGuardrailVisitor<'path> {
     }
 
     fn inspect_add_event_listener<'a>(&mut self, call: &CallExpression<'a>) {
-        let Some(first_expr) = call
-            .arguments
-            .first()
-            .and_then(|argument| argument.as_expression())
-        else {
+        let Some(first_expr) = call.arguments.first().and_then(|argument| argument.as_expression()) else {
             return;
         };
         let Some(event_name) = string_literal_value(first_expr) else {
@@ -154,10 +147,7 @@ impl<'path> ScriptGuardrailVisitor<'path> {
             return;
         };
 
-        let options_expr = call
-            .arguments
-            .get(2)
-            .and_then(|argument| argument.as_expression());
+        let options_expr = call.arguments.get(2).and_then(|argument| argument.as_expression());
         let is_abort_once = event_name == "abort" && has_boolean_true_option(options_expr, "once");
         if !is_abort_once && !has_object_property(options_expr, "signal") {
             self.signal_violations.push(format!(
@@ -185,9 +175,7 @@ impl<'path> ScriptGuardrailVisitor<'path> {
 
 impl<'a> Visit<'a> for ScriptGuardrailVisitor<'_> {
     fn visit_binary_expression(&mut self, expression: &BinaryExpression<'a>) {
-        if expression.operator == BinaryOperator::In
-            && string_literal_value(&expression.left) == Some("closedBy")
-        {
+        if expression.operator == BinaryOperator::In && string_literal_value(&expression.left) == Some("closedBy") {
             self.report_closed_by();
         }
         walk::walk_binary_expression(self, expression);
@@ -285,9 +273,7 @@ fn has_object_property<'a>(expression: Option<&Expression<'a>>, name: &str) -> b
         return false;
     };
     object.properties.iter().any(|property| match property {
-        ObjectPropertyKind::ObjectProperty(entry) => {
-            entry.key.static_name().as_deref() == Some(name)
-        }
+        ObjectPropertyKind::ObjectProperty(entry) => entry.key.static_name().as_deref() == Some(name),
         ObjectPropertyKind::SpreadProperty(_) => false,
     })
 }
@@ -311,11 +297,7 @@ struct ParameterDestructuringVisitor<'path> {
 }
 
 impl ParameterDestructuringVisitor<'_> {
-    fn check_function_like<'a>(
-        &mut self,
-        params: &FormalParameters<'a>,
-        body: Option<&FunctionBody<'a>>,
-    ) {
+    fn check_function_like<'a>(&mut self, params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>) {
         let names: Vec<&str> = params
             .items
             .iter()
@@ -327,9 +309,7 @@ impl ParameterDestructuringVisitor<'_> {
         if names.is_empty() {
             return;
         }
-        let Some(Statement::VariableDeclaration(declaration)) =
-            body.and_then(|body| body.statements.first())
-        else {
+        let Some(Statement::VariableDeclaration(declaration)) = body.and_then(|body| body.statements.first()) else {
             return;
         };
         for declarator in &declaration.declarations {
@@ -432,10 +412,7 @@ mod tests {
             check_script_source("static/sample.js", r#"htmx.ajax("GET", "/watchlists")"#).len(),
             1
         );
-        assert_eq!(
-            check_script_source("static/sample.js", "new XMLHttpRequest()").len(),
-            1
-        );
+        assert_eq!(check_script_source("static/sample.js", "new XMLHttpRequest()").len(), 1);
     }
 
     #[test]
@@ -499,16 +476,11 @@ mod tests {
     fn rejects_set_and_remove_attribute_for_every_captured_hx_name() {
         for name in CAPTURED_HX_ATTRIBUTES {
             assert_eq!(
-                check_script_source(
-                    "static/sample.js",
-                    &format!(r#"el.setAttribute("{name}", "/x")"#)
-                )
-                .len(),
+                check_script_source("static/sample.js", &format!(r#"el.setAttribute("{name}", "/x")"#)).len(),
                 1
             );
             assert_eq!(
-                check_script_source("static/sample.js", &format!("el.removeAttribute('{name}')"))
-                    .len(),
+                check_script_source("static/sample.js", &format!("el.removeAttribute('{name}')")).len(),
                 1
             );
         }
@@ -536,8 +508,7 @@ mod tests {
         assert!(
             violations
                 .iter()
-                .any(|line| line.contains("@janus/page-events")
-                    && line.contains("createPageController()"))
+                .any(|line| line.contains("@janus/page-events") && line.contains("createPageController()"))
         );
 
         let with_signal = r#"

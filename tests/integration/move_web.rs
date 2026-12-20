@@ -50,11 +50,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
         .await
         .unwrap();
     assert_eq!(rejected.status(), StatusCode::OK);
-    assert!(
-        body_text(rejected)
-            .await
-            .contains("Destination watchlist not found.")
-    );
+    assert!(body_text(rejected).await.contains("Destination watchlist not found."));
     assert!(lists.item(41, 101).await.unwrap().is_some());
 
     let moved = app
@@ -86,11 +82,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
     }
     assert!(lists.item(41, 103).await.unwrap().is_some());
     let destination = lists.detail(42).await.unwrap().unwrap();
-    let titles: Vec<_> = destination
-        .items
-        .iter()
-        .map(|item| item.title.as_str())
-        .collect();
+    let titles: Vec<_> = destination.items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["Opening <script>", "Second"]);
 
     let json_move = app

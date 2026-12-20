@@ -45,8 +45,7 @@
   --t-border: border-color var(--motion-duration) var(--ease-out);
   --t-vis: var(--t-op), visibility var(--motion-duration) allow-discrete;
   --t-blur:
-    var(--t-op), filter var(--motion-duration) var(--ease-out),
-    visibility var(--motion-duration) allow-discrete;
+    var(--t-op), filter var(--motion-duration) var(--ease-out), visibility var(--motion-duration) allow-discrete;
   --t-press-bg: var(--t-press), var(--t-bg);
   --t-press-field: var(--t-press-bg), var(--t-border);
   --t-field: var(--t-border), var(--t-bg);
@@ -86,13 +85,11 @@
   --measure-page: 80rem;
   --control-min-inline: calc(var(--size-10) + var(--size-4));
   --shadow-card: 0 var(--border-size-1) 0.125rem rgb(0 0 0 / 0.05);
-  --shadow-lg:
-    0 0.625rem 0.9375rem -0.1875rem rgb(0 0 0 / 0.1), 0 0.25rem 0.375rem -0.25rem rgb(0 0 0 / 0.1);
-  --shadow-toast:
-    0 1rem 1.5rem 0 rgb(24 24 27 / 0.1), 0 0 var(--border-size-1) 0 rgb(24 24 27 / 0.3);
+  --shadow-lg: 0 0.625rem 0.9375rem -0.1875rem rgb(0 0 0 / 0.1), 0 0.25rem 0.375rem -0.25rem rgb(0 0 0 / 0.1);
+  --shadow-toast: 0 1rem 1.5rem 0 rgb(24 24 27 / 0.1), 0 0 var(--border-size-1) 0 rgb(24 24 27 / 0.3);
   font-family:
-    "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
-    "Segoe UI Symbol", "Noto Color Emoji";
+    "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+    "Noto Color Emoji";
   line-height: 1.5;
 }
 
@@ -106,10 +103,8 @@
     --border: #28242e;
     --accent-fg: #f9a8d4;
     --shadow-card: 0 var(--border-size-1) 0.125rem rgb(0 0 0 / 0.4);
-    --shadow-lg:
-      0 0.625rem 0.9375rem -0.1875rem rgb(0 0 0 / 0.5), 0 0.25rem 0.375rem -0.25rem rgb(0 0 0 / 0.4);
-    --shadow-toast:
-      0 1rem 1.5rem 0 rgb(0 0 0 / 0.64), inset 0 0 var(--border-size-1) 0 rgb(212 212 216 / 0.3);
+    --shadow-lg: 0 0.625rem 0.9375rem -0.1875rem rgb(0 0 0 / 0.5), 0 0.25rem 0.375rem -0.25rem rgb(0 0 0 / 0.4);
+    --shadow-toast: 0 1rem 1.5rem 0 rgb(0 0 0 / 0.64), inset 0 0 var(--border-size-1) 0 rgb(212 212 216 / 0.3);
   }
 }
 
@@ -821,11 +816,7 @@ button.watchlist-action-button:active:not(:disabled) {
   gap: 0.5rem;
   min-height: calc(4rem + var(--safe-b));
   padding-block-end: var(--safe-b);
-  padding-inline: max(
-      clamp(var(--size-1), calc(100% - 20rem), 1.5rem),
-      calc((100% - 25rem) / 2),
-      var(--safe-l)
-    )
+  padding-inline: max(clamp(var(--size-1), calc(100% - 20rem), 1.5rem), calc((100% - 25rem) / 2), var(--safe-l))
     max(clamp(var(--size-1), calc(100% - 20rem), 1.5rem), calc((100% - 25rem) / 2), var(--safe-r));
   border-top: var(--b);
   background: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
@@ -1024,12 +1015,7 @@ button.watchlist-action-button {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  :is(
-    .dialog-header.item-move-header,
-    .dialog-footer.item-move-footer,
-    .delete-copy-button,
-    .field-clear
-  ) {
+  :is(.dialog-header.item-move-header, .dialog-footer.item-move-footer, .delete-copy-button, .field-clear) {
     flex-shrink: 0;
   }
   :is(.item-move-preview, .item-move-options, .item-move-position) {
@@ -1128,10 +1114,8 @@ button.watchlist-action-button {
     background: var(--bg-subtle);
   }
   :is(
-    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="true"]:checked))
-      .item-move-position,
-    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="false"]:checked))
-      .item-move-release,
+    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="true"]:checked)) .item-move-position,
+    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="false"]:checked)) .item-move-release,
     .merge-form:not(:has(input[value="new"]:checked)) .merge-new,
     .merge-form:not(:has(input[value="new"]:checked)) .merge-note-new,
     .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing,
@@ -1147,12 +1131,7 @@ button.watchlist-action-button {
   .dialog-header {
     padding: var(--size-5) var(--size-5) var(--size-3);
   }
-  .dialog-header:is(
-    .lineup-dialog-header,
-    .item-move-header,
-    .item-remove-header,
-    .watchlist-delete-header
-  ) {
+  .dialog-header:is(.lineup-dialog-header, .item-move-header, .item-remove-header, .watchlist-delete-header) {
     padding: 0 0 var(--size-3);
   }
   .dialog-header h2 {
@@ -1735,8 +1714,7 @@ body:has(#notification:not([hidden])) .pwa-update {
 
 @media (max-width: 30rem) {
   .home {
-    padding-block: calc(var(--size-3) + var(--safe-t))
-      calc(var(--size-10) + var(--size-7) + var(--safe-b));
+    padding-block: calc(var(--size-3) + var(--safe-t)) calc(var(--size-10) + var(--size-7) + var(--safe-b));
     padding-inline: max(var(--size-3), var(--safe-l)) max(var(--size-3), var(--safe-r));
   }
 }

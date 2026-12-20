@@ -2,8 +2,7 @@ use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
 use super::super::{CountedWatchlist, ItemOrderMode};
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
 use crate::http::{
-    Representation, ResponseFormat, json_response, render_notification_oob, set_header, tpl,
-    with_api_vary,
+    Representation, ResponseFormat, json_response, render_notification_oob, set_header, tpl, with_api_vary,
 };
 use askama::Template;
 use axum::{
@@ -15,7 +14,8 @@ use serde_json::json;
 pub(super) const SOURCES_MESSAGE: &str = "At least one source watchlist must be selected";
 pub(super) const FAILED_MESSAGE: &str = "Failed to merge watchlists";
 const REFRESH_TRIGGER: &str = r#"{"watchlist-saved":{"mode":"merge"}}"#;
-const FINISHED_TRIGGER: &str = r##"{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}"##;
+const FINISHED_TRIGGER: &str =
+    r##"{"dialog-close":"#watchlist-merge-dialog","merge-finished":true,"watchlist-saved":{"mode":"merge"}}"##;
 
 #[derive(Clone)]
 pub(super) struct MergeRow {
@@ -69,12 +69,7 @@ pub(super) struct Draft {
 }
 
 impl Draft {
-    pub(super) fn new(
-        sources: Vec<i64>,
-        destination: MergeDestinationMode,
-        new_name: String,
-        target_id: i64,
-    ) -> Self {
+    pub(super) fn new(sources: Vec<i64>, destination: MergeDestinationMode, new_name: String, target_id: i64) -> Self {
         Self {
             sources,
             destination,
@@ -87,14 +82,10 @@ impl Draft {
             MergeDestinationMode::New if self.new_name.trim().is_empty() => {
                 Some("Please enter a name for the new watchlist")
             }
-            MergeDestinationMode::New
-                if self.new_name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS =>
-            {
+            MergeDestinationMode::New if self.new_name.trim().chars().count() > MAX_WATCHLIST_NAME_CHARS => {
                 Some("Watchlist name must be 120 characters or fewer")
             }
-            MergeDestinationMode::Existing if self.target_id <= 0 => {
-                Some("Please select a target watchlist")
-            }
+            MergeDestinationMode::Existing if self.target_id <= 0 => Some("Please select a target watchlist"),
             _ => None,
         }
     }
@@ -124,16 +115,8 @@ pub(super) fn row_from(counted: &CountedWatchlist) -> MergeRow {
         id: counted.watchlist.id,
         name: counted.watchlist.name.clone(),
         order_mode: counted.watchlist.item_order_mode.as_str(),
-        order_label: if custom {
-            "Custom order"
-        } else {
-            "Release order"
-        },
-        item_count_label: format!(
-            "{} item{}",
-            format_count(total),
-            if total == 1 { "" } else { "s" }
-        ),
+        order_label: if custom { "Custom order" } else { "Release order" },
+        item_count_label: format!("{} item{}", format_count(total), if total == 1 { "" } else { "s" }),
     }
 }
 
@@ -146,10 +129,7 @@ pub(super) fn refuse(
     message: &str,
 ) -> Response {
     if format.representation() == Representation::Json {
-        return json_response(
-            status,
-            json!({ "success": false, "code": code, "message": message }),
-        );
+        return json_response(status, json!({ "success": false, "code": code, "message": message }));
     }
     form_html(
         listed,
@@ -187,12 +167,7 @@ pub(super) fn dialog_json(listed: &Listed) -> Response {
     json_response(StatusCode::OK, json!({ "watchlists": watchlists }))
 }
 
-pub(super) fn form_html(
-    listed: &Listed,
-    draft: &Draft,
-    error: Option<String>,
-    trigger: Option<&str>,
-) -> Response {
+pub(super) fn form_html(listed: &Listed, draft: &Draft, error: Option<String>, trigger: Option<&str>) -> Response {
     let form = MergeForm {
         count: listed.rows.len(),
         custom: listed.rows.iter().any(|r| r.order_mode == "custom"),

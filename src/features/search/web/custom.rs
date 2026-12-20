@@ -1,11 +1,8 @@
 use super::DetailQuery;
 use super::form::{
-    build_custom_kind, deserialize_optional_i64, normalize_creatable_media_type, parse_position,
-    validation,
+    build_custom_kind, deserialize_optional_i64, normalize_creatable_media_type, parse_position, validation,
 };
-use super::respond::{
-    add_response, custom_saved_response, detail_json, render, render_status, resolve_scoped_context,
-};
+use super::respond::{add_response, custom_saved_response, detail_json, render, render_status, resolve_scoped_context};
 use super::view::{CustomFormView, detail_view};
 use crate::AppState;
 use crate::features::search::{ListChoice, SearchableMediaType, last_added_choices};
@@ -51,8 +48,7 @@ pub(crate) async fn custom_form(
     format: ResponseFormat,
     Query(query): Query<CustomFormQuery>,
 ) -> Response {
-    let media_type =
-        SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
+    let media_type = SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let watchlists = load_choices(&state).await.unwrap_or_default();
     let form = CustomFormView::for_context(&query.query, media_type, watchlists, query.watchlist);
     render(format, &CustomItemFormTemplate { custom_form: &form })
@@ -82,15 +78,7 @@ pub(crate) async fn submit_custom_item(
     let title = match ItemTitle::parse(&input.title) {
         Ok(title) => title,
         Err(e) => {
-            return render_error(
-                &state,
-                format,
-                input,
-                media_type,
-                (e.message(), "", ""),
-                e.message(),
-            )
-            .await;
+            return render_error(&state, format, input, media_type, (e.message(), "", ""), e.message()).await;
         }
     };
     let release_date = match input.year.trim() {
@@ -98,24 +86,13 @@ pub(crate) async fn submit_custom_item(
         year => match ReleaseDate::parse(year) {
             Ok(date) => Some(date),
             Err(e) => {
-                return render_error(
-                    &state,
-                    format,
-                    input,
-                    media_type,
-                    ("", e.message(), ""),
-                    e.message(),
-                )
-                .await;
+                return render_error(&state, format, input, media_type, ("", e.message(), ""), e.message()).await;
             }
         },
     };
     let Some(watchlist_id) = input.watchlist_id else {
         if format.representation() == Representation::Json {
-            let release = release_date
-                .as_ref()
-                .map(|d| d.as_str().to_owned())
-                .unwrap_or_default();
+            let release = release_date.as_ref().map(|d| d.as_str().to_owned()).unwrap_or_default();
             let year = release_date
                 .as_ref()
                 .map(|d| d.as_str()[..4].to_owned())
@@ -159,8 +136,7 @@ pub(crate) async fn submit_custom_item(
         let position = parse_position(&input.insertion_position, "Invalid custom item addition.")?;
         let insertion = InsertionIntent::from_parts(position, None).map_err(validation)?;
         let kind = build_custom_kind(
-            CustomMediaType::parse(media_type)
-                .ok_or_else(|| validation("Invalid custom item addition."))?,
+            CustomMediaType::parse(media_type).ok_or_else(|| validation("Invalid custom item addition."))?,
             None,
             None,
         )?;

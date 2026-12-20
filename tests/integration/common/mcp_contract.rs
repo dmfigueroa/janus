@@ -20,10 +20,7 @@ pub fn assert_accepted_matches_declared(name: &str, tool: &Tool, accepted: &[&st
         .and_then(Value::as_object)
         .map(|properties| properties.keys().cloned().collect::<Vec<_>>())
         .unwrap_or_default();
-    let mut accepted = accepted
-        .iter()
-        .map(|field| (*field).to_owned())
-        .collect::<Vec<_>>();
+    let mut accepted = accepted.iter().map(|field| (*field).to_owned()).collect::<Vec<_>>();
     declared.sort();
     accepted.sort();
     assert_eq!(
@@ -38,9 +35,7 @@ fn matches(schema: &Value, value: &Value) -> bool {
             .get("anyOf")
             .and_then(Value::as_array)
             .is_none_or(|options| options.iter().any(|option| matches(option, value)))
-            && schema
-                .get("type")
-                .is_none_or(|types| type_matches(types, value))
+            && schema.get("type").is_none_or(|types| type_matches(types, value))
             && schema.get("const").is_none_or(|expected| expected == value)
             && schema
                 .get("enum")
@@ -55,10 +50,9 @@ fn matches(schema: &Value, value: &Value) -> bool {
 fn type_matches(types: &Value, value: &Value) -> bool {
     match types {
         Value::String(name) => type_name_matches(name, value),
-        Value::Array(names) => names.iter().any(|name| {
-            name.as_str()
-                .is_some_and(|name| type_name_matches(name, value))
-        }),
+        Value::Array(names) => names
+            .iter()
+            .any(|name| name.as_str().is_some_and(|name| type_name_matches(name, value))),
         _ => true,
     }
 }

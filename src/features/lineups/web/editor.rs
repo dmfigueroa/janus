@@ -1,18 +1,16 @@
 use super::{
-    GENERIC_SAVE_ERROR, WebFailure, failure_response, rejection_json_response, rejection_response,
-    render_html, render_htmx_fragment,
+    GENERIC_SAVE_ERROR, WebFailure, failure_response, rejection_json_response, rejection_response, render_html,
+    render_htmx_fragment,
 };
-use crate::features::lineups::manage_view::{
-    LineupEditorDraft, LineupEditorSurface, LineupEditorView,
-};
+use crate::features::lineups::manage_view::{LineupEditorDraft, LineupEditorSurface, LineupEditorView};
 use crate::features::lineups::{
     LineupError, LineupErrorField, LineupRejection, LineupRejectionCode, SaveCustomLineup,
     read_custom_lineup_edit_state, save_custom_lineup,
 };
 use crate::features::watchlists::Watchlists;
 use crate::http::{
-    ResponseFormat, WebClient, htmx_trigger_no_content, is_json_content_type, json_response,
-    parse_form_bool, parse_positive_id, see_other_owned, tpl,
+    ResponseFormat, WebClient, htmx_trigger_no_content, is_json_content_type, json_response, parse_form_bool,
+    parse_positive_id, see_other_owned, tpl,
 };
 use axum::{
     body::Bytes,
@@ -42,18 +40,11 @@ struct EditorJson {
     surface: Option<String>,
 }
 
-pub(crate) async fn new_lineup_form(
-    State(lists): State<Watchlists>,
-) -> Result<Html<String>, WebFailure> {
-    let entries = load_entries(&lists).await.map_err(|e| {
-        WebFailure::internal(
-            "New lineup form read failed",
-            e,
-            "Unable to load watchlists.",
-        )
-    })?;
-    let form =
-        LineupEditorView::from_entries(None, LineupEditorDraft::default(), entries, None, None);
+pub(crate) async fn new_lineup_form(State(lists): State<Watchlists>) -> Result<Html<String>, WebFailure> {
+    let entries = load_entries(&lists)
+        .await
+        .map_err(|e| WebFailure::internal("New lineup form read failed", e, "Unable to load watchlists."))?;
+    let form = LineupEditorView::from_entries(None, LineupEditorDraft::default(), entries, None, None);
     render_html(
         &LineupEditorFormFragment { form: &form },
         "New lineup form render failed",
@@ -69,17 +60,11 @@ pub(crate) async fn edit_lineup_form(
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
     let (identity, selected_ids) = read_custom_lineup_edit_state(&lists, id)
         .await
-        .map_err(|e| {
-            WebFailure::internal("Edit lineup form read failed", e, "Unable to load lineup.")
-        })?
+        .map_err(|e| WebFailure::internal("Edit lineup form read failed", e, "Unable to load lineup."))?
         .ok_or_else(WebFailure::not_found)?;
-    let entries = load_entries(&lists).await.map_err(|e| {
-        WebFailure::internal(
-            "Edit lineup form read failed",
-            e,
-            "Unable to load watchlists.",
-        )
-    })?;
+    let entries = load_entries(&lists)
+        .await
+        .map_err(|e| WebFailure::internal("Edit lineup form read failed", e, "Unable to load watchlists."))?;
     let draft = LineupEditorDraft {
         name: identity.name,
         selected_ids,
@@ -118,13 +103,9 @@ pub(crate) async fn editor_watchlists(
         draft.search.clear();
         draft.selected_only = false;
     }
-    let entries = load_entries(&lists).await.map_err(|e| {
-        WebFailure::internal(
-            "Lineup watchlist filter read failed",
-            e,
-            "Unable to filter watchlists.",
-        )
-    })?;
+    let entries = load_entries(&lists)
+        .await
+        .map_err(|e| WebFailure::internal("Lineup watchlist filter read failed", e, "Unable to filter watchlists."))?;
     let form = LineupEditorView::from_entries(None, draft, entries, None, None);
     render_html(
         &LineupEditorWatchlistsFragment {
@@ -193,9 +174,7 @@ async fn save_submit(
             "lineup-saved": {"surface": surface.as_str(), "id": saved_id, "action": if lineup_id.is_some() { "edit" } else { "create" }},
             "dialog-close": "#lineup-editor-dialog"
         })),
-        Ok(saved_id) if client.is_json() => {
-            json_response(StatusCode::OK, json!({"success": true, "id": saved_id}))
-        }
+        Ok(saved_id) if client.is_json() => json_response(StatusCode::OK, json!({"success": true, "id": saved_id})),
         Ok(saved_id) => see_other_owned(if surface == LineupEditorSurface::Detail {
             format!("/rotations/custom/{saved_id}")
         } else {
@@ -204,17 +183,11 @@ async fn save_submit(
         Err(LineupError::Rejected(r)) if client.is_json() => rejection_json_response(&r),
         Err(LineupError::Database(e)) if client.is_json() => {
             eprintln!("Save lineup failed: {e}");
-            failure_response(
-                client,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                GENERIC_SAVE_ERROR,
-            )
+            failure_response(client, StatusCode::INTERNAL_SERVER_ERROR, GENERIC_SAVE_ERROR)
         }
         Err(error) => {
             let (name_error, general_error) = match error {
-                LineupError::Rejected(r) if r.field == Some(LineupErrorField::Name) => {
-                    (Some(r.message), None)
-                }
+                LineupError::Rejected(r) if r.field == Some(LineupErrorField::Name) => (Some(r.message), None),
                 LineupError::Rejected(r) => (None, Some(r.message)),
                 LineupError::Database(e) => {
                     eprintln!("Save lineup failed: {e}");
@@ -222,13 +195,7 @@ async fn save_submit(
                 }
             };
             let entries = load_entries(&lists).await.unwrap_or_default();
-            let form = LineupEditorView::from_entries(
-                lineup_id,
-                draft,
-                entries,
-                name_error,
-                general_error,
-            );
+            let form = LineupEditorView::from_entries(lineup_id, draft, entries, name_error, general_error);
             render_htmx_fragment(
                 &LineupEditorFormFragment { form: &form },
                 StatusCode::OK,
@@ -238,10 +205,7 @@ async fn save_submit(
     }
 }
 
-fn parse_editor_payload(
-    headers: &HeaderMap,
-    body: &Bytes,
-) -> Result<LineupEditorDraft, &'static str> {
+fn parse_editor_payload(headers: &HeaderMap, body: &Bytes) -> Result<LineupEditorDraft, &'static str> {
     if is_json_content_type(headers) {
         let p: EditorJson = serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
         return Ok(LineupEditorDraft {
@@ -257,9 +221,7 @@ fn parse_editor_payload(
         match key.as_ref() {
             "name" => draft.name = value.into_owned(),
             "watchlistIds" if !value.is_empty() => {
-                let id = value
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid watchlist identifier.")?;
+                let id = value.parse::<i64>().map_err(|_| "Invalid watchlist identifier.")?;
                 if seen.insert(id) {
                     draft.selected_ids.push(id);
                 }

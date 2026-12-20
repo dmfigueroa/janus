@@ -1,11 +1,10 @@
 use super::{CooldownCutoff, MediaType, WatchlistRecord, WatchlistSummary};
 use crate::database::entities::{watchlist_items, watchlists};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, Order, QueryFilter,
-    QueryOrder, QuerySelect, QueryTrait, Select,
+    ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, Order, QueryFilter, QueryOrder, QuerySelect,
+    QueryTrait, Select,
     sea_query::{
-        Alias, CaseStatement, Expr, ExprTrait, Query, SelectStatement, SimpleExpr,
-        SubQueryStatement, WindowStatement,
+        Alias, CaseStatement, Expr, ExprTrait, Query, SelectStatement, SimpleExpr, SubQueryStatement, WindowStatement,
     },
 };
 
@@ -26,11 +25,7 @@ impl ItemOrderMode {
         .finally(0)
         .into();
         match self {
-            Self::Release => vec![
-                missing,
-                Expr::col(Column::ReleaseDate),
-                Expr::col(Column::Id),
-            ],
+            Self::Release => vec![missing, Expr::col(Column::ReleaseDate), Expr::col(Column::Id)],
             Self::Custom => vec![
                 Expr::col(Column::CustomRank).is_null(),
                 Expr::col(Column::CustomRank),
@@ -181,11 +176,9 @@ pub(crate) async fn assign_chunked<C: ConnectionTrait>(
 ) -> Result<(), DbErr> {
     use watchlist_items::Column;
     for chunk in updates.chunks(RANK_UPDATE_CHUNK_SIZE) {
-        let rank_case = chunk
-            .iter()
-            .fold(CaseStatement::new(), |case, &(id, rank)| {
-                case.case(Expr::col(Column::Id).eq(id), rank)
-            });
+        let rank_case = chunk.iter().fold(CaseStatement::new(), |case, &(id, rank)| {
+            case.case(Expr::col(Column::Id).eq(id), rank)
+        });
         watchlist_items::Entity::update_many()
             .col_expr(Column::CustomRank, rank_case.into())
             .filter(Column::WatchlistId.eq(watchlist_id))
@@ -213,10 +206,7 @@ mod tests {
             order.starts_with(r#""custom_rank" IS NULL ASC, "custom_rank" ASC"#),
             "{order}"
         );
-        assert!(
-            order.ends_with(r#""release_date" ASC, "id" ASC"#),
-            "{order}"
-        );
+        assert!(order.ends_with(r#""release_date" ASC, "id" ASC"#), "{order}");
     }
 
     #[test]

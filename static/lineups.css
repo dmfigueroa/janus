@@ -596,11 +596,7 @@ lineup-picker {
   background: var(--bg-subtle);
   transform: scale(var(--press-scale));
 }
-:is(
-  .watch-now-btn-primary:not(:disabled),
-  .lineup-create-button:not(:disabled),
-  .lineup-empty-action
-):active {
+:is(.watch-now-btn-primary:not(:disabled), .lineup-create-button:not(:disabled), .lineup-empty-action):active {
   background: var(--accent-strong);
   transform: scale(var(--press-scale));
 }

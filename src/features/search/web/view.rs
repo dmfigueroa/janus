@@ -1,7 +1,6 @@
 use super::DetailQuery;
 use crate::features::search::{
-    DEPRECATED_MEDIA_MESSAGE, ListChoice, MediaSearchOutcome, SearchableMediaType, UnifiedMedia,
-    last_added_choices,
+    DEPRECATED_MEDIA_MESSAGE, ListChoice, MediaSearchOutcome, SearchableMediaType, UnifiedMedia, last_added_choices,
 };
 use crate::features::watchlists::{WatchlistRecord, addition::new_custom_id};
 
@@ -55,9 +54,7 @@ pub(super) fn search_view(
 ) -> SearchView {
     let (hits, total_pages, status_message, empty_hint) = match outcome {
         MediaSearchOutcome::Results {
-            results,
-            total_pages,
-            ..
+            results, total_pages, ..
         } if results.is_empty() => (
             Vec::new(),
             *total_pages,
@@ -65,15 +62,8 @@ pub(super) fn search_view(
             "Try adjusting your search terms",
         ),
         MediaSearchOutcome::Results {
-            results,
-            total_pages,
-            ..
-        } => (
-            results.iter().map(hit_view).collect(),
-            *total_pages,
-            String::new(),
-            "",
-        ),
+            results, total_pages, ..
+        } => (results.iter().map(hit_view).collect(), *total_pages, String::new(), ""),
         other => (Vec::new(), 1, other.message().unwrap_or("").to_owned(), ""),
     };
     let page = outcome.page();
@@ -88,9 +78,7 @@ pub(super) fn search_view(
         next_page: page.saturating_add(1),
         has_next: matches!(outcome, MediaSearchOutcome::Results { .. }) && page < total_pages,
         notice: if media_type.is_deprecated() {
-            format!(
-                "{DEPRECATED_MEDIA_MESSAGE} Please switch to Movies, TV, Games, Books, or Comics."
-            )
+            format!("{DEPRECATED_MEDIA_MESSAGE} Please switch to Movies, TV, Games, Books, or Comics.")
         } else {
             DEPRECATED_MEDIA_MESSAGE.to_owned()
         },
@@ -135,10 +123,7 @@ fn hit_view(h: &UnifiedMedia) -> HitView {
     }
 }
 
-fn resolve_destinations(
-    watchlists: &[ListChoice],
-    preferred: Option<i64>,
-) -> (Option<i64>, String, bool, bool) {
+fn resolve_destinations(watchlists: &[ListChoice], preferred: Option<i64>) -> (Option<i64>, String, bool, bool) {
     let anticipated = preferred
         .and_then(|id| watchlists.iter().find(|l| l.id == id))
         .or_else(|| watchlists.first());
@@ -196,20 +181,14 @@ impl CustomFormView {
         preferred: Option<i64>,
         insertion: &str,
     ) -> Self {
-        let (selected_id, selected_name, has_lists, has_multiple_lists) =
-            resolve_destinations(&watchlists, preferred);
+        let (selected_id, selected_name, has_lists, has_multiple_lists) = resolve_destinations(&watchlists, preferred);
         self.watchlists = watchlists;
         self.selected_id = selected_id;
         self.anticipated_id = selected_id;
         self.selected_name = selected_name;
         self.has_lists = has_lists;
         self.has_multiple_lists = has_multiple_lists;
-        self.insertion_position = if insertion == "beginning" {
-            "beginning"
-        } else {
-            "end"
-        }
-        .to_owned();
+        self.insertion_position = if insertion == "beginning" { "beginning" } else { "end" }.to_owned();
         self
     }
     pub(super) fn beginning_selected(&self) -> bool {

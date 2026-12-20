@@ -5,8 +5,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{
-    HeldWrite, TempDb, body, mark_all_watched, mcp_session, result, rpc, seed_bulk_watchlists,
-    seeded_memory_db,
+    HeldWrite, TempDb, body, mark_all_watched, mcp_session, result, rpc, seed_bulk_watchlists, seeded_memory_db,
 };
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,11 +36,7 @@ async fn mcp_tools_list_includes_item_and_parent_movement() {
     )
     .await;
     let tools = tools["tools"].as_array().unwrap();
-    for name in [
-        "merge_watchlists",
-        "move_watchlist_items",
-        "move_watchlist_parents",
-    ] {
+    for name in ["merge_watchlists", "move_watchlist_items", "move_watchlist_parents"] {
         assert!(tools.iter().any(|tool| tool["name"] == name));
     }
 }
@@ -72,11 +67,7 @@ async fn mcp_get_watchlist_first_page_matches_stored_envelope() {
     assert!(data["items"][0].get("authors").is_none());
     assert!(data["items"][0].get("posterPath").is_none());
     assert!(data["items"][0].get("releaseDate").is_none());
-    assert!(
-        data["watchlist"]["stats"]["nextUnwatched"]
-            .get("posterPath")
-            .is_some()
-    );
+    assert!(data["watchlist"]["stats"]["nextUnwatched"].get("posterPath").is_some());
     assert!(data["watchlist"]["stats"]["coverImage"].is_null());
     assert_eq!(data["watchlist"]["stats"]["coverMediaType"], "episode");
     assert_eq!(
@@ -138,14 +129,8 @@ async fn mcp_get_watchlist_titles_view_groups_show() {
         .await,
     )
     .await;
-    assert_eq!(
-        titles["structuredContent"]["titles"][0]["matchingItemCount"],
-        2
-    );
-    assert_eq!(
-        titles["structuredContent"]["titles"][0]["providerId"],
-        "show-1"
-    );
+    assert_eq!(titles["structuredContent"]["titles"][0]["matchingItemCount"], 2);
+    assert_eq!(titles["structuredContent"]["titles"][0]["providerId"], "show-1");
 }
 
 #[tokio::test]
@@ -184,10 +169,7 @@ async fn mcp_find_watchlist_items_query_in_titles_view() {
         .await,
     )
     .await;
-    assert_eq!(
-        find["structuredContent"]["titles"][0]["matchingItemCount"],
-        2
-    );
+    assert_eq!(find["structuredContent"]["titles"][0]["matchingItemCount"], 2);
 }
 
 #[tokio::test]
@@ -462,10 +444,7 @@ async fn mcp_accepts_public_host_headers_across_session_lifecycle() {
         .await
         .unwrap();
     assert_eq!(initialized.status(), StatusCode::OK);
-    let session = initialized.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = initialized.headers()["mcp-session-id"].to_str().unwrap().to_owned();
     let init_result = result(initialized).await;
     assert_eq!(init_result["serverInfo"]["name"], "janus");
 
@@ -553,12 +532,7 @@ async fn mcp_discovery_reports_database_failures_without_internal_details() {
     let session = mcp_session(&app, "failure-test").await;
     database.close().await.unwrap();
     for (id, name, arguments, message) in [
-        (
-            2,
-            "list_watchlists",
-            json!({}),
-            "Unable to load watchlists.",
-        ),
+        (2, "list_watchlists", json!({}), "Unable to load watchlists."),
         (
             3,
             "search_watchlists",
@@ -594,9 +568,7 @@ async fn mcp_discovery_reports_database_failures_without_internal_details() {
 
 #[tokio::test]
 async fn feature_discovery_list_page_size_one_returns_watchlist_42() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let page = lists
         .summaries(
@@ -613,9 +585,7 @@ async fn feature_discovery_list_page_size_one_returns_watchlist_42() {
 
 #[tokio::test]
 async fn feature_discovery_search_matches_decomposed_cafe() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let searched = lists
         .summaries(
@@ -632,10 +602,7 @@ async fn feature_discovery_search_matches_decomposed_cafe() {
 
 #[tokio::test]
 async fn feature_discovery_list_cursor_is_invalid_on_search() {
-    use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request,
-        Watchlists,
-    };
+    use janus_v2::{DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let page = lists
         .summaries(
@@ -747,10 +714,7 @@ async fn feature_discovery_find_by_provider_returns_101() {
     let ItemResults::Items(items) = provider.results() else {
         panic!("expected provider-selected items");
     };
-    assert_eq!(
-        items.iter().map(|item| item.id).collect::<Vec<_>>(),
-        vec![101]
-    );
+    assert_eq!(items.iter().map(|item| item.id).collect::<Vec<_>>(), vec![101]);
 }
 
 #[tokio::test]
@@ -804,10 +768,7 @@ async fn feature_discovery_find_with_page_size_is_invalid() {
 
 #[tokio::test]
 async fn feature_discovery_unknown_list_order_is_invalid() {
-    use janus_v2::{
-        DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request,
-        Watchlists,
-    };
+    use janus_v2::{DiscoveryError, DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     assert!(matches!(
         lists
@@ -825,9 +786,7 @@ async fn feature_discovery_unknown_list_order_is_invalid() {
 
 #[tokio::test]
 async fn discovery_summary_cursor_keeps_v1_binding_bytes() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let page = lists
         .summaries(
@@ -873,10 +832,7 @@ async fn discovery_item_cursor_keeps_v1_binding_bytes_and_continues() {
     let ItemResults::Items(items) = continued.results() else {
         panic!("expected continued items");
     };
-    assert_eq!(
-        items.iter().map(|item| item.id).collect::<Vec<_>>(),
-        vec![101]
-    );
+    assert_eq!(items.iter().map(|item| item.id).collect::<Vec<_>>(), vec![101]);
 }
 
 #[tokio::test]
@@ -889,10 +845,7 @@ async fn typed_reads_decode_stored_values_and_preserve_order_token_semantics() {
     assert_eq!(record.description.as_deref(), Some("Existing collection"));
     assert_eq!(record.item_order_mode, ItemOrderMode::Custom);
     assert_eq!(record.created_at, "2020-01-01 12:30:00");
-    assert_eq!(
-        record.updated_at.as_deref(),
-        Some("2020-01-01T12:30:00.000Z")
-    );
+    assert_eq!(record.updated_at.as_deref(), Some("2020-01-01T12:30:00.000Z"));
     assert!(record.paused_at.is_none());
     assert_eq!(
         detail.items.iter().map(|item| item.id).collect::<Vec<_>>(),
@@ -960,19 +913,13 @@ async fn all_summaries_partial_stats_match_individual_reads() {
     use janus_v2::Watchlists;
     let lists = Watchlists(seeded_memory_db().await);
     let summaries = lists.all_summaries().await.unwrap();
-    let partial = summaries
-        .iter()
-        .find(|summary| summary.watchlist.id == 41)
-        .unwrap();
+    let partial = summaries.iter().find(|summary| summary.watchlist.id == 41).unwrap();
     assert_eq!(partial.stats.total_items, 3);
     assert_eq!(partial.stats.watched_items, 1);
     assert_eq!(partial.stats.progress, 33);
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
-    assert_eq!(
-        partial.stats.cover_media_type,
-        Some(janus_v2::MediaType::Episode)
-    );
+    assert_eq!(partial.stats.cover_media_type, Some(janus_v2::MediaType::Episode));
 }
 
 #[tokio::test]
@@ -980,10 +927,7 @@ async fn all_summaries_empty_stats_match_individual_reads() {
     use janus_v2::Watchlists;
     let lists = Watchlists(seeded_memory_db().await);
     let summaries = lists.all_summaries().await.unwrap();
-    let empty = summaries
-        .iter()
-        .find(|summary| summary.watchlist.id == 42)
-        .unwrap();
+    let empty = summaries.iter().find(|summary| summary.watchlist.id == 42).unwrap();
     assert_eq!(empty.stats.total_items, 0);
     assert!(empty.stats.next_unwatched.is_none());
 }
@@ -1027,15 +971,10 @@ impl StatementCounter {
     }
 }
 
-async fn counted_home_summaries(
-    mut database: sea_orm::DatabaseConnection,
-) -> (usize, Vec<janus_v2::WatchlistSummary>) {
+async fn counted_home_summaries(mut database: sea_orm::DatabaseConnection) -> (usize, Vec<janus_v2::WatchlistSummary>) {
     let counter = StatementCounter::new();
     counter.install(&mut database);
-    let summaries = janus_v2::Watchlists(database)
-        .all_summaries()
-        .await
-        .unwrap();
+    let summaries = janus_v2::Watchlists(database).all_summaries().await.unwrap();
     (counter.count(), summaries)
 }
 
@@ -1043,17 +982,11 @@ async fn counted_home_summaries(
 async fn home_summary_reads_partial_and_empty_within_budget() {
     let database = seeded_memory_db().await;
     let (two_watchlists, summaries) = counted_home_summaries(database).await;
-    let partial = summaries
-        .iter()
-        .find(|summary| summary.watchlist.id == 41)
-        .unwrap();
+    let partial = summaries.iter().find(|summary| summary.watchlist.id == 41).unwrap();
     assert_eq!(partial.stats.total_items, 3);
     assert_eq!(partial.stats.watched_items, 1);
     assert_eq!(partial.stats.progress, 33);
-    let empty = summaries
-        .iter()
-        .find(|summary| summary.watchlist.id == 42)
-        .unwrap();
+    let empty = summaries.iter().find(|summary| summary.watchlist.id == 42).unwrap();
     assert_eq!(empty.stats.total_items, 0);
     assert!(
         two_watchlists <= HOME_SUMMARY_STATEMENT_BUDGET,
@@ -1069,10 +1002,7 @@ async fn home_summary_completing_a_list_keeps_statement_count() {
     let completed_db = seeded_memory_db().await;
     mark_all_watched(&completed_db, 41).await;
     let (completed_watchlists, completed) = counted_home_summaries(completed_db).await;
-    let completed_list = completed
-        .iter()
-        .find(|summary| summary.watchlist.id == 41)
-        .unwrap();
+    let completed_list = completed.iter().find(|summary| summary.watchlist.id == 41).unwrap();
     assert_eq!(completed_list.stats.progress, 100);
     assert!(completed_list.stats.next_unwatched.is_none());
     assert_eq!(
@@ -1089,17 +1019,17 @@ async fn home_summary_bulk_lists_keep_fixed_statement_budget() {
     seed_bulk_watchlists(&bulk, 30).await;
     let (bulk_watchlists, bulk_summaries) = counted_home_summaries(bulk).await;
     assert_eq!(bulk_summaries.len(), 32);
+    assert!(bulk_summaries.iter().any(|summary| summary.stats.total_items == 0));
     assert!(
-        bulk_summaries
-            .iter()
-            .any(|summary| summary.stats.total_items == 0)
+        bulk_summaries.iter().any(|summary| {
+            summary.stats.total_items > summary.stats.watched_items && summary.stats.watched_items > 0
+        })
     );
-    assert!(bulk_summaries.iter().any(|summary| {
-        summary.stats.total_items > summary.stats.watched_items && summary.stats.watched_items > 0
-    }));
-    assert!(bulk_summaries.iter().any(|summary| {
-        summary.stats.total_items > 0 && summary.stats.total_items == summary.stats.watched_items
-    }));
+    assert!(
+        bulk_summaries.iter().any(|summary| {
+            summary.stats.total_items > 0 && summary.stats.total_items == summary.stats.watched_items
+        })
+    );
     assert_eq!(
         bulk_watchlists, two_watchlists,
         "the home summary read must not issue more statements as watchlists are added"
@@ -1113,9 +1043,7 @@ async fn home_summary_bulk_lists_keep_fixed_statement_budget() {
 
 #[tokio::test]
 async fn summary_discovery_partial_stats() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let partial = lists
         .summaries(Operation::List, Request::default())
@@ -1130,17 +1058,12 @@ async fn summary_discovery_partial_stats() {
     assert_eq!(partial.stats.progress, 33);
     assert_eq!(partial.stats.next_unwatched.as_ref().unwrap().id, 101);
     assert!(partial.stats.cover_image.is_none());
-    assert_eq!(
-        partial.stats.cover_media_type,
-        Some(janus_v2::MediaType::Episode)
-    );
+    assert_eq!(partial.stats.cover_media_type, Some(janus_v2::MediaType::Episode));
 }
 
 #[tokio::test]
 async fn summary_discovery_completed_cover_fallback() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let database = seeded_memory_db().await;
     mark_all_watched(&database, 41).await;
     let lists = Watchlists(database);
@@ -1155,17 +1078,12 @@ async fn summary_discovery_completed_cover_fallback() {
     assert_eq!(completed.stats.progress, 100);
     assert!(completed.stats.next_unwatched.is_none());
     assert_eq!(completed.stats.cover_image.as_deref(), Some("/poster.jpg"));
-    assert_eq!(
-        completed.stats.cover_media_type,
-        Some(janus_v2::MediaType::Episode)
-    );
+    assert_eq!(completed.stats.cover_media_type, Some(janus_v2::MediaType::Episode));
 }
 
 #[tokio::test]
 async fn summary_discovery_hydrates_only_the_selected_page() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let first = lists
         .summaries(
@@ -1204,15 +1122,10 @@ async fn summary_discovery_hydrates_only_the_selected_page() {
 
 #[tokio::test]
 async fn summary_discovery_page_matches_all_summaries() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     let lists = Watchlists(seeded_memory_db().await);
     let expected = lists.all_summaries().await.unwrap();
-    let page = lists
-        .summaries(Operation::List, Request::default())
-        .await
-        .unwrap();
+    let page = lists.summaries(Operation::List, Request::default()).await.unwrap();
     assert_eq!(page.watchlists.len(), expected.len());
     for summary in &page.watchlists {
         let matches = expected
@@ -1225,9 +1138,7 @@ async fn summary_discovery_page_matches_all_summaries() {
 
 #[tokio::test]
 async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     use std::sync::{Arc, Mutex};
 
     // summaries_for reads headers, then counts, then cover/next selections.
@@ -1250,10 +1161,7 @@ async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
         }
     });
     let lists = Watchlists(database);
-    let during = lists
-        .summaries(Operation::List, Request::default())
-        .await
-        .unwrap();
+    let during = lists.summaries(Operation::List, Request::default()).await.unwrap();
     assert!(
         held.lock().unwrap().is_none(),
         "writer must commit between summary queries"
@@ -1277,9 +1185,7 @@ async fn summary_discovery_in_transaction_snapshot_during_concurrent_write() {
 
 #[tokio::test]
 async fn summary_discovery_post_commit_stats_after_concurrent_write() {
-    use janus_v2::{
-        DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists,
-    };
+    use janus_v2::{DiscoveryOperation as Operation, SummaryDiscoveryRequest as Request, Watchlists};
     use std::sync::{Arc, Mutex};
 
     const COMMIT_AFTER_STATEMENTS: usize = 2;
@@ -1299,14 +1205,8 @@ async fn summary_discovery_post_commit_stats_after_concurrent_write() {
         }
     });
     let lists = Watchlists(database);
-    let _during = lists
-        .summaries(Operation::List, Request::default())
-        .await
-        .unwrap();
-    let after = lists
-        .summaries(Operation::List, Request::default())
-        .await
-        .unwrap();
+    let _during = lists.summaries(Operation::List, Request::default()).await.unwrap();
+    let after = lists.summaries(Operation::List, Request::default()).await.unwrap();
     let after_stats = &after
         .watchlists
         .iter()
@@ -1358,12 +1258,7 @@ async fn item_discovery_returns_typed_order_and_full_next_unwatched() {
         read.watchlist().unwrap().stats.cover_media_type,
         Some(janus_v2::MediaType::Episode)
     );
-    assert!(
-        read.order_token()
-            .map(String::as_str)
-            .unwrap()
-            .starts_with("sha256:")
-    );
+    assert!(read.order_token().map(String::as_str).unwrap().starts_with("sha256:"));
     assert!(read.next_cursor().is_none());
 }
 
@@ -1388,12 +1283,7 @@ async fn web_discovery_closed_pool_is_internal_error_without_pool_details() {
     let app = janus_v2::database_router(database.clone());
     database.close().await.unwrap();
     let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/watchlists")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);

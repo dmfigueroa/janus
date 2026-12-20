@@ -3,12 +3,7 @@ use janus_v2::{
     browse::{BrowseFilters, BrowseView},
 };
 
-fn item(
-    episode: Option<&str>,
-    season: Option<i64>,
-    source: &str,
-    media: MediaType,
-) -> WatchlistItem {
+fn item(episode: Option<&str>, season: Option<i64>, source: &str, media: MediaType) -> WatchlistItem {
     WatchlistItem {
         id: 1,
         watchlist_id: 1,
@@ -126,18 +121,9 @@ fn home_keeps_empty_and_completed_out_of_paused() {
         ]
     );
     assert_eq!(view.sections[0].cards[0].id, 4);
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "completed").unwrap()[0].id,
-        2
-    );
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "empty").unwrap()[0].id,
-        1
-    );
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "paused").unwrap()[0].id,
-        3
-    );
+    assert_eq!(BrowseView::section_cards(&summaries, "completed").unwrap()[0].id, 2);
+    assert_eq!(BrowseView::section_cards(&summaries, "empty").unwrap()[0].id, 1);
+    assert_eq!(BrowseView::section_cards(&summaries, "paused").unwrap()[0].id, 3);
 }
 
 #[test]
@@ -177,10 +163,7 @@ fn search_matches_unicode_names_after_nfc_and_case_folding() {
         summary(41, "Café 東京", "2020-01-01", None, false, 1, 0),
         summary(42, "ΟΣ", "2020-01-02", None, false, 1, 0),
     ];
-    for (query, expected_id, expected_summary) in [
-        ("CAFE\u{301}", 41, Some("1 of 2 watchlists")),
-        ("ος", 42, None),
-    ] {
+    for (query, expected_id, expected_summary) in [("CAFE\u{301}", 41, Some("1 of 2 watchlists")), ("ος", 42, None)] {
         let view = BrowseView::build(
             &summaries,
             &BrowseFilters {
@@ -190,11 +173,7 @@ fn search_matches_unicode_names_after_nfc_and_case_folding() {
         )
         .unwrap();
         assert!(view.is_search(), "{query}");
-        assert_eq!(
-            serde_json::to_value(&view).unwrap()["is_search"],
-            true,
-            "{query}"
-        );
+        assert_eq!(serde_json::to_value(&view).unwrap()["is_search"], true, "{query}");
         assert_eq!(view.sections[0].cards.len(), 1, "{query}");
         assert_eq!(view.sections[0].cards[0].id, expected_id, "{query}");
         if let Some(summary_line) = expected_summary {
@@ -279,14 +258,7 @@ fn home_pages_rotation_and_counts_other_lifecycles_without_cards() {
     assert_eq!(second.sections[0].cards[0].id, 51);
     assert!(second.next_cursor.is_none());
     assert_eq!(second.sections[0].count_label(), "51");
-    assert_eq!(
-        second
-            .sections
-            .iter()
-            .filter(|section| section.collapsible)
-            .count(),
-        3
-    );
+    assert_eq!(second.sections.iter().filter(|section| section.collapsible).count(), 3);
 }
 
 #[test]
@@ -329,10 +301,7 @@ fn card_next_label_uses_season_episode_marker() {
 #[test]
 fn card_paused_since_formats_the_paused_date() {
     let summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
-    assert_eq!(
-        card_for(1, &summaries).paused_since.as_deref(),
-        Some("January 5, 2021")
-    );
+    assert_eq!(card_for(1, &summaries).paused_since.as_deref(), Some("January 5, 2021"));
 }
 
 #[test]
@@ -342,24 +311,13 @@ fn card_paused_since_normalizes_timezone_and_ignores_unix_epoch() {
     let mut epoch_list = summary(2, "Epoch", "2020-01-01", None, true, 2, 1);
     epoch_list.watchlist.paused_at = Some("1970-01-01T00:00:00.000Z".into());
     let summaries = vec![offset_list, epoch_list];
-    assert_eq!(
-        card_for(1, &summaries).paused_since.as_deref(),
-        Some("January 1, 2026")
-    );
+    assert_eq!(card_for(1, &summaries).paused_since.as_deref(), Some("January 1, 2026"));
     assert_eq!(card_for(2, &summaries).paused_since, None);
 }
 
 #[test]
 fn totals_and_card_counts_format_with_thousands_separators() {
-    let summaries = vec![summary(
-        1,
-        "Archive",
-        "2020-01-01",
-        None,
-        false,
-        1_284,
-        1_024,
-    )];
+    let summaries = vec![summary(1, "Archive", "2020-01-01", None, false, 1_284, 1_024)];
     let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
     assert_eq!(view.totals, "1 watchlist, 1,284 items");
     let card = &view.sections[0].cards[0];
@@ -448,11 +406,7 @@ fn keyset_cursor_stays_drift_free_rejects_offset_and_honors_loaded_watermark() {
         },
     )
     .unwrap();
-    let ids = second
-        .primary_cards()
-        .iter()
-        .map(|card| card.id)
-        .collect::<Vec<_>>();
+    let ids = second.primary_cards().iter().map(|card| card.id).collect::<Vec<_>>();
     assert_eq!(ids, (51..=65).chain([1, 50]).collect::<Vec<_>>());
     assert!(
         second
@@ -494,27 +448,9 @@ fn card_shows_progress_when_any_item_is_watched() {
 #[test]
 fn next_item_markers_cover_custom_and_seasonless_episodes() {
     for (episode, season, source, media, expected) in [
-        (
-            Some("7"),
-            Some(1),
-            "custom",
-            MediaType::Episode,
-            "7 • Episode title",
-        ),
-        (
-            Some("7"),
-            None,
-            "tmdb",
-            MediaType::Anime,
-            "E7 • Episode title",
-        ),
-        (
-            Some("7"),
-            None,
-            "tmdb",
-            MediaType::Movie,
-            "7 • Episode title",
-        ),
+        (Some("7"), Some(1), "custom", MediaType::Episode, "7 • Episode title"),
+        (Some("7"), None, "tmdb", MediaType::Anime, "E7 • Episode title"),
+        (Some("7"), None, "tmdb", MediaType::Movie, "7 • Episode title"),
     ] {
         let mut summaries = vec![summary(1, "List", "2020-01-01", None, false, 1, 0)];
         summaries[0].stats.next_unwatched = Some(item(episode, season, source, media));

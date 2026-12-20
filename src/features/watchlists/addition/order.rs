@@ -3,10 +3,7 @@ use super::InsertionIntent;
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, sea_orm::DerivePartialModel)]
-#[sea_orm(
-    entity = "crate::database::entities::watchlist_items::Entity",
-    from_query_result
-)]
+#[sea_orm(entity = "crate::database::entities::watchlist_items::Entity", from_query_result)]
 pub struct StoredOrderItem {
     pub id: i64,
     pub tmdb_id: String,
@@ -45,10 +42,7 @@ pub fn plan_custom_order(
     pending: &[(&str, MediaType, Option<&str>)],
     insertion: InsertionIntent,
 ) -> CustomOrderPlan {
-    let mut seen: HashSet<(&str, MediaType)> = existing
-        .iter()
-        .map(|i| (i.tmdb_id.as_str(), i.media_type))
-        .collect();
+    let mut seen: HashSet<(&str, MediaType)> = existing.iter().map(|i| (i.tmdb_id.as_str(), i.media_type)).collect();
     let mut ordered: Vec<usize> = pending
         .iter()
         .enumerate()
