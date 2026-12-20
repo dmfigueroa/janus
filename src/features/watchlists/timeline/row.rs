@@ -1,8 +1,6 @@
 use super::super::format::{display_year, format_authors, format_release_date, format_runtime};
 use super::super::{MediaType, WatchlistItem};
 
-const TMDB_POSTER_PREFIX: &str = "https://image.tmdb.org/t/p/w200/";
-
 #[derive(Clone, Debug)]
 pub(super) struct Row {
     pub(super) id: i64,
@@ -25,19 +23,15 @@ impl Row {
     pub(super) fn same_year(&self, other: &Self) -> bool {
         self.year == other.year
     }
-
     pub(super) fn numeric_sequence(&self) -> bool {
-        self.sequence.bytes().all(|byte| byte.is_ascii_digit())
+        self.sequence.bytes().all(|b| b.is_ascii_digit())
     }
-
     pub(super) fn is_focused(&self, id: &Option<i64>) -> bool {
         Some(self.id) == *id
     }
-
     pub(super) fn is_up_next(&self, next_row: &Option<&Self>) -> bool {
         !self.watched && next_row.is_some_and(|next| next.id == self.id)
     }
-
     pub(super) fn article_classes(&self, reel: bool, next_row: &Option<&Self>) -> String {
         let mut classes = Vec::with_capacity(4);
         if self.watched {
@@ -54,7 +48,6 @@ impl Row {
         }
         classes.join(" ")
     }
-
     pub(super) fn from_item(item: &WatchlistItem, custom_order: bool, deferred: bool) -> Self {
         let raw_date = item.release_date.as_deref().unwrap_or("");
         let (authors, authors_full) =
@@ -75,7 +68,7 @@ impl Row {
             episode.into()
         } else {
             item.season
-                .map(|season| format!("S{season} E{episode}"))
+                .map(|s| format!("S{s} E{episode}"))
                 .unwrap_or_default()
         };
         let media_label = match item.media_type {
@@ -105,5 +98,5 @@ impl Row {
 }
 
 pub(super) fn poster(path: &str) -> String {
-    super::super::poster_url(path, TMDB_POSTER_PREFIX)
+    super::super::poster_url(path, "https://image.tmdb.org/t/p/w200/")
 }

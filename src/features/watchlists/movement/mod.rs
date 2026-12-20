@@ -45,7 +45,6 @@ impl MoveResult {
     pub fn success(&self) -> bool {
         matches!(self, Self::Moved { .. })
     }
-
     pub fn code(&self) -> &'static str {
         match self {
             Self::Moved { .. } => "moved",
@@ -61,33 +60,23 @@ impl MoveResult {
             },
         }
     }
-
     pub fn message(&self) -> Cow<'_, str> {
         match self {
             Self::Moved { message, .. } => message.as_str().into(),
             Self::Rejected(failure) => match failure {
                 MoveFailure::ItemNotFound => "Item not found.".into(),
                 MoveFailure::ParentNotFound => "Parent not found in this watchlist.".into(),
-                MoveFailure::Destination(DestinationFailure::NotFound) => {
-                    "Destination watchlist not found.".into()
-                }
+                MoveFailure::Destination(DestinationFailure::NotFound) => "Destination watchlist not found.".into(),
                 MoveFailure::Destination(destination) => destination.message().into(),
                 MoveFailure::NoParentGroup => "Item has no parent group.".into(),
                 MoveFailure::SameListAnchor => "Cannot anchor a move within the same watchlist. Use reorder_watchlist_items for same-list reordering.".into(),
-                MoveFailure::InvalidReference(Some(id)) => {
-                    format!("Reference item {id} is not in this watchlist.").into()
-                }
-                MoveFailure::InvalidReference(None) => {
-                    "Reference item is required for anchored insertion.".into()
-                }
+                MoveFailure::InvalidReference(Some(id)) => format!("Reference item {id} is not in this watchlist.").into(),
+                MoveFailure::InvalidReference(None) => "Reference item is required for anchored insertion.".into(),
                 MoveFailure::Duplicate => "Item already exists in the destination watchlist.".into(),
-                MoveFailure::InternalError => {
-                    "The operation failed unexpectedly. Verify its state before retrying.".into()
-                }
+                MoveFailure::InternalError => "The operation failed unexpectedly. Verify its state before retrying.".into(),
             },
         }
     }
-
     pub fn affected_count(&self) -> usize {
         match self {
             Self::Moved { count, .. } => *count,
@@ -121,9 +110,8 @@ async fn move_in_transaction(
 ) -> Result<MoveResult, DbErr> {
     let transaction = lists.0.begin_with_options(immediate()).await?;
     let outcome = apply_move(&transaction, source, destination_id, insertion).await;
-    match outcome {
-        Ok(MoveResult::Moved { .. }) => transaction.commit().await?,
-        _ => transaction.rollback().await?,
+    if matches!(outcome, Ok(MoveResult::Moved { .. })) {
+        transaction.commit().await?;
     }
     outcome
 }

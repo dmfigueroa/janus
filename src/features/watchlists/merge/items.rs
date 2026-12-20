@@ -40,7 +40,7 @@ pub(super) async fn apply(
         ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
     let custom = participants
         .iter()
-        .any(|participant| participant.item_order_mode == ItemOrderMode::Custom);
+        .any(|p| p.item_order_mode == ItemOrderMode::Custom);
     let target_id = match &request.target {
         MergeTarget::Existing(id) => id.get(),
         MergeTarget::New(name) => insert_merged_watchlist(connection, name.as_str()).await?,
@@ -74,16 +74,17 @@ async fn insert_merged_watchlist(
     connection: &impl ConnectionTrait,
     name: &str,
 ) -> Result<i64, DbErr> {
+    use watchlists::Column;
     let position = read_next_rotation_position(connection).await?;
     let mut insert = Query::insert();
     insert
         .into_table(watchlists::Entity)
         .columns([
-            watchlists::Column::Name,
-            watchlists::Column::Description,
-            watchlists::Column::PausedAt,
-            watchlists::Column::LastWatchedAt,
-            watchlists::Column::RotationEntryPosition,
+            Column::Name,
+            Column::Description,
+            Column::PausedAt,
+            Column::LastWatchedAt,
+            Column::RotationEntryPosition,
         ])
         .values([
             Expr::val(name),
@@ -93,7 +94,7 @@ async fn insert_merged_watchlist(
             Expr::val(position),
         ])
         .map_err(|error| DbErr::Custom(error.to_string()))?
-        .returning_col(watchlists::Column::Id);
+        .returning_col(Column::Id);
     connection
         .query_one(&insert)
         .await?
@@ -106,30 +107,23 @@ async fn copy_memberships(
     source_ids: &[i64],
     target_id: i64,
 ) -> Result<(), DbErr> {
+    use lineup_watchlists::{Column, Entity};
     let select = Query::select()
-        .column(lineup_watchlists::Column::LineupId)
+        .column(Column::LineupId)
         .expr(Expr::val(target_id))
-        .from(lineup_watchlists::Entity)
-        .and_where(
-            Expr::col(lineup_watchlists::Column::WatchlistId).is_in(source_ids.iter().copied()),
-        )
+        .from(Entity)
+        .and_where(Expr::col(Column::WatchlistId).is_in(source_ids.iter().copied()))
         .to_owned();
     let mut insert = Query::insert();
     insert
-        .into_table(lineup_watchlists::Entity)
-        .columns([
-            lineup_watchlists::Column::LineupId,
-            lineup_watchlists::Column::WatchlistId,
-        ])
+        .into_table(Entity)
+        .columns([Column::LineupId, Column::WatchlistId])
         .select_from(select)
         .map_err(|error| DbErr::Custom(error.to_string()))?
         .on_conflict(
-            OnConflict::columns([
-                lineup_watchlists::Column::LineupId,
-                lineup_watchlists::Column::WatchlistId,
-            ])
-            .do_nothing()
-            .to_owned(),
+            OnConflict::columns([Column::LineupId, Column::WatchlistId])
+                .do_nothing()
+                .to_owned(),
         );
     connection.execute(&insert).await?;
     Ok(())
@@ -140,11 +134,11 @@ async fn merge_release(
     source_ids: &[i64],
     target_id: i64,
 ) -> Result<bool, DbErr> {
-    use watchlist_items::Column;
+    use watchlist_items::{Column, Entity};
     if source_ids.is_empty() {
         return Ok(false);
     }
-    const SHARED_COLS: [Column; 12] = [
+    const SHARED: [Column; 12] = [
         Column::TmdbId,
         Column::Source,
         Column::MediaType,
@@ -160,16 +154,16 @@ async fn merge_release(
     ];
     let select = Query::select()
         .expr(Expr::val(target_id))
-        .columns(SHARED_COLS)
+        .columns(SHARED)
         .expr(Expr::val(Option::<i64>::None))
         .expr(Func::coalesce([Expr::col(Column::IsWatched), Expr::val(0)]))
         .columns([Column::Authors, Column::AddedAt])
-        .from(watchlist_items::Entity)
+        .from(Entity)
         .and_where(Expr::col(Column::WatchlistId).is_in(source_ids.iter().copied()))
         .to_owned();
     let merged_watched = Func::cust("MAX")
         .arg(Func::coalesce([
-            Expr::col((watchlist_items::Entity, Column::IsWatched)),
+            Expr::col((Entity, Column::IsWatched)),
             Expr::val(0),
         ]))
         .arg(Func::coalesce([
@@ -177,7 +171,7 @@ async fn merge_release(
             Expr::val(0),
         ]));
     let mut columns = vec![Column::WatchlistId];
-    columns.extend(SHARED_COLS);
+    columns.extend(SHARED);
     columns.extend([
         Column::CustomRank,
         Column::IsWatched,
@@ -186,7 +180,7 @@ async fn merge_release(
     ]);
     let mut insert = Query::insert();
     insert
-        .into_table(watchlist_items::Entity)
+        .into_table(Entity)
         .columns(columns)
         .select_from(select)
         .map_err(|error| DbErr::Custom(error.to_string()))?

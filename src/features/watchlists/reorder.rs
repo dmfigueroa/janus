@@ -1,13 +1,12 @@
-use super::custom_ranks;
+use super::item_order;
 use super::storage::{bump_revision, immediate};
 use super::{ItemOrderMode, Watchlists};
-use crate::database::entities::watchlist_items;
+use crate::database::entities::watchlist_items::{Column, Entity};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
 };
 use serde::Deserialize;
 
-/// A move within one watchlist, evaluated against its complete stored order.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reorder {
@@ -16,7 +15,6 @@ pub struct Reorder {
     pub position: ReorderPosition,
 }
 
-/// Placement relative to the reference item.
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ReorderPosition {
@@ -24,7 +22,6 @@ pub enum ReorderPosition {
     After,
 }
 
-/// Expected rejection of a reorder against current watchlist state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReorderFailure {
     NotFound,
@@ -53,16 +50,13 @@ impl ReorderFailure {
         }
     }
 }
-/// The authoritative domain outcome, independent of its transport representation.
+
 pub enum ReorderOutcome {
     Reordered,
     Rejected(ReorderFailure),
 }
+
 impl Watchlists {
-    /// Atomically applies a move, returning expected domain rejections separately.
-    ///
-    /// # Errors
-    /// Returns database failures, including lock contention and failed commits.
     pub async fn reorder(&self, id: i64, input: Reorder) -> Result<ReorderOutcome, DbErr> {
         if input.moved_item_id == input.reference_item_id {
             return Ok(ReorderOutcome::Rejected(ReorderFailure::InvalidReorder));
@@ -97,21 +91,17 @@ pub(crate) fn plan_reorder(
     if input.moved_item_id == input.reference_item_id {
         return Err(ReorderFailure::InvalidReorder);
     }
-    let dense = custom_ranks::is_dense(items.iter().map(|&(_, rank)| rank));
-    let Some(source_index) = items
+    let dense = item_order::is_dense(items.iter().map(|&(_, rank)| rank));
+    let source_index = items
         .iter()
-        .position(|(item_id, _)| *item_id == input.moved_item_id)
-    else {
-        return Err(ReorderFailure::InvalidItem);
-    };
+        .position(|(id, _)| *id == input.moved_item_id)
+        .ok_or(ReorderFailure::InvalidItem)?;
     let mut reordered = items.to_vec();
     let moved = reordered.remove(source_index);
-    let Some(reference_index) = reordered
+    let reference_index = reordered
         .iter()
-        .position(|(item_id, _)| *item_id == input.reference_item_id)
-    else {
-        return Err(ReorderFailure::InvalidReference);
-    };
+        .position(|(id, _)| *id == input.reference_item_id)
+        .ok_or(ReorderFailure::InvalidReference)?;
     let destination_index = reference_index + usize::from(input.position == ReorderPosition::After);
     if dense {
         if source_index == destination_index {
@@ -135,14 +125,12 @@ pub(crate) fn plan_reorder(
         });
     }
     reordered.insert(destination_index, moved);
-    let changed_ranks = reordered
+    let changed = reordered
         .iter()
         .zip(1_i64..)
-        .filter_map(|((item_id, current_rank), next_rank)| {
-            (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
-        })
+        .filter_map(|((id, current), next)| (*current != Some(next)).then_some((*id, next)))
         .collect();
-    Ok(ReorderPlan::Renumber(changed_ranks))
+    Ok(ReorderPlan::Renumber(changed))
 }
 
 pub(crate) async fn reorder_in<C: ConnectionTrait>(
@@ -161,35 +149,29 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
     }
     let items: Vec<(i64, Option<i64>)> = mode
         .apply_order(
-            watchlist_items::Entity::find()
+            Entity::find()
                 .select_only()
-                .columns([
-                    watchlist_items::Column::Id,
-                    watchlist_items::Column::CustomRank,
-                ])
-                .filter(watchlist_items::Column::WatchlistId.eq(id)),
+                .columns([Column::Id, Column::CustomRank])
+                .filter(Column::WatchlistId.eq(id)),
         )
         .into_tuple()
         .all(transaction)
         .await?;
-    let plan = match plan_reorder(&items, &input) {
-        Ok(plan) => plan,
+    match plan_reorder(&items, &input) {
         Err(failure) => return Ok(ReorderOutcome::Rejected(failure)),
-    };
-    match plan {
-        ReorderPlan::Noop => {}
-        ReorderPlan::DenseShift {
+        Ok(ReorderPlan::Noop) => {}
+        Ok(ReorderPlan::DenseShift {
             low,
             high,
             delta,
             moved_id,
             moved_rank,
-        } => {
-            custom_ranks::shift_range(transaction, id, low, high, delta).await?;
-            custom_ranks::set_single(transaction, id, moved_id, moved_rank).await?;
+        }) => {
+            item_order::shift(transaction, id, low, Some(high), delta).await?;
+            item_order::set_single(transaction, id, moved_id, moved_rank).await?;
         }
-        ReorderPlan::Renumber(changed_ranks) => {
-            custom_ranks::assign_chunked(transaction, id, &changed_ranks).await?;
+        Ok(ReorderPlan::Renumber(changed)) => {
+            item_order::assign_chunked(transaction, id, &changed).await?
         }
     }
     Ok(ReorderOutcome::Reordered)

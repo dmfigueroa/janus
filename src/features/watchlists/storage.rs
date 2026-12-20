@@ -1,3 +1,7 @@
+use super::ItemOrderMode;
+use super::snapshot::{WatchlistItem, WatchlistRecord};
+pub(super) use super::summary_queries::{counts_for, has_unwatched_item};
+use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbErr, EntityTrait, FromQueryResult, QueryFilter, QuerySelect,
     SqliteTransactionMode, TransactionOptions, UpdateMany,
@@ -6,31 +10,43 @@ use sea_orm::{
     },
 };
 
-use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
+pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
 
-use super::ItemOrderMode;
-use super::snapshot::{WatchlistItem, WatchlistRecord};
-pub(super) use super::summary_queries::{counts_for, has_unwatched_item};
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ItemCounts {
+    pub total_items: i64,
+    pub watched_items: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
+pub(super) struct ItemStub {
+    pub id: i64,
+    pub title: String,
+    pub is_watched: bool,
+    pub release_date: Option<String>,
+}
+
+pub(crate) fn immediate() -> TransactionOptions {
+    TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    }
+}
 
 pub(crate) async fn bump_revision<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
+    use watchlist_revisions::{Column, Entity};
     let mut insert = Query::insert();
     insert
-        .into_table(watchlist_revisions::Entity)
-        .columns([
-            watchlist_revisions::Column::WatchlistId,
-            watchlist_revisions::Column::Revision,
-        ])
+        .into_table(Entity)
+        .columns([Column::WatchlistId, Column::Revision])
         .values([Expr::val(watchlist_id), Expr::val(1_i64)])
         .map_err(|error| DbErr::Custom(error.to_string()))?
         .on_conflict(
-            OnConflict::column(watchlist_revisions::Column::WatchlistId)
-                .value(
-                    watchlist_revisions::Column::Revision,
-                    Expr::col(watchlist_revisions::Column::Revision).add(1_i64),
-                )
+            OnConflict::column(Column::WatchlistId)
+                .value(Column::Revision, Expr::col(Column::Revision).add(1_i64))
                 .to_owned(),
         );
     database.execute(&insert).await?;
@@ -49,21 +65,6 @@ pub(super) async fn revision<C: ConnectionTrait>(
         .await?
         .unwrap_or(0))
 }
-
-#[derive(Clone, Copy, Default)]
-pub(crate) struct ItemCounts {
-    pub total_items: i64,
-    pub watched_items: i64,
-}
-
-pub(crate) fn immediate() -> TransactionOptions {
-    TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    }
-}
-
-pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
 
 fn monotonic_stamp(column_expr: SimpleExpr) -> SimpleExpr {
     let latest = Query::select()
@@ -84,8 +85,6 @@ fn monotonic_stamp(column_expr: SimpleExpr) -> SimpleExpr {
         .into()
 }
 
-// v1 binds new watchlists to the back of the global rotation with the same
-// millisecond-monotonic timestamp expression used for watched/skipped lists.
 pub(super) fn next_rotation_position() -> SimpleExpr {
     monotonic_stamp(Expr::col(watchlists::Column::LastWatchedAt))
 }
@@ -94,11 +93,11 @@ pub(crate) async fn read_next_rotation_position<C: ConnectionTrait>(
     database: &C,
 ) -> Result<String, DbErr> {
     let select = Query::select().expr(next_rotation_position()).to_owned();
-    let row = database
+    database
         .query_one(&select)
         .await?
-        .ok_or_else(|| DbErr::Custom("Missing next rotation position".to_owned()))?;
-    row.try_get_by_index(0)
+        .ok_or_else(|| DbErr::Custom("Missing next rotation position".to_owned()))?
+        .try_get_by_index(0)
 }
 
 pub(super) fn update_watchlists() -> UpdateMany<watchlists::Entity> {
@@ -110,16 +109,17 @@ pub(super) async fn stamp_last_added(
     transaction: &impl ConnectionTrait,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
+    use watchlists::Column;
     let next_stamp = monotonic_stamp(
         Func::coalesce([
-            Expr::col(watchlists::Column::LastItemAddedAt),
-            Expr::col(watchlists::Column::CreatedAt),
+            Expr::col(Column::LastItemAddedAt),
+            Expr::col(Column::CreatedAt),
         ])
         .into(),
     );
     update_watchlists()
-        .col_expr(watchlists::Column::LastItemAddedAt, next_stamp)
-        .filter(watchlists::Column::Id.eq(watchlist_id))
+        .col_expr(Column::LastItemAddedAt, next_stamp)
+        .filter(Column::Id.eq(watchlist_id))
         .exec(transaction)
         .await?;
     Ok(())
@@ -194,14 +194,6 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
     matching().one(database).await
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
-pub(super) struct ItemStub {
-    pub id: i64,
-    pub title: String,
-    pub is_watched: bool,
-    pub release_date: Option<String>,
-}
-
 pub(super) async fn item_stubs<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
@@ -223,19 +215,15 @@ pub(super) async fn item_stubs<C: ConnectionTrait>(
 }
 
 pub(crate) fn has_unwatched_subquery() -> SelectStatement {
+    use watchlist_items::{Column, Entity};
     Query::select()
         .expr(Expr::val(1))
-        .from(watchlist_items::Entity)
+        .from(Entity)
         .and_where(
-            Expr::col((
-                watchlist_items::Entity,
-                watchlist_items::Column::WatchlistId,
-            ))
-            .equals((watchlists::Entity, watchlists::Column::Id)),
+            Expr::col((Entity, Column::WatchlistId))
+                .equals((watchlists::Entity, watchlists::Column::Id)),
         )
-        .and_where(
-            Expr::col((watchlist_items::Entity, watchlist_items::Column::IsWatched)).eq(false),
-        )
+        .and_where(Expr::col((Entity, Column::IsWatched)).eq(false))
         .to_owned()
 }
 

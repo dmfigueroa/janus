@@ -10,7 +10,6 @@ pub(super) enum ReleaseSection {
     Year(YearGroup),
     WatchedSpan(Run),
 }
-
 #[derive(Debug)]
 pub(super) struct YearGroup {
     pub(super) year: String,
@@ -18,7 +17,6 @@ pub(super) struct YearGroup {
     pub(super) deferred: bool,
     pub(super) estimated_rows: usize,
 }
-
 #[derive(Debug)]
 pub(super) enum TimelineSections {
     Custom(Vec<Run>),
@@ -32,32 +30,29 @@ impl TimelineSections {
             Self::Release(sections) => sections.is_empty(),
         }
     }
-
     pub(super) fn custom_runs(&self) -> &[Run] {
         match self {
             Self::Custom(runs) => runs,
             Self::Release(_) => &[],
         }
     }
-
     pub(super) fn release_sections(&self) -> &[ReleaseSection] {
         match self {
             Self::Custom(_) => &[],
             Self::Release(sections) => sections,
         }
     }
-
     pub(super) fn find_row(&self, predicate: impl Fn(&Row) -> bool) -> Option<&Row> {
         match self {
-            Self::Custom(runs) => runs.iter().flat_map(Run::rows).find(|row| predicate(row)),
+            Self::Custom(runs) => runs.iter().flat_map(Run::rows).find(|r| predicate(r)),
             Self::Release(sections) => sections
                 .iter()
-                .flat_map(|section| match section {
-                    ReleaseSection::Year(group) => group.runs.as_slice(),
+                .flat_map(|s| match s {
+                    ReleaseSection::Year(g) => g.runs.as_slice(),
                     ReleaseSection::WatchedSpan(run) => std::slice::from_ref(run),
                 })
                 .flat_map(Run::rows)
-                .find(|row| predicate(row)),
+                .find(|r| predicate(r)),
         }
     }
 }
@@ -67,7 +62,6 @@ pub(super) enum Run {
     Visible(Vec<Row>),
     Watched(WatchedRun),
 }
-
 #[derive(Debug)]
 pub(super) struct WatchedRun {
     pub(super) first_id: i64,
@@ -80,43 +74,36 @@ impl Run {
     pub(super) fn is_watched(&self) -> bool {
         matches!(self, Self::Watched(_))
     }
-
     pub(super) fn span(&self) -> Option<&WatchedSpan> {
         match self {
-            Self::Watched(watched) => watched.span.as_deref(),
+            Self::Watched(w) => w.span.as_deref(),
             Self::Visible(_) => None,
         }
     }
-
     pub(super) fn is_open(&self) -> bool {
         matches!(self, Self::Watched(WatchedRun { rows: Some(_), .. }))
     }
-
     pub(super) fn is_lazy(&self) -> bool {
         matches!(self, Self::Watched(WatchedRun { rows: None, .. }))
     }
-
     pub(super) fn first_id(&self) -> i64 {
         match self {
-            Self::Watched(watched) => watched.first_id,
-            Self::Visible(rows) => rows.first().map_or(0, |row| row.id),
+            Self::Watched(w) => w.first_id,
+            Self::Visible(rows) => rows.first().map_or(0, |r| r.id),
         }
     }
-
     pub(super) fn item_count(&self) -> usize {
         match self {
             Self::Visible(rows) => rows.len(),
-            Self::Watched(watched) => watched.item_ids.len(),
+            Self::Watched(w) => w.item_ids.len(),
         }
     }
-
     pub(super) fn count_label(&self) -> String {
         format_count(self.item_count())
     }
-
     pub(super) fn item_ids_csv(&self) -> String {
         match self {
-            Self::Watched(watched) => watched
+            Self::Watched(w) => w
                 .item_ids
                 .iter()
                 .map(i64::to_string)
@@ -125,11 +112,10 @@ impl Run {
             Self::Visible(_) => String::new(),
         }
     }
-
     pub(super) fn rows(&self) -> &[Row] {
         match self {
             Self::Visible(rows) => rows,
-            Self::Watched(watched) => watched.rows.as_deref().unwrap_or(&[]),
+            Self::Watched(w) => w.rows.as_deref().unwrap_or(&[]),
         }
     }
 }
@@ -147,7 +133,7 @@ pub(super) fn group_items<'a>(
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
     while let Some(first) = iter.next() {
-        let year = item_year(first);
+        let year = display_year(first.release_date.as_deref().unwrap_or(""));
         let mut chunk = vec![first];
         while let Some(next) = iter.next_if(|item| mode.joins(first, &year, item)) {
             chunk.push(next);
@@ -159,10 +145,6 @@ pub(super) fn group_items<'a>(
         });
     }
     groups
-}
-
-fn item_year(item: &WatchlistItem) -> String {
-    display_year(item.release_date.as_deref().unwrap_or(""))
 }
 
 fn map_rows(
@@ -195,7 +177,7 @@ fn build_run(
         let estimated = rows.len();
         return (Run::Visible(rows), estimated);
     }
-    let item_ids: Vec<i64> = items.iter().map(|item| item.id).collect();
+    let item_ids: Vec<i64> = items.iter().map(|i| i.id).collect();
     let first_id = item_ids.first().copied().unwrap_or(0);
     let rows = item_ids
         .iter()
@@ -227,10 +209,10 @@ pub(super) fn build_sections(
     if custom {
         let runs = groups
             .into_iter()
-            .map(|group| {
+            .map(|g| {
                 build_run(
-                    &group.items,
-                    unwatched && group.watched,
+                    &g.items,
+                    unwatched && g.watched,
                     true,
                     None,
                     expanded_item_ids,
@@ -246,12 +228,12 @@ pub(super) fn build_sections(
     for (index, group) in groups.iter().enumerate() {
         let prev_year = index
             .checked_sub(1)
-            .and_then(|previous| groups[previous].items.last())
-            .map(|item| item_year_str(item));
+            .and_then(|p| groups[p].items.last())
+            .map(|i| item_year_str(i));
         let next_year = groups
             .get(index + 1)
-            .and_then(|next| next.items.first())
-            .map(|item| item_year_str(item));
+            .and_then(|n| n.items.first())
+            .map(|i| item_year_str(i));
         if unwatched
             && group.watched
             && let Some(span) = WatchedSpan::try_standalone(&group.items, prev_year, next_year)
@@ -268,8 +250,7 @@ pub(super) fn build_sections(
             sections.push(ReleaseSection::WatchedSpan(run));
             continue;
         }
-        if !matches!(sections.last(), Some(ReleaseSection::Year(previous)) if previous.year == group.year)
-        {
+        if !matches!(sections.last(), Some(ReleaseSection::Year(prev)) if prev.year == group.year) {
             let deferred = rendered_rows >= ABOVE_THE_FOLD_ROWS;
             rendered_rows += 1;
             sections.push(ReleaseSection::Year(YearGroup {

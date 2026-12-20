@@ -59,7 +59,7 @@ proptest! {
                 let shares_year = matches!(mode, GroupingMode::ReleaseAll)
                     || (matches!(mode, GroupingMode::ReleaseFoldWatched) && !group.watched);
                 if shares_year {
-                    prop_assert_eq!(item_year(item), group.year.as_str());
+                    prop_assert_eq!(item_year_str(item), group.year.as_str());
                 }
             }
         }

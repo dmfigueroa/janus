@@ -1,13 +1,3 @@
-//! Multi-item series expansions: TMDB TV shows/episodes and ComicVine volumes/issues.
-
-use crate::database::entities::watchlist_items;
-use crate::integrations::{
-    comicvine::{ComicIssue, ComicvineCatalog, ComicvineFailure},
-    tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure},
-};
-use futures::stream::{self, StreamExt, TryStreamExt};
-use sea_orm::Set;
-
 use super::super::{MediaType, Watchlists};
 use super::persist;
 use super::providers::{
@@ -17,6 +7,13 @@ use super::providers::{
 use super::{
     ComicParent, InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure, internal_error,
 };
+use crate::database::entities::watchlist_items;
+use crate::integrations::{
+    comicvine::{ComicIssue, ComicvineCatalog, ComicvineFailure},
+    tmdb::{TmdbCatalog, TmdbEpisode, TmdbFailure},
+};
+use futures::stream::{self, StreamExt, TryStreamExt};
+use sea_orm::Set;
 
 const SEASON_CONCURRENCY: usize = 5;
 
@@ -55,11 +52,10 @@ pub(super) async fn add_volume(
             Err(failure) => return comicvine_error(failure),
         }
     } else {
-        let issues = match catalog.issues(volume_id).await {
-            Ok(issues) => issues,
+        match catalog.issues(volume_id).await {
+            Ok(issues) => (title.to_owned(), issues),
             Err(failure) => return comicvine_error(failure),
-        };
-        (title.to_owned(), issues)
+        }
     };
     let items: Vec<_> = issues
         .into_iter()
@@ -73,12 +69,21 @@ pub(super) async fn add_volume(
         "No issues found for this volume"
     };
     let added = |count| {
-        let prefix = if had_existing { "new " } else { "" };
-        let label = if count == 1 { "issue" } else { "issues" };
-        format!("Added {count} {prefix}{label} to watchlist")
+        format!(
+            "Added {count} {}{} to watchlist",
+            if had_existing { "new " } else { "" },
+            if count == 1 { "issue" } else { "issues" }
+        )
     };
-    let empty = Unchanged::NoNewItems(unchanged.into());
-    persist_and_map(lists, watchlist_id, &items, insertion, added, empty).await
+    persist_and_map(
+        lists,
+        watchlist_id,
+        &items,
+        insertion,
+        added,
+        Unchanged::NoNewItems(unchanged.into()),
+    )
+    .await
 }
 
 pub(super) async fn add_issue(
@@ -235,15 +240,16 @@ fn map_episodes(
     episodes
         .iter()
         .map(|episode| {
+            let poster = episode
+                .still_path
+                .clone()
+                .or_else(|| show_poster.map(str::to_owned));
             let mut item = base_item(
                 episode.id.clone(),
                 "tmdb",
                 MediaType::Episode,
                 episode.name.clone(),
-                episode
-                    .still_path
-                    .clone()
-                    .or_else(|| show_poster.map(str::to_owned)),
+                poster,
                 episode.air_date.clone(),
             );
             item.parent_id = Set(Some(parent_id.clone()));
@@ -280,7 +286,7 @@ async fn persist_episodes(
     };
     let items: Vec<_> = items
         .into_iter()
-        .filter(|item| !existing.contains(item.tmdb_id.as_ref()))
+        .filter(|i| !existing.contains(i.tmdb_id.as_ref()))
         .collect();
     let unchanged = if single {
         Unchanged::Duplicate(ALREADY_IN_WATCHLIST.into())
@@ -290,17 +296,10 @@ async fn persist_episodes(
     if items.is_empty() {
         return WatchlistWriteResult::from_count(0, "", unchanged);
     }
-    let added = |count| {
-        if single {
-            "Added 1 episode to watchlist".into()
-        } else {
-            let label = if count == 1 {
-                "new episode"
-            } else {
-                "new episodes"
-            };
-            format!("Added {count} {label} to watchlist")
-        }
+    let added = |n| match (single, n) {
+        (true, _) => "Added 1 episode to watchlist".into(),
+        (false, 1) => "Added 1 new episode to watchlist".into(),
+        (false, n) => format!("Added {n} new episodes to watchlist"),
     };
     persist_and_map(lists, watchlist_id, &items, insertion, added, unchanged).await
 }

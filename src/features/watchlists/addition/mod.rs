@@ -1,27 +1,24 @@
 //! Watchlist addition. Destination checks and provider HTTP finish before the
 //! SQLite write transaction opens.
 
-mod custom;
 pub mod order;
 mod persist;
 mod providers;
 mod series;
 mod types;
 
+use super::Watchlists;
 use crate::features::search::DEPRECATED_MEDIA_MESSAGE;
 use crate::integrations::Providers;
 use sea_orm::DbErr;
 
-use super::Watchlists;
-
-pub use custom::{
-    CustomItemAddition, CustomItemKind, CustomMediaType, UNSUPPORTED_TV_SOURCE_MESSAGE,
-    add_custom_item, custom_parent_id, new_custom_id,
+pub use providers::{
+    UNSUPPORTED_TV_SOURCE_MESSAGE, add_custom_item, custom_parent_id, new_custom_id,
 };
 pub use types::{
-    ComicParent, DestinationFailure, INSERTION_CHOICE_MESSAGE, InsertionIntent, InsertionPosition,
-    MediaAddition, NOT_CUSTOM_MODE_MESSAGE, WATCHLIST_NOT_FOUND_MESSAGE,
-    validate_addition_destination,
+    ComicParent, CustomItemAddition, CustomItemKind, CustomMediaType, DestinationFailure,
+    INSERTION_CHOICE_MESSAGE, InsertionIntent, InsertionPosition, MediaAddition,
+    NOT_CUSTOM_MODE_MESSAGE, WATCHLIST_NOT_FOUND_MESSAGE, validate_addition_destination,
 };
 
 crate::http::str_enum!(pub enum WriteFailure {
@@ -110,42 +107,33 @@ impl WatchlistWriteResult {
     }
 }
 
+pub(super) async fn check_destination(
+    lists: &Watchlists,
+    watchlist_id: i64,
+    insertion: Option<InsertionIntent>,
+) -> Result<(), WatchlistWriteResult> {
+    let mode = persist::order_mode(lists, watchlist_id)
+        .await
+        .map_err(internal_error)?;
+    validate_addition_destination(mode, insertion.map(InsertionIntent::position))
+        .map_err(from_destination)
+}
+
 pub async fn add_provider_media(
     lists: &Watchlists,
     providers: &Providers,
     addition: &MediaAddition,
 ) -> WatchlistWriteResult {
-    let (watchlist_id, insertion) = addition.destination();
-    let mode = match persist::order_mode(lists, watchlist_id).await {
-        Ok(mode) => mode,
-        Err(error) => return internal_error(error),
-    };
-    if let Err(failure) =
-        validate_addition_destination(mode, insertion.map(InsertionIntent::position))
-    {
-        return from_destination(failure);
+    let (id, ins) = addition.destination();
+    if let Err(failure) = check_destination(lists, id, ins).await {
+        return failure;
     }
     match addition {
         MediaAddition::Movie { tmdb_id, .. } => {
-            providers::add_movie(
-                lists,
-                providers.tmdb.as_ref(),
-                watchlist_id,
-                *tmdb_id,
-                insertion,
-            )
-            .await
+            providers::add_movie(lists, providers.tmdb.as_ref(), id, *tmdb_id, ins).await
         }
         MediaAddition::Television { show_id, title, .. } => {
-            series::add_show(
-                lists,
-                providers.tmdb.as_ref(),
-                watchlist_id,
-                *show_id,
-                title,
-                insertion,
-            )
-            .await
+            series::add_show(lists, providers.tmdb.as_ref(), id, *show_id, title, ins).await
         }
         MediaAddition::Episode {
             episode_id,
@@ -156,23 +144,16 @@ pub async fn add_provider_media(
             series::add_episode(
                 lists,
                 providers.tmdb.as_ref(),
-                watchlist_id,
+                id,
                 *episode_id,
                 *show_id,
                 show_title.as_deref(),
-                insertion,
+                ins,
             )
             .await
         }
         MediaAddition::Game { rawg_id, .. } => {
-            providers::add_game(
-                lists,
-                providers.rawg.as_ref(),
-                watchlist_id,
-                rawg_id,
-                insertion,
-            )
-            .await
+            providers::add_game(lists, providers.rawg.as_ref(), id, rawg_id, ins).await
         }
         MediaAddition::Book {
             google_books_id, ..
@@ -180,9 +161,9 @@ pub async fn add_provider_media(
             providers::add_book(
                 lists,
                 providers.google_books.as_ref(),
-                watchlist_id,
+                id,
                 google_books_id,
-                insertion,
+                ins,
             )
             .await
         }
@@ -192,10 +173,10 @@ pub async fn add_provider_media(
             series::add_volume(
                 lists,
                 providers.comicvine.as_ref(),
-                watchlist_id,
+                id,
                 volume_id,
                 title,
-                insertion,
+                ins,
             )
             .await
         }
@@ -205,10 +186,10 @@ pub async fn add_provider_media(
             series::add_issue(
                 lists,
                 providers.comicvine.as_ref(),
-                watchlist_id,
+                id,
                 issue_id,
                 parent.as_ref(),
-                insertion,
+                ins,
             )
             .await
         }

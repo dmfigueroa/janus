@@ -18,7 +18,6 @@ impl GroupingMode {
             (false, true) => Self::ReleaseFoldWatched,
         }
     }
-
     pub(super) fn joins(
         self,
         first: &WatchlistItem,
@@ -52,8 +51,8 @@ impl WatchedSpan {
         prev_year: Option<&str>,
         next_year: Option<&str>,
     ) -> Option<Self> {
-        let first_year = items.first().map_or("", |item| item_year_str(item));
-        let last_year = items.last().map_or("", |item| item_year_str(item));
+        let first_year = items.first().map_or("", |i| item_year_str(i));
+        let last_year = items.last().map_or("", |i| item_year_str(i));
         if first_year == last_year
             && (prev_year == Some(first_year) || next_year == Some(last_year))
         {
@@ -66,13 +65,13 @@ impl WatchedSpan {
         };
         let mut years = Vec::new();
         for item in items {
-            let year = item_year_str(item);
-            if !years.contains(&year) {
-                years.push(year);
+            let y = item_year_str(item);
+            if !years.contains(&y) {
+                years.push(y);
             }
         }
-        let first_title = items.first().map_or("", |item| item.title.trim());
-        let last_title = items.last().map_or("", |item| item.title.trim());
+        let first_title = items.first().map_or("", |i| i.title.trim());
+        let last_title = items.last().map_or("", |i| i.title.trim());
         let bookends = if items.len() <= 1 || last_title.is_empty() || first_title == last_title {
             first_title.to_owned()
         } else if first_title.is_empty() {

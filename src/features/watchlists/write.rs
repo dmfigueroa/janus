@@ -1,5 +1,3 @@
-//! Shared watchlist metadata writes and deletes.
-
 use super::storage::{
     bump_revision, immediate, next_rotation_position, read_next_rotation_position,
     update_watchlists,
@@ -63,7 +61,6 @@ impl Watchlists {
         transaction.commit().await?;
         Ok(record)
     }
-
     pub async fn update_watchlist(
         &self,
         changes: WatchlistChanges,
@@ -77,11 +74,9 @@ impl Watchlists {
         }
         Ok(outcome)
     }
-
     pub async fn delete_watchlist(&self, watchlist_id: i64) -> Result<DeleteOutcome, DbErr> {
         delete_watchlist_in(&self.0, watchlist_id).await
     }
-
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
         let transaction = self.0.begin_with_options(immediate()).await?;
         let outcome = set_watched_in(&transaction, command).await?;
@@ -99,13 +94,14 @@ pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
     input: NewWatchlist,
 ) -> Result<WatchlistRecord, DbErr> {
+    use watchlists::Column;
     let position = read_next_rotation_position(transaction).await?;
     let mut columns = vec![
-        watchlists::Column::Name,
-        watchlists::Column::Description,
-        watchlists::Column::UpdatedAt,
-        watchlists::Column::LastWatchedAt,
-        watchlists::Column::RotationEntryPosition,
+        Column::Name,
+        Column::Description,
+        Column::UpdatedAt,
+        Column::LastWatchedAt,
+        Column::RotationEntryPosition,
     ];
     let mut exprs: Vec<SimpleExpr> = vec![
         Expr::val(input.name),
@@ -115,7 +111,7 @@ pub(crate) async fn create_watchlist_in<C: ConnectionTrait>(
         Expr::val(position),
     ];
     if let Some(mode) = input.item_order_mode {
-        columns.push(watchlists::Column::ItemOrderMode);
+        columns.push(Column::ItemOrderMode);
         exprs.push(Expr::val(mode));
     }
     let mut insert = Query::insert();
@@ -136,6 +132,7 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     transaction: &C,
     changes: WatchlistChanges,
 ) -> Result<UpdateOutcome, DbErr> {
+    use watchlists::Column;
     if super::storage::item_order_mode(transaction, changes.watchlist_id)
         .await?
         .is_none()
@@ -145,18 +142,18 @@ pub(crate) async fn update_watchlist_in<C: ConnectionTrait>(
     if changes.item_order_mode == Some(ItemOrderMode::Custom) {
         backfill_custom_ranks(transaction, changes.watchlist_id).await?;
     }
-    let mut update = update_watchlists().filter(watchlists::Column::Id.eq(changes.watchlist_id));
+    let mut update = update_watchlists().filter(Column::Id.eq(changes.watchlist_id));
     if let Some(name) = changes.name {
-        update = update.col_expr(watchlists::Column::Name, Expr::val(name));
+        update = update.col_expr(Column::Name, Expr::val(name));
     }
     if let Some(value) = changes
         .description
-        .into_sql_value(|value| (!value.is_empty()).then_some(value))
+        .into_sql_value(|v| (!v.is_empty()).then_some(v))
     {
-        update = update.col_expr(watchlists::Column::Description, Expr::val(value));
+        update = update.col_expr(Column::Description, Expr::val(value));
     }
     if let Some(mode) = changes.item_order_mode {
-        update = update.col_expr(watchlists::Column::ItemOrderMode, Expr::val(mode));
+        update = update.col_expr(Column::ItemOrderMode, Expr::val(mode));
     }
     update.exec(transaction).await?;
     Ok(UpdateOutcome::Updated)
@@ -180,12 +177,10 @@ pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     transaction: &C,
     command: SetWatched,
 ) -> Result<SetWatchedOutcome, DbErr> {
-    let Some((watchlist_id, stored_watched)) = watchlist_items::Entity::find_by_id(command.item_id)
+    use watchlist_items::{Column, Entity};
+    let Some((watchlist_id, stored_watched)) = Entity::find_by_id(command.item_id)
         .select_only()
-        .columns([
-            watchlist_items::Column::WatchlistId,
-            watchlist_items::Column::IsWatched,
-        ])
+        .columns([Column::WatchlistId, Column::IsWatched])
         .into_tuple::<(i64, bool)>()
         .one(transaction)
         .await?
@@ -201,12 +196,9 @@ pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     if stored_watched == command.is_watched {
         return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
     }
-    watchlist_items::Entity::update_many()
-        .col_expr(
-            watchlist_items::Column::IsWatched,
-            Expr::val(command.is_watched),
-        )
-        .filter(watchlist_items::Column::Id.eq(command.item_id))
+    Entity::update_many()
+        .col_expr(Column::IsWatched, Expr::val(command.is_watched))
+        .filter(Column::Id.eq(command.item_id))
         .exec(transaction)
         .await?;
     if command.is_watched && command.update_watchlist_recency {
@@ -223,11 +215,12 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
     transaction: &C,
     watchlist_id: i64,
 ) -> Result<(), DbErr> {
-    let has_unranked = watchlist_items::Entity::find()
+    use watchlist_items::{Column, Entity};
+    let has_unranked = Entity::find()
         .select_only()
-        .column(watchlist_items::Column::Id)
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::CustomRank.is_null())
+        .column(Column::Id)
+        .filter(Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::CustomRank.is_null())
         .into_tuple::<i64>()
         .one(transaction)
         .await?
@@ -235,13 +228,13 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
     if !has_unranked {
         return Ok(());
     }
-    let max_rank = watchlist_items::Entity::find()
+    let max_rank = Entity::find()
         .select_only()
         .expr(Func::coalesce([
-            Expr::col(watchlist_items::Column::CustomRank).max(),
+            Expr::col(Column::CustomRank).max(),
             Expr::val(0_i64),
         ]))
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::WatchlistId.eq(watchlist_id))
         .into_tuple::<i64>()
         .one(transaction)
         .await?
@@ -252,24 +245,23 @@ async fn backfill_custom_ranks<C: ConnectionTrait>(
         .table_name(Alias::new("release_order"))
         .query(
             Query::select()
-                .column(watchlist_items::Column::Id)
+                .column(Column::Id)
                 .expr_window_as(Func::cust("row_number"), window, Alias::new("rank"))
-                .from(watchlist_items::Entity)
-                .and_where(Expr::col(watchlist_items::Column::WatchlistId).eq(watchlist_id))
-                .and_where(Expr::col(watchlist_items::Column::CustomRank).is_null())
+                .from(Entity)
+                .and_where(Expr::col(Column::WatchlistId).eq(watchlist_id))
+                .and_where(Expr::col(Column::CustomRank).is_null())
                 .to_owned(),
         )
         .to_owned();
     let update = Query::update()
-        .table(watchlist_items::Entity)
+        .table(Entity)
         .value(
-            watchlist_items::Column::CustomRank,
+            Column::CustomRank,
             Expr::col((Alias::new("release_order"), Alias::new("rank"))).add(max_rank),
         )
         .from(Alias::new("release_order"))
         .and_where(
-            Expr::col((watchlist_items::Entity, watchlist_items::Column::Id))
-                .equals((Alias::new("release_order"), watchlist_items::Column::Id)),
+            Expr::col((Entity, Column::Id)).equals((Alias::new("release_order"), Column::Id)),
         )
         .to_owned()
         .with(Query::with().cte(cte).to_owned());

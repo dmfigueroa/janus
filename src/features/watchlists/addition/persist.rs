@@ -1,17 +1,14 @@
-//! SQLite writes for added watchlist items.
-
-use crate::database::entities::watchlist_items;
+use super::super::item_order;
+use super::super::storage::{bump_revision, immediate, item_order_mode, stamp_last_added};
+use super::super::{ItemOrderMode, MediaType, Watchlists};
+use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_order};
+use super::{DestinationFailure, InsertionIntent, validate_addition_destination};
+use crate::database::entities::watchlist_items::{self, Column, Entity};
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter,
     QuerySelect, Set, TransactionTrait, TryInsertResult,
 };
 use std::collections::HashSet;
-
-use super::super::custom_ranks;
-use super::super::storage::{bump_revision, immediate, item_order_mode, stamp_last_added};
-use super::super::{ItemOrderMode, MediaType, Watchlists};
-use super::order::{CustomOrderPlan, RankUpdate, StoredOrderItem, plan_custom_order};
-use super::{DestinationFailure, InsertionIntent, validate_addition_destination};
 
 const INSERT_CHUNK_SIZE: usize = 500;
 
@@ -42,13 +39,13 @@ pub(super) async fn existing_parent_item_ids(
     source: &str,
     parent_id: &str,
 ) -> Result<HashSet<String>, DbErr> {
-    let ids: Vec<String> = watchlist_items::Entity::find()
+    let ids: Vec<String> = Entity::find()
         .select_only()
-        .column(watchlist_items::Column::TmdbId)
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::MediaType.eq(media_type))
-        .filter(watchlist_items::Column::Source.eq(source))
-        .filter(watchlist_items::Column::ParentId.eq(parent_id))
+        .column(Column::TmdbId)
+        .filter(Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::MediaType.eq(media_type))
+        .filter(Column::Source.eq(source))
+        .filter(Column::ParentId.eq(parent_id))
         .into_tuple()
         .all(&lists.0)
         .await?;
@@ -61,16 +58,16 @@ pub(super) async fn media_exists(
     provider_id: &str,
     media_type: MediaType,
 ) -> Result<bool, DbErr> {
-    let found: Option<i64> = watchlist_items::Entity::find()
+    Ok(Entity::find()
         .select_only()
-        .column(watchlist_items::Column::Id)
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::TmdbId.eq(provider_id))
-        .filter(watchlist_items::Column::MediaType.eq(media_type))
-        .into_tuple()
+        .column(Column::Id)
+        .filter(Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::TmdbId.eq(provider_id))
+        .filter(Column::MediaType.eq(media_type))
+        .into_tuple::<i64>()
         .one(&lists.0)
-        .await?;
-    Ok(found.is_some())
+        .await?
+        .is_some())
 }
 
 pub(super) async fn persist_items(
@@ -83,16 +80,9 @@ pub(super) async fn persist_items(
         return Ok(PersistResult::Inserted(0));
     }
     let transaction = lists.0.begin_with_options(immediate()).await?;
-    match write_items(&transaction, watchlist_id, items, insertion).await {
-        Ok(result) => {
-            transaction.commit().await?;
-            Ok(result)
-        }
-        Err(error) => {
-            let _ = transaction.rollback().await;
-            Err(error)
-        }
-    }
+    let result = write_items(&transaction, watchlist_id, items, insertion).await?;
+    transaction.commit().await?;
+    Ok(result)
 }
 
 async fn write_items(
@@ -138,12 +128,8 @@ async fn insert_release(
         let models = chunk
             .iter()
             .map(|item| prepare_insert(watchlist_id, item, None));
-        if let TryInsertResult::Inserted(count) = watchlist_items::Entity::insert_many(models)
-            .on_conflict_do_nothing_on([
-                watchlist_items::Column::WatchlistId,
-                watchlist_items::Column::TmdbId,
-                watchlist_items::Column::MediaType,
-            ])
+        if let TryInsertResult::Inserted(count) = Entity::insert_many(models)
+            .on_conflict_do_nothing_on([Column::WatchlistId, Column::TmdbId, Column::MediaType])
             .exec_without_returning(transaction)
             .await?
         {
@@ -160,10 +146,7 @@ async fn insert_custom(
     insertion: InsertionIntent,
 ) -> Result<PersistResult, DbErr> {
     let existing: Vec<StoredOrderItem> = ItemOrderMode::Custom
-        .apply_order(
-            watchlist_items::Entity::find()
-                .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id)),
-        )
+        .apply_order(Entity::find().filter(Column::WatchlistId.eq(watchlist_id)))
         .into_partial_model()
         .all(transaction)
         .await?;
@@ -186,14 +169,10 @@ async fn insert_custom(
             apply_rank_updates(transaction, watchlist_id, &existing, &updates).await?;
             let mut count = 0u64;
             for chunk in inserts.chunks(INSERT_CHUNK_SIZE) {
-                let models = chunk.iter().map(|insert| {
-                    prepare_insert(
-                        watchlist_id,
-                        &items[insert.pending_index],
-                        Some(insert.rank),
-                    )
+                let models = chunk.iter().map(|ins| {
+                    prepare_insert(watchlist_id, &items[ins.pending_index], Some(ins.rank))
                 });
-                count += watchlist_items::Entity::insert_many(models)
+                count += Entity::insert_many(models)
                     .exec_without_returning(transaction)
                     .await?;
             }
@@ -212,20 +191,17 @@ async fn apply_rank_updates(
         return Ok(());
     }
     if let Some((start_rank, delta)) = contiguous_suffix_shift(existing, updates) {
-        return custom_ranks::shift_from(transaction, watchlist_id, start_rank, delta).await;
+        return item_order::shift(transaction, watchlist_id, start_rank, None, delta).await;
     }
-    let pairs: Vec<(i64, i64)> = updates
-        .iter()
-        .map(|update| (update.id, update.rank))
-        .collect();
-    custom_ranks::assign_chunked(transaction, watchlist_id, &pairs).await
+    let pairs: Vec<(i64, i64)> = updates.iter().map(|u| (u.id, u.rank)).collect();
+    item_order::assign_chunked(transaction, watchlist_id, &pairs).await
 }
 
 fn contiguous_suffix_shift(
     existing: &[StoredOrderItem],
     updates: &[RankUpdate],
 ) -> Option<(i64, i64)> {
-    if !custom_ranks::is_dense(existing.iter().map(|item| item.custom_rank)) {
+    if !item_order::is_dense(existing.iter().map(|item| item.custom_rank)) {
         return None;
     }
     let first_old = updates.first()?.old_rank?;
@@ -236,9 +212,9 @@ fn contiguous_suffix_shift(
     updates
         .iter()
         .enumerate()
-        .all(|(offset, update)| {
-            let expected_old = first_old + offset as i64;
-            update.old_rank == Some(expected_old) && update.rank == expected_old + delta
+        .all(|(offset, u)| {
+            u.old_rank == Some(first_old + offset as i64)
+                && u.rank == first_old + offset as i64 + delta
         })
         .then_some((first_old, delta))
 }

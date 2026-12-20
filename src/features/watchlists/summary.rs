@@ -2,7 +2,6 @@ use super::snapshot::WatchlistRecord;
 use super::{MediaType, WatchlistItem};
 use serde::Serialize;
 
-/// Empty wins, then completed, then paused. Everything else stays in rotation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WatchlistLifecycle {
     Rotation,
@@ -27,7 +26,6 @@ impl WatchlistLifecycle {
             Self::Rotation
         }
     }
-
     pub(crate) fn from_section_key(key: &str) -> Option<Self> {
         match key {
             Self::COMPLETED => Some(Self::Completed),
@@ -119,12 +117,12 @@ pub fn build_stats(
 }
 
 pub fn stats_from_items(items: &[WatchlistItem]) -> WatchlistStats {
-    let watched = items.iter().filter(|item| item.is_watched).count() as i64;
-    let next_unwatched = items.iter().find(|item| item.is_unwatched()).cloned();
+    let watched = items.iter().filter(|i| i.is_watched).count() as i64;
+    let next = items.iter().find(|i| i.is_unwatched()).cloned();
     build_stats(
         items.len() as i64,
         watched,
-        SummarySelection::new(next_unwatched, items.first()),
+        SummarySelection::new(next, items.first()),
     )
 }
 
@@ -134,7 +132,6 @@ pub fn progress(total_items: i64, watched_items: i64) -> u64 {
     } else if total_items == watched_items {
         100
     } else {
-        // Completed lists report 100 above; partial lists stay below it.
         ((watched_items as f64 / total_items as f64 * 100.0).round()).min(99.0) as u64
     }
 }

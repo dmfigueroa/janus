@@ -3,7 +3,7 @@ use proptest::prelude::*;
 use std::collections::HashMap;
 
 fn apply_plan(items: &[(i64, Option<i64>)], plan: &ReorderPlan) -> Vec<(i64, Option<i64>)> {
-    let mut updated: Vec<(i64, Option<i64>)> = items.to_vec();
+    let mut updated = items.to_vec();
     match plan {
         ReorderPlan::Noop => {}
         ReorderPlan::DenseShift {
@@ -13,16 +13,13 @@ fn apply_plan(items: &[(i64, Option<i64>)], plan: &ReorderPlan) -> Vec<(i64, Opt
             moved_id,
             moved_rank,
         } => {
-            for (_, rank) in &mut updated {
-                if let Some(value) = rank
-                    && (*low..=*high).contains(value)
-                {
-                    *value += *delta;
-                }
-            }
             for (id, rank) in &mut updated {
                 if id == moved_id {
                     *rank = Some(*moved_rank);
+                } else if let Some(value) = rank
+                    && (*low..=*high).contains(value)
+                {
+                    *value += *delta;
                 }
             }
         }
@@ -50,48 +47,54 @@ fn oracle_order(items: &[(i64, Option<i64>)], input: &Reorder) -> Vec<(i64, Opti
         .iter()
         .position(|&id| id == input.reference_item_id)
         .unwrap();
-    let dest = ref_index + usize::from(input.position == ReorderPosition::After);
-    ids.insert(dest, moved);
+    ids.insert(
+        ref_index + usize::from(input.position == ReorderPosition::After),
+        moved,
+    );
     ids.into_iter()
         .zip(1_i64..)
         .map(|(id, rank)| (id, Some(rank)))
         .collect()
 }
 
+fn req(moved_item_id: i64, reference_item_id: i64, after: bool) -> Reorder {
+    Reorder {
+        moved_item_id,
+        reference_item_id,
+        position: if after {
+            ReorderPosition::After
+        } else {
+            ReorderPosition::Before
+        },
+    }
+}
+
+fn pick_reorder(
+    items: &[(i64, Option<i64>)],
+    moved_raw: usize,
+    ref_raw: usize,
+    after: bool,
+) -> Reorder {
+    let len = items.len();
+    let moved = moved_raw % len;
+    let r = ref_raw % (len - 1);
+    let reference = if r >= moved { r + 1 } else { r };
+    req(items[moved].0, items[reference].0, after)
+}
+
 #[test]
 fn plan_reorder_rejects_same_item_and_missing_members() {
     let items = vec![(1, Some(1)), (2, Some(2)), (3, Some(3))];
     assert_eq!(
-        plan_reorder(
-            &items,
-            &Reorder {
-                moved_item_id: 2,
-                reference_item_id: 2,
-                position: ReorderPosition::Before,
-            }
-        ),
+        plan_reorder(&items, &req(2, 2, false)),
         Err(ReorderFailure::InvalidReorder)
     );
     assert_eq!(
-        plan_reorder(
-            &items,
-            &Reorder {
-                moved_item_id: 99,
-                reference_item_id: 2,
-                position: ReorderPosition::After,
-            }
-        ),
+        plan_reorder(&items, &req(99, 2, true)),
         Err(ReorderFailure::InvalidItem)
     );
     assert_eq!(
-        plan_reorder(
-            &items,
-            &Reorder {
-                moved_item_id: 2,
-                reference_item_id: 99,
-                position: ReorderPosition::After,
-            }
-        ),
+        plan_reorder(&items, &req(2, 99, true)),
         Err(ReorderFailure::InvalidReference)
     );
 }
@@ -99,27 +102,12 @@ fn plan_reorder_rejects_same_item_and_missing_members() {
 #[test]
 fn dense_noop_produces_zero_writes_while_gapped_noop_repairs_ranks() {
     let dense = vec![(10, Some(1)), (20, Some(2)), (30, Some(3))];
-    let noop = plan_reorder(
-        &dense,
-        &Reorder {
-            moved_item_id: 20,
-            reference_item_id: 10,
-            position: ReorderPosition::After,
-        },
-    )
-    .unwrap();
-    assert_eq!(noop, ReorderPlan::Noop);
-
+    assert_eq!(
+        plan_reorder(&dense, &req(20, 10, true)).unwrap(),
+        ReorderPlan::Noop
+    );
     let gapped = vec![(10, Some(1)), (20, Some(10)), (30, None)];
-    let repair = plan_reorder(
-        &gapped,
-        &Reorder {
-            moved_item_id: 20,
-            reference_item_id: 10,
-            position: ReorderPosition::After,
-        },
-    )
-    .unwrap();
+    let repair = plan_reorder(&gapped, &req(20, 10, true)).unwrap();
     assert_eq!(
         apply_plan(&gapped, &repair),
         vec![(10, Some(1)), (20, Some(2)), (30, Some(3))]
@@ -134,28 +122,12 @@ proptest! {
         ref_raw in any::<usize>(),
         after in any::<bool>(),
     ) {
-        let len = ranks.len();
-        let moved_idx = moved_raw % len;
-        let mut ref_idx = ref_raw % (len - 1);
-        if ref_idx >= moved_idx {
-            ref_idx += 1;
-        }
-        let items: Vec<(i64, Option<i64>)> = ranks
-            .into_iter()
-            .enumerate()
-            .map(|(index, rank)| (i64::try_from(index + 1).unwrap(), rank))
-            .collect();
-        let input = Reorder {
-            moved_item_id: items[moved_idx].0,
-            reference_item_id: items[ref_idx].0,
-            position: if after { ReorderPosition::After } else { ReorderPosition::Before },
-        };
-
+        let items: Vec<_> = ranks.into_iter().enumerate().map(|(i, r)| (i64::try_from(i + 1).unwrap(), r)).collect();
+        let input = pick_reorder(&items, moved_raw, ref_raw, after);
         let plan = plan_reorder(&items, &input).unwrap();
         let actual = apply_plan(&items, &plan);
-        let expected = oracle_order(&items, &input);
-        prop_assert_eq!(&actual, &expected);
-        prop_assert!(custom_ranks::is_dense(actual.iter().map(|&(_, rank)| rank)));
+        prop_assert_eq!(&actual, &oracle_order(&items, &input));
+        prop_assert!(item_order::is_dense(actual.iter().map(|&(_, rank)| rank)));
     }
 
     #[test]
@@ -165,27 +137,11 @@ proptest! {
         ref_raw in any::<usize>(),
         after in any::<bool>(),
     ) {
-        let moved_idx = moved_raw % len;
-        let mut ref_idx = ref_raw % (len - 1);
-        if ref_idx >= moved_idx {
-            ref_idx += 1;
-        }
-        let items: Vec<(i64, Option<i64>)> = (1..=i64::try_from(len).unwrap())
-            .map(|rank| (rank * 10, Some(rank)))
-            .collect();
-        let input = Reorder {
-            moved_item_id: items[moved_idx].0,
-            reference_item_id: items[ref_idx].0,
-            position: if after { ReorderPosition::After } else { ReorderPosition::Before },
-        };
-
+        let items: Vec<_> = (1..=i64::try_from(len).unwrap()).map(|r| (r * 10, Some(r))).collect();
+        let input = pick_reorder(&items, moved_raw, ref_raw, after);
         let plan = plan_reorder(&items, &input).unwrap();
-        prop_assert!(
-            matches!(plan, ReorderPlan::Noop | ReorderPlan::DenseShift { .. }),
-            "dense input should use Noop or DenseShift, got {plan:?}"
-        );
-        let actual = apply_plan(&items, &plan);
-        let expected = oracle_order(&items, &input);
-        prop_assert_eq!(actual, expected);
+        let ok = matches!(plan, ReorderPlan::Noop | ReorderPlan::DenseShift { .. });
+        prop_assert!(ok, "dense input should use Noop or DenseShift, got {plan:?}");
+        prop_assert_eq!(apply_plan(&items, &plan), oracle_order(&items, &input));
     }
 }

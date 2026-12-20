@@ -1,18 +1,16 @@
-use std::collections::HashSet;
-
-use crate::database::entities::watchlist_items;
+use super::{MoveFailure, MoveSource};
+use crate::database::entities::watchlist_items::{self, Column, Entity};
+use crate::features::watchlists::{
+    ItemOrderMode, MediaType, WatchlistRecord,
+    addition::InsertionIntent,
+    item_order,
+    storage::{bump_revision, stamp_last_added},
+};
 use sea_orm::{
     ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
     QueryFilter, QuerySelect, Set,
 };
-
-use super::{MoveFailure, MoveSource};
-use crate::features::watchlists::{
-    ItemOrderMode, MediaType, WatchlistRecord,
-    addition::InsertionIntent,
-    custom_ranks,
-    storage::{bump_revision, stamp_last_added},
-};
+use std::collections::HashSet;
 
 const TRANSFER_CHUNK_SIZE: usize = 500;
 
@@ -41,13 +39,11 @@ pub(super) async fn select_source(
         MoveSource::Parent {
             watchlist_id,
             parent_id,
-        } => {
-            return select_parent(transaction, watchlist_id, parent_id, None).await;
-        }
+        } => return select_parent(transaction, watchlist_id, parent_id, None).await,
     };
-    let mut query = watchlist_items::Entity::find_by_id(item_id);
+    let mut query = Entity::find_by_id(item_id);
     if let Some(watchlist_id) = watchlist_id {
-        query = query.filter(watchlist_items::Column::WatchlistId.eq(watchlist_id));
+        query = query.filter(Column::WatchlistId.eq(watchlist_id));
     }
     let Some(item) = query.one(transaction).await? else {
         return Ok(Err(MoveFailure::ItemNotFound));
@@ -73,9 +69,9 @@ async fn select_parent(
     parent_id: &str,
     order: Option<ItemOrderMode>,
 ) -> Result<Result<Vec<watchlist_items::Model>, MoveFailure>, DbErr> {
-    let mut query = watchlist_items::Entity::find()
-        .filter(watchlist_items::Column::WatchlistId.eq(watchlist_id))
-        .filter(watchlist_items::Column::ParentId.eq(parent_id));
+    let mut query = Entity::find()
+        .filter(Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::ParentId.eq(parent_id));
     if let Some(mode) = order {
         query = mode.apply_order(query);
     }
@@ -112,11 +108,11 @@ pub(super) async fn move_rows(
             active.custom_rank = Set(first_rank.map(|rank| rank + base_offset + offset as i64));
             active
         });
-        watchlist_items::Entity::insert_many(inserts)
+        Entity::insert_many(inserts)
             .exec_without_returning(transaction)
             .await?;
-        watchlist_items::Entity::delete_many()
-            .filter(watchlist_items::Column::Id.is_in(chunk.iter().map(|item| item.id)))
+        Entity::delete_many()
+            .filter(Column::Id.is_in(chunk.iter().map(|item| item.id)))
             .exec(transaction)
             .await?;
     }
@@ -137,16 +133,13 @@ async fn prepare_custom_insertion(
     insertion: Option<InsertionIntent>,
 ) -> Result<Result<i64, MoveFailure>, DbErr> {
     let existing: Vec<DestinationRow> = ItemOrderMode::Custom
-        .apply_order(
-            watchlist_items::Entity::find()
-                .filter(watchlist_items::Column::WatchlistId.eq(destination_id)),
-        )
+        .apply_order(Entity::find().filter(Column::WatchlistId.eq(destination_id)))
         .into_partial_model()
         .all(transaction)
         .await?;
     let identities: HashSet<_> = existing
         .iter()
-        .map(|row| (row.tmdb_id.as_str(), row.media_type))
+        .map(|r| (r.tmdb_id.as_str(), r.media_type))
         .collect();
     if items
         .iter()
@@ -160,19 +153,20 @@ async fn prepare_custom_insertion(
         intent @ (InsertionIntent::Before(id) | InsertionIntent::After(id)) => {
             let Some(position) = existing
                 .iter()
-                .position(|row| row.id == id && row.custom_rank.is_some())
+                .position(|r| r.id == id && r.custom_rank.is_some())
             else {
                 return Ok(Err(MoveFailure::InvalidReference(Some(id))));
             };
             position + usize::from(matches!(intent, InsertionIntent::After(_)))
         }
     };
-    if custom_ranks::is_dense(existing.iter().map(|row| row.custom_rank)) {
+    if item_order::is_dense(existing.iter().map(|r| r.custom_rank)) {
         if index < existing.len() && !items.is_empty() {
-            custom_ranks::shift_from(
+            item_order::shift(
                 transaction,
                 destination_id,
                 index as i64 + 1,
+                None,
                 items.len() as i64,
             )
             .await?;
@@ -181,12 +175,12 @@ async fn prepare_custom_insertion(
         let updates: Vec<(i64, i64)> = existing
             .iter()
             .enumerate()
-            .filter_map(|(offset, row)| {
+            .filter_map(|(offset, r)| {
                 let rank = (offset + 1 + if offset >= index { items.len() } else { 0 }) as i64;
-                (row.custom_rank != Some(rank)).then_some((row.id, rank))
+                (r.custom_rank != Some(rank)).then_some((r.id, rank))
             })
             .collect();
-        custom_ranks::assign_chunked(transaction, destination_id, &updates).await?;
+        item_order::assign_chunked(transaction, destination_id, &updates).await?;
     }
     Ok(Ok(index as i64 + 1))
 }
@@ -197,24 +191,16 @@ async fn has_destination_duplicate(
     items: &[watchlist_items::Model],
 ) -> Result<bool, DbErr> {
     for chunk in items.chunks(TRANSFER_CHUNK_SIZE) {
-        let existing: Vec<(String, MediaType)> = watchlist_items::Entity::find()
+        let existing: Vec<(String, MediaType)> = Entity::find()
             .select_only()
-            .columns([
-                watchlist_items::Column::TmdbId,
-                watchlist_items::Column::MediaType,
-            ])
-            .filter(watchlist_items::Column::WatchlistId.eq(destination_id))
-            .filter(
-                watchlist_items::Column::TmdbId
-                    .is_in(chunk.iter().map(|item| item.tmdb_id.as_str())),
-            )
+            .columns([Column::TmdbId, Column::MediaType])
+            .filter(Column::WatchlistId.eq(destination_id))
+            .filter(Column::TmdbId.is_in(chunk.iter().map(|item| item.tmdb_id.as_str())))
             .into_tuple()
             .all(transaction)
             .await?;
-        let existing_set: HashSet<(&str, MediaType)> = existing
-            .iter()
-            .map(|(tmdb_id, media_type)| (tmdb_id.as_str(), *media_type))
-            .collect();
+        let existing_set: HashSet<(&str, MediaType)> =
+            existing.iter().map(|(id, mt)| (id.as_str(), *mt)).collect();
         if chunk
             .iter()
             .any(|item| existing_set.contains(&(item.tmdb_id.as_str(), item.media_type)))

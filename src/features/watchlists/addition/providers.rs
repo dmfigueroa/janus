@@ -1,5 +1,9 @@
-//! Standalone provider media fetch and shared persistence mapping.
-
+use super::super::{MediaType, Watchlists};
+use super::persist::{self, PersistResult};
+use super::{
+    CustomItemAddition, CustomItemKind, InsertionIntent, Unchanged, WatchlistWriteResult,
+    WriteFailure, check_destination, from_destination, internal_error,
+};
 use crate::database::entities::watchlist_items;
 use crate::integrations::{
     google_books::{GoogleBooksCatalog, GoogleBooksFailure},
@@ -7,16 +11,27 @@ use crate::integrations::{
     tmdb::{TmdbCatalog, TmdbFailure},
 };
 use sea_orm::Set;
-use std::future::Future;
-
-use super::super::{MediaType, Watchlists};
-use super::persist::{self, PersistResult};
-use super::{
-    InsertionIntent, Unchanged, WatchlistWriteResult, WriteFailure, from_destination,
-    internal_error,
-};
+use std::{fmt::Write as _, future::Future};
 
 pub(super) const ALREADY_IN_WATCHLIST: &str = "Already in watchlist";
+pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str =
+    "TV shows must come from TMDB so Janus can expand them into episodes.";
+
+pub fn new_custom_id() -> String {
+    format!("custom-{}", uuid::Uuid::new_v4())
+}
+pub fn custom_parent_id(parent_title: &str) -> String {
+    let mut encoded = String::with_capacity(parent_title.len() + 7);
+    encoded.push_str("custom:");
+    for byte in parent_title.to_lowercase().bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
 
 pub(super) fn provider_error(
     not_configured: bool,
@@ -63,7 +78,9 @@ pub(super) async fn persist_and_map(
     }
 }
 
-pub(super) async fn add_single<F>(
+pub(super) async fn add_single<
+    F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>,
+>(
     lists: &Watchlists,
     watchlist_id: i64,
     provider_id: &str,
@@ -71,10 +88,7 @@ pub(super) async fn add_single<F>(
     insertion: Option<InsertionIntent>,
     added_message: &'static str,
     fetch: F,
-) -> WatchlistWriteResult
-where
-    F: Future<Output = Result<watchlist_items::ActiveModel, WatchlistWriteResult>>,
-{
+) -> WatchlistWriteResult {
     match persist::media_exists(lists, watchlist_id, provider_id, media_type).await {
         Ok(true) => {
             return WatchlistWriteResult::Duplicate {
@@ -84,19 +98,20 @@ where
         Ok(false) => {}
         Err(error) => return internal_error(error),
     }
-    let item = match fetch.await {
-        Ok(item) => item,
-        Err(failure) => return failure,
-    };
-    persist_and_map(
-        lists,
-        watchlist_id,
-        &[item],
-        insertion,
-        |_| added_message.into(),
-        Unchanged::Duplicate(ALREADY_IN_WATCHLIST.into()),
-    )
-    .await
+    match fetch.await {
+        Ok(item) => {
+            persist_and_map(
+                lists,
+                watchlist_id,
+                &[item],
+                insertion,
+                |_| added_message.into(),
+                Unchanged::Duplicate(ALREADY_IN_WATCHLIST.into()),
+            )
+            .await
+        }
+        Err(failure) => failure,
+    }
 }
 
 pub(super) fn base_item(
@@ -173,9 +188,10 @@ pub(super) async fn add_game(
         insertion,
         "Added to watchlist",
         async {
-            let details = catalog.game(rawg_id).await.map_err(|failure| {
-                provider_error(matches!(failure, RawgFailure::NotConfigured), "", "RAWG")
-            })?;
+            let details = catalog
+                .game(rawg_id)
+                .await
+                .map_err(|f| provider_error(matches!(f, RawgFailure::NotConfigured), "", "RAWG"))?;
             let mut item = base_item(
                 rawg_id.to_owned(),
                 "rawg",
@@ -206,9 +222,9 @@ pub(super) async fn add_book(
         insertion,
         "Added to watchlist",
         async {
-            let details = catalog.book(google_books_id).await.map_err(|failure| {
+            let details = catalog.book(google_books_id).await.map_err(|f| {
                 provider_error(
-                    matches!(failure, GoogleBooksFailure::NotConfigured),
+                    matches!(f, GoogleBooksFailure::NotConfigured),
                     "",
                     "Google Books",
                 )
@@ -225,6 +241,67 @@ pub(super) async fn add_book(
             item.authors = Set(details.authors.map(Into::into));
             Ok(item)
         },
+    )
+    .await
+}
+
+pub async fn add_custom_item(
+    lists: &Watchlists,
+    addition: &CustomItemAddition,
+) -> WatchlistWriteResult {
+    if let Err(failure) = check_destination(lists, addition.watchlist_id, addition.insertion).await
+    {
+        return failure;
+    }
+    let (media_type, parent_id, parent_title, episode) = match &addition.kind {
+        CustomItemKind::Movie => (MediaType::Movie, None, None, None),
+        CustomItemKind::Book => (MediaType::Book, None, None, None),
+        CustomItemKind::Game => (MediaType::Game, None, None, None),
+        CustomItemKind::Comic => (MediaType::Comic, None, None, None),
+        CustomItemKind::UnsupportedTelevision => {
+            return WatchlistWriteResult::failed(
+                WriteFailure::Unsupported,
+                UNSUPPORTED_TV_SOURCE_MESSAGE,
+            );
+        }
+        CustomItemKind::Episode {
+            parent_title,
+            episode,
+        } => (
+            MediaType::Episode,
+            Some(custom_parent_id(parent_title)),
+            Some(parent_title.clone()),
+            Some(episode.clone()),
+        ),
+    };
+    let tmdb_id = addition
+        .draft_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(new_custom_id);
+    let mut item = base_item(
+        tmdb_id,
+        "custom",
+        media_type,
+        addition.title.as_str().to_owned(),
+        None,
+        addition
+            .release_date
+            .as_ref()
+            .map(|d| d.as_str().to_owned()),
+    );
+    item.parent_id = Set(parent_id);
+    item.parent_title = Set(parent_title);
+    item.episode = Set(episode);
+    persist_and_map(
+        lists,
+        addition.watchlist_id,
+        &[item],
+        addition.insertion,
+        |_| "Added to watchlist".into(),
+        Unchanged::Duplicate(ALREADY_IN_WATCHLIST.into()),
     )
     .await
 }

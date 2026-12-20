@@ -1,16 +1,12 @@
-use super::super::ItemOrderMode;
+use super::super::{ItemOrderMode, ItemTitle, ReleaseDate};
 
 pub const INSERTION_CHOICE_MESSAGE: &str = "Choose where to insert this item in the custom order.";
 pub const NOT_CUSTOM_MODE_MESSAGE: &str = "Anchored insertion is only available in custom mode.";
 pub const WATCHLIST_NOT_FOUND_MESSAGE: &str = "Watchlist not found.";
 
 crate::http::str_enum!(pub enum InsertionPosition {
-    Beginning => "beginning",
-    End => "end",
-    Before => "before",
-    After => "after",
+    Beginning => "beginning", End => "end", Before => "before", After => "after",
 });
-
 impl InsertionPosition {
     pub fn is_anchor(self) -> bool {
         matches!(self, Self::Before | Self::After)
@@ -41,7 +37,6 @@ impl InsertionIntent {
             Some(InsertionPosition::After) => Some(Self::After(reference_item_id.ok_or(missing)?)),
         })
     }
-
     pub fn position(self) -> InsertionPosition {
         match self {
             Self::Beginning => InsertionPosition::Beginning,
@@ -50,7 +45,6 @@ impl InsertionIntent {
             Self::After(_) => InsertionPosition::After,
         }
     }
-
     pub fn reference_item_id(self) -> Option<i64> {
         match self {
             Self::Before(id) | Self::After(id) => Some(id),
@@ -74,7 +68,6 @@ impl DestinationFailure {
             Self::NotCustomMode => "not_custom_mode",
         }
     }
-
     pub fn message(self) -> &'static str {
         match self {
             Self::NotFound => WATCHLIST_NOT_FOUND_MESSAGE,
@@ -199,4 +192,43 @@ impl MediaAddition {
             } => (*watchlist_id, *insertion),
         }
     }
+}
+
+crate::http::str_enum!(pub enum CustomMediaType {
+    Movie => "movie", Tv => "tv", Episode => "episode", Book => "book", Game => "game", Comic => "comic",
+});
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CustomItemKind {
+    Movie,
+    Book,
+    Game,
+    Comic,
+    UnsupportedTelevision,
+    Episode {
+        parent_title: String,
+        episode: String,
+    },
+}
+impl CustomItemKind {
+    pub fn media_type(&self) -> CustomMediaType {
+        match self {
+            Self::Movie => CustomMediaType::Movie,
+            Self::Book => CustomMediaType::Book,
+            Self::Game => CustomMediaType::Game,
+            Self::Comic => CustomMediaType::Comic,
+            Self::UnsupportedTelevision => CustomMediaType::Tv,
+            Self::Episode { .. } => CustomMediaType::Episode,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomItemAddition {
+    pub watchlist_id: i64,
+    pub title: ItemTitle,
+    pub kind: CustomItemKind,
+    pub release_date: Option<ReleaseDate>,
+    pub draft_id: Option<String>,
+    pub insertion: Option<InsertionIntent>,
 }
