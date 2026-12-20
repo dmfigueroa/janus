@@ -1,29 +1,6 @@
 use super::*;
-use crate::features::watchlists::{MediaType, TimelineFilters};
+use crate::features::watchlists::{TimelineFilters, test_item};
 use proptest::prelude::*;
-
-fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
-    WatchlistItem {
-        id,
-        watchlist_id: 1,
-        tmdb_id: format!("id-{id}"),
-        source: "tmdb".into(),
-        media_type: MediaType::Movie,
-        title: format!("Item {id}"),
-        parent_id: None,
-        parent_title: None,
-        season: None,
-        episode: None,
-        poster_path: None,
-        release_date,
-        vote_average: None,
-        runtime: None,
-        custom_rank: Some(id),
-        is_watched,
-        authors: None,
-        added_at: "2024-01-01 00:00:00".into(),
-    }
-}
 
 fn stub_from(item: &WatchlistItem) -> ItemStub {
     ItemStub {
@@ -56,9 +33,7 @@ proptest! {
         let items: Vec<WatchlistItem> = specs
             .into_iter()
             .enumerate()
-            .map(|(index, (watched, date))| {
-                make_item(i64::try_from(index + 1).unwrap(), watched, date)
-            })
+            .map(|(index, (watched, date))| test_item(i64::try_from(index + 1).unwrap(), watched, date))
             .collect();
         let stubs: Vec<ItemStub> = items.iter().map(stub_from).collect();
         let target_index = target_raw % items.len();
@@ -83,11 +58,8 @@ proptest! {
         let expected_up_next = stubs.iter().find(|stub| !stub.is_watched).map(|stub| stub.id);
         prop_assert_eq!(plan.new_up_next_id, expected_up_next);
 
-        if !unwatched {
-            prop_assert!(
-                matches!(edit, TimelineEdit::ReplaceRow(row) if row.id == target_id),
-                "expected ReplaceRow for {target_id}"
-            );
+        let ok = if !unwatched {
+            matches!(edit, PatchEdit::ReplaceRow(row) if row.id == target_id)
         } else if stubs[target_index].is_watched {
             let has_left = target_index > 0
                 && stubs[target_index - 1].is_watched
@@ -96,28 +68,14 @@ proptest! {
                 && stubs[target_index + 1].is_watched
                 && same_container(&stubs[target_index + 1], &stubs[target_index], custom_order);
             match (has_left, has_right) {
-                (false, false) => prop_assert!(
-                    matches!(edit, TimelineEdit::CollapseItemIntoRun { item_id, .. } if item_id == target_id),
-                    "expected CollapseItemIntoRun for {target_id}"
-                ),
-                (true, false) => prop_assert!(
-                    matches!(edit, TimelineEdit::MergeIntoPreviousRun { item_id, .. } if item_id == target_id),
-                    "expected MergeIntoPreviousRun for {target_id}"
-                ),
-                (false, true) => prop_assert!(
-                    matches!(edit, TimelineEdit::MergeIntoNextRun { item_id, .. } if item_id == target_id),
-                    "expected MergeIntoNextRun for {target_id}"
-                ),
-                (true, true) => prop_assert!(
-                    matches!(edit, TimelineEdit::BridgeRuns { item_id, .. } if item_id == target_id),
-                    "expected BridgeRuns for {target_id}"
-                ),
+                (false, false) => matches!(edit, PatchEdit::CollapseItemIntoRun { item_id, .. } if item_id == target_id),
+                (true, false) => matches!(edit, PatchEdit::MergeIntoPreviousRun { item_id, .. } if item_id == target_id),
+                (false, true) => matches!(edit, PatchEdit::MergeIntoNextRun { item_id, .. } if item_id == target_id),
+                (true, true) => matches!(edit, PatchEdit::BridgeRuns { item_id, .. } if item_id == target_id),
             }
         } else {
-            prop_assert!(
-                matches!(edit, TimelineEdit::SplitRun { ref item, .. } if item.id == target_id),
-                "expected SplitRun for {target_id}"
-            );
-        }
+            matches!(edit, PatchEdit::SplitRun { ref item, .. } if item.id == target_id)
+        };
+        prop_assert!(ok, "unexpected patch edit for {target_id}");
     }
 }

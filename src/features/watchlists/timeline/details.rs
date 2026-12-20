@@ -134,11 +134,7 @@ struct ItemDetailsView {
     details: Vec<DetailField>,
 }
 
-#[derive(Template)]
-#[template(path = "timeline-item-details.html")]
-struct ItemDetailsTemplate {
-    item: ItemDetailsView,
-}
+crate::http::tpl!(ItemDetailsTemplate, "timeline-item-details.html", item: ItemDetailsView);
 
 impl TimelineView {
     pub fn render_item_details(item: &WatchlistItem) -> Result<String, askama::Error> {

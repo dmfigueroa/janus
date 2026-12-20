@@ -4,34 +4,14 @@ pub const INSERTION_CHOICE_MESSAGE: &str = "Choose where to insert this item in 
 pub const NOT_CUSTOM_MODE_MESSAGE: &str = "Anchored insertion is only available in custom mode.";
 pub const WATCHLIST_NOT_FOUND_MESSAGE: &str = "Watchlist not found.";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InsertionPosition {
-    Beginning,
-    End,
-    Before,
-    After,
-}
+crate::http::str_enum!(pub enum InsertionPosition {
+    Beginning => "beginning",
+    End => "end",
+    Before => "before",
+    After => "after",
+});
 
 impl InsertionPosition {
-    pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "beginning" => Self::Beginning,
-            "end" => Self::End,
-            "before" => Self::Before,
-            "after" => Self::After,
-            _ => return None,
-        })
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Beginning => "beginning",
-            Self::End => "end",
-            Self::Before => "before",
-            Self::After => "after",
-        }
-    }
-
     pub fn is_anchor(self) -> bool {
         matches!(self, Self::Before | Self::After)
     }
@@ -176,29 +156,47 @@ pub enum MediaAddition {
 }
 
 impl MediaAddition {
-    pub(super) fn watchlist_id(&self) -> i64 {
+    pub(super) fn destination(&self) -> (i64, Option<InsertionIntent>) {
         match self {
-            Self::Movie { watchlist_id, .. }
-            | Self::Television { watchlist_id, .. }
-            | Self::Episode { watchlist_id, .. }
-            | Self::Game { watchlist_id, .. }
-            | Self::Book { watchlist_id, .. }
-            | Self::ComicVolume { watchlist_id, .. }
-            | Self::ComicIssue { watchlist_id, .. }
-            | Self::Deprecated { watchlist_id, .. } => *watchlist_id,
-        }
-    }
-
-    pub(super) fn insertion(&self) -> Option<InsertionIntent> {
-        match self {
-            Self::Movie { insertion, .. }
-            | Self::Television { insertion, .. }
-            | Self::Episode { insertion, .. }
-            | Self::Game { insertion, .. }
-            | Self::Book { insertion, .. }
-            | Self::ComicVolume { insertion, .. }
-            | Self::ComicIssue { insertion, .. }
-            | Self::Deprecated { insertion, .. } => *insertion,
+            Self::Movie {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::Television {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::Episode {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::Game {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::Book {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::ComicVolume {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::ComicIssue {
+                watchlist_id,
+                insertion,
+                ..
+            }
+            | Self::Deprecated {
+                watchlist_id,
+                insertion,
+            } => (*watchlist_id, *insertion),
         }
     }
 }

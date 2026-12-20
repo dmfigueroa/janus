@@ -1,5 +1,5 @@
 use super::*;
-use crate::features::watchlists::ItemOrderMode;
+use crate::features::watchlists::test_record;
 use proptest::prelude::*;
 
 #[derive(Clone, Debug)]
@@ -43,18 +43,11 @@ fn records_and_counts(specs: &[ListSpec]) -> (Vec<WatchlistRecord>, HashMap<i64,
     let mut counts = HashMap::with_capacity(specs.len());
     for (index, spec) in specs.iter().enumerate() {
         let id = i64::try_from(index + 1).unwrap();
-        records.push(WatchlistRecord {
-            id,
-            name: format!("{} #{id}", spec.tag),
-            description: None,
-            created_at: spec.created_at.clone(),
-            updated_at: None,
-            last_watched_at: spec.last_watched_at.clone(),
-            rotation_entry_position: None,
-            last_item_added_at: None,
-            item_order_mode: ItemOrderMode::Release,
-            paused_at: spec.paused.then(|| "2025-01-01 00:00:00".to_owned()),
-        });
+        let mut record = test_record(id, format!("{} #{id}", spec.tag));
+        record.created_at = spec.created_at.clone();
+        record.last_watched_at = spec.last_watched_at.clone();
+        record.paused_at = spec.paused.then(|| "2025-01-01 00:00:00".to_owned());
+        records.push(record);
         counts.insert(
             id,
             ItemCounts {
@@ -68,18 +61,9 @@ fn records_and_counts(specs: &[ListSpec]) -> (Vec<WatchlistRecord>, HashMap<i64,
 
 #[test]
 fn cursor_rejects_mismatched_search_and_corrupted_payloads() {
-    let record = WatchlistRecord {
-        id: 7,
-        name: "Sci-Fi".into(),
-        description: None,
-        created_at: "2025-01-01 00:00:00".into(),
-        updated_at: None,
-        last_watched_at: Some("2025-01-02 00:00:00.000".into()),
-        rotation_entry_position: None,
-        last_item_added_at: None,
-        item_order_mode: ItemOrderMode::Release,
-        paused_at: None,
-    };
+    let mut record = test_record(7, "Sci-Fi");
+    record.created_at = "2025-01-01 00:00:00".into();
+    record.last_watched_at = Some("2025-01-02 00:00:00.000".into());
     let key = BrowseKeyset::from_record(&record);
     let home_cursor = super::super::encode(&key, &None).unwrap();
     let search_cursor = super::super::encode(&key, &Some("sci".into())).unwrap();

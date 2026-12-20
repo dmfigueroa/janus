@@ -51,6 +51,11 @@ impl From<String> for DiscoveryError {
         Self::InvalidInput(message)
     }
 }
+impl From<sea_orm::DbErr> for DiscoveryError {
+    fn from(error: sea_orm::DbErr) -> Self {
+        Self::Database(error)
+    }
+}
 
 impl std::error::Error for DiscoveryError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {

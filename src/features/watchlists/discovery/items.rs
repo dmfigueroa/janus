@@ -154,11 +154,8 @@ impl Watchlists {
             titles: query.view == ResultView::Titles,
         };
         let offset = query.page.offset(&binding)?;
-        let transaction = self.0.begin().await.map_err(DiscoveryError::Database)?;
-        let Some(watchlist) = sql::load_summary(&transaction, query.watchlist_id)
-            .await
-            .map_err(DiscoveryError::Database)?
-        else {
+        let transaction = self.0.begin().await?;
+        let Some(watchlist) = sql::load_summary(&transaction, query.watchlist_id).await? else {
             return Err(invalid(format!(
                 "Watchlist {} was not found.",
                 query.watchlist_id
@@ -176,18 +173,11 @@ impl Watchlists {
         )
         .await?;
         let order_token = if query.view == ResultView::Items {
-            Some(
-                sql::order_token_for_watchlist(&transaction, query.watchlist_id, mode)
-                    .await
-                    .map_err(DiscoveryError::Database)?,
-            )
+            Some(sql::order_token_for_watchlist(&transaction, query.watchlist_id, mode).await?)
         } else {
             None
         };
-        transaction
-            .commit()
-            .await
-            .map_err(DiscoveryError::Database)?;
+        transaction.commit().await?;
         let next_cursor = has_more
             .then(|| encode(&binding, offset.saturating_add(query.page.size())))
             .transpose()?;
@@ -212,9 +202,7 @@ impl Watchlists {
                 selector,
                 view,
             } => {
-                let selected = sql::exact_items(&self.0, watchlist_id, &selector)
-                    .await
-                    .map_err(DiscoveryError::Database)?;
+                let selected = sql::exact_items(&self.0, watchlist_id, &selector).await?;
                 let results = match view {
                     ResultView::Items => ItemResults::Items(selected),
                     ResultView::Titles => ItemResults::Titles(grouped_titles(&selected)),
@@ -237,11 +225,8 @@ impl Watchlists {
                     titles: view == ResultView::Titles,
                 };
                 let offset = page.offset(&binding)?;
-                let transaction = self.0.begin().await.map_err(DiscoveryError::Database)?;
-                let Some(mode) = storage::item_order_mode(&transaction, watchlist_id)
-                    .await
-                    .map_err(DiscoveryError::Database)?
-                else {
+                let transaction = self.0.begin().await?;
+                let Some(mode) = storage::item_order_mode(&transaction, watchlist_id).await? else {
                     return Err(invalid(format!("Watchlist {watchlist_id} was not found.")));
                 };
                 let (results, has_more) = sql::load_results_page(
@@ -254,10 +239,7 @@ impl Watchlists {
                     page.size(),
                 )
                 .await?;
-                transaction
-                    .commit()
-                    .await
-                    .map_err(DiscoveryError::Database)?;
+                transaction.commit().await?;
                 let next_cursor = has_more
                     .then(|| encode(&binding, offset.saturating_add(page.size())))
                     .transpose()?;

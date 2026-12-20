@@ -195,22 +195,12 @@ fn detail_etag(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::watchlists::ItemOrderMode;
+    use crate::features::watchlists::test_record;
 
     #[test]
     fn detail_etag_changes_when_render_version_changes() {
-        let watchlist = WatchlistRecord {
-            id: 41,
-            name: "Sample".to_owned(),
-            description: None,
-            created_at: "2026-01-01 00:00:00".to_owned(),
-            updated_at: Some("2026-01-01 00:00:00".to_owned()),
-            last_watched_at: None,
-            last_item_added_at: None,
-            rotation_entry_position: None,
-            item_order_mode: ItemOrderMode::Release,
-            paused_at: None,
-        };
+        let mut watchlist = test_record(41, "Sample");
+        watchlist.updated_at = Some("2026-01-01 00:00:00".to_owned());
         let counts = ItemCounts {
             total_items: 10,
             watched_items: 4,

@@ -1,9 +1,3 @@
-//! Feature-owned watchlist read snapshots.
-//!
-//! Typed watchlist records, stored items and their consistent detail snapshot
-//! are composed here from private SQLite mechanics and derived summary rules.
-//! Web and MCP adapters consume these types rather than coordinating queries.
-
 use axum::http::HeaderValue;
 use sea_orm::{DbErr, TransactionTrait};
 use sha2::{Digest, Sha256};
@@ -27,20 +21,15 @@ impl WatchlistRecord {
             .then_with(|| self.created_at.cmp(&other.created_at))
             .then_with(|| self.id.cmp(&other.id))
     }
-
-    /// Whether this watchlist is currently paused.
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()
     }
 }
 
 impl WatchlistItem {
-    /// Whether this item is still waiting to be watched.
     pub fn is_unwatched(&self) -> bool {
         !self.is_watched
     }
-
-    /// Matches the item's title, parent title or episode against a lowercase query.
     pub fn matches_text(&self, lowercase_query: &str) -> bool {
         [self.title.as_str()]
             .into_iter()
@@ -48,12 +37,11 @@ impl WatchlistItem {
             .chain(self.episode.as_deref())
             .any(|value| value.to_ascii_lowercase().contains(lowercase_query))
     }
-
-    /// The parent identity and title, falling back to the item's own identity.
     pub fn group_title(&self) -> (&str, &str) {
-        let id = self.parent_id.as_deref().unwrap_or(&self.tmdb_id);
-        let title = self.parent_title.as_deref().unwrap_or(&self.title);
-        (id, title)
+        (
+            self.parent_id.as_deref().unwrap_or(&self.tmdb_id),
+            self.parent_title.as_deref().unwrap_or(&self.title),
+        )
     }
 }
 
@@ -63,7 +51,6 @@ pub struct WatchlistSnapshot {
     pub items: Vec<WatchlistItem>,
 }
 
-/// A consistent watchlist snapshot: summary, ordered items and order token.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchlistDetail {
     pub watchlist: WatchlistSummary,
@@ -90,19 +77,12 @@ pub(crate) struct FocusSnapshot {
 }
 
 impl Watchlists {
-    /// Reads one watchlist and its ordered items in a single transaction without
-    /// computing an MCP order token.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
     pub async fn snapshot(&self, id: i64) -> Result<Option<WatchlistSnapshot>, DbErr> {
         let transaction = self.0.begin().await?;
         let Some(watchlist) = storage::watchlist(&transaction, id).await? else {
             return Ok(None);
         };
-        let mode = watchlist.item_order_mode;
-        let items = storage::items(&transaction, id, mode, None).await?;
+        let items = storage::items(&transaction, id, watchlist.item_order_mode, None).await?;
         transaction.commit().await?;
         let stats = summary::stats_from_items(&items);
         Ok(Some(WatchlistSnapshot {
@@ -111,18 +91,15 @@ impl Watchlists {
         }))
     }
 
-    /// Reads one watchlist, its items in stored order and its order token from
-    /// a single transaction.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
     pub async fn detail(&self, id: i64) -> Result<Option<WatchlistDetail>, DbErr> {
         let Some(snapshot) = self.snapshot(id).await? else {
             return Ok(None);
         };
-        let mode = snapshot.watchlist.watchlist.item_order_mode;
-        let order_token = order_token(id, mode, &snapshot.items);
+        let order_token = order_token(
+            id,
+            snapshot.watchlist.watchlist.item_order_mode,
+            &snapshot.items,
+        );
         Ok(Some(WatchlistDetail {
             watchlist: snapshot.watchlist,
             items: snapshot.items,
@@ -130,9 +107,6 @@ impl Watchlists {
         }))
     }
 
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
     pub async fn summary(&self, id: i64) -> Result<Option<WatchlistSummary>, DbErr> {
         let transaction = self.0.begin().await?;
         let Some(header) = storage::watchlist(&transaction, id).await? else {
@@ -143,8 +117,6 @@ impl Watchlists {
         Ok(summaries.into_iter().next())
     }
 
-    /// Checks a revision-based ETag before loading all items, keeping the full read
-    /// inside the same SQLite snapshot transaction on a cache miss.
     pub(crate) async fn detail_if_modified(
         &self,
         id: i64,
@@ -187,24 +159,18 @@ impl Watchlists {
         let Some(mode) = storage::item_order_mode(&transaction, watchlist_id).await? else {
             return Ok(None);
         };
-        let mut ids = Vec::with_capacity(2);
-        ids.push(item_id);
-        if let Some(previous_id) = previous_focus
-            && previous_id != item_id
-        {
-            ids.push(previous_id);
-        }
+        let ids: Vec<i64> = std::iter::once(item_id)
+            .chain(previous_focus.filter(|&prev| prev != item_id))
+            .collect();
         let fetched = storage::items_by_ids(&transaction, watchlist_id, &ids).await?;
-        let requested = fetched
-            .iter()
-            .find(|item| item.id == item_id && item.matches_text(normalized_query))
-            .cloned();
-        let previous = previous_focus.and_then(|previous_id| {
+        let find_matching = |target: i64| {
             fetched
                 .iter()
-                .find(|item| item.id == previous_id && item.matches_text(normalized_query))
+                .find(|item| item.id == target && item.matches_text(normalized_query))
                 .cloned()
-        });
+        };
+        let requested = find_matching(item_id);
+        let previous = previous_focus.and_then(find_matching);
         let needs_default = previous_focus.is_none()
             || requested.is_none()
             || requested.as_ref().is_some_and(WatchlistItem::is_unwatched);
@@ -241,20 +207,10 @@ impl Watchlists {
         Ok(Some((paused, can_skip)))
     }
 
-    /// Reads one watchlist row without loading its items or statistics.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
     pub async fn record(&self, id: i64) -> Result<Option<WatchlistRecord>, DbErr> {
         storage::watchlist(&self.0, id).await
     }
 
-    /// Reads one stored item belonging to a specific watchlist.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when the database read or stored-value decoding fails.
     pub async fn item(
         &self,
         watchlist_id: i64,
@@ -263,31 +219,13 @@ impl Watchlists {
         storage::item_in_watchlist(&self.0, watchlist_id, item_id).await
     }
 
-    /// Reads every watchlist summary in one consistent snapshot.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when a database read or stored-value decoding fails.
     pub async fn all_summaries(&self) -> Result<Vec<WatchlistSummary>, DbErr> {
         let (summaries, ()) = self
-            .summaries_for(|headers| {
-                let ids = headers.iter().map(|header| header.id).collect();
-                (ids, ())
-            })
+            .summaries_for(|headers| (headers.iter().map(|header| header.id).collect(), ()))
             .await?;
         Ok(summaries)
     }
 
-    /// `select` receives every stored watchlist header, applies the caller's
-    /// selection policy and returns the chosen identifiers in result order
-    /// alongside a caller-owned value. Headers, counts and cover selections for
-    /// those identifiers are then read inside one transaction, so a page never
-    /// mixes states from different writes. Identifiers absent from the read
-    /// headers are skipped.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DbErr`] when a database read or stored-value decoding fails.
     pub(super) async fn summaries_for<T, F>(
         &self,
         select: F,

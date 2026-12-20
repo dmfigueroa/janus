@@ -17,7 +17,7 @@ pub(crate) struct SurgicalWatchedSnapshot {
     pub total_items: i64,
     pub watched_items: i64,
     pub progress: u64,
-    pub edit: TimelineEdit,
+    pub edit: PatchEdit<WatchlistItem, WatchedRunItems>,
     pub other_up_next: Option<WatchlistItem>,
     pub new_up_next_id: Option<i64>,
     pub focus_param: Option<i64>,
@@ -32,35 +32,83 @@ pub(crate) struct WatchedRunItems {
     pub eager_items: Option<Vec<WatchlistItem>>,
 }
 
-pub(crate) enum TimelineEdit {
+pub(crate) enum PatchEdit<I, R> {
     None,
-    ReplaceRow(WatchlistItem),
+    ReplaceRow(I),
     CollapseItemIntoRun {
         item_id: i64,
-        run: WatchedRunItems,
+        run: R,
     },
     MergeIntoPreviousRun {
-        prev_first_id: i64,
         item_id: i64,
-        run: WatchedRunItems,
+        run: R,
     },
     MergeIntoNextRun {
         item_id: i64,
         next_first_id: i64,
-        run: WatchedRunItems,
+        run: R,
     },
     BridgeRuns {
-        prev_first_id: i64,
         item_id: i64,
         next_first_id: i64,
-        run: WatchedRunItems,
+        run: R,
     },
     SplitRun {
         old_first_id: i64,
-        left: Option<WatchedRunItems>,
-        item: WatchlistItem,
-        right: Option<WatchedRunItems>,
+        left: Option<R>,
+        item: Box<I>,
+        right: Option<R>,
     },
+}
+
+impl<I, R> PatchEdit<I, R> {
+    pub(crate) fn map_ref<I2, R2>(
+        &self,
+        mut map_item: impl FnMut(&I) -> I2,
+        mut map_run: impl FnMut(&R) -> R2,
+    ) -> PatchEdit<I2, R2> {
+        match self {
+            Self::None => PatchEdit::None,
+            Self::ReplaceRow(item) => PatchEdit::ReplaceRow(map_item(item)),
+            Self::CollapseItemIntoRun { item_id, run } => PatchEdit::CollapseItemIntoRun {
+                item_id: *item_id,
+                run: map_run(run),
+            },
+            Self::MergeIntoPreviousRun { item_id, run } => PatchEdit::MergeIntoPreviousRun {
+                item_id: *item_id,
+                run: map_run(run),
+            },
+            Self::MergeIntoNextRun {
+                item_id,
+                next_first_id,
+                run,
+            } => PatchEdit::MergeIntoNextRun {
+                item_id: *item_id,
+                next_first_id: *next_first_id,
+                run: map_run(run),
+            },
+            Self::BridgeRuns {
+                item_id,
+                next_first_id,
+                run,
+            } => PatchEdit::BridgeRuns {
+                item_id: *item_id,
+                next_first_id: *next_first_id,
+                run: map_run(run),
+            },
+            Self::SplitRun {
+                old_first_id,
+                left,
+                item,
+                right,
+            } => PatchEdit::SplitRun {
+                old_first_id: *old_first_id,
+                left: left.as_ref().map(&mut map_run),
+                item: Box::new(map_item(item)),
+                right: right.as_ref().map(map_run),
+            },
+        }
+    }
 }
 
 impl Watchlists {

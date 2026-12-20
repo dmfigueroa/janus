@@ -106,18 +106,14 @@ impl TimelineView {
     pub fn watched_label(&self) -> String {
         format_count(self.watched)
     }
-
     pub fn total_label(&self) -> String {
         format_count(self.total)
     }
-
     pub fn complete(&self) -> bool {
         self.total > 0 && self.watched == self.total
     }
-
     pub fn progress_ratio(&self) -> String {
-        let clamped = self.progress.min(100);
-        format!("{}.{:02}", clamped / 100, clamped % 100)
+        progress_ratio(self.progress)
     }
 
     pub fn new(detail: &WatchlistDetail, filters: &TimelineFilters) -> Self {
@@ -286,28 +282,15 @@ fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
     .then(|| parent.to_owned())
 }
 
-#[derive(Template)]
-#[template(path = "watchlist.html")]
-struct Page<'a> {
-    view: &'a TimelineView,
-    form: &'a WatchlistForm,
-    message: &'a str,
-    nav: crate::features::PrimaryNav,
-    progress_oob: bool,
+pub(self) fn progress_ratio(progress: u64) -> String {
+    let clamped = progress.min(100);
+    format!("{}.{:02}", clamped / 100, clamped % 100)
 }
 
-#[derive(Template)]
-#[template(path = "watchlist-queue-fragment.html")]
-struct Fragment<'a> {
-    view: &'a TimelineView,
-    message: &'a str,
-    progress_oob: bool,
+pub(self) fn focus_query(focus: Option<i64>) -> String {
+    focus.map(|id| format!("&focus={id}")).unwrap_or_default()
 }
 
-#[derive(Template)]
-#[template(path = "watchlist-view-switch.html")]
-struct ViewSwitchFragment<'a> {
-    view: &'a TimelineView,
-    message: &'a str,
-    progress_oob: bool,
-}
+crate::http::tpl!(Page<'a>, "watchlist.html", view: &'a TimelineView, form: &'a WatchlistForm, message: &'a str, nav: crate::features::PrimaryNav, progress_oob: bool);
+crate::http::tpl!(Fragment<'a>, "watchlist-queue-fragment.html", view: &'a TimelineView, message: &'a str, progress_oob: bool);
+crate::http::tpl!(ViewSwitchFragment<'a>, "watchlist-view-switch.html", view: &'a TimelineView, message: &'a str, progress_oob: bool);

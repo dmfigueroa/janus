@@ -24,34 +24,17 @@ pub use types::{
     validate_addition_destination,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WriteFailure {
-    NotFound,
-    InsertionChoiceRequired,
-    NotCustomMode,
-    InvalidReference,
-    ValidationError,
-    Unsupported,
-    ProviderUnavailable,
-    ProviderNotConfigured,
-    InternalError,
-}
-
-impl WriteFailure {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotFound => "not_found",
-            Self::InsertionChoiceRequired => "insertion_choice_required",
-            Self::NotCustomMode => "not_custom_mode",
-            Self::InvalidReference => "invalid_reference",
-            Self::ValidationError => "validation_error",
-            Self::Unsupported => "unsupported",
-            Self::ProviderUnavailable => "provider_unavailable",
-            Self::ProviderNotConfigured => "provider_not_configured",
-            Self::InternalError => "internal_error",
-        }
-    }
-}
+crate::http::str_enum!(pub enum WriteFailure {
+    NotFound => "not_found",
+    InsertionChoiceRequired => "insertion_choice_required",
+    NotCustomMode => "not_custom_mode",
+    InvalidReference => "invalid_reference",
+    ValidationError => "validation_error",
+    Unsupported => "unsupported",
+    ProviderUnavailable => "provider_unavailable",
+    ProviderNotConfigured => "provider_not_configured",
+    InternalError => "internal_error",
+});
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WatchlistWriteResult {
@@ -80,7 +63,6 @@ impl WatchlistWriteResult {
     pub fn success(&self) -> bool {
         !matches!(self, Self::Failed { .. })
     }
-
     pub fn code(&self) -> &'static str {
         match self {
             Self::Added { .. } => "added",
@@ -89,7 +71,6 @@ impl WatchlistWriteResult {
             Self::Failed { code, .. } => code.as_str(),
         }
     }
-
     pub fn message(&self) -> &str {
         match self {
             Self::Added { message, .. }
@@ -98,21 +79,18 @@ impl WatchlistWriteResult {
             | Self::Failed { message, .. } => message,
         }
     }
-
     pub fn affected_count(&self) -> u64 {
         match self {
             Self::Added { affected_count, .. } => *affected_count,
             _ => 0,
         }
     }
-
     pub fn failed(code: WriteFailure, message: impl Into<String>) -> Self {
         Self::Failed {
             code,
             message: message.into(),
         }
     }
-
     pub fn from_count(
         affected_count: u64,
         added_message: impl Into<String>,
@@ -137,121 +115,100 @@ pub async fn add_provider_media(
     providers: &Providers,
     addition: &MediaAddition,
 ) -> WatchlistWriteResult {
-    let mode = match persist::order_mode(lists, addition.watchlist_id()).await {
+    let (watchlist_id, insertion) = addition.destination();
+    let mode = match persist::order_mode(lists, watchlist_id).await {
         Ok(mode) => mode,
         Err(error) => return internal_error(error),
     };
     if let Err(failure) =
-        validate_addition_destination(mode, addition.insertion().map(InsertionIntent::position))
+        validate_addition_destination(mode, insertion.map(InsertionIntent::position))
     {
         return from_destination(failure);
     }
     match addition {
-        MediaAddition::Movie {
-            watchlist_id,
-            tmdb_id,
-            insertion,
-        } => {
+        MediaAddition::Movie { tmdb_id, .. } => {
             providers::add_movie(
                 lists,
                 providers.tmdb.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 *tmdb_id,
-                *insertion,
+                insertion,
             )
             .await
         }
-        MediaAddition::Television {
-            watchlist_id,
-            show_id,
-            title,
-            insertion,
-        } => {
+        MediaAddition::Television { show_id, title, .. } => {
             series::add_show(
                 lists,
                 providers.tmdb.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 *show_id,
                 title,
-                *insertion,
+                insertion,
             )
             .await
         }
         MediaAddition::Episode {
-            watchlist_id,
             episode_id,
             show_id,
             show_title,
-            insertion,
+            ..
         } => {
             series::add_episode(
                 lists,
                 providers.tmdb.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 *episode_id,
                 *show_id,
                 show_title.as_deref(),
-                *insertion,
+                insertion,
             )
             .await
         }
-        MediaAddition::Game {
-            watchlist_id,
-            rawg_id,
-            insertion,
-        } => {
+        MediaAddition::Game { rawg_id, .. } => {
             providers::add_game(
                 lists,
                 providers.rawg.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 rawg_id,
-                *insertion,
+                insertion,
             )
             .await
         }
         MediaAddition::Book {
-            watchlist_id,
-            google_books_id,
-            insertion,
+            google_books_id, ..
         } => {
             providers::add_book(
                 lists,
                 providers.google_books.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 google_books_id,
-                *insertion,
+                insertion,
             )
             .await
         }
         MediaAddition::ComicVolume {
-            watchlist_id,
-            volume_id,
-            title,
-            insertion,
+            volume_id, title, ..
         } => {
             series::add_volume(
                 lists,
                 providers.comicvine.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 volume_id,
                 title,
-                *insertion,
+                insertion,
             )
             .await
         }
         MediaAddition::ComicIssue {
-            watchlist_id,
-            issue_id,
-            parent,
-            insertion,
+            issue_id, parent, ..
         } => {
             series::add_issue(
                 lists,
                 providers.comicvine.as_ref(),
-                *watchlist_id,
+                watchlist_id,
                 issue_id,
                 parent.as_ref(),
-                *insertion,
+                insertion,
             )
             .await
         }

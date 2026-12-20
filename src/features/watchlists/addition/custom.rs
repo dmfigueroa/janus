@@ -15,40 +15,14 @@ use super::{
 pub const UNSUPPORTED_TV_SOURCE_MESSAGE: &str =
     "TV shows must come from TMDB so Janus can expand them into episodes.";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CustomMediaType {
-    Movie,
-    Tv,
-    Episode,
-    Book,
-    Game,
-    Comic,
-}
-
-impl CustomMediaType {
-    pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "movie" => Self::Movie,
-            "tv" => Self::Tv,
-            "episode" => Self::Episode,
-            "book" => Self::Book,
-            "game" => Self::Game,
-            "comic" => Self::Comic,
-            _ => return None,
-        })
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Movie => "movie",
-            Self::Tv => "tv",
-            Self::Episode => "episode",
-            Self::Book => "book",
-            Self::Game => "game",
-            Self::Comic => "comic",
-        }
-    }
-}
+crate::http::str_enum!(pub enum CustomMediaType {
+    Movie => "movie",
+    Tv => "tv",
+    Episode => "episode",
+    Book => "book",
+    Game => "game",
+    Comic => "comic",
+});
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CustomItemKind {
@@ -152,47 +126,31 @@ fn build_item(addition: &CustomItemAddition) -> Option<watchlist_items::ActiveMo
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(new_custom_id);
-    Some(watchlist_items::ActiveModel {
-        tmdb_id: Set(tmdb_id),
-        source: Set("custom".to_owned()),
-        media_type: Set(media_type),
-        title: Set(addition.title.as_str().to_owned()),
-        parent_id: Set(parent_id),
-        parent_title: Set(parent_title),
-        season: Set(None),
-        episode: Set(episode),
-        poster_path: Set(None),
-        release_date: Set(addition
+    let mut item = providers::base_item(
+        tmdb_id,
+        "custom",
+        media_type,
+        addition.title.as_str().to_owned(),
+        None,
+        addition
             .release_date
             .as_ref()
-            .map(|date| date.as_str().to_owned())),
-        vote_average: Set(None),
-        runtime: Set(Some(0)),
-        authors: Set(None),
-        ..Default::default()
-    })
+            .map(|date| date.as_str().to_owned()),
+    );
+    item.parent_id = Set(parent_id);
+    item.parent_title = Set(parent_title);
+    item.episode = Set(episode);
+    Some(item)
 }
 
 /// Matches ECMAScript `encodeURIComponent` unescaped set.
 fn encode_uri_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z'
-            | b'a'..=b'z'
-            | b'0'..=b'9'
-            | b'-'
-            | b'_'
-            | b'.'
-            | b'!'
-            | b'~'
-            | b'*'
-            | b'\''
-            | b'('
-            | b')' => encoded.push(char::from(byte)),
-            _ => {
-                let _ = write!(encoded, "%{byte:02X}");
-            }
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
         }
     }
     encoded

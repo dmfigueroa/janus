@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use super::super::format::display_year_str;
 use super::super::storage::ItemStub;
 use super::super::{TimelineFilters, WatchlistItem};
-use super::{TimelineEdit, WatchedRunItems};
+use super::{PatchEdit, WatchedRunItems};
 
 pub(super) struct WatchedNeighbors {
     target_watched: bool,
@@ -130,12 +130,12 @@ pub(super) fn plan_watched_patch(
 pub(super) fn build_edit(
     plan: &PatchPlan,
     items: &HashMap<i64, WatchlistItem>,
-) -> Option<TimelineEdit> {
+) -> Option<PatchEdit<WatchlistItem, WatchedRunItems>> {
     if !plan.matched {
-        return Some(TimelineEdit::None);
+        return Some(PatchEdit::None);
     }
     if !plan.unwatched {
-        return Some(TimelineEdit::ReplaceRow(items.get(&plan.item_id)?.clone()));
+        return Some(PatchEdit::ReplaceRow(items.get(&plan.item_id)?.clone()));
     }
     let neighbors = plan.neighbors.as_ref()?;
     if neighbors.target_watched {
@@ -152,22 +152,20 @@ pub(super) fn build_edit(
                 neighbors.left_ids.first().copied(),
                 neighbors.right_ids.first().copied(),
             ) {
-                (None, None) => TimelineEdit::CollapseItemIntoRun {
+                (None, None) => PatchEdit::CollapseItemIntoRun {
                     item_id: plan.item_id,
                     run,
                 },
-                (Some(prev_first_id), None) => TimelineEdit::MergeIntoPreviousRun {
-                    prev_first_id,
+                (Some(_), None) => PatchEdit::MergeIntoPreviousRun {
                     item_id: plan.item_id,
                     run,
                 },
-                (None, Some(next_first_id)) => TimelineEdit::MergeIntoNextRun {
+                (None, Some(next_first_id)) => PatchEdit::MergeIntoNextRun {
                     item_id: plan.item_id,
                     next_first_id,
                     run,
                 },
-                (Some(prev_first_id), Some(next_first_id)) => TimelineEdit::BridgeRuns {
-                    prev_first_id,
+                (Some(_), Some(next_first_id)) => PatchEdit::BridgeRuns {
                     item_id: plan.item_id,
                     next_first_id,
                     run,
@@ -177,15 +175,15 @@ pub(super) fn build_edit(
     }
     let side_run = |ids: &Vec<i64>| -> Option<Option<WatchedRunItems>> {
         if ids.is_empty() {
-            Ok::<_, ()>(None).ok()
+            Some(None)
         } else {
             build_run(ids.clone(), plan.focus_param, items).map(Some)
         }
     };
-    Some(TimelineEdit::SplitRun {
+    Some(PatchEdit::SplitRun {
         old_first_id: neighbors.left_ids.first().copied().unwrap_or(plan.item_id),
         left: side_run(&neighbors.left_ids)?,
-        item: items.get(&plan.item_id)?.clone(),
+        item: Box::new(items.get(&plan.item_id)?.clone()),
         right: side_run(&neighbors.right_ids)?,
     })
 }

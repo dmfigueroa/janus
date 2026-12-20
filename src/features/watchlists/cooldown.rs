@@ -54,7 +54,7 @@ impl WatchlistRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::watchlists::ItemOrderMode;
+    use crate::features::watchlists::test_record;
     use proptest::prelude::*;
 
     fn record_with_positions(
@@ -62,16 +62,9 @@ mod tests {
         rotation_entry_position: Option<String>,
     ) -> WatchlistRecord {
         WatchlistRecord {
-            id: 1,
-            name: "Test".into(),
-            description: None,
-            created_at: "2024-01-01 00:00:00".into(),
-            updated_at: None,
             last_watched_at,
             rotation_entry_position,
-            last_item_added_at: None,
-            item_order_mode: ItemOrderMode::Release,
-            paused_at: None,
+            ..test_record(1, "Test")
         }
     }
 

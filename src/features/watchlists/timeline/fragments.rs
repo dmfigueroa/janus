@@ -2,7 +2,7 @@ use super::super::timeline_load::WatchedRunSlice;
 use super::super::{FocusSnapshot, ItemOrderMode, WatchlistDetail, WatchlistItem};
 use super::runs::{ABOVE_THE_FOLD_ROWS, group_items};
 use super::span::{GroupingMode, WatchedSpan, item_year_str};
-use super::{Row, TimelineFilters, TimelineMode, TimelineView};
+use super::{Row, TimelineFilters, TimelineMode, TimelineView, focus_query};
 use askama::Template;
 
 struct FocusView<'a> {
@@ -19,32 +19,22 @@ impl FocusView<'_> {
     fn focused_row(&self) -> Option<&Row> {
         self.focused.as_ref().or(self.default_focused.as_ref())
     }
-
     fn default_focused_row(&self) -> Option<&Row> {
         self.default_focused.as_ref()
     }
-
     fn focused_id(&self) -> Option<i64> {
         self.focused_row().map(|row| row.id)
     }
-
     fn focus_query(&self) -> String {
-        self.focus
-            .map(|id| format!("&focus={id}"))
-            .unwrap_or_default()
+        focus_query(self.focus)
     }
-
     fn focus_rows(&self, _previous_focus: &Option<i64>) -> impl Iterator<Item = &Row> {
         self.pick_rows.iter()
     }
 }
 
-#[derive(Template)]
-#[template(path = "watchlist-focus-fragment.html")]
-struct FocusFragment<'a> {
-    view: &'a FocusView<'a>,
-    previous_focus: Option<i64>,
-}
+crate::http::tpl!(FocusFragment<'a>, "watchlist-focus-fragment.html", view: &'a FocusView<'a>, previous_focus: Option<i64>);
+crate::http::tpl!(WatchedRunTemplate<'a>, "timeline-watched-run.html", view: WatchedRunView<'a>);
 
 struct WatchedRunView<'a> {
     id: i64,
@@ -60,20 +50,12 @@ impl WatchedRunView<'_> {
     fn next_row(&self) -> Option<&Row> {
         None
     }
-
     fn focused_id(&self) -> Option<i64> {
         None
     }
-
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
     }
-}
-
-#[derive(Template)]
-#[template(path = "timeline-watched-run.html")]
-struct WatchedRunTemplate<'a> {
-    view: WatchedRunView<'a>,
 }
 
 impl TimelineView {

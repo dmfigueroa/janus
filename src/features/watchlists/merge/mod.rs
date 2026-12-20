@@ -48,20 +48,10 @@ pub enum MergeInputTarget {
     New(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MergeRejectionCode {
-    ValidationError,
-    NotFound,
-}
-
-impl MergeRejectionCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::ValidationError => "validation_error",
-            Self::NotFound => "not_found",
-        }
-    }
-}
+crate::http::str_enum!(pub enum MergeRejectionCode {
+    ValidationError => "validation_error",
+    NotFound => "not_found",
+});
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergeRejection {

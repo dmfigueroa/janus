@@ -247,28 +247,15 @@ async fn grouped_titles_page<C: ConnectionTrait>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::watchlists::test_item;
 
     #[test]
     fn grouped_titles_sort_media_types_by_stored_spelling() {
         let make = |media_type| WatchlistItem {
-            id: 1,
-            watchlist_id: 41,
             tmdb_id: "shared".into(),
-            source: "tmdb".into(),
             media_type,
             title: "Same".into(),
-            parent_id: None,
-            parent_title: None,
-            season: None,
-            episode: None,
-            poster_path: None,
-            release_date: None,
-            vote_average: None,
-            runtime: None,
-            custom_rank: None,
-            is_watched: false,
-            authors: None,
-            added_at: "2020-01-01 00:00:00".into(),
+            ..test_item(1, false, None)
         };
         let titles = grouped_titles(&[make(MediaType::Movie), make(MediaType::Anime)]);
         assert_eq!(

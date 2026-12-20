@@ -27,7 +27,7 @@ pub use summary::{
 };
 pub(crate) use summary_queries::{CountedWatchlist, summaries_by_ids};
 pub(crate) use watched_patch::{
-    SurgicalWatchedSnapshot, TimelineEdit, WatchedPatchSnapshot, WatchedRunItems,
+    PatchEdit, SurgicalWatchedSnapshot, WatchedPatchSnapshot, WatchedRunItems,
 };
 pub use write::{DeleteOutcome, SetWatched, SetWatchedOutcome};
 
@@ -77,3 +77,43 @@ mod item_metadata;
 mod lifecycle;
 mod watched_patch;
 mod write;
+
+#[cfg(test)]
+pub(crate) fn test_record(id: i64, name: impl Into<String>) -> WatchlistRecord {
+    WatchlistRecord {
+        id,
+        name: name.into(),
+        description: None,
+        created_at: "2024-01-01 00:00:00".into(),
+        updated_at: None,
+        last_watched_at: None,
+        rotation_entry_position: None,
+        last_item_added_at: None,
+        item_order_mode: ItemOrderMode::Release,
+        paused_at: None,
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
+    WatchlistItem {
+        id,
+        watchlist_id: 1,
+        tmdb_id: format!("id-{id}"),
+        source: "tmdb".into(),
+        media_type: MediaType::Movie,
+        title: format!("Item {id}"),
+        parent_id: None,
+        parent_title: None,
+        season: None,
+        episode: None,
+        poster_path: None,
+        release_date,
+        vote_average: None,
+        runtime: None,
+        custom_rank: Some(id),
+        is_watched,
+        authors: None,
+        added_at: "2024-01-01 00:00:00".into(),
+    }
+}

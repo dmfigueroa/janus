@@ -1,29 +1,6 @@
 use super::*;
-use crate::features::watchlists::MediaType;
+use crate::features::watchlists::test_item;
 use proptest::prelude::*;
-
-fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
-    WatchlistItem {
-        id,
-        watchlist_id: 1,
-        tmdb_id: format!("id-{id}"),
-        source: "tmdb".into(),
-        media_type: MediaType::Movie,
-        title: format!("Item {id}"),
-        parent_id: None,
-        parent_title: None,
-        season: None,
-        episode: None,
-        poster_path: None,
-        release_date,
-        vote_average: None,
-        runtime: None,
-        custom_rank: Some(id),
-        is_watched,
-        authors: None,
-        added_at: "2024-01-01 00:00:00".into(),
-    }
-}
 
 fn date_strategy() -> impl Strategy<Value = Option<String>> {
     prop_oneof![
@@ -42,7 +19,7 @@ fn items_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
             .into_iter()
             .enumerate()
             .map(|(index, (watched, date))| {
-                make_item(i64::try_from(index + 1).unwrap(), watched, date)
+                test_item(i64::try_from(index + 1).unwrap(), watched, date)
             })
             .collect()
     })

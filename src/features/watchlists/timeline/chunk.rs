@@ -92,11 +92,7 @@ fn year(item: &WatchlistItem) -> &str {
     display_year_str(item.release_date.as_deref().unwrap_or_default())
 }
 
-#[derive(Template)]
-#[template(path = "timeline-chunk.html")]
-struct Chunk<'a> {
-    view: &'a TimelineView,
-}
+crate::http::tpl!(Chunk<'a>, "timeline-chunk.html", view: &'a TimelineView);
 
 impl TimelineView {
     pub(crate) fn render_chunk_slice(
@@ -142,31 +138,8 @@ impl TimelineView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::watchlists::MediaType;
+    use crate::features::watchlists::test_item;
     use proptest::prelude::*;
-
-    fn make_item(id: i64, is_watched: bool, release_date: Option<String>) -> WatchlistItem {
-        WatchlistItem {
-            id,
-            watchlist_id: 1,
-            tmdb_id: format!("id-{id}"),
-            source: "tmdb".into(),
-            media_type: MediaType::Movie,
-            title: format!("Item {id}"),
-            parent_id: None,
-            parent_title: None,
-            season: None,
-            episode: None,
-            poster_path: None,
-            release_date,
-            vote_average: None,
-            runtime: None,
-            custom_rank: Some(id),
-            is_watched,
-            authors: None,
-            added_at: "2024-01-01 00:00:00".into(),
-        }
-    }
 
     fn item_list_strategy() -> impl Strategy<Value = Vec<WatchlistItem>> {
         let dates = prop_oneof![
@@ -180,7 +153,7 @@ mod tests {
                 .into_iter()
                 .enumerate()
                 .map(|(index, (watched, date))| {
-                    make_item(i64::try_from(index + 1).unwrap(), watched, date)
+                    test_item(i64::try_from(index + 1).unwrap(), watched, date)
                 })
                 .collect()
         })
