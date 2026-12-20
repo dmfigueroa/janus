@@ -111,3 +111,7 @@ fn summaries_for(
         .filter_map(|id| summaries.get(id).map(|summary| (*summary).clone()))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "ranked_tests.rs"]
+mod tests;

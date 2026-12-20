@@ -25,7 +25,7 @@ pub enum ReorderPosition {
 }
 
 /// Expected rejection of a reorder against current watchlist state.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReorderFailure {
     NotFound,
     NotCustomMode,
@@ -77,6 +77,74 @@ impl Watchlists {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReorderPlan {
+    Noop,
+    DenseShift {
+        low: i64,
+        high: i64,
+        delta: i64,
+        moved_id: i64,
+        moved_rank: i64,
+    },
+    Renumber(Vec<(i64, i64)>),
+}
+
+pub(crate) fn plan_reorder(
+    items: &[(i64, Option<i64>)],
+    input: &Reorder,
+) -> Result<ReorderPlan, ReorderFailure> {
+    if input.moved_item_id == input.reference_item_id {
+        return Err(ReorderFailure::InvalidReorder);
+    }
+    let dense = custom_ranks::is_dense(items.iter().map(|&(_, rank)| rank));
+    let Some(source_index) = items
+        .iter()
+        .position(|(item_id, _)| *item_id == input.moved_item_id)
+    else {
+        return Err(ReorderFailure::InvalidItem);
+    };
+    let mut reordered = items.to_vec();
+    let moved = reordered.remove(source_index);
+    let Some(reference_index) = reordered
+        .iter()
+        .position(|(item_id, _)| *item_id == input.reference_item_id)
+    else {
+        return Err(ReorderFailure::InvalidReference);
+    };
+    let destination_index = reference_index + usize::from(input.position == ReorderPosition::After);
+    if dense {
+        if source_index == destination_index {
+            return Ok(ReorderPlan::Noop);
+        }
+        let (low, high, delta) = if source_index < destination_index {
+            (
+                source_index as i64 + 2,
+                destination_index as i64 + 1,
+                -1_i64,
+            )
+        } else {
+            (destination_index as i64 + 1, source_index as i64, 1_i64)
+        };
+        return Ok(ReorderPlan::DenseShift {
+            low,
+            high,
+            delta,
+            moved_id: input.moved_item_id,
+            moved_rank: destination_index as i64 + 1,
+        });
+    }
+    reordered.insert(destination_index, moved);
+    let changed_ranks = reordered
+        .iter()
+        .zip(1_i64..)
+        .filter_map(|((item_id, current_rank), next_rank)| {
+            (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
+        })
+        .collect();
+    Ok(ReorderPlan::Renumber(changed_ranks))
+}
+
 pub(crate) async fn reorder_in<C: ConnectionTrait>(
     transaction: &C,
     id: i64,
@@ -91,7 +159,7 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
     if mode != ItemOrderMode::Custom {
         return Ok(ReorderOutcome::Rejected(ReorderFailure::NotCustomMode));
     }
-    let mut items: Vec<(i64, Option<i64>)> = mode
+    let items: Vec<(i64, Option<i64>)> = mode
         .apply_order(
             watchlist_items::Entity::find()
                 .select_only()
@@ -104,69 +172,29 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
         .into_tuple()
         .all(transaction)
         .await?;
-    let dense = custom_ranks::is_dense(items.iter().map(|&(_, rank)| rank));
-    let Some(source_index) = items
-        .iter()
-        .position(|(item_id, _)| *item_id == input.moved_item_id)
-    else {
-        return Ok(ReorderOutcome::Rejected(ReorderFailure::InvalidItem));
+    let plan = match plan_reorder(&items, &input) {
+        Ok(plan) => plan,
+        Err(failure) => return Ok(ReorderOutcome::Rejected(failure)),
     };
-    let moved = items.remove(source_index);
-    let Some(reference_index) = items
-        .iter()
-        .position(|(item_id, _)| *item_id == input.reference_item_id)
-    else {
-        return Ok(ReorderOutcome::Rejected(ReorderFailure::InvalidReference));
-    };
-    let destination_index = reference_index + usize::from(input.position == ReorderPosition::After);
-    if dense {
-        shift_dense_move(
-            transaction,
-            id,
-            input.moved_item_id,
-            source_index,
-            destination_index,
-        )
-        .await?;
-    } else {
-        items.insert(destination_index, moved);
-        let changed_ranks = items
-            .iter()
-            .zip(1_i64..)
-            .filter_map(|((item_id, current_rank), next_rank)| {
-                (*current_rank != Some(next_rank)).then_some((*item_id, next_rank))
-            })
-            .collect::<Vec<_>>();
-        custom_ranks::assign_chunked(transaction, id, &changed_ranks).await?;
+    match plan {
+        ReorderPlan::Noop => {}
+        ReorderPlan::DenseShift {
+            low,
+            high,
+            delta,
+            moved_id,
+            moved_rank,
+        } => {
+            custom_ranks::shift_range(transaction, id, low, high, delta).await?;
+            custom_ranks::set_single(transaction, id, moved_id, moved_rank).await?;
+        }
+        ReorderPlan::Renumber(changed_ranks) => {
+            custom_ranks::assign_chunked(transaction, id, &changed_ranks).await?;
+        }
     }
     Ok(ReorderOutcome::Reordered)
 }
 
-async fn shift_dense_move<C: ConnectionTrait>(
-    database: &C,
-    watchlist_id: i64,
-    moved_item_id: i64,
-    source_index: usize,
-    destination_index: usize,
-) -> Result<(), DbErr> {
-    if source_index == destination_index {
-        return Ok(());
-    }
-    let (low, high, delta) = if source_index < destination_index {
-        (
-            source_index as i64 + 2,
-            destination_index as i64 + 1,
-            -1_i64,
-        )
-    } else {
-        (destination_index as i64 + 1, source_index as i64, 1_i64)
-    };
-    custom_ranks::shift_range(database, watchlist_id, low, high, delta).await?;
-    custom_ranks::set_single(
-        database,
-        watchlist_id,
-        moved_item_id,
-        destination_index as i64 + 1,
-    )
-    .await
-}
+#[cfg(test)]
+#[path = "reorder_tests.rs"]
+mod tests;
