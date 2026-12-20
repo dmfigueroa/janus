@@ -62,10 +62,14 @@ jobs:
           workspaces: ". -> target"
           shared-key: v2-debug
           save-if: "false"
-      - uses: browser-actions/setup-chrome@v1
+      - id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
         with:
           install-chromedriver: true
-      - run: cargo test --locked --test browser -- --ignored --test-threads=1
+      - name: Run browser smoke tests
+        env:
+          CHROME_BINARY: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: cargo test --locked --test browser -- --ignored --test-threads=1
 
   image:
     name: Rust Docker Image
