@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use super::format::display_year_str;
 use super::storage::{self, ItemCounts, ItemStub};
 use super::summary::{self, SummarySelection, WatchlistSummary};
-use super::timeline::{CHUNK_SIZE, TimelineFilters, previous_chunk_ends_in_year};
+use super::timeline::{CHUNK_SIZE, TimelineFilters, previous_chunk_ends_in_year_group};
 use super::{MediaType, WatchlistItem, WatchlistRecord, WatchlistSnapshot, Watchlists};
 
 pub(crate) struct WatchedRunSlice {
@@ -184,7 +184,7 @@ fn plan_chunk_window<'a>(
         slice,
         focus,
         continues_year: slice.first().is_some_and(|first| {
-            previous_chunk_ends_in_year(
+            previous_chunk_ends_in_year_group(
                 &stubs[..=after_index],
                 stub_year(first),
                 filters.unwatched,

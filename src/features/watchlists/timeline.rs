@@ -16,7 +16,7 @@ mod watched_run;
 
 pub(super) const INITIAL_ROWS: usize = 25;
 pub(super) use chunk::CHUNK_SIZE;
-pub(super) use span::previous_chunk_ends_in_year;
+pub(super) use span::previous_chunk_ends_in_year_group;
 
 pub use mode::{TimelineFilters, TimelineMode};
 

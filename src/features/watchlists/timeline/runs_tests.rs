@@ -59,11 +59,12 @@ proptest! {
     #[test]
     fn group_items_partitions_losslessly_with_maximal_adjacent_runs(
         items in items_strategy(),
-        release_mode in any::<bool>(),
-        fold_watched in any::<bool>(),
+        custom in any::<bool>(),
+        unwatched in any::<bool>(),
     ) {
         let refs: Vec<&WatchlistItem> = items.iter().collect();
-        let groups = group_items(&refs, release_mode, fold_watched);
+        let mode = GroupingMode::from_view(custom, unwatched);
+        let groups = group_items(&refs, mode);
 
         let flattened: Vec<i64> = groups
             .iter()
@@ -75,10 +76,12 @@ proptest! {
         for group in &groups {
             prop_assert!(!group.items.is_empty());
             for item in &group.items {
-                if fold_watched {
+                if unwatched {
                     prop_assert_eq!(item.is_watched, group.watched);
                 }
-                if release_mode && !(fold_watched && group.watched) {
+                let shares_year = matches!(mode, GroupingMode::ReleaseAll)
+                    || (matches!(mode, GroupingMode::ReleaseFoldWatched) && !group.watched);
+                if shares_year {
                     prop_assert_eq!(item_year(item), group.year.as_str());
                 }
             }

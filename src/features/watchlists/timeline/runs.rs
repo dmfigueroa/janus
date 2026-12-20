@@ -1,7 +1,7 @@
 use super::super::WatchlistItem;
 use super::super::format::{display_year, format_count};
 use super::Row;
-use super::span::{WatchedSpan, item_year_str, watched_span_meta};
+use super::span::{GroupingMode, WatchedSpan, item_year_str};
 
 pub(super) const ABOVE_THE_FOLD_ROWS: usize = 15;
 
@@ -148,11 +148,9 @@ pub(super) struct ItemGroup<'a> {
     pub(super) items: Vec<&'a WatchlistItem>,
 }
 
-/// Splits adjacent items on watched state and on release year unless folding watched spans.
 pub(super) fn group_items<'a>(
     items: &[&'a WatchlistItem],
-    release_mode: bool,
-    fold_watched: bool,
+    mode: GroupingMode,
 ) -> Vec<ItemGroup<'a>> {
     let mut iter = items.iter().copied().peekable();
     let mut groups = Vec::new();
@@ -160,10 +158,7 @@ pub(super) fn group_items<'a>(
         let watched = first.is_watched;
         let year = item_year(first);
         let mut chunk = vec![first];
-        while let Some(next) = iter.next_if(|item| {
-            (!fold_watched || item.is_watched == watched)
-                && ((fold_watched && watched) || !release_mode || item_year_str(item) == year)
-        }) {
+        while let Some(next) = iter.next_if(|item| mode.joins(first, &year, item)) {
             chunk.push(next);
         }
         groups.push(ItemGroup {
@@ -242,8 +237,9 @@ pub(super) fn build_sections(
     expanded_item_ids: &[i64],
 ) -> TimelineSections {
     let mut rendered_rows = 0;
+    let mode = GroupingMode::from_view(custom, unwatched);
     if custom {
-        let runs = group_items(items, false, unwatched)
+        let runs = group_items(items, mode)
             .into_iter()
             .map(|group| {
                 build_run(
@@ -260,7 +256,7 @@ pub(super) fn build_sections(
             .collect();
         return TimelineSections::Custom(runs);
     }
-    let groups = group_items(items, true, unwatched);
+    let groups = group_items(items, mode);
     let mut sections: Vec<ReleaseSection> = Vec::new();
     for (index, group) in groups.iter().enumerate() {
         let prev_year = index
@@ -273,7 +269,7 @@ pub(super) fn build_sections(
             .map(|item| item_year_str(item));
         if unwatched
             && group.watched
-            && let Some(span) = watched_span_meta(&group.items, prev_year, next_year)
+            && let Some(span) = WatchedSpan::try_standalone(&group.items, prev_year, next_year)
         {
             let (run, _) = build_run(
                 &group.items,

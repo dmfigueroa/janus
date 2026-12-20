@@ -1,6 +1,6 @@
 use super::super::{ItemOrderMode, WatchlistDetail, WatchlistItem, WatchlistRecord};
 use super::runs::{ABOVE_THE_FOLD_ROWS, group_items};
-use super::span::{WatchedSpan, item_year_str, watched_span_meta};
+use super::span::{GroupingMode, WatchedSpan, item_year_str};
 use super::{Row, TimelineMode, TimelineView};
 use askama::Template;
 
@@ -35,7 +35,7 @@ struct WatchedRunTemplate<'a> {
 }
 
 impl TimelineView {
-    /// Renders only the `<article>` rows for the collapsed watched run containing `start_item_id`.
+    /// Renders the expanded body for the collapsed watched run containing `start_item_id`.
     ///
     /// # Errors
     ///
@@ -67,7 +67,7 @@ impl TimelineView {
         let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
         let span = (!custom)
             .then(|| {
-                watched_span_meta(
+                WatchedSpan::try_standalone(
                     &item_refs,
                     slice.prev_year.as_deref(),
                     slice.next_year.as_deref(),
@@ -105,7 +105,7 @@ impl TimelineView {
             .iter()
             .filter(|item| item.matches_text(&normalized_query))
             .collect();
-        let groups = group_items(&filtered, !custom, true);
+        let groups = group_items(&filtered, GroupingMode::from_view(custom, true));
         let Some(index) = groups.iter().position(|group| {
             group.watched && group.items.iter().any(|item| item.id == start_item_id)
         }) else {
@@ -120,7 +120,7 @@ impl TimelineView {
             .and_then(|next| next.items.first())
             .map(|item| item_year_str(item));
         let span = (!custom)
-            .then(|| watched_span_meta(&groups[index].items, prev_year, next_year))
+            .then(|| WatchedSpan::try_standalone(&groups[index].items, prev_year, next_year))
             .flatten();
         let rows = groups[index]
             .items

@@ -29,7 +29,7 @@ pub(super) fn window<'a>(
     let remaining = &items[start..];
     let continues_year = start > 0
         && remaining.first().is_some_and(|first| {
-            span::previous_chunk_ends_in_year(
+            span::previous_chunk_ends_in_year_group(
                 &items[..start],
                 year(first),
                 unwatched,
@@ -186,7 +186,7 @@ mod tests {
                 } else if let Some(first) = slice.items.first() {
                     let prev_id = after.unwrap();
                     let prev_pos = items.iter().position(|item| item.id == prev_id).unwrap();
-                    let expected_continues = span::previous_chunk_ends_in_year(
+                    let expected_continues = span::previous_chunk_ends_in_year_group(
                         &items[..=prev_pos],
                         year(first),
                         unwatched,
