@@ -282,12 +282,12 @@ fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
     .then(|| parent.to_owned())
 }
 
-pub(self) fn progress_ratio(progress: u64) -> String {
+fn progress_ratio(progress: u64) -> String {
     let clamped = progress.min(100);
     format!("{}.{:02}", clamped / 100, clamped % 100)
 }
 
-pub(self) fn focus_query(focus: Option<i64>) -> String {
+fn focus_query(focus: Option<i64>) -> String {
     focus.map(|id| format!("&focus={id}")).unwrap_or_default()
 }
 
