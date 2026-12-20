@@ -1,0 +1,1035 @@
+---
+source: tests/integration/contracts_snapshot.rs
+expression: html
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta
+      name="description"
+      content="Track watchlists, books, comics, games, movies, and shows in Janus."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
+    <meta
+      name="htmx-config"
+      content='{"disableInheritance":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'
+    />
+    <title>Café 東京 &#60;collection&#62; · Janus</title>
+    <link rel="icon" type="image/png" sizes="48x48" href="/static/favicon.png?v=2d8387149efff2cb280606981ef78ae458374dea790ba2545bd69f2959728a48" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/static/vendor/open-props.min.css?v=4bc9bec663eb7fef2cb7680d2983e21f0f79778a61a77bee74224030dc981f5c" />
+    <link rel="stylesheet" href="/static/app.css?v=d28d963f5db1f0a060c78b6f924f5a1411cbe78380e2015e586e7350277c4742" />
+
+<link rel="stylesheet" href="/static/watchlist-detail.css?v=a692d448a31c360bf60e31810c10024e7051b40f11df75ed4aedd617193e0c1c" />
+<link rel="stylesheet" href="/static/watchlist-queue.css?v=6a71478acf2068ec58302fd407d02dfc179bd80314106ba39cdfffae36972b61" />
+
+<script defer src="/static/vendor/htmx.min.js?v=22283ef68cb7545914f0a88a1bdedc7256a703d1d580c1d255217d0a50d31313"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "@janus/page-events": "/static/page-events.js?v=32a20a0178ae1f8ee08c22cb338a6bc69be3b26fd7ba4a658aed77e86b7bd98a",
+          "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=0227233d9a1b2497f7da5feb3b7fb9c9242f1a3a28021c6b6f0963cd38e2fc25"
+        }
+      }
+    </script>
+    <script type="module" src="/static/app.js?v=26e412f0636819bd7aec6c0e7072bb91dd2b7f1899afc1184f39dc221a02bcc5"></script>
+    <script type="module" src="/static/pwa.js?v=4c2e4f74a2109e3b264fc467b07c7b30c71800141c144024a40af73d80f0fd31"></script>
+    <script type="module" src="/static/live-sync.js?v=af0b547271e87b5c85fb8c0e76e48946a3752ffbbbefc2b18b1d97af413b8067"></script>
+
+<script type="module" src="/static/watchlist-view.js?v=787d6293d0f5111997d33296b1852de68a222df351808612519667f220095e3e"></script>
+
+</head>
+  <body>
+    <svg hidden aria-hidden="true">
+      <symbol
+        id="janus-icon-card-menu"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <circle cx="12" cy="5" r="1"></circle>
+        <circle cx="12" cy="12" r="1"></circle>
+        <circle cx="12" cy="19" r="1"></circle>
+      </symbol>
+      <symbol
+        id="janus-icon-card-watch"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </symbol>
+      <symbol
+        id="janus-icon-card-skip"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <polygon points="5 4 15 12 5 20 5 4"></polygon>
+        <line x1="19" y1="5" x2="19" y2="19"></line>
+      </symbol>
+      <symbol
+        id="janus-icon-card-trash"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M3 6h18"></path>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        <line x1="10" x2="10" y1="11" y2="17"></line>
+        <line x1="14" x2="14" y1="11" y2="17"></line>
+      </symbol>
+      <symbol id="janus-icon-grip" viewBox="0 0 16 16" fill="currentColor">
+        <circle cx="5" cy="3" r="1.25"></circle>
+        <circle cx="11" cy="3" r="1.25"></circle>
+        <circle cx="5" cy="8" r="1.25"></circle>
+        <circle cx="11" cy="8" r="1.25"></circle>
+        <circle cx="5" cy="13" r="1.25"></circle>
+        <circle cx="11" cy="13" r="1.25"></circle>
+      </symbol>
+      <symbol
+        id="janus-icon-chevron-down"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="m6 9 6 6 6-6"></path>
+      </symbol>
+      <symbol
+        id="janus-icon-item-menu"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="12" cy="12" r="1"></circle>
+        <circle cx="19" cy="12" r="1"></circle>
+        <circle cx="5" cy="12" r="1"></circle>
+      </symbol>
+      <symbol
+        id="janus-icon-item-check"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M20 6 9 17l-5-5"></path>
+      </symbol>
+      <symbol
+        id="janus-icon-plus"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </symbol>
+      <symbol id="janus-icon-star" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M12 2.5l2.83 6.18 6.77.74-5.05 4.6 1.4 6.63L12 17.77 6.05 20.65l1.4-6.63-5.05-4.6 6.77-.74L12 2.5z"
+        ></path>
+      </symbol>
+    </svg>
+
+<main class="watchlist">
+  <header class="watchlist-header">
+    <div class="watchlist-title">
+      <h1 dir="auto" tabindex="-1">Café 東京 &#60;collection&#62;</h1>
+
+<div class="watchlist-actions" data-watchlist-actions>
+        <a class="watchlist-add-link" href="/search?watchlist=41">
+          <svg aria-hidden="true" width="16" height="16">
+            <use href="#janus-icon-plus"></use>
+          </svg>
+          <span>Add</span>
+        </a>
+        <button
+          type="button"
+          class="watchlist-actions-trigger"
+          data-watchlist-actions-trigger
+          aria-label="Watchlist actions"
+          popovertarget="watchlist-actions-menu"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="1"></circle>
+            <circle cx="19" cy="12" r="1"></circle>
+            <circle cx="5" cy="12" r="1"></circle>
+          </svg>
+        </button>
+        <div id="watchlist-actions-menu" class="watchlist-actions-menu" popover="auto">
+          <button
+            type="button"
+            class="watchlist-action-button"
+            commandfor="watchlist-dialog"
+            command="show-modal"
+            data-watchlist-dialog-open="edit"
+            data-watchlist-dialog-trigger="header"
+            popovertarget="watchlist-actions-menu"
+            popovertargetaction="hide"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+              ></path>
+              <path d="m15 5 4 4"></path>
+            </svg>
+            Edit watchlist
+          </button>
+          <hr class="menu-separator" />
+          <button
+            type="button"
+            class="watchlist-action-button watchlist-action-danger"
+            commandfor="watchlist-delete-dialog"
+            command="show-modal"
+            data-watchlist-delete-open
+            popovertarget="watchlist-actions-menu"
+            popovertargetaction="hide"
+            hx-get="/watchlists/41/delete?surface=detail"
+            hx-target="#watchlist-delete-form"
+            hx-select="#watchlist-delete-form"
+            hx-swap="outerHTML"
+            hx-sync="#watchlist-delete-dialog:replace"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              <line x1="10" x2="10" y1="11" y2="17"></line>
+              <line x1="14" x2="14" y1="11" y2="17"></line>
+            </svg>
+            Delete watchlist
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+<p class="watchlist-description" dir="auto">Existing collection</p>
+
+
+<div
+      id="watchlist-progress"
+      class="watchlist-progress"
+      data-watched="1"
+      data-total="3"
+    >
+<div class="watchlist-progress-labels">
+  <span class="watchlist-progress-count">1/3 Watched</span>
+  <span class="watchlist-progress-percent">33% Complete</span>
+</div>
+<div
+  class="progress-track"
+  role="progressbar"
+  aria-label="Watchlist progress"
+  aria-valuenow="33"
+  aria-valuemin="0"
+  aria-valuemax="100"
+>
+  <div
+    class="progress-fill"
+    style="--progress: 0.33"
+  ></div>
+</div>
+</div>
+  </header>
+  <form
+    class="watchlist-toolbar"
+    method="get"
+    role="search"
+    hx-get="/watchlists/41"
+    hx-trigger="submit, input changed delay:300ms from:#query, change from:input[name='unwatched']"
+    hx-target=".timeline"
+    hx-select=".timeline"
+    hx-select-oob="#queue-focus"
+    hx-swap="outerHTML"
+    hx-push-url="true"
+    hx-sync=".timeline:queue"
+  >
+    <div class="item-search">
+      <svg
+        class="search-icon"
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="16" y1="16" x2="21" y2="21"></line>
+      </svg>
+      <label class="visually-hidden" for="query">Search titles</label>
+      <input
+        id="query"
+        name="query"
+        value=""
+        type="search"
+        placeholder="Search titles..."
+        autocomplete="off"
+        enterkeyhint="search"
+        aria-label="Search titles"
+      />
+    </div>
+    <div class="timeline-options">
+      <fieldset class="filter-toggle">
+        <legend class="visually-hidden">Watched filter</legend>
+        <label class="filter-button">
+          <input
+            type="radio"
+            name="unwatched"
+            value="false"
+            class="visually-hidden"
+
+/>
+          <span>All</span>
+        </label>
+        <label class="filter-button">
+          <input
+            type="radio"
+            name="unwatched"
+            value="true"
+            class="visually-hidden"
+checked
+/>
+          <span>Unwatched</span>
+        </label>
+      </fieldset>
+<watchlist-view id="watchlist-view" class="filter-toggle" role="group" aria-label="Timeline view">
+  <button
+    id="watchlist-view-index"
+    type="button"
+    class="filter-button"
+    value="index"
+    aria-pressed="true"
+    hx-post="/watchlists/41/view"
+    hx-vals='{"view":"index"}'
+    hx-include="closest form, #timeline-focus"
+    hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']"
+    hx-target=".timeline"
+    hx-select=".timeline"
+    hx-select-oob="#watchlist-view, #queue-focus"
+    hx-swap="outerHTML"
+    hx-sync=".timeline:queue"
+    hx-disabled-elt="#watchlist-view button"
+  >Index</button>
+  <button
+    id="watchlist-view-reel"
+    type="button"
+    class="filter-button"
+    value="reel"
+    aria-pressed="false"
+    hx-post="/watchlists/41/view"
+    hx-vals='{"view":"reel"}'
+    hx-include="closest form, #timeline-focus"
+    hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']"
+    hx-target=".timeline"
+    hx-select=".timeline"
+    hx-select-oob="#watchlist-view, #queue-focus"
+    hx-swap="outerHTML"
+    hx-sync=".timeline:queue"
+    hx-disabled-elt="#watchlist-view button"
+  >Reel</button>
+</watchlist-view>
+</div>
+  </form>
+  <span
+    id="reorder-recovery"
+    hidden
+    hx-get=""
+    hx-trigger="reconcile"
+    hx-target=".timeline"
+    hx-select=".timeline > *"
+    hx-select-oob="#watchlist-progress, #queue-focus"
+    hx-swap="innerHTML"
+    hx-sync=".timeline:queue"
+  ></span>
+  <div class="watchlist-queue">
+
+
+<watchlist-reorder
+  class="timeline"
+  data-view="index"
+hx-post="/watchlists/41/reorder?query=&amp;unwatched=true"
+  hx-include="#timeline-focus"
+  hx-trigger="reorder"
+  hx-target="this"
+  hx-select=".timeline > *"
+  hx-select-oob="#queue-focus"
+  hx-swap="innerHTML"
+  hx-sync="this:queue"
+>
+<p id="reorder-status" role="status" aria-live="polite"></p>
+
+
+
+
+
+
+
+<details class="watched-run"
+    id="watched-run-102" data-watched-run-ids="102"
+hx-get="/watchlists/41/watched-run?start=102&amp;query="
+      hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]"
+      hx-target="#watched-run-loading-102"
+      hx-swap="outerHTML"
+      hx-sync="this:replace"
+
+>
+    <summary>
+      <svg
+        class="watched-run-chevron"
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="m9 18 6-6-6-6"></path>
+      </svg>
+      <span class="watched-run-label is-collapsed">
+
+1 watched item hidden
+
+</span>
+      <span class="watched-run-label is-expanded">
+
+1 watched item — collapse
+
+</span>
+    </summary>
+
+<p id="watched-run-loading-102" class="watched-run-loading" role="status">Loading…</p>
+
+</details>
+
+
+
+
+
+
+<article data-item-id="101" id="timeline-item-101" class="is-up-next">
+
+<button
+      type="button"
+      class="reorder-handle"
+      aria-label="Move Opening &#60;script&#62;. Use Alt and arrow keys to reorder"
+    >
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-grip"></use>
+      </svg>
+    </button>
+
+
+<details
+      class="index-accordion"
+      hx-get="/watchlists/41/items/101/details"
+      hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]"
+      hx-target="#index-details-101"
+      hx-swap="outerHTML"
+      hx-sync="this:replace"
+    >
+      <summary class="index-pick">
+
+ 
+
+<div class="item-content is-up-next" data-media="episode">
+
+<span class="up-next">Up next</span>
+
+
+
+<p class="item-parent">A Show</p>
+
+<h3 dir="auto">Opening &#60;script&#62;</h3>
+ 
+<p class="item-meta">
+ <span>January 2, 2020</span> 
+</p>
+
+</div>
+<svg class="index-chevron" aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-chevron-down"></use>
+        </svg>
+      </summary>
+      <p id="index-details-101" class="index-panel-body index-details-loading" role="status">Loading…</p>
+    </details>
+
+<div class="item-controls">
+    <div class="item-actions" data-item-actions="101">
+      <button
+        type="button"
+        class="item-actions-trigger"
+        data-item-actions-trigger="101"
+        aria-label="More actions for Opening &#60;script&#62;"
+        popovertarget="item-actions-menu-101"
+        hx-get="/watchlists/41/items/101/menu?query=&amp;unwatched=true"
+        hx-trigger="click[!document.getElementById('item-actions-menu-101')?.childElementCount]"
+        hx-target="#item-actions-menu-101"
+        hx-swap="innerHTML"
+        hx-sync="#item-actions-menu-101:replace"
+      >
+        <svg aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-item-menu"></use>
+        </svg>
+      </button>
+      <div id="item-actions-menu-101" class="item-actions-menu" popover="auto"></div>
+    </div>
+    <button
+      type="button"
+      class="item-status"
+      aria-pressed="false"
+      aria-label="Mark Opening &#60;script&#62; watched"
+      hx-post="/watchlists/41/items/101/watched?query=&amp;unwatched=true"
+      hx-include="#timeline-focus"
+      hx-target=".timeline"
+      hx-swap="none"
+      hx-sync="closest .timeline:queue"
+      hx-indicator="closest .timeline"
+      hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
+      hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'
+    >
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-item-check"></use>
+      </svg>
+    </button>
+  </div>
+</article>
+
+
+<article data-item-id="103" id="timeline-item-103">
+
+<button
+      type="button"
+      class="reorder-handle"
+      aria-label="Move Last. Use Alt and arrow keys to reorder"
+    >
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-grip"></use>
+      </svg>
+    </button>
+
+
+<details
+      class="index-accordion"
+      hx-get="/watchlists/41/items/103/details"
+      hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]"
+      hx-target="#index-details-103"
+      hx-swap="outerHTML"
+      hx-sync="this:replace"
+    >
+      <summary class="index-pick">
+
+ 
+
+<div class="item-content" data-media="book">
+
+
+
+<h3 dir="auto">Last</h3>
+ 
+</div>
+<svg class="index-chevron" aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-chevron-down"></use>
+        </svg>
+      </summary>
+      <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
+    </details>
+
+<div class="item-controls">
+    <div class="item-actions" data-item-actions="103">
+      <button
+        type="button"
+        class="item-actions-trigger"
+        data-item-actions-trigger="103"
+        aria-label="More actions for Last"
+        popovertarget="item-actions-menu-103"
+        hx-get="/watchlists/41/items/103/menu?query=&amp;unwatched=true"
+        hx-trigger="click[!document.getElementById('item-actions-menu-103')?.childElementCount]"
+        hx-target="#item-actions-menu-103"
+        hx-swap="innerHTML"
+        hx-sync="#item-actions-menu-103:replace"
+      >
+        <svg aria-hidden="true" width="16" height="16">
+          <use href="#janus-icon-item-menu"></use>
+        </svg>
+      </button>
+      <div id="item-actions-menu-103" class="item-actions-menu" popover="auto"></div>
+    </div>
+    <button
+      type="button"
+      class="item-status"
+      aria-pressed="false"
+      aria-label="Mark Last watched"
+      hx-post="/watchlists/41/items/103/watched?query=&amp;unwatched=true"
+      hx-include="#timeline-focus"
+      hx-target=".timeline"
+      hx-swap="none"
+      hx-sync="closest .timeline:queue"
+      hx-indicator="closest .timeline"
+      hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
+      hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'
+    >
+      <svg aria-hidden="true" width="16" height="16">
+        <use href="#janus-icon-item-check"></use>
+      </svg>
+    </button>
+  </div>
+</article>
+
+
+
+
+
+<div class="timeline-endcap">
+    <span class="timeline-endcap-pill">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="12"
+        height="12"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+        <line x1="4" x2="4" y1="22" y2="15"></line>
+      </svg>
+      <span>End of Watchlist</span>
+    </span>
+  </div>
+
+</watchlist-reorder>
+
+
+
+<div id="queue-focus"
+>
+
+<input
+      type="hidden"
+      id="timeline-focus" name="focus" value="101" disabled
+/>
+    <dialog id="reel-detail" class="dialog" closedby="any" aria-label="Item details">
+      <button
+        class="dialog-close"
+        type="button"
+        commandfor="reel-detail"
+        command="request-close"
+        aria-label="Close details"
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M6 6l12 12M6 18 18 6"></path>
+        </svg>
+      </button>
+      <aside class="queue-focus" aria-label="Focused item">
+        <p class="queue-focus-label">Item details</p>
+        <div class="queue-focus-item">
+          <div class="poster-slot">
+            <div class="poster-frame episode">
+
+<div class="poster placeholder" aria-hidden="true">
+
+<svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="20"
+                      height="20"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <rect width="20" height="15" x="2" y="7" rx="2" ry="2"></rect>
+                      <polyline points="17 2 12 7 7 2"></polyline>
+                    </svg>
+
+</div>
+
+
+</div>
+          </div>
+
+
+ 
+
+<div class="item-content is-up-next" data-media="episode">
+
+<span class="up-next">Up next</span>
+
+
+
+<p class="item-parent">A Show</p>
+
+<h3 dir="auto">Opening &#60;script&#62;</h3>
+ 
+<p class="item-meta">
+ <span>January 2, 2020</span> 
+</p>
+
+</div>
+</div>
+        <button
+          type="button"
+          class="queue-watch"
+          hx-post="/watchlists/41/items/101/watched?query=&amp;unwatched=true"
+          hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'
+          hx-target=".timeline"
+          hx-swap="none"
+          hx-sync=".timeline:queue"
+          hx-indicator=".timeline"
+          hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
+        >
+Mark watched
+</button>
+      </aside>
+    </dialog>
+
+</div>
+</div>
+
+<script type="module" src="/static/vendor/Sortable.min.js?v=6d0a831fc19b4bae851797ad3393157e861afb7862459c11226359b27e2c4337"></script>
+    <script type="module" src="/static/watchlist-reorder.js?v=54c2d07ecc6227a1247d86f09aaa74ae08da6fdd2f104839ecc04d12f77e27c1"></script>
+
+</main>
+<span
+  id="watchlist-refresh"
+  hidden
+  hx-get=""
+  hx-trigger="watchlist-saved from:body, watchlist-item-saved from:body, watchlist-item-removed from:body, watchlist-item-moved from:body, live-invalidate from:body"
+  hx-target=".watchlist"
+  hx-select=".watchlist"
+  hx-select-oob="#watchlist-form"
+  hx-swap="outerHTML"
+></span>
+<dialog
+  id="watchlist-dialog"
+  class="dialog"
+  closedby="any"
+  aria-labelledby="watchlist-dialog-title"
+  aria-describedby="watchlist-dialog-help"
+  data-watchlist-dialog
+  data-reset-on-close
+>
+  <header class="dialog-header">
+    <h2 id="watchlist-dialog-title">Edit watchlist</h2>
+    <p id="watchlist-dialog-help" class="dialog-help">Update your watchlist details.</p>
+  </header>
+  <button
+    type="button"
+    class="dialog-close"
+    commandfor="watchlist-dialog"
+    command="request-close"
+    data-watchlist-dialog-close
+    aria-label="Close dialog"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+    >
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+    </svg>
+  </button>
+<form
+  id="watchlist-form"
+  class="dialog-form"
+  method="post"
+  action="/watchlists/41"
+  hx-post="/watchlists/41"
+  hx-target="#watchlist-form"
+  hx-swap="outerHTML"
+  hx-disabled-elt="#watchlist-dialog button"
+  hx-indicator="#watchlist-form-pending"
+
+>
+
+<input type="hidden" name="watchlistId" value="41" />
+
+<fieldset class="dialog-fields">
+    <legend class="visually-hidden">Edit watchlist</legend>
+    <div class="form-field">
+      <label for="watchlist-name">Name</label>
+      <input
+        id="watchlist-name"
+        name="name"
+        type="text"
+        value="Café 東京 &#60;collection&#62;"
+        maxlength="120"
+        placeholder="e.g., Marvel Cinematic Universe"
+        autocomplete="off"
+        required
+        autofocus
+
+/>
+    </div>
+    <div class="form-field">
+      <label for="watchlist-description">Description</label>
+      <textarea
+        id="watchlist-description"
+        name="description"
+        maxlength="2000"
+        placeholder="Optional description..."
+        rows="2"
+      >Existing collection</textarea>
+    </div>
+    <div class="form-field order-field" role="group" aria-labelledby="watchlist-order-label">
+      <span id="watchlist-order-label" class="field-label">Order</span>
+      <div class="order-options">
+        <label>
+          <input
+            type="radio"
+            name="itemOrderMode"
+            value="release"
+
+/>
+          Release order
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="itemOrderMode"
+            value="custom"
+checked
+/>
+          Custom order
+        </label>
+      </div>
+    </div>
+  </fieldset>
+
+<footer class="dialog-footer">
+    <span id="watchlist-form-pending" class="htmx-indicator" role="status">Saving…</span>
+    <button
+      type="button"
+      class="button-secondary"
+      commandfor="watchlist-dialog"
+      command="request-close"
+      data-watchlist-dialog-close
+    >
+      Cancel
+    </button>
+    <button type="submit" class="button-primary">Save changes</button>
+  </footer>
+</form>
+</dialog> <dialog
+  id="item-edit-dialog"
+  class="dialog"
+  closedby="any"
+  aria-labelledby="item-edit-dialog-title"
+  aria-describedby="item-edit-dialog-help item-edit-form-error"
+  data-item-edit-dialog
+>
+  <header class="dialog-header">
+    <h2 id="item-edit-dialog-title">Edit watchlist item</h2>
+    <p id="item-edit-dialog-help" class="dialog-help">
+      Update this item’s metadata and artwork.
+    </p>
+  </header>
+  <button
+    type="button"
+    class="dialog-close"
+    commandfor="item-edit-dialog"
+    command="request-close"
+    data-item-edit-dialog-close
+    aria-label="Close edit dialog"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+    >
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+    </svg>
+  </button>
+  <form id="item-edit-form" class="dialog-form"></form>
+</dialog>
+<dialog
+  id="item-remove-dialog"
+  class="dialog"
+  role="alertdialog"
+  closedby="any"
+  aria-labelledby="item-remove-title"
+  aria-describedby="item-remove-description"
+  data-item-remove-dialog
+>
+  <form id="item-remove-form" class="dialog-form item-remove-form"></form>
+</dialog> <dialog
+  id="item-move-dialog"
+  class="dialog item-move-dialog"
+  closedby="any"
+  aria-labelledby="item-move-title"
+  aria-describedby="item-move-description"
+>
+  <form id="item-move-filter" hidden></form>
+  <form id="item-move-form" class="dialog-form item-move-form"></form>
+</dialog>
+<dialog
+  id="watchlist-delete-dialog"
+  class="dialog"
+  role="alertdialog"
+  closedby="any"
+  aria-labelledby="watchlist-delete-title"
+  aria-describedby="watchlist-delete-description"
+  data-watchlist-delete-dialog
+>
+  <form id="watchlist-delete-form" class="dialog-form watchlist-delete-form"></form>
+</dialog>  <nav class="bottom-nav" aria-label="Primary navigation">
+  <a class="nav-item" href="/" aria-current="false">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <polygon points="6 3 20 12 6 21 6 3"></polygon>
+    </svg>
+    <span>Watch Now</span>
+  </a>
+  <a class="nav-item" href="/watchlists" aria-current="page">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <line x1="8" y1="6" x2="21" y2="6"></line>
+      <line x1="8" y1="12" x2="21" y2="12"></line>
+      <line x1="8" y1="18" x2="21" y2="18"></line>
+      <line x1="3" y1="6" x2="3.01" y2="6"></line>
+      <line x1="3" y1="12" x2="3.01" y2="12"></line>
+      <line x1="3" y1="18" x2="3.01" y2="18"></line>
+    </svg>
+    <span>My Lists</span>
+  </a>
+  <a class="nav-item" href="/search" aria-current="false">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </svg>
+    <span>Search</span>
+  </a>
+</nav>
+<div
+      id="pwa-update"
+      class="notification pwa-update"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      hidden
+    >
+      <span class="notification-message">Update available</span>
+      <button type="button" class="notification-action" data-pwa-update>Update</button>
+    </div>
+    <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
+    <p id="request-error" class="request-error" role="alert" hidden>
+      Request failed. Please try again.
+    </p>
+  </body>
+</html>

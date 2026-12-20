@@ -45,7 +45,7 @@ sha2 = "0.10"
 brotli = "9"
 fantoccini = { version = "0.22", default-features = false, features = ["rustls-tls"] }
 flate2 = "1"
-insta = { version = "1.49", features = ["yaml", "json", "filters"] }
+insta = { version = "1.49", features = ["yaml", "json", "filters", "redactions"] }
 proptest = "1.12"
 tower = { version = "0.5", features = ["util"] }
 

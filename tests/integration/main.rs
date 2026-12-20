@@ -5,6 +5,7 @@ mod addition_order;
 mod addition_result;
 mod browse;
 mod comicvine;
+mod contracts_snapshot;
 mod custom_add;
 mod database_constraints;
 mod database_discovery;

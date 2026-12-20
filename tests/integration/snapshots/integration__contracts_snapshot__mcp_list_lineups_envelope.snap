@@ -1,0 +1,96 @@
+---
+source: tests/integration/contracts_snapshot.rs
+expression: "response[\"structuredContent\"]"
+---
+lineups:
+  - eligibleCount: 0
+    eligibleWatchlists: []
+    enabled: true
+    id: 1
+    kind: system
+    name: Movies
+    rank: 0
+    reference:
+      key: movie
+      kind: system
+    systemKey: movie
+  - eligibleCount: 1
+    eligibleWatchlists:
+      - createdAt: "2020-01-01 12:30:00"
+        description: Existing collection
+        id: 41
+        itemOrderMode: custom
+        lastItemAddedAt: ~
+        lastWatchedAt: "2024-01-01 00:00:00.000"
+        name: Café 東京 <collection>
+        pausedAt: ~
+        stats:
+          coverImage: ~
+          coverMediaType: episode
+          nextUnwatched:
+            addedAt: "[timestamp]"
+            authors:
+              - Écrivain
+              - 著者
+            customRank: 2
+            episode: "1"
+            id: 101
+            isWatched: false
+            mediaType: episode
+            parentId: show-1
+            parentTitle: A Show
+            posterPath: ~
+            releaseDate: 2020-01-02
+            runtime: ~
+            season: ~
+            source: tmdb
+            title: Opening <script>
+            tmdbId: ep-1
+            voteAverage: ~
+            watchlistId: 41
+          progress: 33
+          totalItems: 3
+          watchedItems: 1
+        updatedAt: "2020-01-01T12:30:00.000Z"
+    enabled: true
+    id: 2
+    kind: system
+    name: TV
+    rank: 1
+    reference:
+      key: television
+      kind: system
+    systemKey: television
+  - eligibleCount: 0
+    eligibleWatchlists: []
+    enabled: true
+    id: 3
+    kind: system
+    name: Games
+    rank: 2
+    reference:
+      key: game
+      kind: system
+    systemKey: game
+  - eligibleCount: 0
+    eligibleWatchlists: []
+    enabled: true
+    id: 4
+    kind: system
+    name: Books
+    rank: 3
+    reference:
+      key: book
+      kind: system
+    systemKey: book
+  - eligibleCount: 0
+    eligibleWatchlists: []
+    enabled: true
+    id: 5
+    kind: system
+    name: Comics
+    rank: 4
+    reference:
+      key: comic
+      kind: system
+    systemKey: comic
