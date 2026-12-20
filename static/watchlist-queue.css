@@ -13,7 +13,6 @@
     border: 0;
     border-radius: inherit;
     background: transparent;
-    cursor: pointer;
   }
   .queue-pick:focus-visible {
     outline-offset: calc(var(--border-size-2) * -1);
@@ -31,16 +30,13 @@
   align-self: start;
   gap: var(--size-3);
   padding: var(--size-4);
-  border: var(--border-size-1) solid var(--border);
+  border: var(--b);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
   h3 {
     font-size: var(--font-size-3);
     line-height: var(--font-lineheight-1);
     overflow-wrap: anywhere;
-  }
-  .item-content p {
-    margin: 0;
   }
   .poster-slot {
     flex-shrink: 0;
@@ -50,7 +46,7 @@
     position: relative;
     aspect-ratio: 5 / 8;
     overflow: hidden;
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--size-2);
     background: var(--bg-subtle);
   }
@@ -85,7 +81,6 @@
 
 .queue-focus-label,
 .up-next {
-  margin: 0;
   color: var(--accent-fg);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
@@ -107,7 +102,6 @@
   color: var(--fg-on-accent);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  cursor: pointer;
 }
 .timeline:is(.htmx-request, [aria-busy="true"]) ~ #queue-focus .queue-watch {
   opacity: var(--opacity-disabled);
@@ -200,8 +194,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     min-block-size: calc(var(--control-size-lg) + var(--size-2) * 2);
     padding: var(--size-2);
     border-radius: inherit;
-    list-style: none;
-    cursor: pointer;
     transition: var(--t-bg);
   }
   .index-pick:focus-visible {
@@ -240,7 +232,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
     align-items: flex-start;
     gap: var(--size-3);
     padding: var(--size-2) var(--size-2) var(--size-3);
-    border-block-start: var(--border-size-1) solid var(--border);
+    border-block-start: var(--b);
   }
   .index-details-loading {
     color: var(--fg-muted);
@@ -250,7 +242,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
     flex: none;
     inline-size: min(26%, var(--size-10));
     aspect-ratio: 2 / 3;
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
   }
   .index-panel-body .timeline-art.episode {
     inline-size: min(38%, var(--size-12));
@@ -259,7 +251,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
   .index-details {
     flex: 1 1 0;
     min-inline-size: 0;
-    margin: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
     gap: var(--size-2) var(--size-3);
@@ -281,7 +272,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     color: var(--fg-muted);
   }
   .index-detail dd {
-    margin: 0;
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
     color: var(--fg-default);
@@ -365,8 +355,7 @@ watchlist-view .filter-button[aria-pressed="true"] {
     align-items: end;
     min-inline-size: 0;
     min-block-size: var(--size-12);
-    padding: var(--size-2);
-    padding-block-start: calc(var(--control-size-lg) + var(--size-3));
+    padding: calc(var(--control-size-lg) + var(--size-3)) var(--size-2) var(--size-2);
     background: var(--bg-subtle);
     border: 0;
   }

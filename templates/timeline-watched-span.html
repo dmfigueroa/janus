@@ -1,13 +1,1 @@
-<div class="watched-run-rail">
-  {% let row_oob = "" %}
-  {% for row in rows %}
-    {% if loop.first || !row.same_year(&rows[loop.index0 - 1]) %}
-      <div class="watched-run-subyear-row">
-        <span class="watched-run-subyear">{{row.year}}</span>
-        {% if span.continues_below && row.same_year(&rows[rows.len() - 1]) %}<span class="watched-run-subyear-hint">unwatched below</span>{% endif %}
-      </div>
-    {% endif %}
-    {% include "timeline-item-row.html" %}
-  {% endfor %}
-  {% if span.collapse_footer %}<button type="button" class="watched-run-collapse" data-watched-run-collapse>Collapse {{span.range_label}}</button>{% endif %}
-</div>
+<div class="watched-run-rail">{% let row_oob = "" %}{% for row in rows %}{% if loop.first || !row.same_year(&rows[loop.index0 - 1]) %}<div class="watched-run-subyear-row"><span class="watched-run-subyear">{{row.year}}</span>{% if span.continues_below && row.same_year(&rows[rows.len() - 1]) %}<span class="watched-run-subyear-hint">unwatched below</span>{% endif %}</div>{% endif %}{% include "timeline-item-row.html" %}{% endfor %}{% if span.collapse_footer %}<button type="button" class="watched-run-collapse" data-watched-run-collapse>Collapse {{span.range_label}}</button>{% endif %}</div>

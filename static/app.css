@@ -7,6 +7,11 @@
   --fg-muted: #737373;
   --fg-on-accent: #ffffff;
   --border: #e5e5e5;
+  --b: var(--border-size-1) solid var(--border);
+  --safe-t: env(safe-area-inset-top, 0rem);
+  --safe-b: env(safe-area-inset-bottom, 0rem);
+  --safe-l: env(safe-area-inset-left, 0rem);
+  --safe-r: env(safe-area-inset-right, 0rem);
   --accent: #ec4899;
   --accent-strong: #db2777;
   --accent-fg: #a41752;
@@ -109,7 +114,7 @@ html {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
-  scroll-padding-block-end: calc(4rem + env(safe-area-inset-bottom, 0rem));
+  scroll-padding-block-end: calc(4rem + var(--safe-b));
 }
 body {
   margin: 0;
@@ -118,14 +123,47 @@ body {
   color: var(--fg-default);
   text-rendering: optimizeLegibility;
 }
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+form,
+fieldset {
+  margin: 0;
+}
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+fieldset {
+  padding: 0;
+  border: 0;
+}
+button,
+summary {
+  cursor: pointer;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
 a,
 button,
 [role="button"],
 summary {
   touch-action: manipulation;
 }
-summary::-webkit-details-marker {
-  display: none;
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
 }
 button,
 [role="button"],
@@ -186,14 +224,12 @@ textarea {
   max-width: 80rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding-block: calc(1.25rem + env(safe-area-inset-top, 0rem))
-    calc(7rem + env(safe-area-inset-bottom, 0rem));
-  padding-inline: max(1.5rem, env(safe-area-inset-left, 0rem))
-    max(1.5rem, env(safe-area-inset-right, 0rem));
+  padding-block: calc(1.25rem + var(--safe-t)) calc(7rem + var(--safe-b));
+  padding-inline: max(1.5rem, var(--safe-l)) max(1.5rem, var(--safe-r));
 }
-
 .home-header,
-.home-content {
+.home-content,
+.watchlist-card {
   display: flex;
   flex-direction: column;
 }
@@ -209,7 +245,6 @@ textarea {
   min-width: 0;
 }
 .home-title {
-  margin: 0;
   min-width: 0;
   font-size: 1.875rem;
   font-weight: 800;
@@ -222,24 +257,28 @@ textarea {
   flex: 0 0 auto;
   gap: var(--size-2);
 }
-.home-totals {
-  margin: 0;
+.home-totals,
+.browse-status,
+.htmx-indicator,
+.browse-summary,
+.section-loading {
   font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
   color: var(--fg-muted);
+}
+.home-totals {
+  font-variant-numeric: tabular-nums;
 }
 
 .merge-lists-button {
   min-height: var(--control-size-lg);
   padding: 0 var(--size-3);
-  border: var(--border-size-1) solid var(--border);
+  border: var(--b);
   border-radius: var(--radius-round);
   background: var(--bg-surface);
   color: var(--fg-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
-  cursor: pointer;
   transition:
     var(--t-press-bg),
     border-color var(--motion-duration) var(--ease-out),
@@ -262,19 +301,21 @@ textarea {
   border-color: var(--accent-strong);
   background: var(--accent-strong);
 }
-.merge-lists-button[hidden],
-watchlist-merge:not([data-selecting]) [data-merge-cancel],
-watchlist-merge:not([data-selecting]) [data-merge-open],
-watchlist-merge:not([data-selecting]) [data-merge-hint],
-watchlist-merge[data-selecting] [data-merge-enter],
-watchlist-merge[data-selecting] [data-merge-totals],
-.search-field:has(input:placeholder-shown) .clear-search,
-.browse-status:empty,
-.htmx-indicator,
-.merge-toggle,
-watchlist-merge[data-selecting] .card-menu-trigger,
-watchlist-merge[data-selecting] .card-rotation,
-watchlist-merge[data-selecting] .card-menu {
+:is(
+  .merge-lists-button[hidden],
+  watchlist-merge:not([data-selecting]) [data-merge-cancel],
+  watchlist-merge:not([data-selecting]) [data-merge-open],
+  watchlist-merge:not([data-selecting]) [data-merge-hint],
+  watchlist-merge[data-selecting] [data-merge-enter],
+  watchlist-merge[data-selecting] [data-merge-totals],
+  .search-field:has(input:placeholder-shown) .clear-search,
+  .browse-status:empty,
+  .htmx-indicator,
+  .merge-toggle,
+  watchlist-merge[data-selecting] .card-menu-trigger,
+  watchlist-merge[data-selecting] .card-rotation,
+  watchlist-merge[data-selecting] .card-menu
+) {
   display: none;
 }
 
@@ -311,7 +352,7 @@ watchlist-merge[data-selecting] .card-menu {
   min-height: var(--control-size-lg);
   padding-block: 0.5rem;
   padding-inline: 2.5rem 2.75rem;
-  border: var(--border-size-1) solid var(--border);
+  border: var(--b);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
   transition: var(--t-field);
@@ -319,7 +360,6 @@ watchlist-merge[data-selecting] .card-menu {
 .watchlist-search input[type="search"]::-webkit-search-cancel-button {
   appearance: none;
 }
-
 .watchlist-search button,
 .clear-search,
 .browse-more-link {
@@ -328,25 +368,25 @@ watchlist-merge[data-selecting] .card-menu {
   justify-content: center;
   min-height: var(--control-size-lg);
   padding: 0.5rem 0.9rem;
-  border: var(--border-size-1) solid var(--border);
+  border: var(--b);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
-  color: inherit;
   text-decoration: none;
-  cursor: pointer;
   transition:
     var(--t-press-bg),
     opacity var(--motion-duration) ease;
 }
-.watchlist-search button:active,
-.clear-search:active,
-.browse-more-link:active,
-button.card-menu-trigger:active,
-button.card-rotation-button:active:not(:disabled),
-.nav-item:active,
-button.watchlist-action-button:active:not(:disabled),
-.create-watchlist-floating:active,
-.notification-action:active {
+:is(
+  .watchlist-search button,
+  .clear-search,
+  .browse-more-link,
+  button.card-menu-trigger,
+  button.card-rotation-button:not(:disabled),
+  .nav-item,
+  button.watchlist-action-button:not(:disabled),
+  .create-watchlist-floating,
+  .notification-action
+):active {
   transform: scale(var(--press-scale));
 }
 .search-field .clear-search {
@@ -363,11 +403,6 @@ button.watchlist-action-button:active:not(:disabled),
   color: var(--fg-muted);
 }
 
-.browse-status,
-.htmx-indicator {
-  font-size: var(--font-size-sm);
-  color: var(--fg-muted);
-}
 .htmx-indicator.htmx-request {
   display: inline;
 }
@@ -398,19 +433,13 @@ button.watchlist-action-button:active:not(:disabled),
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.75rem;
-  margin: 0 0 1rem;
+  margin-bottom: 1rem;
 }
 .browse-heading h2 {
-  margin: 0;
   font-size: 1.25rem;
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: 1.25;
-}
-.browse-summary {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--fg-muted);
 }
 .watchlist-browse {
   transition: opacity var(--motion-duration) var(--ease-out);
@@ -427,8 +456,6 @@ button.watchlist-action-button:active:not(:disabled),
   align-items: start;
 }
 .watchlist-card {
-  display: flex;
-  flex-direction: column;
   gap: 0.5rem;
   width: 100%;
   max-width: 13.75rem;
@@ -453,8 +480,7 @@ watchlist-merge[data-selecting] .merge-toggle {
   cursor: pointer;
   opacity: 0;
 }
-watchlist-merge[data-selecting] .card-cover,
-watchlist-merge[data-selecting] .card-info {
+watchlist-merge[data-selecting] :is(.card-cover, .card-info) {
   pointer-events: none;
 }
 watchlist-merge[data-selecting] .watchlist-card:has(.merge-toggle-input:checked) {
@@ -493,7 +519,6 @@ button.card-rotation-button {
   border: 0;
   border-radius: var(--radius-round);
   color: #ffffff;
-  cursor: pointer;
 }
 button.card-menu-trigger {
   position: absolute;
@@ -521,10 +546,6 @@ button.card-rotation-button.is-watch {
   gap: var(--size-1);
   max-width: calc(100% - var(--size-2));
 }
-.card-rotation form,
-.card-menu form {
-  margin: 0;
-}
 .action-disc {
   display: grid;
   place-items: center;
@@ -541,7 +562,6 @@ button.card-rotation-button.is-watch {
   width: var(--size-4);
   height: var(--size-4);
 }
-
 @container (inline-size < 7.5rem) {
   button.card-rotation-button {
     width: var(--size-7);
@@ -553,12 +573,11 @@ button.card-rotation-button.is-watch {
   }
 }
 
-/* Shared popover menus (card-menu, watchlist-actions-menu, item-actions-menu) */
 :is(.card-menu, .watchlist-actions-menu, .item-actions-menu) {
   min-width: var(--size-12);
   max-width: min(var(--measure-menu-max), calc(100vw - var(--size-7)));
   padding: var(--size-1);
-  border: var(--border-size-1) solid var(--border);
+  border: var(--b);
   border-radius: var(--radius-popover);
   background: var(--bg-surface);
   color: var(--fg-default);
@@ -580,14 +599,12 @@ button.card-rotation-button.is-watch {
     opacity: 0;
   }
 }
-.card-menu {
+.card-menu,
+[dir="rtl"] .watchlist-actions-menu {
   transform-origin: top left;
 }
 [dir="rtl"] .card-menu {
   transform-origin: top right;
-}
-[dir="rtl"] .watchlist-actions-menu {
-  transform-origin: top left;
 }
 .card-menu:empty::before {
   content: "Loading…";
@@ -595,7 +612,6 @@ button.card-rotation-button.is-watch {
   color: var(--fg-muted);
   font-size: var(--font-size-sm);
 }
-
 @supports (position-area: block-end) {
   :is(.card-menu, .watchlist-actions-menu, .item-actions-menu) {
     inset: auto;
@@ -613,14 +629,18 @@ button.card-rotation-button.is-watch {
 
 .cover-image,
 .cover-placeholder,
-.cover-episode {
+.cover-episode,
+.cover-blur {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.cover-image {
+.cover-image,
+.cover-blur {
   object-fit: cover;
+}
+.cover-image {
   transition: transform var(--duration-motion) var(--ease-out);
 }
 .cover-placeholder {
@@ -634,11 +654,6 @@ button.card-rotation-button.is-watch {
   background: #111827;
 }
 .cover-blur {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   filter: blur(1rem);
   transform: scale(1.5);
   opacity: 0.8;
@@ -671,7 +686,6 @@ button.card-rotation-button.is-watch {
   opacity: var(--opacity-muted);
 }
 .card-title {
-  margin: 0;
   overflow: hidden;
   font-size: 1.125rem;
   font-weight: var(--font-weight-bold);
@@ -684,7 +698,6 @@ button.card-rotation-button.is-watch {
   flex-wrap: wrap;
   align-items: center;
   column-gap: 0.375rem;
-  row-gap: 0;
   margin: 0.125rem 0 0.25rem;
   font-size: var(--font-size-0);
   font-variant-numeric: tabular-nums;
@@ -715,7 +728,7 @@ button.card-rotation-button.is-watch {
 }
 .card-next,
 .card-paused {
-  margin: 0.25rem 0 0;
+  margin-top: 0.25rem;
   font-size: var(--font-size-0);
   line-height: 1.4;
   color: var(--fg-muted);
@@ -731,7 +744,7 @@ button.card-rotation-button.is-watch {
 }
 
 .watchlist-section {
-  border-bottom: var(--border-size-1) solid var(--border);
+  border-bottom: var(--b);
 }
 .watchlist-section:has(+ .browse-heading) {
   margin-bottom: var(--size-4);
@@ -746,8 +759,6 @@ button.card-rotation-button.is-watch {
   min-height: var(--control-size-lg);
   padding: 0.5rem 0;
   border-radius: var(--radius-control);
-  list-style: none;
-  cursor: pointer;
   transition: background-color var(--motion-duration-fast) var(--ease-out);
 }
 .watchlist-section summary:active,
@@ -756,7 +767,6 @@ button.watchlist-action-button:active:not(:disabled) {
   background: var(--bg-subtle);
 }
 .watchlist-section h3 {
-  margin: 0;
   font-size: 1.125rem;
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
@@ -773,10 +783,7 @@ button.watchlist-action-button:active:not(:disabled) {
 }
 .section-loading {
   grid-column: 1 / -1;
-  margin: 0;
   padding: var(--size-3) 0;
-  color: var(--fg-muted);
-  font-size: var(--font-size-sm);
 }
 .empty-state {
   padding: 2rem 0;
@@ -784,7 +791,7 @@ button.watchlist-action-button:active:not(:disabled) {
   color: var(--fg-muted);
 }
 .empty-state p {
-  margin: 0 0 0.75rem;
+  margin-bottom: 0.75rem;
 }
 .browse-more {
   grid-column: 1 / -1;
@@ -792,8 +799,7 @@ button.watchlist-action-button:active:not(:disabled) {
   justify-content: center;
   align-items: flex-end;
   margin-block-start: -100svh;
-  padding-block-start: 100svh;
-  padding-block-end: var(--size-2);
+  padding-block: 100svh var(--size-2);
   pointer-events: none;
 }
 .browse-more-link {
@@ -816,19 +822,15 @@ button.watchlist-action-button:active:not(:disabled) {
   align-items: center;
   justify-content: space-around;
   gap: 0.5rem;
-  min-height: calc(4rem + env(safe-area-inset-bottom, 0rem));
-  padding-block-end: env(safe-area-inset-bottom, 0rem);
+  min-height: calc(4rem + var(--safe-b));
+  padding-block-end: var(--safe-b);
   padding-inline: max(
       clamp(var(--size-1), calc(100% - 20rem), 1.5rem),
       calc((100% - 25rem) / 2),
-      env(safe-area-inset-left, 0rem)
+      var(--safe-l)
     )
-    max(
-      clamp(var(--size-1), calc(100% - 20rem), 1.5rem),
-      calc((100% - 25rem) / 2),
-      env(safe-area-inset-right, 0rem)
-    );
-  border-top: var(--border-size-1) solid var(--border);
+    max(clamp(var(--size-1), calc(100% - 20rem), 1.5rem), calc((100% - 25rem) / 2), var(--safe-r));
+  border-top: var(--b);
   background: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
   backdrop-filter: blur(0.75rem);
 }
@@ -858,7 +860,6 @@ button.watchlist-action-button:active:not(:disabled) {
 .nav-item[aria-current="page"] {
   color: var(--accent-fg);
 }
-
 @container (inline-size < 18rem) {
   .nav-item {
     flex: 1 1 0;
@@ -885,7 +886,6 @@ button.watchlist-action-danger {
 button.watchlist-action-button {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: calc(var(--size-2) + var(--size-1));
   width: 100%;
   min-height: var(--control-size-lg);
@@ -897,7 +897,6 @@ button.watchlist-action-button {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-4);
   text-align: start;
-  cursor: pointer;
   transition: var(--t-press-bg);
 }
 
@@ -914,10 +913,8 @@ button.watchlist-action-button {
   border-radius: 1.125rem;
   background: transparent;
   color: var(--fg-muted);
-  font: inherit;
   text-align: center;
   text-decoration: none;
-  cursor: pointer;
   transition:
     var(--t-press),
     var(--t-field),
@@ -936,8 +933,8 @@ button.watchlist-action-button {
 }
 .create-watchlist-floating {
   position: fixed;
-  inset-inline-end: calc(1.5rem + env(safe-area-inset-right, 0rem));
-  bottom: calc(6rem + env(safe-area-inset-bottom, 0rem));
+  inset-inline-end: calc(1.5rem + var(--safe-r));
+  bottom: calc(6rem + var(--safe-b));
   z-index: 40;
   display: grid;
   place-items: center;
@@ -950,7 +947,6 @@ button.watchlist-action-button {
   color: #ffffff;
   box-shadow: var(--shadow-lg);
   text-decoration: none;
-  cursor: pointer;
   transition: var(--t-press-bg);
 }
 .create-watchlist-floating:active {
@@ -963,9 +959,7 @@ button.watchlist-action-button {
     inset: 0;
     width: min(24rem, calc(100vw - 2rem));
     margin: auto;
-    max-height: calc(
-      100dvh - 2rem - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem)
-    );
+    max-height: calc(100dvh - 2rem - var(--safe-t) - var(--safe-b));
     padding: 0;
     overflow: auto;
     border: 0;
@@ -1038,14 +1032,16 @@ button.watchlist-action-button {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .dialog-header.item-move-header,
-  .dialog-footer.item-move-footer {
+  :is(
+    .dialog-header.item-move-header,
+    .dialog-footer.item-move-footer,
+    .delete-copy-button,
+    .field-clear
+  ) {
     flex-shrink: 0;
   }
-  .item-move-preview,
-  .item-move-options,
-  .item-move-position {
-    border: var(--border-size-1) solid var(--border);
+  :is(.item-move-preview, .item-move-options, .item-move-position) {
+    border: var(--b);
     border-radius: var(--size-2);
   }
   .item-move-preview {
@@ -1081,10 +1077,21 @@ button.watchlist-action-button {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .item-move-preview small,
-  .item-move-options small {
+  :is(
+    .item-move-preview small,
+    .item-move-options small,
+    .item-move-position p,
+    .item-move-release,
+    .merge-order-hint,
+    .merge-order-mode,
+    .merge-target-hint,
+    .form-field-hint
+  ) {
     color: var(--fg-muted);
     font-size: var(--font-size-0);
+  }
+  .item-move-preview small,
+  .item-move-options small {
     font-variant-numeric: tabular-nums;
   }
   .item-move-preview small {
@@ -1114,40 +1121,32 @@ button.watchlist-action-button {
   .item-move-position input {
     flex: none;
     margin: 0;
-    accent-color: var(--accent);
   }
   .item-move-empty {
     padding-block: var(--size-6);
     text-align: center;
+    color: var(--fg-muted);
   }
   .item-move-position {
     min-width: 0;
     padding: var(--size-2) var(--size-3);
-  }
-  .item-move-position p,
-  .item-move-release,
-  .item-move-empty {
-    margin: 0;
-    color: var(--fg-muted);
-  }
-  .item-move-position p,
-  .item-move-release {
-    font-size: var(--font-size-0);
   }
   .item-move-release {
     padding: var(--size-3);
     border-radius: var(--size-2);
     background: var(--bg-subtle);
   }
-  .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="true"]:checked))
-    .item-move-position,
-  .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="false"]:checked))
-    .item-move-release,
-  .merge-form:not(:has(input[value="new"]:checked)) .merge-new,
-  .merge-form:not(:has(input[value="new"]:checked)) .merge-note-new,
-  .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing,
-  .merge-form:not(:has(input[value="existing"]:checked)) .merge-note-existing,
-  .form-error:empty {
+  :is(
+    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="true"]:checked))
+      .item-move-position,
+    .item-move-form:not(:has(input[name="destinationWatchlistId"][data-custom="false"]:checked))
+      .item-move-release,
+    .merge-form:not(:has(input[value="new"]:checked)) .merge-new,
+    .merge-form:not(:has(input[value="new"]:checked)) .merge-note-new,
+    .merge-form:not(:has(input[value="existing"]:checked)) .merge-existing,
+    .merge-form:not(:has(input[value="existing"]:checked)) .merge-note-existing,
+    .form-error:empty
+  ) {
     display: none;
   }
   .item-move-form:not(:has(input[name="destinationWatchlistId"]:checked)) .button-primary,
@@ -1157,14 +1156,15 @@ button.watchlist-action-button {
   .dialog-header {
     padding: var(--size-5) var(--size-5) var(--size-3);
   }
-  .dialog-header.lineup-dialog-header,
-  .dialog-header.item-move-header,
-  .dialog-header.item-remove-header,
-  .dialog-header.watchlist-delete-header {
+  .dialog-header:is(
+    .lineup-dialog-header,
+    .item-move-header,
+    .item-remove-header,
+    .watchlist-delete-header
+  ) {
     padding: 0 0 var(--size-3);
   }
   .dialog-header h2 {
-    margin: 0;
     font-size: 1.125rem;
     font-weight: var(--font-weight-semibold);
     letter-spacing: var(--letter-spacing-tight);
@@ -1172,7 +1172,7 @@ button.watchlist-action-button {
     overflow-wrap: anywhere;
   }
   .dialog-help {
-    margin: var(--size-1) 0 0;
+    margin-top: var(--size-1);
     font-size: var(--font-size-sm);
     line-height: var(--size-4);
     color: var(--fg-muted);
@@ -1188,7 +1188,6 @@ button.watchlist-action-button {
     border: 0;
     background: transparent;
     color: var(--fg-muted);
-    cursor: pointer;
   }
   .dialog-close {
     position: absolute;
@@ -1197,7 +1196,6 @@ button.watchlist-action-button {
     border-radius: var(--size-2);
   }
   .delete-copy-button {
-    flex-shrink: 0;
     border-radius: var(--radius-control);
   }
   .dialog-form {
@@ -1205,12 +1203,14 @@ button.watchlist-action-button {
     flex-direction: column;
     padding: var(--size-2) var(--size-5) var(--size-3);
   }
-  .dialog-form.lineup-editor-form,
-  .dialog-form.lineup-delete-form,
-  .dialog-form.item-move-form,
-  .dialog-form.item-remove-form,
-  .dialog-form.watchlist-delete-form,
-  .dialog-form.merge-form {
+  .dialog-form:is(
+    .lineup-editor-form,
+    .lineup-delete-form,
+    .item-move-form,
+    .item-remove-form,
+    .watchlist-delete-form,
+    .merge-form
+  ) {
     padding: var(--size-5);
   }
   .delete-name-box {
@@ -1218,14 +1218,13 @@ button.watchlist-action-button {
     align-items: center;
     gap: var(--size-2);
     padding: var(--size-1) var(--size-1) var(--size-1) var(--size-3);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--radius-field);
     background: var(--bg-subtle);
   }
   .delete-name {
     flex: 1 1 auto;
     min-width: 0;
-    margin: 0;
     overflow-wrap: anywhere;
     font-weight: var(--font-weight-medium);
   }
@@ -1258,43 +1257,37 @@ button.watchlist-action-button {
     font-size: var(--font-size-sm);
     line-height: 1.25rem;
   }
-  .merge-order {
+  :is(
+    .merge-order,
+    .merge-order-list,
+    .merge-destination,
+    .merge-new,
+    .merge-existing,
+    .dialog-fields,
+    .form-field,
+    .order-options
+  ) {
     display: flex;
     flex-direction: column;
     gap: var(--size-2);
-    margin: 0;
+    min-width: 0;
+  }
+  .merge-order {
     padding: var(--size-3);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--radius-control);
     background: var(--bg-subtle);
   }
   .merge-order-title,
   .merge-order-name {
     min-width: 0;
-    margin: 0;
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
     overflow-wrap: anywhere;
   }
-  .merge-order-hint,
-  .merge-order-mode,
-  .merge-target-hint {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--font-size-0);
-  }
   .merge-note {
-    margin: 0;
     font-size: var(--font-size-sm);
     color: var(--fg-default);
-  }
-  .merge-order-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--size-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .merge-order-list li {
     display: grid;
@@ -1302,7 +1295,7 @@ button.watchlist-action-button {
     gap: var(--size-1) var(--size-3);
     align-items: center;
     padding: var(--size-2) var(--size-3);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--radius-2);
     background: var(--bg-surface);
   }
@@ -1315,25 +1308,18 @@ button.watchlist-action-button {
     grid-column: 2;
     gap: var(--size-2);
   }
-  .merge-destination {
-    display: flex;
-    flex-direction: column;
+  .merge-destination,
+  .dialog-fields {
     gap: var(--size-3);
-    margin: 0;
-    padding: 0;
-    border: 0;
   }
-  .merge-destination label {
+  .merge-destination label,
+  .date-field-control {
     display: flex;
     align-items: center;
     gap: var(--size-2);
   }
   .merge-new,
   .merge-existing {
-    display: flex;
-    flex-direction: column;
-    gap: var(--size-2);
-    min-width: 0;
     margin-inline-start: var(--size-5);
   }
   .merge-new input,
@@ -1343,7 +1329,7 @@ button.watchlist-action-button {
     min-width: 0;
     min-height: var(--control-size-lg);
     padding: 0 var(--size-3);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--radius-control);
     background: var(--bg-surface);
   }
@@ -1368,26 +1354,15 @@ button.watchlist-action-button {
     filter: blur(0.125rem);
   }
   .dialog-fields {
-    display: flex;
-    flex-direction: column;
-    gap: var(--size-3);
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
     transition: opacity var(--motion-duration) ease;
   }
   .form-field {
-    display: flex;
-    flex-direction: column;
     gap: calc(var(--size-2) * 0.75);
-    min-width: 0;
   }
   .item-edit-media-type {
     align-self: flex-start;
-    margin: 0;
     padding: calc(var(--size-1) / 2) var(--size-2);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--radius-round);
     background: var(--bg-subtle);
     color: var(--fg-muted);
@@ -1401,11 +1376,6 @@ button.watchlist-action-button {
     grid-template-columns: 1fr;
     gap: var(--size-3);
   }
-  .form-field-hint {
-    margin: 0;
-    font-size: var(--font-size-0);
-    color: var(--fg-muted);
-  }
   .form-field > label,
   .order-field .field-label {
     font-size: var(--font-size-sm);
@@ -1416,10 +1386,9 @@ button.watchlist-action-button {
     width: 100%;
     min-height: var(--control-size);
     padding: 0 calc(var(--size-2) + var(--size-1));
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--size-2);
     background: var(--bg-canvas);
-    color: inherit;
     font-size: var(--font-size-sm);
     line-height: var(--size-4);
   }
@@ -1427,11 +1396,6 @@ button.watchlist-action-button {
     height: calc(2 * var(--size-4) + var(--size-3) + 2 * var(--border-size-1));
     padding-block: var(--size-2);
     resize: vertical;
-  }
-  .date-field-control {
-    display: flex;
-    align-items: center;
-    gap: var(--size-2);
   }
   .date-field-control input[type="text"] {
     flex: 1 1 auto;
@@ -1443,14 +1407,12 @@ button.watchlist-action-button {
     pointer-events: none;
   }
   .field-clear {
-    flex-shrink: 0;
     min-height: var(--control-size);
     padding: 0 var(--size-3);
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     border-radius: var(--size-2);
     background: var(--bg-surface);
     font-size: var(--font-size-sm);
-    cursor: pointer;
     transition:
       var(--t-press-bg),
       opacity var(--motion-duration-fast) var(--ease-out),
@@ -1467,15 +1429,9 @@ button.watchlist-action-button {
     object-fit: cover;
   }
   .form-error {
-    margin: 0;
     font-size: var(--font-size-sm);
     line-height: var(--size-4);
     color: var(--danger);
-  }
-  .order-options {
-    display: flex;
-    flex-direction: column;
-    gap: var(--size-2);
   }
   .order-field label {
     display: flex;
@@ -1489,7 +1445,6 @@ button.watchlist-action-button {
     width: var(--size-4);
     height: var(--size-4);
     margin: 0;
-    accent-color: var(--accent);
   }
   .dialog-footer {
     display: flex;
@@ -1530,7 +1485,6 @@ button.watchlist-action-button {
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
     line-height: var(--size-4);
-    cursor: pointer;
   }
   .button-primary {
     border: var(--border-size-1) solid var(--accent);
@@ -1543,7 +1497,7 @@ button.watchlist-action-button {
     color: #ffffff;
   }
   .button-secondary {
-    border: var(--border-size-1) solid var(--border);
+    border: var(--b);
     background: var(--bg-surface);
   }
 
@@ -1599,16 +1553,6 @@ button.watchlist-action-button {
     ) {
       min-height: var(--control-size-lg);
     }
-    :is(
-      .form-field input[type="search"],
-      .form-field input[type="text"],
-      .form-field select,
-      .form-field textarea,
-      .merge-new input,
-      .merge-existing select
-    ) {
-      font-size: 1rem;
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .delete-copy-button .copied-icon,
@@ -1626,8 +1570,7 @@ button.watchlist-action-button {
 .request-error,
 .notification {
   position: fixed;
-  inset-inline: max(1rem, env(safe-area-inset-left, 0rem))
-    max(1rem, env(safe-area-inset-right, 0rem));
+  inset-inline: max(1rem, var(--safe-l)) max(1rem, var(--safe-r));
   z-index: 60;
   margin: 0 auto;
   opacity: 1;
@@ -1639,7 +1582,7 @@ button.watchlist-action-button {
   }
 }
 .request-error {
-  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0rem));
+  bottom: calc(5.5rem + var(--safe-b));
   max-width: 28rem;
   padding: 0.75rem 1rem;
   border-radius: var(--radius-popover);
@@ -1649,7 +1592,7 @@ button.watchlist-action-button {
   transition-duration: var(--motion-duration-dialog);
 }
 .notification {
-  bottom: calc(5rem + env(safe-area-inset-bottom, 0rem));
+  bottom: calc(5rem + var(--safe-b));
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -1686,7 +1629,6 @@ button.watchlist-action-button {
 }
 .notification-action-form {
   flex: 0 0 auto;
-  margin: 0;
   margin-inline-start: var(--size-5);
 }
 .notification-action {
@@ -1702,7 +1644,6 @@ button.watchlist-action-button {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   line-height: 1.4286;
-  cursor: pointer;
   transition: var(--t-press-bg);
 }
 
@@ -1755,15 +1696,17 @@ button.watchlist-action-button {
   z-index: 61;
 }
 body:has(#notification:not([hidden])) .pwa-update {
-  bottom: calc(9.5rem + env(safe-area-inset-bottom, 0rem));
+  bottom: calc(9.5rem + var(--safe-b));
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .merge-lists-button:not(:disabled):hover,
-  .watchlist-search button:hover,
-  .clear-search:hover,
-  .browse-more-link:hover,
-  button.watchlist-action-button:hover {
+  :is(
+    .merge-lists-button:not(:disabled),
+    .watchlist-search button,
+    .clear-search,
+    .browse-more-link,
+    button.watchlist-action-button
+  ):hover {
     background: var(--bg-subtle);
   }
   .search-field .clear-search:hover,
@@ -1806,13 +1749,11 @@ body:has(#notification:not([hidden])) .pwa-update {
 
 @media (max-width: 30rem) {
   .home {
-    padding-block: calc(var(--size-3) + env(safe-area-inset-top, 0rem))
-      calc(var(--size-10) + var(--size-7) + env(safe-area-inset-bottom, 0rem));
-    padding-inline: max(var(--size-3), env(safe-area-inset-left, 0rem))
-      max(var(--size-3), env(safe-area-inset-right, 0rem));
+    padding-block: calc(var(--size-3) + var(--safe-t))
+      calc(var(--size-10) + var(--size-7) + var(--safe-b));
+    padding-inline: max(var(--size-3), var(--safe-l)) max(var(--size-3), var(--safe-r));
   }
 }
-
 @media (min-width: 48rem) {
   .watchlist-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1825,7 +1766,6 @@ body:has(#notification:not([hidden])) .pwa-update {
     display: none;
   }
 }
-
 @media (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"]),
   textarea,
@@ -1842,7 +1782,6 @@ body:has(#notification:not([hidden])) .pwa-update {
     inset: -0.375rem;
   }
 }
-
 @media (prefers-reduced-motion: no-preference) {
   :is(.card-menu, .watchlist-actions-menu, .item-actions-menu) {
     transform: scale(var(--popover-scale));
@@ -1869,7 +1808,6 @@ body:has(#notification:not([hidden])) .pwa-update {
     transform: translateY(var(--size-2));
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   :root {
     --press-scale: 1;

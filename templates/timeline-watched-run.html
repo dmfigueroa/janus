@@ -1,11 +1,1 @@
-{% let next_row = view.next_row() %}
-{% let focused_id = view.focused_id() %}
-{% if let Some(span) = view.span %}
-  {% let rows = view.rows %}
-  {% include "timeline-watched-span.html" %}
-{% else %}
-  {% let row_oob = "" %}
-  {% for row in view.rows %}
-    {% include "timeline-item-row.html" %}
-  {% endfor %}
-{% endif %}
+{% let next_row = view.next_row() %}{% let focused_id = view.focused_id() %}{% if let Some(span) = view.span %}{% let rows = view.rows %}{% include "timeline-watched-span.html" %}{% else %}{% let row_oob = "" %}{% for row in view.rows %}{% include "timeline-item-row.html" %}{% endfor %}{% endif %}
