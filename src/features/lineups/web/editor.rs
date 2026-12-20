@@ -1,6 +1,5 @@
-use super::responses::{
-    ClientKind, GENERIC_SAVE_ERROR, WebFailure, failure_response, is_json_content_type,
-    json_response, parse_form_bool, parse_positive_id, rejection_json_response, rejection_response,
+use super::{
+    GENERIC_SAVE_ERROR, WebFailure, failure_response, rejection_json_response, rejection_response,
     render_html, render_htmx_fragment,
 };
 use crate::features::lineups::manage_view::{
@@ -11,8 +10,10 @@ use crate::features::lineups::{
     read_custom_lineup_edit_state, save_custom_lineup,
 };
 use crate::features::watchlists::Watchlists;
-use crate::http::{ResponseFormat, htmx_trigger_no_content, see_other_owned};
-use askama::Template;
+use crate::http::{
+    ResponseFormat, WebClient, htmx_trigger_no_content, is_json_content_type, json_response,
+    parse_form_bool, parse_positive_id, see_other_owned, tpl,
+};
 use axum::{
     body::Bytes,
     extract::{Path, Query, RawQuery, State},
@@ -23,27 +24,16 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashSet;
 
-#[derive(Template)]
-#[template(path = "lineup-editor-form.html")]
-struct LineupEditorFormFragment<'a> {
-    form: &'a LineupEditorView,
-}
-
-#[derive(Template)]
-#[template(path = "lineup-editor-watchlists-response.html")]
-struct LineupEditorWatchlistsFragment<'a> {
-    form: &'a LineupEditorView,
-    reset_filters: bool,
-}
+tpl!(LineupEditorFormFragment<'a>, "lineup-editor-form.html", form: &'a LineupEditorView);
+tpl!(LineupEditorWatchlistsFragment<'a>, "lineup-editor-watchlists-response.html", form: &'a LineupEditorView, reset_filters: bool);
 
 #[derive(Deserialize, Default)]
 pub(crate) struct SurfaceQuery {
     surface: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-#[derive(Default)]
 struct EditorJson {
     name: String,
     watchlist_ids: Vec<i64>,
@@ -94,7 +84,7 @@ pub(crate) async fn edit_lineup_form(
         name: identity.name,
         selected_ids,
         surface: LineupEditorSurface::parse(query.surface.as_deref()),
-        ..LineupEditorDraft::default()
+        ..Default::default()
     };
     let form = LineupEditorView::from_entries(Some(identity.id), draft, entries, None, None);
     render_html(
@@ -108,9 +98,7 @@ pub(crate) async fn editor_watchlists(
     State(lists): State<Watchlists>,
     RawQuery(raw): RawQuery,
 ) -> Result<Html<String>, WebFailure> {
-    let mut draft = LineupEditorDraft::default();
-    let mut clear = false;
-    let mut seen = HashSet::new();
+    let (mut draft, mut clear, mut seen) = (LineupEditorDraft::default(), false, HashSet::new());
     for (key, value) in form_urlencoded::parse(raw.as_deref().unwrap_or("").as_bytes()) {
         match key.as_ref() {
             "search" => draft.search = value.into_owned(),
@@ -164,18 +152,18 @@ pub(crate) async fn edit_lineup_submit(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let client = ClientKind::detect(&headers, format);
-    let Some(id) = parse_positive_id(&raw_id) else {
-        return rejection_response(
+    let client = WebClient::from(&headers, format);
+    match parse_positive_id(&raw_id) {
+        Some(id) => save_submit(lists, Some(id), format, headers, body).await,
+        None => rejection_response(
             client,
             LineupRejection {
                 code: LineupRejectionCode::NotFound,
                 field: None,
                 message: "Lineup not found.".into(),
             },
-        );
-    };
-    save_submit(lists, Some(id), format, headers, body).await
+        ),
+    }
 }
 
 async fn save_submit(
@@ -185,7 +173,7 @@ async fn save_submit(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let client = ClientKind::detect(&headers, format);
+    let client = WebClient::from(&headers, format);
     let draft = match parse_editor_payload(&headers, &body) {
         Ok(draft) => draft,
         Err(message) => return failure_response(client, StatusCode::BAD_REQUEST, message),
@@ -201,25 +189,21 @@ async fn save_submit(
     )
     .await;
     match outcome {
-        Ok(saved_id) => match client {
-            ClientKind::Htmx => htmx_trigger_no_content(&json!({
-                "lineup-saved": { "surface": surface.as_str(), "id": saved_id, "action": if lineup_id.is_some() { "edit" } else { "create" } },
-                "dialog-close": "#lineup-editor-dialog"
-            })),
-            ClientKind::HtmlPage => see_other_owned(if surface == LineupEditorSurface::Detail {
-                format!("/rotations/custom/{saved_id}")
-            } else {
-                "/rotations".to_owned()
-            }),
-            ClientKind::JsonApi => {
-                json_response(StatusCode::OK, json!({ "success": true, "id": saved_id }))
-            }
-        },
-        Err(LineupError::Rejected(r)) if client == ClientKind::JsonApi => {
-            rejection_json_response(&r)
+        Ok(saved_id) if client.htmx => htmx_trigger_no_content(&json!({
+            "lineup-saved": {"surface": surface.as_str(), "id": saved_id, "action": if lineup_id.is_some() { "edit" } else { "create" }},
+            "dialog-close": "#lineup-editor-dialog"
+        })),
+        Ok(saved_id) if client.is_json() => {
+            json_response(StatusCode::OK, json!({"success": true, "id": saved_id}))
         }
-        Err(LineupError::Database(error)) if client == ClientKind::JsonApi => {
-            eprintln!("Save lineup failed: {error}");
+        Ok(saved_id) => see_other_owned(if surface == LineupEditorSurface::Detail {
+            format!("/rotations/custom/{saved_id}")
+        } else {
+            "/rotations".to_owned()
+        }),
+        Err(LineupError::Rejected(r)) if client.is_json() => rejection_json_response(&r),
+        Err(LineupError::Database(e)) if client.is_json() => {
+            eprintln!("Save lineup failed: {e}");
             failure_response(
                 client,
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -232,8 +216,8 @@ async fn save_submit(
                     (Some(r.message), None)
                 }
                 LineupError::Rejected(r) => (None, Some(r.message)),
-                LineupError::Database(error) => {
-                    eprintln!("Save lineup failed: {error}");
+                LineupError::Database(e) => {
+                    eprintln!("Save lineup failed: {e}");
                     (None, Some(GENERIC_SAVE_ERROR.into()))
                 }
             };
@@ -259,18 +243,16 @@ fn parse_editor_payload(
     body: &Bytes,
 ) -> Result<LineupEditorDraft, &'static str> {
     if is_json_content_type(headers) {
-        let payload: EditorJson =
-            serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
+        let p: EditorJson = serde_json::from_slice(body).map_err(|_| "Invalid JSON payload.")?;
         return Ok(LineupEditorDraft {
-            name: payload.name,
-            selected_ids: payload.watchlist_ids,
-            search: payload.search,
-            selected_only: payload.selected_only,
-            surface: LineupEditorSurface::parse(payload.surface.as_deref()),
+            name: p.name,
+            selected_ids: p.watchlist_ids,
+            search: p.search,
+            selected_only: p.selected_only,
+            surface: LineupEditorSurface::parse(p.surface.as_deref()),
         });
     }
-    let mut draft = LineupEditorDraft::default();
-    let mut seen = HashSet::new();
+    let (mut draft, mut seen) = (LineupEditorDraft::default(), HashSet::new());
     for (key, value) in form_urlencoded::parse(body) {
         match key.as_ref() {
             "name" => draft.name = value.into_owned(),

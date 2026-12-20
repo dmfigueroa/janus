@@ -3,7 +3,6 @@ mod form;
 mod item;
 mod lazy;
 mod reorder;
-pub(crate) mod respond;
 mod watched;
 
 pub use detail::{detail, select_focus, set_view};

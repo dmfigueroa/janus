@@ -83,13 +83,10 @@ pub async fn read_lineup(
     if let LineupReference::Custom(id) = reference {
         return read_custom_lineup(lists, id, false)
             .await
-            .map(|lineup| lineup.map(Lineup::Custom));
+            .map(|l| l.map(Lineup::Custom));
     }
     let (transaction, configured) = storage::begin_seeded_read(&lists.0).await?;
-    let Some(entry) = configured
-        .into_iter()
-        .find(|entry| entry.reference() == reference)
-    else {
+    let Some(entry) = configured.into_iter().find(|e| e.reference() == reference) else {
         transaction.commit().await?;
         return Ok(None);
     };
@@ -165,21 +162,19 @@ async fn read_custom_lineup(
     let ids: Vec<_> = headers.iter().map(|h| h.id).collect();
     let summaries = hydrate(&transaction, headers, &ids).await?;
     transaction.commit().await?;
-    if eligible_only {
-        return Ok(Some(CustomLineup {
-            identity,
-            configured_watchlists: Vec::new(),
-            eligible_watchlists: summaries,
-        }));
-    }
-    let eligible_watchlists = summaries
-        .iter()
-        .filter(|summary| summary.eligible() && !summary.watchlist.is_cooling_down(&cutoff))
-        .cloned()
-        .collect();
+    let (configured_watchlists, eligible_watchlists) = if eligible_only {
+        (Vec::new(), summaries)
+    } else {
+        let eligible = summaries
+            .iter()
+            .filter(|s| s.eligible() && !s.watchlist.is_cooling_down(&cutoff))
+            .cloned()
+            .collect();
+        (summaries, eligible)
+    };
     Ok(Some(CustomLineup {
         identity,
-        configured_watchlists: summaries,
+        configured_watchlists,
         eligible_watchlists,
     }))
 }

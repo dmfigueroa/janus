@@ -1,10 +1,10 @@
 use super::model::{FEATURED_LIMIT, UPCOMING_LIMIT, watch_now_key};
 use super::{CustomLineup, LineupPreview, LineupReference, StagedLineup, WatchNow};
-use crate::features::watchlists::browse::{
-    BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label,
+use crate::features::watchlists::{
+    WatchlistSummary, WatchlistSurface,
+    browse::{BrowseCard, lineup_card, mark_priority_covers, next_item_with_parent_label},
+    format::format_count,
 };
-use crate::features::watchlists::format::format_count;
-use crate::features::watchlists::{WatchlistSummary, WatchlistSurface};
 
 #[derive(Debug)]
 pub struct UpcomingChip {
@@ -31,7 +31,6 @@ pub struct WatchNowPick {
     pub eligible_count: usize,
     pub featured: Vec<BrowseCard>,
 }
-
 impl WatchNowPick {
     pub fn eligible_label(&self) -> String {
         format_count(self.eligible_count)
@@ -86,9 +85,9 @@ impl CustomLineupView {
         let mut cards: Vec<_> = lineup
             .eligible_watchlists
             .iter()
-            .map(|summary| {
+            .map(|s| {
                 lineup_card(
-                    summary,
+                    s,
                     WatchlistSurface::Lineup,
                     &scope,
                     Some(lineup.identity.id),
@@ -116,10 +115,10 @@ impl From<&StagedLineup> for WatchNowStage {
             .iter()
             .skip(FEATURED_LIMIT)
             .take(UPCOMING_LIMIT - FEATURED_LIMIT)
-            .filter_map(|summary| {
+            .filter_map(|s| {
                 Some(UpcomingChip {
-                    watchlist_id: summary.watchlist.id,
-                    label: next_item_with_parent_label(summary.stats.next_unwatched.as_ref()?),
+                    watchlist_id: s.watchlist.id,
+                    label: next_item_with_parent_label(s.stats.next_unwatched.as_ref()?),
                 })
             })
             .collect();
@@ -157,6 +156,6 @@ fn featured_cards(next_up: &[WatchlistSummary], key: &str) -> Vec<BrowseCard> {
     next_up
         .iter()
         .take(FEATURED_LIMIT)
-        .map(|summary| lineup_card(summary, WatchlistSurface::WatchNow, &scope, None))
+        .map(|s| lineup_card(s, WatchlistSurface::WatchNow, &scope, None))
         .collect()
 }

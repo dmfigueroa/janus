@@ -79,10 +79,15 @@ impl ManageLineupsView {
 
     pub fn moved_status(&self, reference: Option<&str>) -> Option<String> {
         let target = reference?;
-        let total = self.rows.len();
         self.rows.iter().enumerate().find_map(|(index, row)| {
-            (row.reference_token == target)
-                .then(|| format!("{} moved to position {} of {total}.", row.name, index + 1))
+            (row.reference_token == target).then(|| {
+                format!(
+                    "{} moved to position {} of {}.",
+                    row.name,
+                    index + 1,
+                    self.rows.len()
+                )
+            })
         })
     }
 }
@@ -96,12 +101,12 @@ pub enum LineupEditorSurface {
 
 impl LineupEditorSurface {
     pub fn parse(raw: Option<&str>) -> Self {
-        match raw {
-            Some("detail") => Self::Detail,
-            _ => Self::Manage,
+        if raw == Some("detail") {
+            Self::Detail
+        } else {
+            Self::Manage
         }
     }
-
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Manage => "manage",
@@ -175,8 +180,8 @@ impl LineupEditorView {
                 }
             })
             .collect();
-        let selected_count = choices.iter().filter(|choice| choice.checked).count();
-        let has_visible_choices = choices.iter().any(|choice| choice.visible);
+        let selected_count = choices.iter().filter(|c| c.checked).count();
+        let has_visible_choices = choices.iter().any(|c| c.visible);
         let (title, submit_label, action) = match lineup_id {
             Some(id) => (
                 "Edit lineup",

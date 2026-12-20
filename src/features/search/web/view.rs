@@ -3,13 +3,12 @@ use crate::features::search::{
     DEPRECATED_MEDIA_MESSAGE, ListChoice, MediaSearchOutcome, SearchableMediaType, UnifiedMedia,
     last_added_choices,
 };
-use crate::features::watchlists::WatchlistRecord;
-use crate::features::watchlists::addition::new_custom_id;
+use crate::features::watchlists::{WatchlistRecord, addition::new_custom_id};
 
 pub(super) struct HitView {
-    pub(super) provider: String,
+    pub(super) provider: &'static str,
     pub(super) provider_id: String,
-    pub(super) media_type: String,
+    pub(super) media_type: &'static str,
     pub(super) title: String,
     pub(super) year: String,
     pub(super) authors_label: String,
@@ -24,28 +23,27 @@ pub(super) struct HitView {
 }
 
 pub(super) struct TabView {
-    pub(super) value: String,
-    pub(super) label: String,
+    pub(super) value: &'static str,
+    pub(super) label: &'static str,
     pub(super) selected: bool,
 }
 
 pub(super) struct SearchView {
     pub(super) query: String,
-    pub(super) media_type: String,
+    pub(super) media_type: &'static str,
     pub(super) next_page: u32,
     pub(super) has_next: bool,
     pub(super) notice: String,
     pub(super) status_message: String,
-    pub(super) empty_hint: String,
-    pub(super) status_role: String,
+    pub(super) empty_hint: &'static str,
+    pub(super) status_role: &'static str,
     pub(super) hits: Vec<HitView>,
     pub(super) tabs: Vec<TabView>,
     pub(super) active_watchlist: Option<ListChoice>,
 }
-
 impl SearchView {
     pub(super) fn active_watchlist_id(&self) -> Option<i64> {
-        self.active_watchlist.as_ref().map(|list| list.id)
+        self.active_watchlist.as_ref().map(|l| l.id)
     }
 }
 
@@ -64,7 +62,7 @@ pub(super) fn search_view(
             Vec::new(),
             *total_pages,
             "No results found".to_owned(),
-            "Try adjusting your search terms".to_owned(),
+            "Try adjusting your search terms",
         ),
         MediaSearchOutcome::Results {
             results,
@@ -74,14 +72,9 @@ pub(super) fn search_view(
             results.iter().map(hit_view).collect(),
             *total_pages,
             String::new(),
-            String::new(),
+            "",
         ),
-        other => (
-            Vec::new(),
-            1,
-            other.message().unwrap_or("").to_owned(),
-            String::new(),
-        ),
+        other => (Vec::new(), 1, other.message().unwrap_or("").to_owned(), ""),
     };
     let page = outcome.page();
     let active = if SearchableMediaType::tabs().contains(&media_type) {
@@ -91,7 +84,7 @@ pub(super) fn search_view(
     };
     SearchView {
         query: query.to_owned(),
-        media_type: media_type.as_str().to_owned(),
+        media_type: media_type.as_str(),
         next_page: page.saturating_add(1),
         has_next: matches!(outcome, MediaSearchOutcome::Results { .. }) && page < total_pages,
         notice: if media_type.is_deprecated() {
@@ -107,15 +100,14 @@ pub(super) fn search_view(
             "alert"
         } else {
             "status"
-        }
-        .into(),
+        },
         hits,
         tabs: SearchableMediaType::tabs()
             .iter()
             .copied()
             .map(|tab| TabView {
-                value: tab.as_str().into(),
-                label: tab.label().into(),
+                value: tab.as_str(),
+                label: tab.label(),
                 selected: tab == active,
             })
             .collect(),
@@ -126,9 +118,9 @@ pub(super) fn search_view(
 fn hit_view(h: &UnifiedMedia) -> HitView {
     let rating = h.rating.filter(|r| *r > 0.0);
     HitView {
-        provider: h.provider.as_str().into(),
+        provider: h.provider.as_str(),
         provider_id: h.id.clone(),
-        media_type: h.media_type.as_str().into(),
+        media_type: h.media_type.as_str(),
         title: h.title.clone(),
         year: h.year.clone().unwrap_or_default(),
         authors_label: h.authors.as_ref().map(|a| a.join(", ")).unwrap_or_default(),
@@ -148,13 +140,11 @@ fn resolve_destinations(
     preferred: Option<i64>,
 ) -> (Option<i64>, String, bool, bool) {
     let anticipated = preferred
-        .and_then(|id| watchlists.iter().find(|list| list.id == id))
+        .and_then(|id| watchlists.iter().find(|l| l.id == id))
         .or_else(|| watchlists.first());
     (
-        anticipated.map(|list| list.id),
-        anticipated
-            .map(|list| list.name.clone())
-            .unwrap_or_default(),
+        anticipated.map(|l| l.id),
+        anticipated.map(|l| l.name.clone()).unwrap_or_default(),
         !watchlists.is_empty(),
         watchlists.len() > 1,
     )
@@ -200,7 +190,6 @@ impl CustomFormView {
         }
         .with_destinations(watchlists, preferred, "end")
     }
-
     pub(super) fn with_destinations(
         mut self,
         watchlists: Vec<ListChoice>,
@@ -223,7 +212,6 @@ impl CustomFormView {
         .to_owned();
         self
     }
-
     pub(super) fn beginning_selected(&self) -> bool {
         self.insertion_position == "beginning"
     }
@@ -243,8 +231,8 @@ pub(super) struct DetailView {
     pub(super) rating_label: String,
     pub(super) has_poster: bool,
     pub(super) has_backdrop: bool,
-    pub(super) notice_media: String,
-    pub(super) notice_items: String,
+    pub(super) notice_media: &'static str,
+    pub(super) notice_items: &'static str,
     pub(super) has_notice: bool,
     pub(super) watchlists: Vec<ListChoice>,
     pub(super) selected_id: Option<i64>,
@@ -266,29 +254,29 @@ pub(super) fn detail_view(query: &DetailQuery, records: &[WatchlistRecord]) -> D
         _ => ("", ""),
     };
     let rating = query.rating.parse::<f64>().ok().filter(|r| *r > 0.0);
-    let type_label = if query.media_type == "tv" {
-        "TV Series"
-    } else {
-        &query.media_type
-    };
-    let year_label = if query.year.trim().is_empty() {
-        "TBA"
-    } else {
-        &query.year
-    };
-    let release = if query.release_date.trim().is_empty() {
-        query.year.trim()
-    } else {
-        query.release_date.trim()
-    };
     DetailView {
         provider: query.provider.clone(),
         provider_id: query.provider_id.clone(),
         media_type: query.media_type.clone(),
-        type_label: type_label.into(),
+        type_label: if query.media_type == "tv" {
+            "TV Series"
+        } else {
+            &query.media_type
+        }
+        .into(),
         title: query.title.clone(),
-        year_label: year_label.into(),
-        release_date: release.into(),
+        year_label: if query.year.trim().is_empty() {
+            "TBA"
+        } else {
+            &query.year
+        }
+        .into(),
+        release_date: if query.release_date.trim().is_empty() {
+            query.year.trim()
+        } else {
+            query.release_date.trim()
+        }
+        .into(),
         overview: query.overview.clone(),
         poster: query.poster.clone(),
         backdrop: query.backdrop.clone(),
@@ -296,8 +284,8 @@ pub(super) fn detail_view(query: &DetailQuery, records: &[WatchlistRecord]) -> D
         has_poster: !query.poster.trim().is_empty(),
         has_backdrop: !query.backdrop.trim().is_empty(),
         has_notice: !notice_media.is_empty(),
-        notice_media: notice_media.into(),
-        notice_items: notice_items.into(),
+        notice_media,
+        notice_items,
         watchlists,
         selected_id,
         anticipated_id: selected_id,

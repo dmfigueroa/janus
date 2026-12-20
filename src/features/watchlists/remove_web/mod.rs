@@ -2,10 +2,12 @@ use super::remove::{
     ITEM_REMOVE_FAILED_MESSAGE, ItemRemoveForm, PARENT_REMOVE_FAILED_MESSAGE, RemovalLabels,
     RemovalResult,
 };
-use super::web::respond::{WebClient, htmx_oob_error, json_response, render_template};
 use super::{WatchlistItem, Watchlists};
 use crate::http::{
     FormOrJson, ResponseFormat, htmx_notice_response, see_other_owned, with_api_vary,
+};
+use crate::http::{
+    WebClient, htmx_oob_error, json_response, render_api_template as render_template,
 };
 use askama::Template;
 use axum::{

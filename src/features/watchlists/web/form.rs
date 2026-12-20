@@ -5,8 +5,8 @@ use super::super::dialog::{
 };
 use super::super::write::UpdateOutcome;
 use super::failure;
-use super::respond::{WebClient, json_response, render_template};
 use crate::http::{FormOrJson, ResponseFormat, htmx_notice_response, see_other, see_other_owned};
+use crate::http::{WebClient, json_response, render_api_template as render_template};
 use askama::Template;
 use axum::{
     extract::{Path, State},

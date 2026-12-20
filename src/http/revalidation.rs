@@ -104,15 +104,57 @@ pub(crate) fn not_modified_with_vary(etag: &str, vary: &'static str) -> Response
 }
 
 pub(crate) fn if_none_match_matches(value: Option<&HeaderValue>, etag: &str) -> bool {
-    value
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value.split(',').map(str::trim).any(|candidate| {
-                candidate == "*"
-                    || candidate == etag
-                    || candidate
-                        .strip_prefix("W/")
-                        .is_some_and(|stripped| stripped == etag)
-            })
-        })
+    value.and_then(|v| v.to_str().ok()).is_some_and(|v| {
+        v.split(',')
+            .map(str::trim)
+            .any(|c| c == "*" || c == etag || c.strip_prefix("W/").is_some_and(|s| s == etag))
+    })
+}
+
+pub struct UndoNotice<'a> {
+    pub href: &'a str,
+    pub target: &'a str,
+    pub surface: &'a str,
+    pub lineup_id: &'a str,
+    pub query: &'a str,
+    pub cursor: &'a str,
+    pub item_id: i64,
+    pub action_name: &'a str,
+    pub previous_position: &'a str,
+    pub applied_position: &'a str,
+}
+
+struct Notice<'a> {
+    message: &'a str,
+    undo: Option<UndoNotice<'a>>,
+}
+super::tpl!(NoticeFragment<'a>, "notification-oob.html", notice: &'a Notice<'a>);
+
+pub fn render_notification_oob(
+    message: &str,
+    undo: Option<UndoNotice<'_>>,
+) -> Result<String, askama::Error> {
+    use askama::Template;
+    NoticeFragment {
+        notice: &Notice { message, undo },
+    }
+    .render()
+}
+
+pub fn htmx_notice_response(trigger: Option<&str>, message: &str) -> Response {
+    let Ok(html) = render_notification_oob(message, None) else {
+        return super::with_api_vary(
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Unable to render notification.",
+            )
+                .into_response(),
+        );
+    };
+    let mut response = (StatusCode::OK, axum::response::Html(html)).into_response();
+    super::set_header(&mut response, "hx-reswap", "none");
+    if let Some(t) = trigger {
+        super::set_header(&mut response, "hx-trigger", &super::ascii_json(t));
+    }
+    super::with_api_vary(response)
 }

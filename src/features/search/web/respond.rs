@@ -1,20 +1,20 @@
 use crate::AppState;
 use crate::features::watchlists::addition::WatchlistWriteResult;
-use crate::http::{Representation, ResponseFormat, ascii_json, render_template};
+use crate::http::{
+    Representation, ResponseFormat, ascii_json, htmx_notice_response, render_notification_oob,
+    render_template, tpl, vary_response, with_api_vary,
+};
 use askama::Template;
 use axum::{
     Json,
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use form_urlencoded::{Serializer, parse};
 use serde_json::json;
 
-#[derive(Template)]
-#[template(path = "search-add-alert.html")]
-struct SearchAlert<'a> {
-    message: &'a str,
-}
+tpl!(SearchAlert<'a>, "search-add-alert.html", message: &'a str);
+tpl!(SearchSavedOob<'a>, "search-saved-oob.html", watchlist_id: i64, scoped_context: Option<&'a ScopedContextOob>);
 
 pub(super) struct ScopedContextOob {
     pub(super) id: i64,
@@ -22,13 +22,6 @@ pub(super) struct ScopedContextOob {
     pub(super) clear_href: String,
     pub(super) clear_get: String,
     pub(super) replace_url: String,
-}
-
-#[derive(Template)]
-#[template(path = "search-saved-oob.html")]
-struct SearchSavedOob<'a> {
-    watchlist_id: i64,
-    scoped_context: Option<&'a ScopedContextOob>,
 }
 
 pub(super) async fn resolve_scoped_context(
@@ -47,13 +40,14 @@ pub(super) async fn resolve_scoped_context(
     let pairs: Vec<(String, String)> = parse(query.as_bytes())
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    let current = pairs
+    if pairs
         .iter()
         .find(|(k, _)| k == "watchlist")?
         .1
         .parse::<i64>()
-        .ok()?;
-    if current == watchlist_id {
+        .ok()?
+        == watchlist_id
+    {
         return None;
     }
     let record = state.lists.record(watchlist_id).await.ok()??;
@@ -109,24 +103,19 @@ pub(super) fn add_response(
                 _ => StatusCode::BAD_REQUEST,
             }
         };
-        let body = json!({
-            "success": result.success(), "code": result.code(),
-            "message": result.message(), "affectedCount": result.affected_count(),
-        });
-        return vary(format, (status, Json(body)).into_response());
+        return vary_response(format, (status, Json(json!({
+            "success": result.success(), "code": result.code(), "message": result.message(), "affectedCount": result.affected_count(),
+        }))).into_response());
     }
     if result.success() {
-        let trigger = json!({ "dialog-close": "#search-dialog", "search-added": { "message": result.message() } }).to_string();
-        return vary(
+        let trigger = json!({"dialog-close": "#search-dialog", "search-added": {"message": result.message()}}).to_string();
+        return vary_response(
             format,
             saved_with_oob(&trigger, result.message(), watchlist_id, scoped),
         );
     }
     if quick_add {
-        return vary(
-            format,
-            crate::http::htmx_notice_response(None, result.message()),
-        );
+        return vary_response(format, htmx_notice_response(None, result.message()));
     }
     render(
         format,
@@ -141,12 +130,7 @@ pub(super) fn custom_saved_response(
     watchlist_id: i64,
     scoped: Option<&ScopedContextOob>,
 ) -> Response {
-    let trigger = json!({
-        "dialog-close": "#custom-item-dialog",
-        "custom-item-created": {},
-        "search-added": { "message": message },
-    })
-    .to_string();
+    let trigger = json!({"dialog-close": "#custom-item-dialog", "custom-item-created": {}, "search-added": {"message": message}}).to_string();
     saved_with_oob(&trigger, message, watchlist_id, scoped)
 }
 
@@ -156,8 +140,8 @@ fn saved_with_oob(
     watchlist_id: i64,
     scoped_context: Option<&ScopedContextOob>,
 ) -> Response {
-    let Ok(notice) = crate::http::render_notification_oob(message, None) else {
-        return crate::http::with_api_vary(
+    let Ok(notice) = render_notification_oob(message, None) else {
+        return with_api_vary(
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Unable to render notification.",
@@ -170,26 +154,26 @@ fn saved_with_oob(
         scoped_context,
     })
     .render() else {
-        return crate::http::htmx_notice_response(Some(trigger), message);
+        return htmx_notice_response(Some(trigger), message);
     };
     let mut response = (StatusCode::OK, Html(format!("{notice}{oob}"))).into_response();
     response.headers_mut().insert(
         HeaderName::from_static("hx-reswap"),
         HeaderValue::from_static("none"),
     );
-    if let Ok(value) = HeaderValue::from_str(&ascii_json(trigger)) {
+    if let Ok(v) = HeaderValue::from_str(&ascii_json(trigger)) {
         response
             .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger"), value);
+            .insert(HeaderName::from_static("hx-trigger"), v);
     }
-    if let Some(scoped) = scoped_context
-        && let Ok(value) = HeaderValue::from_str(&scoped.replace_url)
+    if let Some(s) = scoped_context
+        && let Ok(v) = HeaderValue::from_str(&s.replace_url)
     {
         response
             .headers_mut()
-            .insert(HeaderName::from_static("hx-replace-url"), value);
+            .insert(HeaderName::from_static("hx-replace-url"), v);
     }
-    crate::http::with_api_vary(response)
+    with_api_vary(response)
 }
 
 pub(super) fn render_open_dialog(
@@ -199,12 +183,12 @@ pub(super) fn render_open_dialog(
 ) -> Response {
     let mut response = render(format, template);
     if response.status() == StatusCode::OK
-        && let Ok(value) =
-            HeaderValue::from_str(&ascii_json(&json!({ "dialog-open": selector }).to_string()))
+        && let Ok(v) =
+            HeaderValue::from_str(&ascii_json(&json!({"dialog-open": selector}).to_string()))
     {
         response
             .headers_mut()
-            .insert(HeaderName::from_static("hx-trigger-after-swap"), value);
+            .insert(HeaderName::from_static("hx-trigger-after-swap"), v);
     }
     response
 }
@@ -214,12 +198,11 @@ pub(super) fn render_status(
     status: StatusCode,
     template: &impl Template,
 ) -> Response {
-    vary(
+    vary_response(
         format,
         render_template(status, template, "Unable to render search."),
     )
 }
-
 pub(super) fn render(format: ResponseFormat, template: &impl Template) -> Response {
     render_status(format, StatusCode::OK, template)
 }
@@ -230,11 +213,4 @@ pub(super) fn detail_json(view: &super::view::DetailView) -> serde_json::Value {
         "posterImage": view.has_poster.then_some(&view.poster), "year": view.year_label,
         "releaseDate": (!view.release_date.is_empty()).then_some(&view.release_date), "overview": view.overview,
     })
-}
-
-pub(super) fn vary(format: ResponseFormat, mut response: Response) -> Response {
-    if let Ok(value) = HeaderValue::from_str(format.vary()) {
-        response.headers_mut().insert(header::VARY, value);
-    }
-    response
 }

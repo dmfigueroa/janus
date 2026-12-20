@@ -1,6 +1,8 @@
-use super::web::respond::{WebClient, htmx_oob_error, json_response, render_template};
 use super::{DeleteOutcome, WatchlistSurface, Watchlists};
 use crate::http::{FormOrJson, ResponseFormat, htmx_notice_response, see_other, with_api_vary};
+use crate::http::{
+    WebClient, htmx_oob_error, json_response, render_api_template as render_template,
+};
 use askama::Template;
 use axum::{
     extract::{Path, Query, State},

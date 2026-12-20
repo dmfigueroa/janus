@@ -5,8 +5,10 @@ use super::super::item_dialog::{
 use super::super::write::UpdateOutcome;
 use super::super::{FieldPatch, Watchlists};
 use super::failure;
-use super::respond::{WebClient, is_json_content_type, json_response, render_template};
 use crate::http::{ResponseFormat, htmx_notice_response, see_other_owned};
+use crate::http::{
+    WebClient, is_json_content_type, json_response, render_api_template as render_template,
+};
 use askama::Template;
 use axum::{
     Form, Json,

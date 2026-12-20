@@ -4,7 +4,7 @@ mod present;
 
 use super::Watchlists;
 use super::merge::{MergeOutcome, MergeRejection, MergeRequest};
-use super::web::respond::is_json_content_type;
+use crate::http::is_json_content_type;
 use crate::http::{Representation, ResponseFormat};
 use axum::{
     body::Body,

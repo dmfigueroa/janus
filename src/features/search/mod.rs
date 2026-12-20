@@ -1,11 +1,8 @@
-//! Media search outcomes and destination choices shared by web and MCP.
-
-mod dispatch;
 pub mod web;
 
-pub use dispatch::search_media;
-
 use crate::features::watchlists::{ItemOrderMode, WatchlistRecord};
+use crate::http::str_enum;
+use crate::integrations::{Providers, tmdb::TmdbKind};
 use std::borrow::Cow;
 
 pub const EMPTY_QUERY_MESSAGE: &str = "Enter a search term to find media.";
@@ -13,42 +10,13 @@ pub const PROVIDER_UNAVAILABLE_MESSAGE: &str =
     "Search is temporarily unavailable for this media type. Please try again later.";
 pub const DEPRECATED_MEDIA_MESSAGE: &str =
     "Anime and manga categories are deprecated while we revisit provider data quality.";
+const PAGE_SIZE: u32 = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchableMediaType {
-    Movie,
-    Tv,
-    Game,
-    Book,
-    Comic,
-    Anime,
-    Manga,
-}
+str_enum!(pub enum SearchableMediaType {
+    Movie => "movie", Tv => "tv", Game => "game", Book => "book", Comic => "comic", Anime => "anime", Manga => "manga",
+});
 
 impl SearchableMediaType {
-    pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "movie" => Self::Movie,
-            "tv" => Self::Tv,
-            "game" => Self::Game,
-            "book" => Self::Book,
-            "comic" => Self::Comic,
-            "anime" => Self::Anime,
-            "manga" => Self::Manga,
-            _ => return None,
-        })
-    }
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Movie => "movie",
-            Self::Tv => "tv",
-            Self::Game => "game",
-            Self::Book => "book",
-            Self::Comic => "comic",
-            Self::Anime => "anime",
-            Self::Manga => "manga",
-        }
-    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Movie => "Movies",
@@ -68,26 +36,9 @@ impl SearchableMediaType {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MediaProvider {
-    Tmdb,
-    Rawg,
-    GoogleBooks,
-    Comicvine,
-    Anilist,
-}
-
-impl MediaProvider {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Tmdb => "tmdb",
-            Self::Rawg => "rawg",
-            Self::GoogleBooks => "google_books",
-            Self::Comicvine => "comicvine",
-            Self::Anilist => "anilist",
-        }
-    }
-}
+str_enum!(pub enum MediaProvider {
+    Tmdb => "tmdb", Rawg => "rawg", GoogleBooks => "google_books", Comicvine => "comicvine", Anilist => "anilist",
+});
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnifiedMedia {
@@ -172,6 +123,129 @@ pub fn local_rejection(
     }
 }
 
+pub async fn search_media(
+    providers: &Providers,
+    query: &str,
+    media_type: SearchableMediaType,
+    page: i64,
+) -> MediaSearchOutcome {
+    let (page, query) = (normalize_page(page), query.trim());
+    if let Some(outcome) = local_rejection(query, media_type, page) {
+        return outcome;
+    }
+    let pages = |total: u32| total.div_ceil(PAGE_SIZE).max(1);
+    let ok = |results, total_pages, total_results| MediaSearchOutcome::Results {
+        results,
+        page,
+        total_pages,
+        total_results,
+    };
+    let unavail = MediaSearchOutcome::ProviderUnavailable { page };
+    match media_type {
+        SearchableMediaType::Movie | SearchableMediaType::Tv => {
+            let kind = if media_type == SearchableMediaType::Movie {
+                TmdbKind::Movie
+            } else {
+                TmdbKind::Tv
+            };
+            let Ok(r) = providers.tmdb.search(kind, query, page).await else {
+                return unavail;
+            };
+            let hits = r
+                .hits
+                .into_iter()
+                .map(|h| UnifiedMedia {
+                    provider: MediaProvider::Tmdb,
+                    id: h.id,
+                    media_type: match h.media_type {
+                        TmdbKind::Movie => SearchableMediaType::Movie,
+                        TmdbKind::Tv => SearchableMediaType::Tv,
+                    },
+                    title: h.title,
+                    release_date: h.release_date,
+                    year: h.year,
+                    overview: h.overview,
+                    poster: h.poster,
+                    backdrop: h.backdrop,
+                    rating: h.rating,
+                    authors: None,
+                })
+                .collect();
+            ok(hits, r.total_pages, r.total_results)
+        }
+        SearchableMediaType::Game => {
+            let Ok(r) = providers.rawg.search(query, page).await else {
+                return unavail;
+            };
+            let hits = r
+                .hits
+                .into_iter()
+                .map(|h| UnifiedMedia {
+                    provider: MediaProvider::Rawg,
+                    id: h.id,
+                    media_type: SearchableMediaType::Game,
+                    title: h.title,
+                    release_date: h.release_date,
+                    year: h.year,
+                    overview: h.overview,
+                    poster: h.poster,
+                    backdrop: None,
+                    rating: h.rating,
+                    authors: None,
+                })
+                .collect();
+            ok(hits, pages(r.total_results), r.total_results)
+        }
+        SearchableMediaType::Book => {
+            let Ok(r) = providers.google_books.search(query, page).await else {
+                return unavail;
+            };
+            let hits = r
+                .hits
+                .into_iter()
+                .map(|h| UnifiedMedia {
+                    provider: MediaProvider::GoogleBooks,
+                    id: h.id,
+                    media_type: SearchableMediaType::Book,
+                    title: h.title,
+                    release_date: h.release_date,
+                    year: h.year,
+                    overview: h.overview,
+                    poster: h.poster,
+                    backdrop: None,
+                    rating: h.rating,
+                    authors: h.authors,
+                })
+                .collect();
+            ok(hits, pages(r.total_results), r.total_results)
+        }
+        SearchableMediaType::Comic => {
+            let Ok(r) = providers.comicvine.search(query, page).await else {
+                return unavail;
+            };
+            let hits = r
+                .hits
+                .into_iter()
+                .map(|h| UnifiedMedia {
+                    provider: MediaProvider::Comicvine,
+                    id: h.id,
+                    media_type: SearchableMediaType::Comic,
+                    title: h.title,
+                    release_date: None,
+                    year: h.year,
+                    overview: h.overview,
+                    poster: h.poster,
+                    backdrop: None,
+                    rating: None,
+                    authors: None,
+                })
+                .collect();
+            ok(hits, pages(r.total_results), r.total_results)
+        }
+        SearchableMediaType::Anime | SearchableMediaType::Manga => unavail,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListChoice {
     pub(crate) id: i64,
@@ -198,11 +272,11 @@ impl ListChoice {
 pub(crate) fn last_added_choices<'a>(
     records: impl IntoIterator<Item = &'a WatchlistRecord>,
 ) -> Vec<ListChoice> {
-    let ts = |record: &'a WatchlistRecord| -> Cow<'a, str> {
-        let raw = record
+    let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
+        let raw = r
             .last_item_added_at
             .as_deref()
-            .unwrap_or(&record.created_at)
+            .unwrap_or(&r.created_at)
             .trim();
         let trimmed = raw.strip_suffix('Z').unwrap_or(raw);
         if trimmed.contains('T') {
@@ -212,6 +286,6 @@ pub(crate) fn last_added_choices<'a>(
         }
     };
     let mut ordered: Vec<_> = records.into_iter().collect();
-    ordered.sort_by(|left, right| ts(right).cmp(&ts(left)).then(right.id.cmp(&left.id)));
+    ordered.sort_by(|l, r| ts(r).cmp(&ts(l)).then(r.id.cmp(&l.id)));
     ordered.into_iter().map(ListChoice::from_record).collect()
 }

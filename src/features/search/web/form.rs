@@ -1,8 +1,10 @@
-use crate::features::watchlists::addition::{
-    CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
-    MediaAddition, WatchlistWriteResult, WriteFailure,
+use crate::features::watchlists::{
+    ItemTitle, ReleaseDate,
+    addition::{
+        CustomItemAddition, CustomItemKind, CustomMediaType, InsertionIntent, InsertionPosition,
+        MediaAddition, WatchlistWriteResult, WriteFailure,
+    },
 };
-use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::integrations::{comicvine, google_books, rawg};
 use serde::{Deserialize, Deserializer};
 
@@ -65,18 +67,14 @@ pub(super) fn parse_custom_web_addition(
     if form.watchlist_id <= 0 {
         return Err(validation(invalid));
     }
-    let title = ItemTitle::parse(&form.title).map_err(|error| validation(error.message()))?;
+    let title = ItemTitle::parse(&form.title).map_err(|e| validation(e.message()))?;
     let media_type =
         CustomMediaType::parse(form.media_type.trim()).ok_or_else(|| validation(invalid))?;
-    let parse_date = |raw: &str| {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            Ok(None)
-        } else {
-            ReleaseDate::parse(trimmed)
-                .map(Some)
-                .map_err(|e| validation(e.message()))
-        }
+    let parse_date = |raw: &str| match raw.trim() {
+        "" => Ok(None),
+        s => ReleaseDate::parse(s)
+            .map(Some)
+            .map_err(|e| validation(e.message())),
     };
     let (year, release_date) = (parse_date(&form.year)?, parse_date(&form.release_date)?);
     let position = parse_position(&form.insertion_position, invalid)?;
@@ -132,7 +130,7 @@ pub(super) fn parse_addition(form: AddForm) -> Result<MediaAddition, WatchlistWr
         parse_position(&form.insertion_position, "Invalid media addition.")?,
         None,
     )
-    .map_err(|message| WatchlistWriteResult::failed(WriteFailure::InvalidReference, message));
+    .map_err(|msg| WatchlistWriteResult::failed(WriteFailure::InvalidReference, msg));
     let tmdb_id = || -> Result<u64, WatchlistWriteResult> {
         if form.provider_id.is_empty() || !form.provider_id.bytes().all(|b| b.is_ascii_digit()) {
             return Err(validation("Provider ID must be a TMDB numeric ID."));
@@ -194,13 +192,11 @@ pub(super) fn parse_position(
     value: &str,
     message: &str,
 ) -> Result<Option<InsertionPosition>, WatchlistWriteResult> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        Ok(None)
-    } else {
-        InsertionPosition::parse(trimmed)
+    match value.trim() {
+        "" => Ok(None),
+        trimmed => InsertionPosition::parse(trimmed)
             .map(Some)
-            .ok_or_else(|| validation(message))
+            .ok_or_else(|| validation(message)),
     }
 }
 

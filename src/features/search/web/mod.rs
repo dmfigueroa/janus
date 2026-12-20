@@ -10,8 +10,7 @@ use super::{
 };
 use crate::AppState;
 use crate::features::watchlists::addition::{add_custom_item, add_provider_media};
-use crate::http::{FormOrJson, Representation, ResponseFormat};
-use askama::Template;
+use crate::http::{FormOrJson, Representation, ResponseFormat, tpl, vary_response};
 use axum::{
     Json,
     extract::{Query, State},
@@ -19,49 +18,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use form::{AddForm, deserialize_optional_i64, parse_addition, parse_custom_web_addition};
-use respond::{
-    add_response, detail_json, render, render_open_dialog, resolve_scoped_context, vary,
-};
+use respond::{add_response, detail_json, render, render_open_dialog, resolve_scoped_context};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use view::{CustomFormView, DetailView, SearchView, detail_view, search_view};
 
-#[derive(Template)]
-#[template(path = "search.html")]
-struct SearchPage<'a> {
-    view: &'a SearchView,
-    custom_form: &'a CustomFormView,
-    nav: crate::features::PrimaryNav,
-}
-
-#[derive(Template)]
-#[template(path = "search-screen.html")]
-struct SearchScreen<'a> {
-    view: &'a SearchView,
-    custom_form: &'a CustomFormView,
-}
-
-#[derive(Template)]
-#[template(path = "search-results.html")]
-struct SearchResults<'a> {
-    view: &'a SearchView,
-}
-
-#[derive(Template)]
-#[template(path = "search-detail.html")]
-struct SearchDetail<'a> {
-    view: &'a DetailView,
-}
-
-#[derive(Template)]
-#[template(path = "search-watchlist-options.html")]
-struct SearchWatchlistOptions<'a> {
-    watchlists: &'a [ListChoice],
-    selected_id: &'a Option<i64>,
-    anticipated_id: &'a Option<i64>,
-    options_id: &'a str,
-    label_id: &'a str,
-}
+tpl!(SearchPage<'a>, "search.html", view: &'a SearchView, custom_form: &'a CustomFormView, nav: crate::features::PrimaryNav);
+tpl!(SearchScreen<'a>, "search-screen.html", view: &'a SearchView, custom_form: &'a CustomFormView);
+tpl!(SearchResults<'a>, "search-results.html", view: &'a SearchView);
+tpl!(SearchDetail<'a>, "search-detail.html", view: &'a DetailView);
+tpl!(SearchWatchlistOptions<'a>, "search-watchlist-options.html", watchlists: &'a [ListChoice], selected_id: &'a Option<i64>, anticipated_id: &'a Option<i64>, options_id: &'a str, label_id: &'a str);
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -109,16 +75,13 @@ pub(crate) async fn search(
     let media_type =
         SearchableMediaType::parse(&query.media_type).unwrap_or(SearchableMediaType::Movie);
     let page = query.page.unwrap_or(1);
-    let representation = format.representation();
-    if representation == Representation::Json {
+    let rep = format.representation();
+    if rep == Representation::Json {
         let outcome = search_media(&state.providers, &query.query, media_type, page).await;
-        return vary(format, Json(search_json(&outcome)).into_response());
+        return vary_response(format, Json(search_json(&outcome)).into_response());
     }
-    let is_screen = representation == Representation::Page
-        || headers
-            .get("hx-target")
-            .and_then(|value| value.to_str().ok())
-            == Some("search-screen");
+    let is_screen = rep == Representation::Page
+        || headers.get("hx-target").and_then(|v| v.to_str().ok()) == Some("search-screen");
     if is_screen {
         let (outcome, watchlists) = tokio::join!(
             search_media(&state.providers, &query.query, media_type, page),
@@ -127,13 +90,13 @@ pub(crate) async fn search(
                     .lists
                     .records()
                     .await
-                    .map(|records| last_added_choices(&records))
+                    .map(|r| last_added_choices(&r))
                     .unwrap_or_default()
             }
         );
         let active = query
             .watchlist
-            .and_then(|id| watchlists.iter().find(|choice| choice.id == id))
+            .and_then(|id| watchlists.iter().find(|c| c.id == id))
             .cloned();
         let view = search_view(query.query.trim(), media_type, &outcome, active);
         let custom_form = CustomFormView::for_context(
@@ -142,7 +105,7 @@ pub(crate) async fn search(
             watchlists,
             query.watchlist,
         );
-        if representation == Representation::Page {
+        if rep == Representation::Page {
             render(
                 format,
                 &SearchPage {
@@ -186,14 +149,14 @@ pub(crate) async fn detail(
     Query(query): Query<DetailQuery>,
 ) -> Response {
     if query.title.trim().is_empty() || query.provider_id.trim().is_empty() {
-        return vary(
+        return vary_response(
             format,
             (StatusCode::BAD_REQUEST, "Invalid media.").into_response(),
         );
     }
-    let representation = format.representation();
-    if representation == Representation::Json {
-        return vary(
+    let rep = format.representation();
+    if rep == Representation::Json {
+        return vary_response(
             format,
             Json(detail_json(&detail_view(&query, &[]))).into_response(),
         );
@@ -202,7 +165,7 @@ pub(crate) async fn detail(
         Ok(records) => records,
         Err(error) => {
             eprintln!("Search watchlist load failed: {error}");
-            return vary(
+            return vary_response(
                 format,
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -213,7 +176,7 @@ pub(crate) async fn detail(
         }
     };
     let view = detail_view(&query, &records);
-    if representation == Representation::Html {
+    if rep == Representation::Html {
         render_open_dialog(format, &SearchDetail { view: &view }, "#search-dialog")
     } else {
         render(format, &SearchDetail { view: &view })
@@ -229,13 +192,13 @@ pub(crate) async fn add(
     let (quick_add, watchlist_id) = (form.quick_add, form.watchlist_id);
     let result = if form.provider == "custom" {
         match parse_custom_web_addition(form) {
-            Ok(addition) => add_custom_item(&state.lists, &addition).await,
-            Err(result) => result,
+            Ok(a) => add_custom_item(&state.lists, &a).await,
+            Err(r) => r,
         }
     } else {
         match parse_addition(form) {
-            Ok(addition) => add_provider_media(&state.lists, &state.providers, &addition).await,
-            Err(result) => result,
+            Ok(a) => add_provider_media(&state.lists, &state.providers, &a).await,
+            Err(r) => r,
         }
     };
     let scoped = if result.success() && format.representation() != Representation::Json {
@@ -255,7 +218,7 @@ pub(crate) async fn watchlists(
         Ok(records) => records,
         Err(error) => {
             eprintln!("Search watchlist filter failed: {error}");
-            return vary(
+            return vary_response(
                 format,
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -268,7 +231,7 @@ pub(crate) async fn watchlists(
     let needle = query.q.trim().to_lowercase();
     let filtered: Vec<_> = last_added_choices(&records)
         .into_iter()
-        .filter(|choice| needle.is_empty() || choice.name.to_lowercase().contains(&needle))
+        .filter(|c| needle.is_empty() || c.name.to_lowercase().contains(&needle))
         .collect();
     let (options_id, label_id) = if query.scope == "custom" {
         ("custom-watchlist-options", "custom-watchlist-field-label")
@@ -297,7 +260,7 @@ fn search_json(outcome: &MediaSearchOutcome) -> Value {
         } => json!({
             "success": true,
             "results": results.iter().map(|hit| {
-                let mut v = json!({ "provider": hit.provider.as_str(), "providerId": hit.id, "mediaType": hit.media_type.as_str(), "title": hit.title, "posterImage": hit.poster });
+                let mut v = json!({"provider": hit.provider.as_str(), "providerId": hit.id, "mediaType": hit.media_type.as_str(), "title": hit.title, "posterImage": hit.poster});
                 for (k, f) in [("releaseDate", &hit.release_date), ("year", &hit.year), ("overview", &hit.overview)] {
                     if let Some(t) = f { v[k] = Value::String(t.clone()); }
                 }
@@ -307,7 +270,7 @@ fn search_json(outcome: &MediaSearchOutcome) -> Value {
             "page": page, "totalPages": total_pages, "totalResults": total_results,
         }),
         rejected => {
-            json!({ "success": false, "code": rejected.status(), "message": rejected.message().unwrap_or("") })
+            json!({"success": false, "code": rejected.status(), "message": rejected.message().unwrap_or("")})
         }
     }
 }

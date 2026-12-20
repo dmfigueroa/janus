@@ -3,8 +3,7 @@ use super::form::{
     deserialize_optional_i64, normalize_creatable_media_type, parse_position, validation,
 };
 use super::respond::{
-    add_response, custom_saved_response, detail_json, render, render_status,
-    resolve_scoped_context, vary,
+    add_response, custom_saved_response, detail_json, render, render_status, resolve_scoped_context,
 };
 use super::view::{CustomFormView, detail_view};
 use crate::AppState;
@@ -14,8 +13,7 @@ use crate::features::watchlists::addition::{
     new_custom_id,
 };
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
-use crate::http::{FormOrJson, Representation, ResponseFormat};
-use askama::Template;
+use crate::http::{FormOrJson, Representation, ResponseFormat, tpl, vary_response};
 use axum::{
     Json,
     extract::{Query, State},
@@ -24,11 +22,7 @@ use axum::{
 };
 use serde::Deserialize;
 
-#[derive(Template)]
-#[template(path = "custom-item-form.html")]
-struct CustomItemFormTemplate<'a> {
-    custom_form: &'a CustomFormView,
-}
+tpl!(CustomItemFormTemplate<'a>, "custom-item-form.html", custom_form: &'a CustomFormView);
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -70,11 +64,9 @@ pub(crate) async fn submit_custom_item(
     headers: HeaderMap,
     FormOrJson(mut input): FormOrJson<CustomItemFormInput>,
 ) -> Response {
-    let trimmed_id = input.provider_id.trim();
-    input.provider_id = if trimmed_id.is_empty() {
-        new_custom_id()
-    } else {
-        trimmed_id.to_owned()
+    input.provider_id = match input.provider_id.trim() {
+        "" => new_custom_id(),
+        id => id.to_owned(),
     };
     let Some(media_type) = normalize_creatable_media_type(&input.media_type) else {
         return render_error(
@@ -89,36 +81,34 @@ pub(crate) async fn submit_custom_item(
     };
     let title = match ItemTitle::parse(&input.title) {
         Ok(title) => title,
-        Err(error) => {
+        Err(e) => {
             return render_error(
                 &state,
                 format,
                 input,
                 media_type,
-                (error.message(), "", ""),
-                error.message(),
+                (e.message(), "", ""),
+                e.message(),
             )
             .await;
         }
     };
-    let trimmed_year = input.year.trim();
-    let release_date = if trimmed_year.is_empty() {
-        None
-    } else {
-        match ReleaseDate::parse(trimmed_year) {
+    let release_date = match input.year.trim() {
+        "" => None,
+        year => match ReleaseDate::parse(year) {
             Ok(date) => Some(date),
-            Err(error) => {
+            Err(e) => {
                 return render_error(
                     &state,
                     format,
                     input,
                     media_type,
-                    ("", error.message(), ""),
-                    error.message(),
+                    ("", e.message(), ""),
+                    e.message(),
                 )
                 .await;
             }
-        }
+        },
     };
     let Some(watchlist_id) = input.watchlist_id else {
         if format.representation() == Representation::Json {
@@ -143,7 +133,7 @@ pub(crate) async fn submit_custom_item(
                 },
                 &[],
             );
-            return vary(format, Json(detail_json(&view)).into_response());
+            return vary_response(format, Json(detail_json(&view)).into_response());
         }
         return match load_choices(&state).await {
             Ok(watchlists) => {
@@ -155,7 +145,7 @@ pub(crate) async fn submit_custom_item(
                 let form = error_view(input, media_type, watchlists, ("", "", message));
                 render(format, &CustomItemFormTemplate { custom_form: &form })
             }
-            Err(_) => load_error_response(format, input),
+            Err(()) => load_error_response(format, input),
         };
     };
     let build = (|| -> Result<CustomItemAddition, _> {
@@ -185,24 +175,26 @@ pub(crate) async fn submit_custom_item(
     })();
     let result = match build {
         Ok(addition) => add_custom_item(&state.lists, &addition).await,
-        Err(result) => result,
+        Err(r) => r,
     };
     if format.representation() == Representation::Json {
         return add_response(format, &result, false, watchlist_id, None);
     }
     if result.success() {
         let scoped = resolve_scoped_context(&state, &headers, watchlist_id).await;
-        return vary(
+        return vary_response(
             format,
             custom_saved_response(result.message(), watchlist_id, scoped.as_ref()),
         );
     }
     match load_choices(&state).await {
-        Ok(watchlists) => {
-            let form = error_view(input, media_type, watchlists, ("", "", result.message()));
-            render(format, &CustomItemFormTemplate { custom_form: &form })
-        }
-        Err(_) => load_error_response(format, input),
+        Ok(watchlists) => render(
+            format,
+            &CustomItemFormTemplate {
+                custom_form: &error_view(input, media_type, watchlists, ("", "", result.message())),
+            },
+        ),
+        Err(()) => load_error_response(format, input),
     }
 }
 
@@ -218,11 +210,13 @@ async fn render_error(
         return add_response(format, &validation(json_message), false, 0, None);
     }
     match load_choices(state).await {
-        Ok(watchlists) => {
-            let form = error_view(input, media_type, watchlists, errors);
-            render(format, &CustomItemFormTemplate { custom_form: &form })
-        }
-        Err(_) => load_error_response(format, input),
+        Ok(watchlists) => render(
+            format,
+            &CustomItemFormTemplate {
+                custom_form: &error_view(input, media_type, watchlists, errors),
+            },
+        ),
+        Err(()) => load_error_response(format, input),
     }
 }
 
@@ -249,7 +243,7 @@ fn error_view(
 
 fn load_error_response(format: ResponseFormat, input: CustomItemFormInput) -> Response {
     if format.representation() == Representation::Json {
-        return vary(
+        return vary_response(
             format,
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -277,8 +271,6 @@ async fn load_choices(state: &AppState) -> Result<Vec<ListChoice>, ()> {
         .lists
         .records()
         .await
-        .map(|records| last_added_choices(&records))
-        .map_err(|error| {
-            eprintln!("Custom item watchlist load failed: {error}");
-        })
+        .map(|r| last_added_choices(&r))
+        .map_err(|e| eprintln!("Custom item watchlist load failed: {e}"))
 }

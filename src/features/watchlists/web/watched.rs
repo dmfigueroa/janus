@@ -1,8 +1,8 @@
 use super::super::timeline::TimelineView;
 use super::super::write::{SetWatched, SetWatchedOutcome};
 use super::super::{WatchedPatchSnapshot, Watchlists};
-use super::respond::json_response;
 use super::{Failure, Filters, failure, load_timeline};
+use crate::http::json_response;
 use crate::http::{FormOrJson, Representation, ResponseFormat, with_api_vary};
 use axum::{
     extract::{Path, Query, State},

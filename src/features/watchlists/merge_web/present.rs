@@ -3,8 +3,8 @@
 use super::super::CountedWatchlist;
 use super::super::ItemOrderMode;
 use super::super::format::{MAX_WATCHLIST_NAME_CHARS, format_count};
-use super::super::web::respond::json_response;
 use crate::features::watchlists::merge::{MergeInput, MergeInputTarget};
+use crate::http::json_response;
 use crate::http::{Representation, ResponseFormat, render_notification_oob, with_api_vary};
 use askama::Template;
 use axum::{

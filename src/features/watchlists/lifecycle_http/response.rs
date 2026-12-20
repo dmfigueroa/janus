@@ -1,9 +1,9 @@
 use super::super::browse::{BrowseFilters, BrowseLoadError, BrowseView};
-use super::super::web::respond::json_response;
 use super::super::web::{self, ListFilters};
 use super::super::{WatchlistSurface, Watchlists};
 use super::LifecycleBody;
 use crate::features::lineups;
+use crate::http::json_response;
 use crate::http::{
     Representation, ResponseFormat, UndoNotice, is_htmx_request, render_notification_oob,
     see_other, see_other_owned, with_api_vary,

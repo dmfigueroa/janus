@@ -4,8 +4,7 @@ use super::rules::{
 };
 use super::{LineupReference, storage};
 use crate::database::entities::lineups;
-use crate::features::watchlists::Watchlists;
-use crate::features::watchlists::storage::immediate;
+use crate::features::watchlists::{Watchlists, storage::immediate};
 use sea_orm::{DatabaseTransaction, EntityTrait, TransactionTrait};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,11 +47,11 @@ async fn with_seeded_lineups<T>(
             transaction.commit().await?;
             Ok(value)
         }
-        Err(LineupError::Rejected(rejection)) => {
+        Err(LineupError::Rejected(r)) => {
             if seeded {
                 transaction.commit().await?;
             }
-            Err(LineupError::Rejected(rejection))
+            Err(LineupError::Rejected(r))
         }
         Err(error) => Err(error),
     }
@@ -98,7 +97,7 @@ pub async fn save_custom_lineup(
             None => {
                 let next_rank = existing
                     .iter()
-                    .map(|entry| entry.identity().rank)
+                    .map(|e| e.identity().rank)
                     .max()
                     .unwrap_or(-1)
                     + 1;
@@ -145,19 +144,19 @@ pub async fn update_lineup(
 pub async fn set_lineup_watchlists(
     lists: &Watchlists,
     reference: LineupReference,
-    watchlist_ids: &[i64],
+    ids: &[i64],
 ) -> Result<(), LineupError> {
     if matches!(reference, LineupReference::System(_)) {
         return Err(LineupRejection::forbidden("Automatic lineup membership is dynamic.").into());
     }
     with_seeded_lineups(lists, async move |transaction, existing| {
         let target = find_target(&existing, reference).ok_or_else(LineupRejection::not_found)?;
-        if !valid_watchlists(transaction, watchlist_ids).await? {
+        if !valid_watchlists(transaction, ids).await? {
             return Err(
                 LineupRejection::validation("Watchlist IDs must be distinct and exist.").into(),
             );
         }
-        storage::replace_members(transaction, target.identity().id, watchlist_ids, true).await?;
+        storage::replace_members(transaction, target.identity().id, ids, true).await?;
         Ok(())
     })
     .await
@@ -200,7 +199,7 @@ pub(crate) async fn move_lineup(
     with_seeded_lineups(lists, async move |transaction, existing| {
         let index = existing
             .iter()
-            .position(|entry| entry.reference() == reference)
+            .position(|e| e.reference() == reference)
             .ok_or_else(LineupRejection::not_found)?;
         let neighbor = match direction {
             LineupMoveDirection::Up => index.checked_sub(1),
@@ -209,7 +208,7 @@ pub(crate) async fn move_lineup(
         let Some(neighbor) = neighbor else {
             return Ok(());
         };
-        let mut ordered_ids: Vec<_> = existing.iter().map(|entry| entry.identity().id).collect();
+        let mut ordered_ids: Vec<_> = existing.iter().map(|e| e.identity().id).collect();
         ordered_ids.swap(index, neighbor);
         persist_order(transaction, &existing, &ordered_ids).await
     })

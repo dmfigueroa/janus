@@ -2,8 +2,7 @@ use super::{LineupReference, storage};
 use crate::features::watchlists::format::MAX_LINEUP_NAME_CHARS;
 use sea_orm::{ConnectionTrait, DbErr};
 use serde::Serialize;
-use std::collections::HashSet;
-use std::fmt;
+use std::{collections::HashSet, fmt};
 use unicode_normalization::UnicodeNormalization;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -74,20 +73,19 @@ pub enum LineupError {
 impl LineupError {
     pub fn into_rejection(self) -> Result<LineupRejection, DbErr> {
         match self {
-            Self::Rejected(rejection) => Ok(rejection),
-            Self::Database(error) => Err(error),
+            Self::Rejected(r) => Ok(r),
+            Self::Database(e) => Err(e),
         }
     }
 }
-
 impl From<LineupRejection> for LineupError {
-    fn from(rejection: LineupRejection) -> Self {
-        Self::Rejected(rejection)
+    fn from(r: LineupRejection) -> Self {
+        Self::Rejected(r)
     }
 }
 impl From<DbErr> for LineupError {
-    fn from(error: DbErr) -> Self {
-        Self::Database(error)
+    fn from(e: DbErr) -> Self {
+        Self::Database(e)
     }
 }
 impl fmt::Display for LineupError {
@@ -128,14 +126,14 @@ pub(super) fn validate_custom_name<'a>(
     }
     let fold = |text: &str| text.nfc().collect::<String>().to_lowercase();
     let normalized = fold(trimmed);
-    let conflict = existing
+    match existing
         .iter()
-        .filter(|entry| Some(entry.identity().id) != exclude_id)
-        .find(|entry| fold(&entry.identity().name) == normalized);
-    match conflict {
-        Some(entry) if entry.is_system() => Err(LineupRejection::name_validation(format!(
+        .filter(|e| Some(e.identity().id) != exclude_id)
+        .find(|e| fold(&e.identity().name) == normalized)
+    {
+        Some(e) if e.is_system() => Err(LineupRejection::name_validation(format!(
             "{} is reserved for an automatic lineup.",
-            entry.identity().name
+            e.identity().name
         ))),
         Some(_) => Err(LineupRejection::name_validation(
             "That lineup name is already used.",
@@ -146,22 +144,16 @@ pub(super) fn validate_custom_name<'a>(
 
 pub(super) async fn valid_watchlists<C: ConnectionTrait>(
     connection: &C,
-    watchlist_ids: &[i64],
+    ids: &[i64],
 ) -> Result<bool, DbErr> {
-    if watchlist_ids.is_empty() {
+    if ids.is_empty() {
         return Ok(true);
     }
-    let mut distinct = HashSet::with_capacity(watchlist_ids.len());
-    if !watchlist_ids
-        .iter()
-        .all(|&id| id > 0 && distinct.insert(id))
-    {
+    let mut distinct = HashSet::with_capacity(ids.len());
+    if !ids.iter().all(|&id| id > 0 && distinct.insert(id)) {
         return Ok(false);
     }
-    Ok(
-        storage::existing_watchlist_count(connection, watchlist_ids).await?
-            == watchlist_ids.len() as u64,
-    )
+    Ok(storage::existing_watchlist_count(connection, ids).await? == ids.len() as u64)
 }
 
 pub(super) fn resolve_complete_order(
@@ -174,11 +166,34 @@ pub(super) fn resolve_complete_order(
     let mut seen = HashSet::with_capacity(existing.len());
     references
         .iter()
-        .map(|&reference| {
-            let id = find_target(existing, reference)?.identity().id;
+        .map(|&r| {
+            let id = find_target(existing, r)?.identity().id;
             seen.insert(id).then_some(id)
         })
         .collect()
+}
+
+pub(crate) fn parse_json_reference(
+    value: &serde_json::Value,
+) -> Result<LineupReference, &'static str> {
+    if let Some(token) = value.as_str() {
+        return token.parse();
+    }
+    let map = value.as_object().ok_or("Invalid lineup reference.")?;
+    match map.get("kind").and_then(|v| v.as_str()) {
+        Some("system") => map
+            .get("key")
+            .and_then(|v| v.as_str())
+            .and_then(super::SystemLineupKey::parse)
+            .map(LineupReference::System),
+        Some("custom") => map
+            .get("id")
+            .and_then(|v| v.as_i64())
+            .filter(|&id| id > 0)
+            .map(LineupReference::Custom),
+        _ => None,
+    }
+    .ok_or("Invalid lineup reference.")
 }
 
 #[cfg(test)]
