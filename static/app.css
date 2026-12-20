@@ -782,6 +782,7 @@ button.card-menu-trigger {
   transition: var(--t-press-bg), var(--t-op);
 }
 button.card-rotation-button {
+  background: transparent;
   transition: var(--t-press);
   &.is-watch {
     color: var(--accent);
@@ -1552,10 +1553,17 @@ button.watchlist-action-button {
 }
 .notification {
   bottom: calc(5rem + var(--safe-b));
+  display: flex;
+  align-items: center;
   gap: 1rem;
   width: fit-content;
   max-width: calc(100vw - 2rem);
   padding: 1rem 1.5rem 1rem 1rem;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   line-height: 1.4286;
   box-shadow: var(--shadow-toast);
 }
@@ -1707,7 +1715,6 @@ body:has(#notification:not([hidden])) .pwa-update {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  @layer reset, primitives, mods;
   :root {
     --press-scale: 1;
     --artwork-hover-scale: 1;

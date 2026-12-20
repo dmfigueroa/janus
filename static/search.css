@@ -401,6 +401,7 @@
     }
     > .search-add-form {
       margin-top: var(--size-7);
+      padding: 0;
     }
   }
   :is(.search-backdrop, .search-detail-poster) {
