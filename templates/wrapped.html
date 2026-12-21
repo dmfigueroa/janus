@@ -1,231 +1,98 @@
 {% extends "layout.html" %}
-{% block title %}{{ view.year }} Wrapped · Janus{% endblock %}
-{% block description %}Personal media year-in-review for {{ view.year }} in Janus.{% endblock %}
-
-{% block styles %}
-<link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />
-{% endblock %}
-
-{% block scripts %}
-<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>
-{% endblock %}
-
+{% block title %}{{ view.report.year }} Wrapped · Janus{% endblock %}
+{% block description %}Personal media year-in-review for {{ view.report.year }} in Janus.{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />{% endblock %}
+{% block scripts %}<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>{% endblock %}
 {% block content %}
-<main class="ui-page wrapped-page">
-  <header class="wrapped-masthead">
-    <div class="wrapped-masthead-top">
-      <div class="wrapped-kicker-group">
-        <span class="wrapped-kicker">Janus Annual</span>
-        <span class="wrapped-origin {% if view.is_frozen %}wrapped-origin--frozen{% endif %}">{{ view.origin_label }}</span>
-      </div>
-      <div class="wrapped-masthead-actions">
-        {% if view.can_freeze %}
-        <form method="post" action="{{ view.freeze_href() }}">
-          <button type="submit" class="ui-btn wrapped-freeze-button">Freeze {{ view.year }}</button>
-        </form>
-        {% endif %}
-        <a class="ui-nd wrapped-back-link" href="/">Watch Now</a>
+<main class="ui-page ui-stack wrapped-page">
+  <header class="ui-stack">
+    <div class="ui-between ui-wrap-f">
+      <div class="ui-row"><span class="ui-xs ui-fw-b ui-accent wrapped-eyebrow">Janus Annual</span><span class="wrapped-chip is-subtle {% if view.report.origin.is_frozen() %}is-frozen{% endif %}">{{ view.origin_label }}</span></div>
+      <div class="ui-row">
+        {% if view.can_freeze %}<form method="post" action="{{ view.href(view.report.year, "/freeze") }}"><button type="submit" class="ui-btn">Freeze {{ view.report.year }}</button></form>{% endif %}
+        <a class="ui-nd ui-sm ui-muted" href="/">Watch Now</a>
       </div>
     </div>
-    <div class="wrapped-title-row">
-      <h1 class="wrapped-year-heading">{{ view.year }} <span>in Review</span></h1>
-      <nav class="wrapped-years" aria-label="Choose a year">
-        {% for y in view.available_years %}
-        <a class="ui-nd wrapped-year-pill" href="{{ view.year_href(y) }}" {% if *y == view.year %}aria-current="page"{% endif %}>{{ y }}</a>
-        {% endfor %}
-      </nav>
+    <div class="ui-between ui-wrap-f">
+      <h1 class="ui-tn ui-fw-b ui-tight wrapped-year-heading">{{ view.report.year }} <span class="ui-muted">in Review</span></h1>
+      <nav class="ui-row ui-wrap-f" aria-label="Choose a year">{% for y in view.available_years %}<a class="ui-nd ui-tn wrapped-chip" href="{{ view.href(y, "") }}" {% if *y == view.report.year %}aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}</nav>
     </div>
   </header>
-
-  {% if view.has_activity() %}
-  <section class="wrapped-deck" role="region" aria-roledescription="carousel" aria-label="{{ view.year }} Year in Review highlights" data-wrapped-deck>
-    <div class="wrapped-deck-controls">
-      <button type="button" class="wrapped-deck-nav" data-direction="previous" aria-label="Previous highlight card">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-      </button>
-      <button type="button" class="wrapped-deck-nav" data-direction="next" aria-label="Next highlight card">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-      </button>
+  {% if !view.report.deck_cards.is_empty() || !view.report.items.is_empty() %}
+  {% let screen_rt = self::format_runtime(Some(view.report.screen_runtime_minutes.to_owned())) %}
+  <section class="ui-rel ui-stack ui-g4" role="region" aria-roledescription="carousel" aria-label="{{ view.report.year }} Year in Review highlights" data-wrapped-deck>
+    <div class="ui-between wrapped-deck-controls">
+      <button type="button" class="ui-icon ui-b ui-fg wrapped-deck-nav" data-direction="previous" aria-label="Previous highlight card"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+      <button type="button" class="ui-icon ui-b ui-fg wrapped-deck-nav" data-direction="next" aria-label="Next highlight card"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
     </div>
-
     <div class="wrapped-deck-track" tabindex="0" role="group" aria-label="Highlight cards" data-deck-track>
-      {% for card in view.report.deck_cards %}
-      <article class="wrapped-card wrapped-card--{{ view.card_slug(card) }}" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ view.report.deck_cards.len() }}" data-marker-name="{{ card.marker_name() }}">
-        <header class="wrapped-card-header">
-          <span class="wrapped-card-index">{{ loop.index }} / {{ view.report.deck_cards.len() }}</span>
-          <span class="wrapped-card-tag">{{ card.marker_name() }}</span>
-        </header>
-
+      {% for card in view.report.deck_cards %}{% let meta = card.meta() %}
+      <article class="ui-card ui-stack ui-g4 wrapped-card" style="--tint: {{ meta.0 }}" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ view.report.deck_cards.len() }}" data-marker-name="{{ meta.1 }}">
+        <header class="ui-between ui-xs ui-fw-b ui-muted wrapped-eyebrow"><span>{{ loop.index }} / {{ view.report.deck_cards.len() }}</span><span>{{ meta.1 }}</span></header>
         {% match card %}
         {% when crate::features::wrapped::HighlightDeckCard::YearOverview %}
-        <div class="wrapped-card-body wrapped-card-body--hero">
-          <p class="wrapped-hero-number">{{ view.total_items_label }}</p>
-          <h2 class="wrapped-card-title">works cleared in {{ view.year }}</h2>
-          <ul class="wrapped-grain-pills" aria-label="Consumption by medium">
-            {% for pill in view.grain_pills %}
-            <li>{{ pill }}</li>
-            {% endfor %}
-          </ul>
-          {% if !view.screen_runtime_label.is_empty() %}
-          <p class="wrapped-card-foot">
-            <strong>{{ view.screen_runtime_label }}</strong> of screen runtime
-            {% if !view.screen_runtime_days.is_empty() %}({{ view.screen_runtime_days }}){% endif %}
-          </p>
-          {% endif %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <p class="ui-tn ui-fw-b ui-tight ui-accent wrapped-hero-number">{{ self::format_count(view.report.total_items) }}</p>
+          <h2 class="ui-fw-b ui-tight wrapped-title">works cleared in {{ view.report.year }}</h2>
+          <ul class="ui-row ui-wrap-f" aria-label="Consumption by medium">{% for m in view.report.mediums %}<li class="ui-tn wrapped-chip is-subtle">{{ m.grain(" · ") }}</li>{% endfor %}</ul>
+          {% if !screen_rt.is_empty() %}<p class="ui-sm ui-muted wrapped-rule"><strong>{{ screen_rt }}</strong> of screen runtime {{ view.screen_days() }}</p>{% endif %}
         </div>
-
         {% when crate::features::wrapped::HighlightDeckCard::MediumsAndRuntime %}
-        <div class="wrapped-card-body">
-          {% if let Some(top) = view.report.top_mediums.first() %}
-          <h2 class="wrapped-card-title">{{ top.label }} led your year</h2>
-          <p class="wrapped-card-subtitle">{{ top.grain_label }} ({{ top.share_percent }}% of your log)</p>
-          {% endif %}
-          <ol class="wrapped-medium-bars">
-            {% for medium in view.report.top_mediums %}
-            <li class="wrapped-medium-bar">
-              <div class="wrapped-medium-bar-head">
-                <span class="wrapped-medium-name">{{ medium.label }}</span>
-                <span class="wrapped-medium-grain">{{ medium.grain_label }}{% if !medium.runtime_label().is_empty() %} · {{ medium.runtime_label() }}{% endif %}</span>
-              </div>
-              <div class="wrapped-bar-track" aria-hidden="true">
-                <span class="wrapped-bar-fill" style="--fill: {{ medium.share_percent }}%"></span>
-              </div>
-            </li>
-            {% endfor %}
-          </ol>
-          {% if !view.screen_runtime_label.is_empty() %}
-          <p class="wrapped-card-foot">Screen runtime totals <strong>{{ view.screen_runtime_label }}</strong> across movies &amp; TV only.</p>
-          {% endif %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          {% if let Some(top) = view.report.mediums.first() %}<h2 class="ui-fw-b ui-tight wrapped-title">{{ self::fmt_media(top.media_type) }} led your year</h2><p class="ui-sm ui-muted">{{ top.grain(" across ") }} ({{ self::fmt_pct(top.units, view.report.total_items) }}% of your log)</p>{% endif %}
+          <ol class="ui-stack">{% for m in view.report.mediums %}{% let rt = self::fmt_rt(m.runtime_minutes) %}<li class="ui-stack"><div class="ui-between ui-sm"><strong>{{ self::fmt_media(m.media_type) }}</strong><span class="ui-muted ui-tn">{{ m.grain(" across ") }}{% if !rt.is_empty() %} · {{ rt }}{% endif %}</span></div><div class="ui-blk ui-rr ui-bg-sub ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ self::fmt_pct(m.units, view.report.total_items) }}%"></span></div></li>{% endfor %}</ol>
+          {% if !screen_rt.is_empty() %}<p class="ui-sm ui-muted wrapped-rule">Screen runtime totals <strong>{{ screen_rt }}</strong> across movies &amp; TV only.</p>{% endif %}
         </div>
-
         {% when crate::features::wrapped::HighlightDeckCard::MonthlyCadence %}
-        <div class="wrapped-card-body">
-          {% if let Some(peak) = view.report.peak_month %}
-          <h2 class="wrapped-card-title">{{ peak.label }} was your peak</h2>
-          <p class="wrapped-card-subtitle">{{ peak.count }} cleared in your busiest month of {{ view.year }}.</p>
-          {% endif %}
-          <ol class="wrapped-cadence-chart" aria-label="Monthly consumption cadence">
-            {% for point in view.report.monthly_cadence %}
-            <li class="wrapped-cadence-col {% if point.is_peak %}is-peak{% endif %}" aria-label="{{ point.label }}: {{ point.count }}">
-              <span class="wrapped-cadence-count">{% if point.count > 0 %}{{ point.count }}{% endif %}</span>
-              <span class="wrapped-cadence-bar-wrap" aria-hidden="true">
-                <span class="wrapped-cadence-bar" style="--bar: {{ point.height_percent }}%"></span>
-              </span>
-              <span class="wrapped-cadence-month" aria-hidden="true">{{ point.short_label }}</span>
-            </li>
-            {% endfor %}
-          </ol>
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          {% if let Some(peak) = view.report.peak_month() %}<h2 class="ui-fw-b ui-tight wrapped-title">{{ peak.0 }} was your peak</h2><p class="ui-sm ui-muted">{{ peak.1 }} cleared in your busiest month of {{ view.report.year }}.</p>{% endif %}
+          <ol class="ui-grid ui-g1 wrapped-cadence" aria-label="Monthly consumption cadence">{% for p in view.report.month_bars() %}<li class="ui-stack ui-g1 ui-muted wrapped-col {% if p.5 %}is-peak{% endif %}" aria-label="{{ p.2 }}: {{ p.3 }}"><span class="ui-xs">{% if p.3 > 0 %}{{ p.3 }}{% endif %}</span><span class="ui-oh wrapped-col-track" aria-hidden="true"><span style="--bar: {{ p.4 }}%"></span></span><span class="ui-xs" aria-hidden="true">{{ p.1 }}</span></li>{% endfor %}</ol>
         </div>
-
-        {% when crate::features::wrapped::HighlightDeckCard::ErasByReleaseDate %}
-        {% if let Some(eras) = view.report.eras %}
-        <div class="wrapped-card-body">
-          <h2 class="wrapped-card-title">Anchored in the {{ eras.dominant_decade }}</h2>
-          <p class="wrapped-card-subtitle">Across {{ eras.dated_items }} dated releases, from {{ eras.oldest_year }} to {{ eras.newest_year }}.</p>
-          <ol class="wrapped-era-list">
-            {% for bucket in eras.buckets %}
-            <li class="wrapped-era-row">
-              <span class="wrapped-era-label">{{ bucket.decade }}</span>
-              <span class="wrapped-bar-track" aria-hidden="true"><span class="wrapped-bar-fill" style="--fill: {{ bucket.share_percent }}%"></span></span>
-              <span class="wrapped-era-count">{{ bucket.count }}</span>
-            </li>
-            {% endfor %}
-          </ol>
-          <p class="wrapped-card-foot">Oldest: <strong>{{ eras.oldest_title }}</strong> ({{ eras.oldest_year }}) · Newest: <strong>{{ eras.newest_title }}</strong> ({{ eras.newest_year }})</p>
+        {% when crate::features::wrapped::HighlightDeckCard::ErasByReleaseDate %}{% if let Some(eras) = view.report.eras %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <h2 class="ui-fw-b ui-tight wrapped-title">Anchored in the {{ eras.dominant_decade }}</h2>
+          <p class="ui-sm ui-muted">Across {{ eras.dated_items }} dated releases, from {{ eras.oldest.1 }} to {{ eras.newest.1 }}.</p>
+          <ol class="ui-stack">{% for b in eras.buckets %}<li class="ui-grid ui-sm ui-tn ui-g3 wrapped-era-row"><strong>{{ b.0 }}</strong><span class="ui-blk ui-rr ui-bg-sub ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ self::fmt_pct(b.1, eras.dated_items) }}%"></span></span><span class="ui-muted">{{ b.1 }}</span></li>{% endfor %}</ol>
+          <p class="ui-sm ui-muted wrapped-rule">Oldest: <strong>{{ eras.oldest.0 }}</strong> ({{ eras.oldest.1 }}) · Newest: <strong>{{ eras.newest.0 }}</strong> ({{ eras.newest.1 }})</p>
         </div>
         {% endif %}
-
         {% when crate::features::wrapped::HighlightDeckCard::CompletedMilestones %}
-        <div class="wrapped-card-body">
-          <h2 class="wrapped-card-title">Finished to the end</h2>
-          <p class="wrapped-card-subtitle">
-            {% if !view.report.completed_watchlists.is_empty() %}{{ view.report.completed_watchlists.len() }} watchlists{% endif %}{% if !view.report.completed_watchlists.is_empty() && !view.report.completed_shows.is_empty() %} and {% endif %}{% if !view.report.completed_shows.is_empty() %}{{ view.report.completed_shows.len() }} series{% endif %} completed in {{ view.year }}.
-          </p>
-          <ul class="wrapped-milestones">
-            {% for wl in view.report.completed_watchlists.iter().take(4) %}
-            <li class="wrapped-milestone-item">
-              <span class="wrapped-milestone-name">{{ wl.watchlist_name }}</span>
-              <span class="wrapped-milestone-meta">{% if let Some(total) = wl.total_items %}{{ total }} items · {% endif %}{{ wl.completed_on }}</span>
-            </li>
-            {% endfor %}
-            {% for show in view.report.completed_shows.iter().take(3) %}
-            <li class="wrapped-milestone-item wrapped-milestone-item--show">
-              <span class="wrapped-milestone-name">{{ show.parent_title }}</span>
-              <span class="wrapped-milestone-meta">{{ show.episodes_watched }} watched · {{ show.completed_on }}</span>
-            </li>
-            {% endfor %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <h2 class="ui-fw-b ui-tight wrapped-title">Finished to the end</h2>
+          <p class="ui-sm ui-muted">{% if !view.report.completed_watchlists.is_empty() %}{{ view.report.completed_watchlists.len() }} watchlists{% endif %}{% if !view.report.completed_watchlists.is_empty() && !view.report.completed_shows.is_empty() %} and {% endif %}{% if !view.report.completed_shows.is_empty() %}{{ view.report.completed_shows.len() }} series{% endif %} completed in {{ view.report.year }}.</p>
+          <ul class="ui-grid wrapped-grid">
+            {% for wl in view.report.completed_watchlists.iter().take(4) %}<li class="ui-box ui-stack ui-p3"><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} items · {% endif %}{{ wl.completed_on }}</span></li>{% endfor %}
+            {% for show in view.report.completed_shows.iter().take(3) %}<li class="ui-box ui-stack ui-p3"><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched · {{ show.completed_on }}</span></li>{% endfor %}
           </ul>
         </div>
-
-        {% when crate::features::wrapped::HighlightDeckCard::QueueFlow %}
-        <div class="wrapped-card-body">
-          <h2 class="wrapped-card-title">{{ view.delta_verdict }}</h2>
-          <p class="wrapped-delta-hero wrapped-delta--{{ view.delta_tone }}">{{ view.delta_signed }}</p>
-          <dl class="wrapped-flow-pair">
-            <div class="wrapped-flow-stat">
-              <dt>Added in {{ view.year }}</dt>
-              <dd>{{ view.intake_label }}</dd>
-            </div>
-            <div class="wrapped-flow-stat">
-              <dt>Cleared in {{ view.year }}</dt>
-              <dd>{{ view.throughput_label }}</dd>
-            </div>
+        {% when crate::features::wrapped::HighlightDeckCard::QueueFlow %}{% let delta = view.report.flow.delta_display() %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <h2 class="ui-fw-b ui-tight wrapped-title">{{ delta.1 }}</h2>
+          <p class="ui-tn ui-fw-b ui-tight wrapped-big {{ delta.2 }}">{{ delta.0 }}</p>
+          <dl class="ui-grid wrapped-grid">
+            <div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Added in {{ view.report.year }}</dt><dd class="ui-tn ui-fw-b ui-tight wrapped-title">{{ self::format_count(view.report.flow.intake_count) }}</dd></div>
+            <div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Cleared in {{ view.report.year }}</dt><dd class="ui-tn ui-fw-b ui-tight wrapped-title">{{ self::format_count(view.report.flow.throughput_count) }}</dd></div>
           </dl>
-          <p class="wrapped-card-foot">Net backlog delta compares distinct works added against works cleared in {{ view.year }}.</p>
+          <p class="ui-sm ui-muted wrapped-rule">Net backlog delta compares distinct works added against works cleared in {{ view.report.year }}.</p>
         </div>
-
-        {% when crate::features::wrapped::HighlightDeckCard::LongestCycleTime %}
-        {% if let Some(cycle) = view.cycle_highlight %}
-        <div class="wrapped-card-body">
-          <h2 class="wrapped-card-title">Out of the backlog</h2>
-          <div class="wrapped-cycle-spotlight">
-            {% if !cycle.poster.is_empty() %}
-            <img class="wrapped-cycle-poster" src="{{ cycle.poster }}" alt="" width="80" height="120" loading="lazy" />
-            {% endif %}
-            <div class="wrapped-cycle-copy">
-              <p class="wrapped-cycle-days">{{ cycle.cycle_days_label }}</p>
-              <p class="wrapped-cycle-item">{{ cycle.title }}</p>
-              {% if !cycle.parent_title.is_empty() %}
-              <p class="wrapped-cycle-sub">{{ cycle.parent_title }} · {{ cycle.media_label }}</p>
-              {% else %}
-              <p class="wrapped-cycle-sub">{{ cycle.media_label }} · {{ cycle.watchlist_name }}</p>
-              {% endif %}
-              <p class="wrapped-cycle-dates">Added {{ cycle.added_on }} → Cleared {{ cycle.watched_on }}</p>
-            </div>
+        {% when crate::features::wrapped::HighlightDeckCard::LongestCycleTime %}{% if let Some(c) = view.report.flow.longest_cycle_time %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <h2 class="ui-fw-b ui-tight wrapped-title">Out of the backlog</h2>
+          <div class="ui-row ui-wrap-f">
+            {% if !c.item.poster_url().is_empty() %}<img class="ui-rm ui-b wrapped-cycle-poster" src="{{ c.item.poster_url() }}" alt="" width="80" height="120" loading="lazy" />{% endif %}
+            <div class="ui-stack"><p class="ui-tn ui-fw-b ui-tight ui-accent wrapped-big">{{ c.cycle_days }} days</p><strong>{{ c.item.title }}</strong><p class="ui-sm ui-muted">{% if let Some(p) = c.item.parent_title %}{{ p }} · {% endif %}{{ self::fmt_media(c.item.media_type) }} · {{ c.item.watchlist_name }}</p><p class="ui-sm ui-muted">Added {{ c.added_on }} → Cleared {{ c.item.occurred_date_label }}</p></div>
           </div>
         </div>
         {% endif %}
-
-        {% when crate::features::wrapped::HighlightDeckCard::RotationPulse %}
-        {% if let Some(rotation) = view.report.flow.rotation %}
-        <div class="wrapped-card-body">
-          <h2 class="wrapped-card-title">Rotation pulse</h2>
-          <p class="wrapped-card-subtitle">How your watchlists moved through Watch Now.</p>
-          <dl class="wrapped-rotation-grid">
-            {% if let Some(skipped) = rotation.most_skipped %}
-            <div class="wrapped-rotation-stat">
-              <dt>Most skipped ({{ rotation.total_skips }} total)</dt>
-              <dd>{{ skipped.watchlist_name }} <span>{{ skipped.count }}×</span></dd>
-            </div>
-            {% endif %}
-            {% if let Some(paused) = rotation.most_paused %}
-            <div class="wrapped-rotation-stat">
-              <dt>Paused &amp; resumed</dt>
-              <dd>{{ paused.watchlist_name }} <span>{{ rotation.total_pauses }} paused · {{ rotation.total_resumes }} resumed</span></dd>
-            </div>
-            {% endif %}
-            {% if let Some(longest) = rotation.longest_pause %}
-            <div class="wrapped-rotation-stat">
-              <dt>Longest hiatus</dt>
-              <dd>{{ longest.watchlist_name }} <span>{{ longest.days }} days</span></dd>
-            </div>
-            {% endif %}
-            {% if let Some(comeback) = rotation.comeback_watchlist %}
-            <div class="wrapped-rotation-stat">
-              <dt>Comeback list</dt>
-              <dd>{{ comeback }} <span>Returned &amp; watched</span></dd>
-            </div>
-            {% endif %}
+        {% when crate::features::wrapped::HighlightDeckCard::RotationPulse %}{% if let Some(rot) = view.report.flow.rotation %}
+        <div class="ui-f1 ui-stack ui-g3 wrapped-card-body">
+          <h2 class="ui-fw-b ui-tight wrapped-title">Rotation pulse</h2>
+          <p class="ui-sm ui-muted">How your watchlists moved through Watch Now.</p>
+          <dl class="ui-grid wrapped-grid">
+            {% if let Some(s) = rot.most_skipped %}<div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Most skipped ({{ rot.total_skips }} total)</dt><dd><strong>{{ s.0 }}</strong> <span class="ui-muted ui-xs">{{ s.1 }}×</span></dd></div>{% endif %}
+            {% if let Some(p) = rot.most_paused %}<div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Paused &amp; resumed</dt><dd><strong>{{ p.0 }}</strong> <span class="ui-muted ui-xs">{{ rot.total_pauses }} paused · {{ rot.total_resumes }} resumed</span></dd></div>{% endif %}
+            {% if let Some(l) = rot.longest_pause %}<div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Longest hiatus</dt><dd><strong>{{ l.0 }}</strong> <span class="ui-muted ui-xs">{{ l.1 }} days</span></dd></div>{% endif %}
+            {% if let Some(c) = rot.comeback_watchlist %}<div class="ui-box ui-stack ui-p3"><dt class="ui-muted ui-xs">Comeback list</dt><dd><strong>{{ c }}</strong> <span class="ui-muted ui-xs">Returned &amp; watched</span></dd></div>{% endif %}
           </dl>
         </div>
         {% endif %}
@@ -233,38 +100,22 @@
       </article>
       {% endfor %}
     </div>
-
     <p class="visually-hidden" role="status" aria-live="polite" data-deck-status></p>
-
-    <nav class="wrapped-deck-markers" aria-label="Choose a highlight card" data-deck-markers>
-      {% for card in view.report.deck_cards %}
-      <button type="button" class="wrapped-marker" data-slide-index="{{ loop.index0 }}" aria-label="Go to {{ card.marker_name() }}" {% if loop.first %}aria-current="true"{% endif %}></button>
-      {% endfor %}
-    </nav>
+    <nav class="ui-center ui-g1" aria-label="Choose a highlight card">{% for card in view.report.deck_cards %}<button type="button" class="ui-center ui-b0 ui-bg-t wrapped-marker" data-slide-index="{{ loop.index0 }}" aria-label="Go to {{ card.meta().1 }}" {% if loop.first %}aria-current="true"{% endif %}></button>{% endfor %}</nav>
   </section>
-
-  <div class="wrapped-stem">
-    <a class="ui-nd wrapped-stem-link" href="#breakdown">
-      <span>Explore the full {{ view.year }} breakdown</span>
-      <svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-    </a>
-  </div>
-
-  <section id="breakdown" class="wrapped-breakdown-section" tabindex="-1" aria-labelledby="wrapped-breakdown-heading">
-    <div id="wrapped-controls" class="wrapped-breakdown-shell">
-      <div class="wrapped-breakdown-header">
-        <h2 id="wrapped-breakdown-heading" class="wrapped-section-title">{{ view.year }} Archive</h2>
-        <p class="ui-sm ui-muted">Filter every item consumed and watchlist completed in {{ view.year }}.</p>
-      </div>
+  <div class="ui-center"><a class="ui-nd ui-irow ui-muted wrapped-chip" href="#breakdown"><span>Explore the full {{ view.report.year }} breakdown</span><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg></a></div>
+  <section id="breakdown" class="ui-stack wrapped-rule" tabindex="-1" aria-labelledby="wrapped-breakdown-heading">
+    <div id="wrapped-controls" class="ui-stack">
+      <header class="ui-stack"><h2 id="wrapped-breakdown-heading" class="ui-fw-b ui-tight wrapped-title">{{ view.report.year }} Archive</h2><p class="ui-sm ui-muted">Filter every item consumed and watchlist completed in {{ view.report.year }}.</p></header>
       {% include "wrapped-breakdown.html" %}
     </div>
   </section>
   {% else %}
-  <section class="wrapped-empty" aria-label="No activity recorded">
-    <p class="wrapped-empty-year">{{ view.year }}</p>
-    <h2 class="wrapped-empty-title">No consumption logged in {{ view.year }} yet</h2>
-    <p class="ui-muted wrapped-empty-copy">Watch items from Watch Now or any watchlist to start building your {{ view.year }} year in review. Back-catalog checkoffs stay separate so they never skew your year.</p>
-    <a class="ui-nd ui-btn ui-btn-accent wrapped-empty-cta" href="/">Go to Watch Now</a>
+  <section class="ui-card ui-stack ui-tc wrapped-empty" aria-label="No activity recorded">
+    <p class="ui-tn ui-fw-b ui-tight ui-muted wrapped-hero-number is-empty">{{ view.report.year }}</p>
+    <h2 class="ui-fw-b ui-tight wrapped-title">No consumption logged in {{ view.report.year }} yet</h2>
+    <p class="ui-sm ui-muted">Watch items from Watch Now or any watchlist to start building your {{ view.report.year }} year in review. Back-catalog checkoffs stay separate so they never skew your year.</p>
+    <a class="ui-btn ui-btn-accent" href="/">Go to Watch Now</a>
   </section>
   {% endif %}
 </main>

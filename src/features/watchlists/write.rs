@@ -4,8 +4,7 @@ use super::storage::{
 use super::{FieldPatch, ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
 use crate::features::wrapped::events::{
-    EventTimestamp, completed_item_count, record_item_unwatched, record_item_watched, record_watchlist_completed,
-    record_watchlist_uncompleted,
+    EventTimestamp, completed_item_count, record_unwatch_and_uncomplete, record_watch_and_completion,
 };
 use sea_orm::{FromQueryResult, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 
@@ -360,16 +359,9 @@ pub(crate) async fn set_watched_in_at<C: ConnectionTrait>(
                 .exec(transaction)
                 .await?;
         }
-        let (_, resolved_occurred) = record_item_watched(transaction, &watchlist_name, &item, occurred_at).await?;
-        if let Some(total_items) = completed_item_count(transaction, watchlist_id).await? {
-            record_watchlist_completed(transaction, watchlist_id, &watchlist_name, total_items, resolved_occurred)
-                .await?;
-        }
+        record_watch_and_completion(transaction, &watchlist_name, &item, occurred_at).await?;
     } else {
-        record_item_unwatched(transaction, &watchlist_name, &item).await?;
-        if let Some(total_items) = previously_completed {
-            record_watchlist_uncompleted(transaction, watchlist_id, &watchlist_name, total_items).await?;
-        }
+        record_unwatch_and_uncomplete(transaction, &watchlist_name, &item, previously_completed).await?;
     }
     Ok(SetWatchedOutcome::Updated { watchlist_id })
 }

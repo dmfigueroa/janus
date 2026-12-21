@@ -1,144 +1,51 @@
-<div id="wrapped-breakdown" class="wrapped-breakdown">
-  <div class="wrapped-filters">
-    <nav class="wrapped-medium-pills" aria-label="Filter by medium">
-      {% for option in view.medium_filters %}
-      <a class="ui-nd wrapped-filter-pill {% if option.active %}is-active{% endif %}"
-         href="{{ option.href }}"
-         hx-get="{{ option.href }}"
-         hx-target="#wrapped-breakdown"
-         hx-select="#wrapped-breakdown"
-         hx-swap="outerHTML"
-         hx-push-url="true"
-         hx-sync="#wrapped-controls:replace"
-         {% if option.active %}aria-current="true"{% endif %}>
-        <span>{{ option.label }}</span>
-        <span class="wrapped-pill-count">{{ option.count_label }}</span>
-      </a>
-      {% endfor %}
-    </nav>
-
-    <form class="wrapped-filter-form"
-          role="search"
-          action="/wrapped/{{ view.year }}"
-          method="get"
-          hx-get="/wrapped/{{ view.year }}"
-          hx-target="#wrapped-breakdown"
-          hx-select="#wrapped-breakdown"
-          hx-swap="outerHTML"
-          hx-push-url="true"
-          hx-trigger="submit, change from:#wrapped-month, input changed delay:250ms from:#wrapped-query"
-          hx-sync="#wrapped-controls:replace">
-      {% if !view.active_medium.is_empty() %}
-      <input type="hidden" name="medium" value="{{ view.active_medium }}" />
-      {% endif %}
-      {% if let Some(tz) = view.tz_param %}
-      <input type="hidden" name="tz" value="{{ tz }}" />
-      {% endif %}
-
-      <label class="visually-hidden" for="wrapped-month">Filter by month</label>
-      <select id="wrapped-month" name="month" class="wrapped-select">
-        <option value="">All months</option>
-        {% for month in view.month_options %}
-        <option value="{{ month.value }}" {% if month.selected %}selected{% endif %}>{{ month.label }} ({{ month.count }})</option>
-        {% endfor %}
-      </select>
-
-      <label class="visually-hidden" for="wrapped-query">Search consumed items</label>
-      <div class="wrapped-search-box">
-        <svg class="ui-pe0 ui-muted wrapped-search-icon" aria-hidden="true" width="16" height="16"><use href="#janus-icon-search"></use></svg>
-        <input id="wrapped-query" class="wrapped-search-input" name="q" type="search" value="{{ view.query }}" placeholder="Search titles, shows, watchlists…" autocomplete="off" />
-      </div>
-
-      {% if view.filter_active %}
-      <a class="ui-nd wrapped-clear-filters"
-         href="{{ view.clear_href }}"
-         hx-get="{{ view.clear_href }}"
-         hx-target="#wrapped-breakdown"
-         hx-select="#wrapped-breakdown"
-         hx-swap="outerHTML"
-         hx-push-url="true"
-         hx-sync="#wrapped-controls:replace">Reset</a>
-      {% endif %}
-      <noscript><button type="submit" class="ui-btn">Apply</button></noscript>
-    </form>
-  </div>
-
-  <p class="ui-sm ui-muted wrapped-result-summary" role="status" aria-live="polite">
-    Showing {{ view.filtered_items.len() }} of {{ view.report.items.len() }} consumed items{% if !view.filtered_completed_watchlists.is_empty() %} · {{ view.filtered_completed_watchlists.len() }} completed watchlists{% endif %}
-  </p>
-
-  {% if !view.filtered_completed_watchlists.is_empty() %}
-  <section class="wrapped-subgroup" aria-labelledby="completed-watchlists-heading">
-    <h3 id="completed-watchlists-heading" class="wrapped-subgroup-title">Completed Watchlists</h3>
-    <ul class="wrapped-completed-grid">
-      {% for wl in view.filtered_completed_watchlists %}
-      <li class="wrapped-completed-card">
-        <a class="ui-nd wrapped-completed-link" href="/watchlists/{{ wl.watchlist_id }}">
-          <span class="wrapped-completed-name">{{ wl.watchlist_name }}</span>
-          <span class="wrapped-completed-meta">
-            {% if let Some(total) = wl.total_items %}{{ total }} items · {% endif %}Completed {{ wl.completed_on }}
-          </span>
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
+{%- let items = view.filter.filter_items(&view.report.items) -%}{%- let completed = view.filter.filter_completed_watchlists(&view.report.completed_watchlists) -%}
+<div id="wrapped-breakdown" class="ui-stack">
+  <nav class="ui-row ui-wrap-f" aria-label="Filter by medium">
+    {% let all_href = view.medium_href(None) %}
+    <a class="ui-nd ui-row wrapped-chip {% if view.filter.medium.is_none() %}is-active{% endif %}" href="{{ all_href }}" hx-get="{{ all_href }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-sync="#wrapped-controls:replace" {% if view.filter.medium.is_none() %}aria-current="true"{% endif %}><span>All</span><span class="ui-xs">{{ self::format_count(view.report.total_items) }}</span></a>
+    {% for m in view.report.mediums %}{% let href = view.medium_href(Some(m.media_type)) %}<a class="ui-nd ui-row wrapped-chip {% if view.filter.medium.as_ref() == Some(m.media_type) %}is-active{% endif %}" href="{{ href }}" hx-get="{{ href }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-sync="#wrapped-controls:replace" {% if view.filter.medium.as_ref() == Some(m.media_type) %}aria-current="true"{% endif %}><span>{{ self::fmt_media(m.media_type) }}</span><span class="ui-xs">{{ self::format_count(m.units) }}</span></a>{% endfor %}
+  </nav>
+  <form class="ui-row ui-wrap-f" role="search" action="/wrapped/{{ view.report.year }}" method="get" hx-get="/wrapped/{{ view.report.year }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change from:#wrapped-month, input changed delay:250ms from:#wrapped-query" hx-sync="#wrapped-controls:replace">
+    {% if let Some(active) = view.filter.medium %}<input type="hidden" name="medium" value="{{ active.as_str() }}" />{% endif %}
+    {% if let Some(tz) = view.tz_param %}<input type="hidden" name="tz" value="{{ tz }}" />{% endif %}
+    <label class="visually-hidden" for="wrapped-month">Filter by month</label>
+    <select id="wrapped-month" name="month" class="ui-px3 ui-b ui-bg-surf ui-sm wrapped-input"><option value="">All months</option>{% for p in view.report.month_bars() %}{% if p.3 > 0 %}<option value="{{ p.0 }}" {% if view.filter.month.as_ref() == Some(p.0) %}selected{% endif %}>{{ p.2 }} ({{ p.3 }})</option>{% endif %}{% endfor %}</select>
+    <label class="visually-hidden" for="wrapped-query">Search consumed items</label>
+    <input id="wrapped-query" class="ui-f1 ui-px3 ui-b ui-bg-surf ui-sm wrapped-input" name="q" type="search" value="{{ view.filter.query }}" placeholder="Search titles, shows, watchlists…" autocomplete="off" />
+    {% if view.filter.is_active() %}<a class="ui-nd ui-sm ui-accent" href="{{ view.href(view.report.year, "") }}" hx-get="{{ view.href(view.report.year, "") }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-sync="#wrapped-controls:replace">Reset</a>{% endif %}
+    <noscript><button type="submit" class="ui-btn">Apply</button></noscript>
+  </form>
+  <p class="ui-sm ui-muted" role="status" aria-live="polite">Showing {{ items.len() }} of {{ view.report.items.len() }} consumed items{% if !completed.is_empty() %} · {{ completed.len() }} completed watchlists{% endif %}</p>
+  {% if !completed.is_empty() %}
+  <section class="ui-stack" aria-labelledby="completed-watchlists-heading">
+    <h3 id="completed-watchlists-heading" class="ui-xs ui-fw-b ui-muted wrapped-eyebrow">Completed Watchlists</h3>
+    <ul class="ui-grid wrapped-grid">{% for wl in completed %}<li class="ui-box ui-p3"><a class="ui-nd ui-stack" href="/watchlists/{{ wl.watchlist_id }}"><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} items · {% endif %}Completed {{ wl.completed_on }}</span></a></li>{% endfor %}</ul>
   </section>
   {% endif %}
-
   {% if view.show_completed_shows() %}
-  <section class="wrapped-subgroup" aria-labelledby="completed-shows-heading">
-    <h3 id="completed-shows-heading" class="wrapped-subgroup-title">Completed Series &amp; Volumes</h3>
-    <ul class="wrapped-shows-row">
-      {% for show in view.report.completed_shows %}
-      <li class="wrapped-show-chip">
-        <span class="wrapped-show-name">{{ show.parent_title }}</span>
-        <span class="wrapped-show-count">{{ show.episodes_watched }} cleared</span>
-      </li>
-      {% endfor %}
-    </ul>
+  <section class="ui-stack" aria-labelledby="completed-shows-heading">
+    <h3 id="completed-shows-heading" class="ui-xs ui-fw-b ui-muted wrapped-eyebrow">Completed Series &amp; Volumes</h3>
+    <ul class="ui-row ui-wrap-f">{% for show in view.report.completed_shows %}<li class="ui-row wrapped-chip is-subtle"><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} cleared</span></li>{% endfor %}</ul>
   </section>
   {% endif %}
-
-  <section class="wrapped-subgroup" aria-labelledby="consumed-items-heading">
-    <h3 id="consumed-items-heading" class="wrapped-subgroup-title">Consumed in {{ view.year }}</h3>
-    {% if view.filtered_items.is_empty() %}
-    <p class="wrapped-empty-filter ui-muted">No consumed items match these filters.</p>
-    {% else %}
-    <ol class="wrapped-item-list">
-      {% for item in view.filtered_items %}
-      <li class="wrapped-item-row">
-        <div class="wrapped-item-thumb wrapped-item-thumb--{{ item.media_key }}" aria-hidden="true">
-          {% if !item.poster.is_empty() %}
-          <img src="{{ item.poster }}" alt="" width="40" height="60" loading="lazy" />
-          {% else %}
-          <span>{{ item.media_label }}</span>
-          {% endif %}
-        </div>
-        <div class="wrapped-item-main">
-          <div class="wrapped-item-title-line">
-            <span class="wrapped-item-title">{{ item.title }}</span>
-            {% if !item.sequence_label.is_empty() %}
-            <span class="wrapped-item-seq">{{ item.sequence_label }}</span>
-            {% endif %}
-            {% if !item.release_year.is_empty() %}
-            <span class="wrapped-item-year">{{ item.release_year }}</span>
-            {% endif %}
-          </div>
-          <div class="wrapped-item-meta">
-            <span class="wrapped-item-badge">{{ item.media_label }}</span>
-            {% if !item.parent_title.is_empty() %}
-            <span>{{ item.parent_title }}</span>
-            {% endif %}
-            <a class="ui-nd wrapped-item-list-link" href="/watchlists/{{ item.watchlist_id }}">{{ item.watchlist_name }}</a>
-            {% if !item.runtime_label.is_empty() %}
-            <span>{{ item.runtime_label }}</span>
-            {% endif %}
-            {% if !item.cycle_label.is_empty() %}
-            <span class="wrapped-item-cycle">{{ item.cycle_label }}</span>
-            {% endif %}
+  <section class="ui-stack" aria-labelledby="consumed-items-heading">
+    <h3 id="consumed-items-heading" class="ui-xs ui-fw-b ui-muted wrapped-eyebrow">Consumed in {{ view.report.year }}</h3>
+    {% if items.is_empty() %}<p class="ui-muted ui-sm">No consumed items match these filters.</p>{% else %}
+    <ol class="ui-card ui-oh">
+      {% for item in items %}{% let rt = self::fmt_rt(item.runtime_minutes) %}
+      <li class="ui-grid ui-g3 ui-p3 wrapped-item-row">
+        <div class="ui-center ui-bg-sub ui-oh ui-fw-b ui-muted wrapped-thumb" aria-hidden="true">{% if !item.poster_url().is_empty() %}<img src="{{ item.poster_url() }}" alt="" width="40" height="60" loading="lazy" />{% else %}<span>{{ self::fmt_media(item.media_type) }}</span>{% endif %}</div>
+        <div class="ui-min0 ui-stack">
+          <div class="ui-row ui-wrap-f"><strong>{{ item.title }}</strong>{% if !item.sequence_label.is_empty() %}<span class="ui-muted ui-xs">{{ item.sequence_label }}</span>{% endif %}{% if let Some(ry) = item.release_year %}<span class="ui-muted ui-xs">{{ ry }}</span>{% endif %}</div>
+          <div class="ui-row ui-wrap-f ui-muted ui-xs">
+            <span class="wrapped-chip is-subtle">{{ self::fmt_media(item.media_type) }}</span>
+            {% if let Some(p) = item.parent_title %}<span>{{ p }}</span>{% endif %}
+            <a class="ui-nd" href="/watchlists/{{ item.watchlist_id }}">{{ item.watchlist_name }}</a>
+            {% if !rt.is_empty() %}<span>{{ rt }}</span>{% endif %}
+            {% if !item.cycle_label().is_empty() %}<span class="ui-accent">{{ item.cycle_label() }}</span>{% endif %}
           </div>
         </div>
-        <time class="wrapped-item-date">{{ item.occurred_date_label }}</time>
+        <time class="ui-muted ui-xs ui-nowrap wrapped-item-date">{{ item.occurred_date_label }}</time>
       </li>
       {% endfor %}
     </ol>

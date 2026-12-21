@@ -1,142 +1,90 @@
 import { createPageController } from "@janus/page-events";
 
 const { signal } = createPageController();
-
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function nearestSlideIndex(track, slides) {
+const nearestIndex = (track, slides) => {
   const center = track.scrollLeft + track.clientWidth / 2;
-  let bestIndex = 0;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (let index = 0; index < slides.length; index += 1) {
-    const slide = slides[index];
-    const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
-    const distance = Math.abs(slideCenter - center);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      bestIndex = index;
-    }
-  }
-  return bestIndex;
-}
+  let [best, bestDist] = [0, Infinity];
+  slides.forEach((s, i) => {
+    const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - center);
+    if (d < bestDist) [best, bestDist] = [i, d];
+  });
+  return best;
+};
 
-function scrollToSlide(track, slide) {
-  const targetLeft = slide.offsetLeft + slide.offsetWidth / 2 - track.clientWidth / 2;
-  track.scrollTo({ left: targetLeft, behavior: reduceMotion() ? "auto" : "smooth" });
-}
-
-function updateMarkers(markers, activeIndex) {
-  for (let index = 0; index < markers.length; index += 1) {
-    if (index === activeIndex) {
-      markers[index].setAttribute("aria-current", "true");
-    } else {
-      markers[index].removeAttribute("aria-current");
-    }
-  }
-}
-
-function updateNavButtons(previousButton, nextButton, activeIndex, total) {
-  const atStart = activeIndex <= 0;
-  const atEnd = activeIndex >= total - 1;
-  const prevHadFocus = document.activeElement === previousButton;
-  const nextHadFocus = document.activeElement === nextButton;
-  if (previousButton) previousButton.disabled = atStart;
-  if (nextButton) nextButton.disabled = atEnd;
-  if (atStart && prevHadFocus) nextButton?.focus();
-  if (atEnd && nextHadFocus) previousButton?.focus();
+function syncNav(prev, next, idx, total) {
+  const [atStart, atEnd] = [idx <= 0, idx >= total - 1];
+  const [moveNext, movePrev] = [atStart && document.activeElement === prev, atEnd && document.activeElement === next];
+  if (prev) prev.disabled = atStart;
+  if (next) next.disabled = atEnd;
+  if (moveNext) next?.focus();
+  if (movePrev) prev?.focus();
 }
 
 function bindDeck(deck) {
-  const track = deck.querySelector("[data-deck-track]");
-  const status = deck.querySelector("[data-deck-status]");
-  const previousButton = deck.querySelector('[data-direction="previous"]');
-  const nextButton = deck.querySelector('[data-direction="next"]');
-  const slides = [...(track?.children ?? [])];
-  const markers = [...deck.querySelectorAll("[data-slide-index]")];
+  const [track, status] = [deck.querySelector("[data-deck-track]"), deck.querySelector("[data-deck-status]")];
+  const [prev, next] = [
+    deck.querySelector('[data-direction="previous"]'),
+    deck.querySelector('[data-direction="next"]'),
+  ];
+  const [slides, markers] = [[...(track?.children ?? [])], [...deck.querySelectorAll("[data-slide-index]")]];
   if (!track || slides.length === 0) return;
 
-  let activeIndex = 0;
-  let settledIndex = 0;
-  let pendingIndex = null;
-  let rafId = 0;
-  let settleTimer = 0;
-
-  function applyActive(index) {
-    if (index === activeIndex) return;
-    activeIndex = index;
-    updateMarkers(markers, index);
-  }
-
-  function settle(index, announce) {
-    pendingIndex = null;
-    applyActive(index);
-    updateNavButtons(previousButton, nextButton, index, slides.length);
-    if (announce && index !== settledIndex && status) {
-      const name = slides[index]?.dataset.markerName ?? "";
-      status.textContent = `Slide ${index + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
+  let [active, settled, pending, rafId, timer] = [0, 0, null, 0, 0];
+  const setMarker = (idx) => {
+    if (idx === active) return;
+    active = idx;
+    markers.forEach((m, i) => (i === idx ? m.setAttribute("aria-current", "true") : m.removeAttribute("aria-current")));
+  };
+  const settle = (idx, announce) => {
+    pending = null;
+    setMarker(idx);
+    syncNav(prev, next, idx, slides.length);
+    if (announce && idx !== settled && status) {
+      const name = slides[idx]?.dataset.markerName ?? "";
+      status.textContent = `Slide ${idx + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
     }
-    settledIndex = index;
-  }
+    settled = idx;
+  };
+  const goTo = (idx) => {
+    const target = Math.max(0, Math.min(slides.length - 1, idx));
+    pending = target;
+    setMarker(target);
+    const s = slides[target];
+    track.scrollTo({
+      left: s.offsetLeft + s.offsetWidth / 2 - track.clientWidth / 2,
+      behavior: reduceMotion() ? "auto" : "smooth",
+    });
+  };
 
-  function goTo(index) {
-    const clamped = Math.max(0, Math.min(slides.length - 1, index));
-    pendingIndex = clamped;
-    applyActive(clamped);
-    scrollToSlide(track, slides[clamped]);
-  }
+  prev?.addEventListener("click", () => goTo((pending ?? active) - 1), { signal });
+  next?.addEventListener("click", () => goTo((pending ?? active) + 1), { signal });
+  for (const m of markers) m.addEventListener("click", () => goTo(Number(m.dataset.slideIndex)), { signal });
 
-  previousButton?.addEventListener("click", () => goTo((pendingIndex ?? activeIndex) - 1), { signal });
-  nextButton?.addEventListener("click", () => goTo((pendingIndex ?? activeIndex) + 1), { signal });
-
-  for (const marker of markers) {
-    marker.addEventListener("click", () => goTo(Number.parseInt(marker.dataset.slideIndex ?? "0", 10)), { signal });
-  }
-
-  const hasSnapChange = "onscrollsnapchange" in HTMLElement.prototype;
-  const hasScrollEnd = "onscrollend" in window;
-
+  const [hasSnap, hasEnd] = ["onscrollsnapchange" in HTMLElement.prototype, "onscrollend" in window];
   track.addEventListener(
     "scroll",
     () => {
-      if (pendingIndex === null && !rafId) {
-        rafId = requestAnimationFrame(() => {
-          rafId = 0;
-          applyActive(nearestSlideIndex(track, slides));
-        });
-      }
-      if (!hasSnapChange && !hasScrollEnd) {
-        clearTimeout(settleTimer);
-        settleTimer = window.setTimeout(() => settle(nearestSlideIndex(track, slides), true), 140);
+      if (pending === null && !rafId)
+        rafId = requestAnimationFrame(() => ((rafId = 0), setMarker(nearestIndex(track, slides))));
+      if (!hasSnap && !hasEnd) {
+        clearTimeout(timer);
+        timer = window.setTimeout(() => settle(nearestIndex(track, slides), true), 140);
       }
     },
     { signal, passive: true },
   );
-
-  if (hasSnapChange) {
+  if (hasSnap) {
     track.addEventListener(
       "scrollsnapchange",
-      ({ snapTargetInline }) => {
-        const index = slides.indexOf(snapTargetInline);
-        settle(index >= 0 ? index : nearestSlideIndex(track, slides), true);
-      },
+      ({ snapTargetInline }) => settle(Math.max(0, slides.indexOf(snapTargetInline)), true),
       { signal },
     );
-  } else if (hasScrollEnd) {
-    track.addEventListener("scrollend", () => settle(nearestSlideIndex(track, slides), true), { signal });
+  } else if (hasEnd) {
+    track.addEventListener("scrollend", () => settle(nearestIndex(track, slides), true), { signal });
   }
-
-  signal.addEventListener(
-    "abort",
-    () => {
-      cancelAnimationFrame(rafId);
-      clearTimeout(settleTimer);
-    },
-    { once: true },
-  );
-
-  settle(nearestSlideIndex(track, slides), false);
+  signal.addEventListener("abort", () => (cancelAnimationFrame(rafId), clearTimeout(timer)), { once: true });
+  settle(nearestIndex(track, slides), false);
 }
 
-for (const deck of document.querySelectorAll("[data-wrapped-deck]")) {
-  bindDeck(deck);
-}
+for (const deck of document.querySelectorAll("[data-wrapped-deck]")) bindDeck(deck);

@@ -1,10 +1,10 @@
 use super::storage::{bump_revision, immediate, next_rotation_position, update_watchlists};
 use super::{ItemOrderMode, WatchlistItem, WatchlistRecord, Watchlists};
-use crate::database::entities::{watchlist_items, watchlists};
+use crate::database::entities::{
+    consumption_event_type::ConsumptionEventType as EventType, watchlist_items, watchlists,
+};
 use crate::features::wrapped::events::{
-    EventTimestamp, completed_item_count, now_rfc3339, record_item_unwatched, record_item_watched,
-    record_watchlist_completed, record_watchlist_paused, record_watchlist_resumed, record_watchlist_skip_undone,
-    record_watchlist_skipped, record_watchlist_uncompleted,
+    EventTimestamp, completed_item_count, record_unwatch_and_uncomplete, record_watch_and_completion, record_watchlist,
 };
 use sea_orm::{
     ColumnTrait, Condition, DbErr, EntityTrait, QueryFilter, QuerySelect, TransactionTrait,
@@ -131,10 +131,13 @@ impl Watchlists {
             .exec(&transaction)
             .await?;
         if updated.rows_affected > 0 {
-            if pausing && previous_paused.is_none() {
-                record_watchlist_paused(&transaction, watchlist_id, &watchlist_name).await?;
-            } else if !pausing && previous_paused.is_some() {
-                record_watchlist_resumed(&transaction, watchlist_id, &watchlist_name).await?;
+            let kind = match (pausing, previous_paused.is_some()) {
+                (true, false) => Some(EventType::WatchlistPaused),
+                (false, true) => Some(EventType::WatchlistResumed),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                record_watchlist(&transaction, kind, None, (watchlist_id, &watchlist_name), None, None).await?;
             }
             bump_revision(&transaction, watchlist_id).await?;
         }
@@ -208,21 +211,11 @@ impl Watchlists {
             updated.last_watched_at.ok_or_else(|| DbErr::Custom("Rotation update returned no position".to_owned()))?;
         match command.action {
             CardAction::Watched => {
-                let occurred = now_rfc3339();
-                record_item_watched(&transaction, &updated.name, &item, EventTimestamp::At(occurred.clone())).await?;
-                if let Some(total_items) = completed_item_count(&transaction, command.watchlist_id).await? {
-                    record_watchlist_completed(
-                        &transaction,
-                        command.watchlist_id,
-                        &updated.name,
-                        total_items,
-                        Some(occurred),
-                    )
-                    .await?;
-                }
+                record_watch_and_completion(&transaction, &updated.name, &item, EventTimestamp::Now).await?
             }
             CardAction::Skip => {
-                record_watchlist_skipped(&transaction, command.watchlist_id, &updated.name, Some(&item)).await?;
+                let wl = (command.watchlist_id, updated.name.as_str());
+                record_watchlist(&transaction, EventType::WatchlistSkipped, None, wl, Some(&item), None).await?
             }
         }
         bump_revision(&transaction, command.watchlist_id).await?;
@@ -267,14 +260,19 @@ impl Watchlists {
             CardAction::Watched => {
                 let previously_completed = completed_item_count(&transaction, receipt.watchlist_id).await?;
                 set_item_watched(&transaction, receipt.watchlist_id, receipt.item_id, false).await?;
-                record_item_unwatched(&transaction, &watchlist_name, &item).await?;
-                if let Some(total_items) = previously_completed {
-                    record_watchlist_uncompleted(&transaction, receipt.watchlist_id, &watchlist_name, total_items)
-                        .await?;
-                }
+                record_unwatch_and_uncomplete(&transaction, &watchlist_name, &item, previously_completed).await?;
             }
             CardAction::Skip => {
-                record_watchlist_skip_undone(&transaction, receipt.watchlist_id, &watchlist_name, Some(&item)).await?;
+                let wl = (receipt.watchlist_id, watchlist_name.as_str());
+                record_watchlist(
+                    &transaction,
+                    EventType::WatchlistSkipUndone,
+                    Some(EventType::WatchlistSkipped),
+                    wl,
+                    Some(&item),
+                    None,
+                )
+                .await?;
             }
         }
         update_watchlists()
@@ -339,7 +337,15 @@ pub(crate) async fn skip_watchlist_in<C: sea_orm::ConnectionTrait>(
         .filter(Column::PausedAt.is_null())
         .exec(transaction)
         .await?;
-    record_watchlist_skipped(transaction, watchlist_id, &watchlist_name, next_item.as_ref()).await?;
+    record_watchlist(
+        transaction,
+        EventType::WatchlistSkipped,
+        None,
+        (watchlist_id, &watchlist_name),
+        next_item.as_ref(),
+        None,
+    )
+    .await?;
     Ok(SkipOutcome::Skipped)
 }
 
