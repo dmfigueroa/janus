@@ -152,6 +152,7 @@ async fn wrapped_http_martini_glass_htmx_filters_and_json_contracts() {
     let (st, html) = get_body(&app, "/wrapped/2026?tz=0", None).await;
     assert_eq!(st, StatusCode::OK);
     for needle in [
+        "Janus End",
         r#"aria-roledescription="carousel""#,
         r#"aria-roledescription="slide""#,
         r#"id="wrapped-breakdown""#,
@@ -162,6 +163,7 @@ async fn wrapped_http_martini_glass_htmx_filters_and_json_contracts() {
     ] {
         assert!(html.contains(needle), "missing {needle}");
     }
+    assert!(!html.contains("Wrapped"));
     let (_, frag) = get_body(&app, "/wrapped/2026?tz=0&medium=book", Some(("hx-request", "true"))).await;
     assert!(frag.starts_with(r#"<div id="wrapped-breakdown""#) && frag.contains("Dune") && !frag.contains("Parasite"));
     let (_, raw_json) = get_body(&app, "/wrapped/2026?tz=0&q=parasite", Some(("accept", "application/json"))).await;

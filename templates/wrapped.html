@@ -1,13 +1,13 @@
 {% extends "layout.html" %}
-{% block title %}{{ view.report.year }} Wrapped · Janus{% endblock %}
-{% block description %}{{ view.report.year }} year in review in Janus.{% endblock %}
+{% block title %}Janus End {{ view.report.year }}{% endblock %}
+{% block description %}Janus End {{ view.report.year }} year in review.{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />{% endblock %}
 {% block scripts %}<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>{% endblock %}
 {% block content %}
 <main class="ui-page ui-stack wrapped-page">
   <header class="ui-between ui-wrap-f wrapped-header">
     <div class="ui-row">
-      <h1 class="ui-tn ui-fw-b ui-tight wrapped-heading">{{ view.report.year }} <span class="ui-muted">Wrapped</span></h1>
+      <h1 class="ui-tn ui-fw-b ui-tight wrapped-heading">Janus End <span class="ui-muted">{{ view.report.year }}</span></h1>
       {% if view.report.origin.is_frozen() %}<span class="ui-xs ui-muted wrapped-pill is-frozen">{{ view.origin_label }}</span>{% endif %}
     </div>
     {% if view.available_years.len() > 1 || view.can_freeze %}

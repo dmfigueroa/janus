@@ -3,7 +3,7 @@ use crate::database::entities::{
     consumption_event_type::ConsumptionEventType as EventType, consumption_events::Model as Event,
     media_type::MediaType,
 };
-use chrono::FixedOffset;
+use chrono::{FixedOffset, NaiveDate};
 use proptest::prelude::*;
 
 fn event(id: i64, event_type: EventType) -> Event {
@@ -164,6 +164,19 @@ fn sparse_categories_omitted_and_rich_year_yields_5_to_8_cards() {
         (8, "Star Wars")
     );
     assert_eq!((rot.longest_pause.as_ref().unwrap().1, rot.comeback_watchlist.as_deref()), (31, Some("Favorites")));
+}
+
+#[test]
+fn seasonal_review_window_matches_dec_15_through_jan_15() {
+    use crate::features::wrapped::seasonal_review_year;
+    let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    assert_eq!(seasonal_review_year(date(2026, 12, 14)), None);
+    assert_eq!(seasonal_review_year(date(2026, 12, 15)), Some(2026));
+    assert_eq!(seasonal_review_year(date(2026, 12, 31)), Some(2026));
+    assert_eq!(seasonal_review_year(date(2027, 1, 1)), Some(2026));
+    assert_eq!(seasonal_review_year(date(2027, 1, 15)), Some(2026));
+    assert_eq!(seasonal_review_year(date(2027, 1, 16)), None);
+    assert_eq!(seasonal_review_year(date(2026, 7, 1)), None);
 }
 
 proptest! {

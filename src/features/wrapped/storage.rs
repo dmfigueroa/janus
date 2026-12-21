@@ -5,7 +5,7 @@ use super::model::{WrappedOrigin, WrappedReport, media_has_parents};
 use super::project::{available_years, parent_key, project_year};
 use crate::database::entities::{annual_wrapped_snapshots, consumption_events, media_type::MediaType, watchlist_items};
 use crate::features::watchlists::storage::immediate;
-use chrono::{Datelike, FixedOffset, Local};
+use chrono::{Datelike, FixedOffset, Local, NaiveDate};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, QueryOrder, QuerySelect, Set, TransactionTrait,
     sea_query::OnConflict,
@@ -18,6 +18,18 @@ pub fn local_timezone_offset() -> FixedOffset {
 
 pub fn current_local_year(offset: FixedOffset) -> i32 {
     chrono::Utc::now().with_timezone(&offset).year()
+}
+
+pub fn seasonal_review_year(date: NaiveDate) -> Option<i32> {
+    match (date.month(), date.day()) {
+        (12, 15..=31) => Some(date.year()),
+        (1, 1..=15) => Some(date.year() - 1),
+        _ => None,
+    }
+}
+
+pub fn current_seasonal_review_year(offset: FixedOffset) -> Option<i32> {
+    seasonal_review_year(chrono::Utc::now().with_timezone(&offset).date_naive())
 }
 
 #[derive(Clone, Debug)]

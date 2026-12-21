@@ -2,7 +2,8 @@
 
 use super::model::*;
 use super::storage::{
-    current_local_year, freeze_wrapped_year, load_available_years, load_wrapped_year, local_timezone_offset,
+    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, load_wrapped_year,
+    local_timezone_offset,
 };
 use crate::database::entities::media_type::MediaType;
 use crate::features::{
@@ -62,15 +63,16 @@ fn parse_year(raw: &str, client: WebClient) -> Result<i32, Response> {
 }
 
 pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery>, format: ResponseFormat) -> Response {
-    let (offset, current) = (q.offset(), current_local_year(q.offset()));
+    let offset = q.offset();
+    let current = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
     if format.representation() != Representation::Json {
         return see_other_owned(q.year_url(current));
     }
     match load_available_years(&lists.0, offset).await {
         Ok(years) => json_response(StatusCode::OK, json!({ "currentYear": current, "years": years })),
         Err(err) => {
-            eprintln!("Wrapped index failed: {err}");
-            json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load wrapped years.")
+            eprintln!("Janus End index failed: {err}");
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load Janus End years.")
         }
     }
 }
