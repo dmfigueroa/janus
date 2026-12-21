@@ -1,4 +1,4 @@
-use crate::common::{body, empty_memory_db, seeded_memory_db};
+use crate::common::{TempDb, body, empty_memory_db, seeded_memory_db};
 use axum::{
     Router,
     body::Body,
@@ -13,7 +13,7 @@ use janus_v2::{
         load_all_events, load_wrapped_year, local_timezone_offset,
     },
 };
-use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -179,4 +179,44 @@ async fn wrapped_http_martini_glass_htmx_filters_and_json_contracts() {
         (1, Some("Parasite"))
     );
     assert_eq!(get_body(&app, "/wrapped/nope", None).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn legacy_database_upgrade_backfills_current_and_prior_year_activity() {
+    let fixture = TempDb::empty();
+    let path = fixture.0.clone();
+    let mut opts = ConnectOptions::new("sqlite::memory:");
+    opts.max_connections(1)
+        .min_connections(1)
+        .map_sqlx_sqlite_opts(move |o| o.filename(&path).in_memory(false).create_if_missing(true).foreign_keys(true));
+    let raw = Database::connect(opts).await.unwrap();
+    raw.execute_unprepared(include_str!("../../src/database/baseline.sql")).await.unwrap();
+    raw.execute_unprepared("
+        INSERT INTO watchlists (id, name, last_watched_at, paused_at, item_order_mode) VALUES
+            (1, '2026 Cinema', '2026-06-15 20:00:00.000', NULL, 'release'),
+            (2, 'Carryover Show', '2026-04-10 19:00:00.000', '2026-05-01 12:00:00', 'release'),
+            (3, '2025 Finished', '2025-11-20 20:00:00.000', NULL, 'release');
+        INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, release_date, runtime, is_watched, added_at) VALUES
+            (1, 1, 'm-1', 'tmdb', 'movie', 'Anora', NULL, NULL, '2024-10-18', 139, 1, '2026-02-10 12:00:00'),
+            (2, 1, 'm-2', 'tmdb', 'movie', 'Sinners', NULL, NULL, '2025-04-18', 137, 1, '2026-05-01 12:00:00'),
+            (3, 2, 'ep-1', 'tmdb', 'episode', 'Pilot', 's-1', 'Pluribus', '2025-11-01', 55, 1, '2025-12-01 10:00:00'),
+            (4, 2, 'ep-2', 'tmdb', 'episode', 'Next', 's-1', 'Pluribus', '2025-11-08', 55, 0, '2025-12-01 10:00:00'),
+            (5, 3, 'm-3', 'tmdb', 'movie', 'Dune', NULL, NULL, '2021-10-22', 155, 1, '2025-09-01 12:00:00');
+    ").await.unwrap();
+    raw.close().await.unwrap();
+
+    let (db, utc) = (fixture.open().await, FixedOffset::east_opt(0).unwrap());
+    let r26 = load_wrapped_year(&db, 2026, utc).await.unwrap().report;
+    assert_eq!((r26.total_items, r26.screen_runtime_minutes, r26.completed_watchlists.len()), (3, 331, 1));
+    assert_eq!(r26.completed_watchlists[0].watchlist_name, "2026 Cinema");
+    assert_eq!(r26.flow.rotation.as_ref().unwrap().total_pauses, 1);
+    assert_eq!(r26.flow.longest_cycle_time.as_ref().unwrap().item.title, "Pilot");
+    let r25 = load_wrapped_year(&db, 2025, utc).await.unwrap().report;
+    assert_eq!((r25.total_items, r25.items[0].title.as_str(), r25.completed_watchlists.len()), (1, "Dune", 1));
+
+    let unwatch =
+        SetWatched { item_id: 1, is_watched: false, update_watchlist_recency: false, expect_watchlist_id: Some(1) };
+    Watchlists(db.clone()).set_watched(unwatch).await.unwrap();
+    let after = load_wrapped_year(&db, 2026, utc).await.unwrap().report;
+    assert_eq!((after.total_items, after.completed_watchlists.len()), (2, 0));
 }

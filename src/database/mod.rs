@@ -187,6 +187,55 @@ impl MigratorTrait for Migrator {
                     )",
                 ],
             )),
+            Box::new(Step::Sql(
+                "m20261222_backfill_consumption_events",
+                Some(true),
+                &[
+                    "INSERT INTO consumption_events (\
+                        event_type, recorded_at, occurred_at, watchlist_id, watchlist_name, item_id, \
+                        canonical_work_key, source, external_id, media_type, title, parent_id, parent_title, \
+                        season, episode, poster_path, release_date, vote_average, runtime, authors, item_added_at\
+                    ) \
+                    SELECT 'item_watched', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), \
+                        CASE WHEN w.last_watched_at IS NOT NULL \
+                            AND replace(w.last_watched_at, 'T', ' ') >= replace(wi.added_at, 'T', ' ') \
+                            AND substr(w.last_watched_at, 1, 4) != substr(wi.added_at, 1, 4) \
+                            THEN w.last_watched_at ELSE wi.added_at END, \
+                        w.id, w.name, wi.id, \
+                        CASE WHEN trim(wi.tmdb_id) != '' \
+                            THEN lower(trim(wi.source)) || ':' || wi.media_type || ':' || trim(wi.tmdb_id) \
+                            ELSE lower(trim(wi.source)) || ':' || wi.media_type || ':' || lower(trim(COALESCE(wi.parent_title, ''))) || ':' || lower(trim(wi.title)) END, \
+                        wi.source, wi.tmdb_id, wi.media_type, wi.title, wi.parent_id, wi.parent_title, \
+                        wi.season, wi.episode, wi.poster_path, wi.release_date, wi.vote_average, wi.runtime, wi.authors, wi.added_at \
+                    FROM watchlist_items wi JOIN watchlists w ON w.id = wi.watchlist_id \
+                    WHERE wi.is_watched = 1 AND NOT EXISTS (\
+                        SELECT 1 FROM consumption_events ce WHERE ce.event_type = 'item_watched' \
+                            AND ce.watchlist_id = wi.watchlist_id AND ce.item_id = wi.id \
+                            AND ce.id NOT IN (SELECT compensates_event_id FROM consumption_events WHERE compensates_event_id IS NOT NULL)\
+                    ) ORDER BY wi.added_at ASC, wi.id ASC",
+                    "INSERT INTO consumption_events (\
+                        event_type, recorded_at, occurred_at, watchlist_id, watchlist_name, watchlist_total_items\
+                    ) \
+                    SELECT 'watchlist_completed', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), \
+                        CASE WHEN w.last_watched_at IS NOT NULL \
+                            AND replace(w.last_watched_at, 'T', ' ') >= replace(MAX(wi.added_at), 'T', ' ') \
+                            THEN w.last_watched_at ELSE MAX(wi.added_at) END, \
+                        w.id, w.name, COUNT(wi.id) \
+                    FROM watchlists w JOIN watchlist_items wi ON wi.watchlist_id = w.id \
+                    WHERE NOT EXISTS (\
+                        SELECT 1 FROM consumption_events ce WHERE ce.event_type = 'watchlist_completed' \
+                            AND ce.watchlist_id = w.id \
+                            AND ce.id NOT IN (SELECT compensates_event_id FROM consumption_events WHERE compensates_event_id IS NOT NULL)\
+                    ) GROUP BY w.id, w.name, w.last_watched_at \
+                    HAVING COUNT(wi.id) > 0 AND SUM(CASE WHEN wi.is_watched = 1 THEN 1 ELSE 0 END) = COUNT(wi.id)",
+                    "INSERT INTO consumption_events (event_type, recorded_at, occurred_at, watchlist_id, watchlist_name) \
+                    SELECT 'watchlist_paused', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), w.paused_at, w.id, w.name \
+                    FROM watchlists w \
+                    WHERE w.paused_at IS NOT NULL AND NOT EXISTS (\
+                        SELECT 1 FROM consumption_events ce WHERE ce.event_type = 'watchlist_paused' AND ce.watchlist_id = w.id\
+                    )",
+                ],
+            )),
         ]
     }
 }
@@ -345,7 +394,7 @@ mod tests {
         let database = raw_connect(&path).await;
         migrate(&database).await.unwrap();
         assert_eq!(application_table_count(&database).await.unwrap(), TABLES.len());
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 6);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -356,7 +405,7 @@ mod tests {
         database.execute_unprepared(include_str!("baseline.sql")).await.unwrap();
         migrate(&database).await.unwrap();
         migrate(&database).await.unwrap();
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 6);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
         let _ = std::fs::remove_file(&path);
     }
 }
