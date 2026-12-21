@@ -15,18 +15,10 @@ use tower::ServiceExt;
 
 fn html_filters() -> Vec<(&'static str, &'static str)> {
     vec![
-        (
-            r"/static/[a-zA-Z0-9._-]+?\.[0-9a-f]{8,}\.(css|js|svg|png|ico)",
-            "/static/[hashed-asset].$1",
-        ),
-        (
-            r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?",
-            "[timestamp]",
-        ),
-        (
-            r"custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-            "custom-[uuid]",
-        ),
+        (r"/static/[a-zA-Z0-9._-]+?\.[0-9a-f]{8,}\.(css|js|svg|png|ico)", "/static/[hashed-asset].$1"),
+        (r"(/static/[a-zA-Z0-9._/-]+)\?v=[0-9a-f]{16,}", "$1?v=[hash]"),
+        (r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?", "[timestamp]"),
+        (r"custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "custom-[uuid]"),
     ]
 }
 
@@ -118,8 +110,7 @@ async fn htmx_watch_now_fragment() {
     database
         .execute_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "UPDATE watchlists SET last_watched_at = '2024-01-01 00:00:00.000' WHERE id = 41"
-                .to_owned(),
+            "UPDATE watchlists SET last_watched_at = '2024-01-01 00:00:00.000' WHERE id = 41".to_owned(),
         ))
         .await
         .unwrap();
@@ -165,15 +156,7 @@ async fn htmx_watched_toggle_oob_patch() {
 async fn mcp_tools_list_catalog() {
     let app = janus_v2::database_router(seeded_memory_db().await);
     let session = mcp_session(&app, "snapshot-catalog").await;
-    let listed = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
+    let listed = result(rpc(&app, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}), Some(&session)).await).await;
     let mut catalog: Vec<Value> = listed["tools"]
         .as_array()
         .unwrap()
@@ -186,13 +169,7 @@ async fn mcp_tools_list_catalog() {
             props.sort();
             let mut required: Vec<String> = tool["inputSchema"]["required"]
                 .as_array()
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
+                .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
                 .unwrap_or_default();
             required.sort();
             json!({
@@ -240,8 +217,7 @@ async fn mcp_list_lineups_envelope() {
     database
         .execute_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "UPDATE watchlists SET last_watched_at = '2024-01-01 00:00:00.000' WHERE id = 41"
-                .to_owned(),
+            "UPDATE watchlists SET last_watched_at = '2024-01-01 00:00:00.000' WHERE id = 41".to_owned(),
         ))
         .await
         .unwrap();

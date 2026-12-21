@@ -1,6 +1,4 @@
-use sea_orm::{
-    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value,
-};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -14,9 +12,7 @@ use std::{
 static NEXT_TEMP_DB: AtomicUsize = AtomicUsize::new(0);
 
 pub async fn empty_memory_db() -> DatabaseConnection {
-    janus_v2::open_in_memory_database()
-        .await
-        .expect("open in-memory database")
+    janus_v2::open_in_memory_database().await.expect("open in-memory database")
 }
 
 pub async fn seeded_memory_db() -> DatabaseConnection {
@@ -30,18 +26,10 @@ pub async fn seed_baseline(database: &DatabaseConnection) {
         database,
         "INSERT INTO watchlists(id, name, description, item_order_mode, created_at, updated_at) \
          VALUES(41, ?, ?, 'custom', '2020-01-01 12:30:00', '2020-01-01T12:30:00.000Z')",
-        vec![
-            "Café 東京 <collection>".into(),
-            "Existing collection".into(),
-        ],
+        vec!["Café 東京 <collection>".into(), "Existing collection".into()],
     )
     .await;
-    execute(
-        database,
-        "INSERT INTO watchlists(id, name) VALUES(42, 'ΟΣ')",
-        vec![],
-    )
-    .await;
+    execute(database, "INSERT INTO watchlists(id, name) VALUES(42, 'ΟΣ')", vec![]).await;
     let insert_item = "INSERT INTO watchlist_items(\
         id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, \
         episode, custom_rank, is_watched, authors, release_date, poster_path\
@@ -109,12 +97,8 @@ pub async fn seed_baseline(database: &DatabaseConnection) {
 }
 
 pub async fn set_release_mode(database: &DatabaseConnection, watchlist_id: i64, clear_ranks: bool) {
-    execute(
-        database,
-        "UPDATE watchlists SET item_order_mode = 'release' WHERE id = ?",
-        vec![watchlist_id.into()],
-    )
-    .await;
+    execute(database, "UPDATE watchlists SET item_order_mode = 'release' WHERE id = ?", vec![watchlist_id.into()])
+        .await;
     if clear_ranks {
         execute(
             database,
@@ -126,12 +110,7 @@ pub async fn set_release_mode(database: &DatabaseConnection, watchlist_id: i64, 
 }
 
 pub async fn seed_gapped_watchlist(database: &DatabaseConnection) {
-    execute(
-        database,
-        "INSERT INTO watchlists(id, name, item_order_mode) VALUES(43, 'Gapped', 'custom')",
-        vec![],
-    )
-    .await;
+    execute(database, "INSERT INTO watchlists(id, name, item_order_mode) VALUES(43, 'Gapped', 'custom')", vec![]).await;
     for (id, tmdb_id, title, rank, release_date) in [
         (201_i64, "g-1", "First", 1_i64, "2020-01-01"),
         (202_i64, "g-2", "Second", 10_i64, "2020-02-01"),
@@ -143,13 +122,7 @@ pub async fn seed_gapped_watchlist(database: &DatabaseConnection) {
             "INSERT INTO watchlist_items(\
                 id, watchlist_id, tmdb_id, source, media_type, title, custom_rank, release_date\
             ) VALUES(?, 43, ?, 'tmdb', 'movie', ?, ?, ?)",
-            vec![
-                id.into(),
-                tmdb_id.into(),
-                title.into(),
-                rank.into(),
-                release_date.into(),
-            ],
+            vec![id.into(), tmdb_id.into(), title.into(), rank.into(), release_date.into()],
         )
         .await;
     }
@@ -224,12 +197,7 @@ pub async fn seed_unranked_in_release(database: &DatabaseConnection) {
 
 pub async fn seed_many_watchlists(database: &DatabaseConnection, count: usize) {
     for index in 0..count {
-        execute(
-            database,
-            "INSERT INTO watchlists(name) VALUES(?)",
-            vec![format!("Bulk list {index:02}").into()],
-        )
-        .await;
+        execute(database, "INSERT INTO watchlists(name) VALUES(?)", vec![format!("Bulk list {index:02}").into()]).await;
     }
 }
 
@@ -293,21 +261,14 @@ pub async fn install_reject_item_title_trigger(database: &DatabaseConnection) {
 }
 
 pub async fn mark_all_watched(database: &DatabaseConnection, watchlist_id: i64) {
-    execute(
-        database,
-        "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = ?",
-        vec![watchlist_id.into()],
-    )
-    .await;
+    execute(database, "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = ?", vec![watchlist_id.into()])
+        .await;
 }
 
 pub async fn set_rollback_journal(path: &Path) {
     let database = connect_single_file(path, Duration::from_secs(5)).await;
     let mode = database
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA journal_mode = DELETE".to_owned(),
-        ))
+        .query_one_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA journal_mode = DELETE".to_owned()))
         .await
         .expect("switch journal mode")
         .expect("journal mode row")
@@ -319,11 +280,7 @@ pub async fn set_rollback_journal(path: &Path) {
 
 async fn execute(database: &DatabaseConnection, sql: &str, values: Vec<Value>) {
     database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .expect("fixture SQL statement");
 }
@@ -346,9 +303,7 @@ async fn connect_single_file(path: &Path, busy_timeout: Duration) -> DatabaseCon
                 .read_only(false)
                 .busy_timeout(busy_timeout)
         });
-    Database::connect(options)
-        .await
-        .expect("connect file sqlite")
+    Database::connect(options).await.expect("connect file sqlite")
 }
 
 /// File-backed SQLite database for tests that specifically exercise filesystem
@@ -366,18 +321,14 @@ impl TempDb {
 
     pub async fn seeded() -> Self {
         let fixture = Self::empty();
-        let database = janus_v2::open_database(&fixture.0)
-            .await
-            .expect("open temp fixture database");
+        let database = janus_v2::open_database(&fixture.0).await.expect("open temp fixture database");
         seed_baseline(&database).await;
         database.close().await.expect("close seeded temp fixture");
         fixture
     }
 
     pub async fn open(&self) -> DatabaseConnection {
-        janus_v2::open_database(&self.0)
-            .await
-            .expect("open temp database")
+        janus_v2::open_database(&self.0).await.expect("open temp database")
     }
 }
 
@@ -425,16 +376,11 @@ impl SqliteLock {
         let (ready_tx, ready_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
         let worker = thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("sqlite lock runtime");
+            let runtime =
+                tokio::runtime::Builder::new_current_thread().enable_all().build().expect("sqlite lock runtime");
             runtime.block_on(async {
                 let database = connect_single_file(&owned_path, Duration::ZERO).await;
-                database
-                    .execute_unprepared(statement)
-                    .await
-                    .expect("acquire sqlite lock");
+                database.execute_unprepared(statement).await.expect("acquire sqlite lock");
                 let _ = ready_tx.send(());
                 let _ = release_rx.recv();
                 let _ = database.execute_unprepared("ROLLBACK").await;
@@ -442,10 +388,7 @@ impl SqliteLock {
             });
         });
         ready_rx.recv().expect("sqlite lock ready handshake");
-        Self {
-            release: Some(release_tx),
-            worker: Some(worker),
-        }
+        Self { release: Some(release_tx), worker: Some(worker) }
     }
 
     pub fn release(mut self) {
@@ -480,28 +423,18 @@ impl HeldWrite {
         let (commit_tx, commit_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
         let worker = thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("held write runtime");
+            let runtime =
+                tokio::runtime::Builder::new_current_thread().enable_all().build().expect("held write runtime");
             runtime.block_on(async {
                 let database = connect_single_file(&owned_path, Duration::ZERO).await;
+                database.execute_unprepared("BEGIN IMMEDIATE").await.expect("begin held write");
                 database
-                    .execute_unprepared("BEGIN IMMEDIATE")
-                    .await
-                    .expect("begin held write");
-                database
-                    .execute_unprepared(
-                        "UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 41",
-                    )
+                    .execute_unprepared("UPDATE watchlist_items SET is_watched = 1 WHERE watchlist_id = 41")
                     .await
                     .expect("update in held write");
                 let _ = ready_tx.send(());
                 if commit_rx.recv().is_ok() {
-                    database
-                        .execute_unprepared("COMMIT")
-                        .await
-                        .expect("commit held write");
+                    database.execute_unprepared("COMMIT").await.expect("commit held write");
                     let _ = done_tx.send(());
                 } else {
                     let _ = database.execute_unprepared("ROLLBACK").await;
@@ -510,11 +443,7 @@ impl HeldWrite {
             });
         });
         ready_rx.recv().expect("held write ready handshake");
-        Self {
-            commit: Some(commit_tx),
-            committed: Some(done_rx),
-            worker: Some(worker),
-        }
+        Self { commit: Some(commit_tx), committed: Some(done_rx), worker: Some(worker) }
     }
 
     pub fn commit(mut self) {

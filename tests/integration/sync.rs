@@ -18,10 +18,7 @@ async fn database_router_serves_sync_as_an_event_stream() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()[header::CONTENT_TYPE],
-        "text/event-stream"
-    );
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/event-stream");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
     assert_eq!(response.headers()["x-accel-buffering"], "no");
 }
@@ -29,11 +26,7 @@ async fn database_router_serves_sync_as_an_event_stream() {
 #[tokio::test]
 async fn creating_a_watchlist_publishes_an_invalidation() {
     let app = janus_v2::database_router(empty_memory_db().await);
-    let stream = app
-        .clone()
-        .oneshot(sync_request(None, "/sync"))
-        .await
-        .unwrap();
+    let stream = app.clone().oneshot(sync_request(None, "/sync")).await.unwrap();
     assert_eq!(stream.status(), StatusCode::OK);
 
     let created = post_watchlist(&app, "Live").await;
@@ -53,32 +46,18 @@ async fn reconnecting_replays_a_missed_watchlist_write() {
     let app = janus_v2::database_router(empty_memory_db().await);
     assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
 
-    let header = app
-        .clone()
-        .oneshot(sync_request(Some("0"), "/sync"))
-        .await
-        .unwrap();
+    let header = app.clone().oneshot(sync_request(Some("0"), "/sync")).await.unwrap();
     let mut header_body = header.into_body();
     let header_event = next_event(&mut header_body).await;
     assert!(header_event.contains("id: 1\n"), "{header_event}");
-    assert!(
-        header_event.contains(r#""kind":"watchlists""#),
-        "{header_event}"
-    );
+    assert!(header_event.contains(r#""kind":"watchlists""#), "{header_event}");
     assert!(!header_event.contains(r#"{"full":true}"#), "{header_event}");
 
-    let query = app
-        .clone()
-        .oneshot(sync_request(None, "/sync?last=0"))
-        .await
-        .unwrap();
+    let query = app.clone().oneshot(sync_request(None, "/sync?last=0")).await.unwrap();
     let mut query_body = query.into_body();
     let query_event = next_event(&mut query_body).await;
     assert!(query_event.contains("id: 1\n"), "{query_event}");
-    assert!(
-        query_event.contains(r#""kind":"watch-now""#),
-        "{query_event}"
-    );
+    assert!(query_event.contains(r#""kind":"watch-now""#), "{query_event}");
 }
 
 #[tokio::test]
@@ -86,14 +65,9 @@ async fn a_caught_up_client_waits_for_the_next_write() {
     let app = janus_v2::database_router(empty_memory_db().await);
     assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
 
-    let stream = app
-        .clone()
-        .oneshot(sync_request(Some("1"), "/sync"))
-        .await
-        .unwrap();
+    let stream = app.clone().oneshot(sync_request(Some("1"), "/sync")).await.unwrap();
     let mut body = stream.into_body();
-    let early =
-        tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut body)).await;
+    let early = tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut body)).await;
     assert!(early.is_err(), "a caught-up stream stays quiet");
 
     assert_eq!(post_watchlist(&app, "Later").await.status(), StatusCode::OK);
@@ -105,17 +79,12 @@ async fn a_caught_up_client_waits_for_the_next_write() {
 #[tokio::test]
 async fn saving_a_lineup_publishes_and_a_rejected_name_does_not() {
     let app = janus_v2::database_router(empty_memory_db().await);
-    let stream = app
-        .clone()
-        .oneshot(sync_request(None, "/sync"))
-        .await
-        .unwrap();
+    let stream = app.clone().oneshot(sync_request(None, "/sync")).await.unwrap();
     let mut body = stream.into_body();
 
     let rejected = post_lineup(&app, r#"{"name":""}"#).await;
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-    let early =
-        tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut body)).await;
+    let early = tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut body)).await;
     assert!(early.is_err(), "a rejected lineup does not publish");
 
     let saved = post_lineup(&app, r#"{"name":"Late Night"}"#).await;
@@ -142,9 +111,7 @@ async fn post_watchlist(app: &axum::Router, name: &str) -> Response {
                 .method("POST")
                 .uri("/watchlists")
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"name":"{name}","description":""}}"#
-                )))
+                .body(Body::from(format!(r#"{{"name":"{name}","description":""}}"#)))
                 .unwrap(),
         )
         .await

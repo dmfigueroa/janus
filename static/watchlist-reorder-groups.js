@@ -7,10 +7,7 @@ export class WatchlistReorderGroups {
     this.containers(watchlist).forEach((container) => {
       if (Sortable.get(container)) return;
       Sortable.create(container, {
-        group: {
-          name: "watchlist-items",
-          put: () => !container.matches("details:not([open])"),
-        },
+        group: { name: "watchlist-items", put: () => !container.matches("details:not([open])") },
         draggable: "article",
         handle: ".reorder-handle",
         animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 150,
@@ -19,14 +16,12 @@ export class WatchlistReorderGroups {
         delayOnTouchOnly: true,
         touchStartThreshold: 5,
         onMove: () => !watchlist.blocked(),
-        onStart: () => {
-          watchlist.setDragging(true);
-        },
-        onEnd: (event) => {
+        onStart: () => watchlist.setDragging(true),
+        onEnd: ({ from, to, oldIndex, newIndex, item }) => {
           watchlist.setDragging(false);
-          if (watchlist.blocked() || (event.from === event.to && event.oldIndex === event.newIndex))
-            return;
-          watchlist.saveDrop(event.item);
+          if (!watchlist.blocked() && !(from === to && oldIndex === newIndex)) {
+            watchlist.saveDrop(item);
+          }
         },
       });
     });
@@ -37,27 +32,20 @@ export class WatchlistReorderGroups {
   }
 
   static setDisabled(watchlist, disabled) {
-    this.containers(watchlist).forEach((container) =>
-      Sortable.get(container)?.option("disabled", disabled),
-    );
+    this.containers(watchlist).forEach((container) => Sortable.get(container)?.option("disabled", disabled));
   }
 
   static runItemIds(group) {
     const articleIds = [...group.querySelectorAll("article")].map((item) => item.dataset.itemId);
-    if (articleIds.length > 0) return articleIds;
-    return (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
+    return articleIds.length > 0 ? articleIds : (group.dataset.watchedRunIds || "").split(",").filter(Boolean);
   }
 
   static expandedIds(watchlist) {
-    return [...watchlist.querySelectorAll(":scope > details[open]")].flatMap((group) =>
-      this.runItemIds(group),
-    );
+    return [...watchlist.querySelectorAll(":scope > details[open]")].flatMap((group) => this.runItemIds(group));
   }
 
   static visibleRows(watchlist) {
-    return [...watchlist.querySelectorAll("article[data-item-id]")].filter(
-      (row) => row.getClientRects().length,
-    );
+    return [...watchlist.querySelectorAll("article[data-item-id]")].filter((row) => row.getClientRects().length);
   }
 
   static dropAnchor(watchlist, row) {
@@ -77,32 +65,22 @@ export class WatchlistReorderGroups {
     return reference ? { reference, position: direction.position } : null;
   }
 
-  static focusAfterLazyLoad(watchlist, group, activeId, signal) {
-    group.addEventListener(
-      "htmx:afterSettle",
-      () => {
-        watchlist
-          .querySelector(`[data-item-id="${activeId}"] button`)
-          ?.focus({ preventScroll: true });
-      },
-      { once: true, signal },
-    );
-  }
-
-  static restoreGroup(watchlist, group, expanded, activeId, signal) {
-    const ids = this.runItemIds(group);
-    if (!ids.some((id) => expanded.includes(id) || id === activeId)) return;
-    if (group.querySelector(".watched-run-loading")) {
-      window.htmx?.process?.(group);
-      if (ids.includes(activeId)) this.focusAfterLazyLoad(watchlist, group, activeId, signal);
-    }
-    group.open = true;
-  }
-
   static restoreExpanded(watchlist, expanded, activeId, signal) {
-    watchlist
-      .querySelectorAll(":scope > details")
-      .forEach((group) => this.restoreGroup(watchlist, group, expanded, activeId, signal));
+    watchlist.querySelectorAll(":scope > details").forEach((group) => {
+      const ids = this.runItemIds(group);
+      if (!ids.some((id) => expanded.includes(id) || id === activeId)) return;
+      if (group.querySelector(".watched-run-loading")) {
+        window.htmx?.process?.(group);
+        if (ids.includes(activeId)) {
+          group.addEventListener(
+            "htmx:afterSettle",
+            () => watchlist.querySelector(`[data-item-id="${activeId}"] button`)?.focus({ preventScroll: true }),
+            { once: true, signal },
+          );
+        }
+      }
+      group.open = true;
+    });
   }
 
   static dispatchRequest(watchlist, source, trigger, values, signal) {
@@ -111,11 +89,10 @@ export class WatchlistReorderGroups {
     return new Promise((resolve, reject) => {
       source.addEventListener(
         "htmx:afterRequest",
-        (event) => {
+        ({ detail }) => {
           if (values) source.removeAttribute("hx-vals");
-          watchlist.pendingSource = null;
-          watchlist.pendingXhr = null;
-          if (event.detail.successful) resolve();
+          watchlist.pendingSource = watchlist.pendingXhr = null;
+          if (detail.successful) resolve();
           else reject(new Error("Request failed."));
         },
         { once: true, signal },

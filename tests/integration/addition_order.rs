@@ -16,28 +16,15 @@ fn stored(id: i64, rank: Option<i64>) -> StoredOrderItem {
     }
 }
 
-fn pending<'a>(
-    id: &'a str,
-    release_date: Option<&'a str>,
-) -> (&'a str, MediaType, Option<&'a str>) {
+fn pending<'a>(id: &'a str, release_date: Option<&'a str>) -> (&'a str, MediaType, Option<&'a str>) {
     (id, MediaType::Movie, release_date)
 }
 
-fn inserted_ids(
-    plan: &CustomOrderPlan,
-    pending_items: &[(&str, MediaType, Option<&str>)],
-) -> Vec<String> {
+fn inserted_ids(plan: &CustomOrderPlan, pending_items: &[(&str, MediaType, Option<&str>)]) -> Vec<String> {
     match plan {
         CustomOrderPlan::Writes { inserts, .. } => {
-            let mut pairs: Vec<_> = inserts
-                .iter()
-                .map(|insert| {
-                    (
-                        insert.rank,
-                        pending_items[insert.pending_index].0.to_owned(),
-                    )
-                })
-                .collect();
+            let mut pairs: Vec<_> =
+                inserts.iter().map(|insert| (insert.rank, pending_items[insert.pending_index].0.to_owned())).collect();
             pairs.sort_by_key(|(rank, _)| *rank);
             pairs.into_iter().map(|(_, id)| id).collect()
         }
@@ -87,9 +74,7 @@ fn missing_reference_is_invalid() {
     let pending_items = vec![pending("new", None)];
     assert!(matches!(
         plan_custom_order(&existing, &pending_items, InsertionIntent::Before(99)),
-        CustomOrderPlan::InvalidReference {
-            reference_item_id: Some(99)
-        }
+        CustomOrderPlan::InvalidReference { reference_item_id: Some(99) }
     ));
 }
 
@@ -99,9 +84,7 @@ fn unranked_reference_is_invalid() {
     let pending_items = vec![pending("new", None)];
     assert!(matches!(
         plan_custom_order(&existing, &pending_items, InsertionIntent::After(12)),
-        CustomOrderPlan::InvalidReference {
-            reference_item_id: Some(12)
-        }
+        CustomOrderPlan::InvalidReference { reference_item_id: Some(12) }
     ));
 }
 
@@ -119,10 +102,7 @@ fn siblings_keep_release_order_at_the_end_and_skip_duplicates() {
 
 #[test]
 fn repeated_beginning_splices_put_the_later_release_first() {
-    let pending_items = vec![
-        pending("earlier", Some("2020-01-01")),
-        pending("later", Some("2024-05-01")),
-    ];
+    let pending_items = vec![pending("earlier", Some("2020-01-01")), pending("later", Some("2024-05-01"))];
     let plan = plan_custom_order(&[], &pending_items, InsertionIntent::Beginning);
     assert_eq!(inserted_ids(&plan, &pending_items), ["later", "earlier"]);
 }

@@ -22,13 +22,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
 
     let dialog = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri(route)
-                .header("hx-request", "true")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri(route).header("hx-request", "true").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(dialog.status(), StatusCode::OK);
@@ -50,11 +44,7 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
         .await
         .unwrap();
     assert_eq!(rejected.status(), StatusCode::OK);
-    assert!(
-        body_text(rejected)
-            .await
-            .contains("Destination watchlist not found.")
-    );
+    assert!(body_text(rejected).await.contains("Destination watchlist not found."));
     assert!(lists.item(41, 101).await.unwrap().is_some());
 
     let moved = app
@@ -74,23 +64,14 @@ async fn move_dialog_excludes_source_and_parent_submit_moves_only_siblings() {
     let html = body_text(moved).await;
     assert!(html.contains("hx-swap-oob=\"outerHTML\""), "{html}");
     let event: Value = serde_json::from_str(&trigger).unwrap();
-    assert!(
-        event["watchlist-item-moved"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("ΟΣ")
-    );
+    assert!(event["watchlist-item-moved"]["message"].as_str().unwrap().contains("ΟΣ"));
     assert_eq!(event["watchlist-item-moved"]["affectedCount"], json!(2));
     for id in [101, 102] {
         assert!(lists.item(41, id).await.unwrap().is_none());
     }
     assert!(lists.item(41, 103).await.unwrap().is_some());
     let destination = lists.detail(42).await.unwrap().unwrap();
-    let titles: Vec<_> = destination
-        .items
-        .iter()
-        .map(|item| item.title.as_str())
-        .collect();
+    let titles: Vec<_> = destination.items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["Opening <script>", "Second"]);
 
     let json_move = app

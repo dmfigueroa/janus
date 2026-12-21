@@ -1,6 +1,15 @@
-{% extends "layout.html" %} {% block title %}Search · Janus{% endblock %} {% block styles %}
+{% extends "layout.html" %}
+{% block title %}Search · Janus{% endblock %}
+
+{% block styles %}
 <link rel="stylesheet" href="{{ crate::assets::SEARCH_CSS_URL }}" />
-{% endblock %} {% block scripts %}
+{% endblock %}
+
+{% block scripts %}
 <script type="module" src="{{ crate::assets::SEARCH_SHEET_SWIPE_JS_URL }}"></script>
 <script type="module" src="{{ crate::assets::SEARCH_PICKER_JS_URL }}"></script>
-{% endblock %} {% block content %} {% include "search-screen.html" %} {% endblock %}
+{% endblock %}
+
+{% block content %}
+{% include "search-screen.html" %}
+{% endblock %}

@@ -3,12 +3,7 @@ use janus_v2::{
     browse::{BrowseFilters, BrowseView},
 };
 
-fn item(
-    episode: Option<&str>,
-    season: Option<i64>,
-    source: &str,
-    media: MediaType,
-) -> WatchlistItem {
+fn item(episode: Option<&str>, season: Option<i64>, source: &str, media: MediaType) -> WatchlistItem {
     WatchlistItem {
         id: 1,
         watchlist_id: 1,
@@ -118,26 +113,12 @@ fn home_keeps_empty_and_completed_out_of_paused() {
         .collect::<Vec<_>>();
     assert_eq!(
         placed,
-        vec![
-            (Some("Watchlists"), 1, 1),
-            (Some("Completed"), 1, 0),
-            (Some("Empty"), 1, 0),
-            (Some("Paused"), 1, 0),
-        ]
+        vec![(Some("Watchlists"), 1, 1), (Some("Completed"), 1, 0), (Some("Empty"), 1, 0), (Some("Paused"), 1, 0),]
     );
     assert_eq!(view.sections[0].cards[0].id, 4);
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "completed").unwrap()[0].id,
-        2
-    );
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "empty").unwrap()[0].id,
-        1
-    );
-    assert_eq!(
-        BrowseView::section_cards(&summaries, "paused").unwrap()[0].id,
-        3
-    );
+    assert_eq!(BrowseView::section_cards(&summaries, "completed").unwrap()[0].id, 2);
+    assert_eq!(BrowseView::section_cards(&summaries, "empty").unwrap()[0].id, 1);
+    assert_eq!(BrowseView::section_cards(&summaries, "paused").unwrap()[0].id, 3);
 }
 
 #[test]
@@ -177,24 +158,10 @@ fn search_matches_unicode_names_after_nfc_and_case_folding() {
         summary(41, "Café 東京", "2020-01-01", None, false, 1, 0),
         summary(42, "ΟΣ", "2020-01-02", None, false, 1, 0),
     ];
-    for (query, expected_id, expected_summary) in [
-        ("CAFE\u{301}", 41, Some("1 of 2 watchlists")),
-        ("ος", 42, None),
-    ] {
-        let view = BrowseView::build(
-            &summaries,
-            &BrowseFilters {
-                query: query.into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    for (query, expected_id, expected_summary) in [("CAFE\u{301}", 41, Some("1 of 2 watchlists")), ("ος", 42, None)] {
+        let view = BrowseView::build(&summaries, &BrowseFilters { query: query.into(), ..Default::default() }).unwrap();
         assert!(view.is_search(), "{query}");
-        assert_eq!(
-            serde_json::to_value(&view).unwrap()["is_search"],
-            true,
-            "{query}"
-        );
+        assert_eq!(serde_json::to_value(&view).unwrap()["is_search"], true, "{query}");
         assert_eq!(view.sections[0].cards.len(), 1, "{query}");
         assert_eq!(view.sections[0].cards[0].id, expected_id, "{query}");
         if let Some(summary_line) = expected_summary {
@@ -205,42 +172,22 @@ fn search_matches_unicode_names_after_nfc_and_case_folding() {
 
 #[test]
 fn search_first_page_holds_fifty_matching_cards() {
-    let summaries = (1..=51)
-        .map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0))
-        .collect::<Vec<_>>();
-    let first = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            query: "list".into(),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let summaries =
+        (1..=51).map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0)).collect::<Vec<_>>();
+    let first = BrowseView::build(&summaries, &BrowseFilters { query: "list".into(), ..Default::default() }).unwrap();
     assert_eq!(first.sections[0].cards.len(), 50);
     assert!(first.next_cursor.is_some());
 }
 
 #[test]
 fn search_cursor_continues_with_the_remaining_page() {
-    let summaries = (1..=51)
-        .map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0))
-        .collect::<Vec<_>>();
-    let first = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            query: "list".into(),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let summaries =
+        (1..=51).map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0)).collect::<Vec<_>>();
+    let first = BrowseView::build(&summaries, &BrowseFilters { query: "list".into(), ..Default::default() }).unwrap();
     let cursor = first.next_cursor.unwrap();
     let second = BrowseView::build(
         &summaries,
-        &BrowseFilters {
-            query: "list".into(),
-            cursor: Some(cursor),
-            ..Default::default()
-        },
+        &BrowseFilters { query: "list".into(), cursor: Some(cursor), ..Default::default() },
     )
     .unwrap();
     assert_eq!(second.sections[0].cards.len(), 1);
@@ -249,9 +196,8 @@ fn search_cursor_continues_with_the_remaining_page() {
 
 #[test]
 fn home_pages_rotation_and_counts_other_lifecycles_without_cards() {
-    let mut summaries = (1..=51)
-        .map(|id| summary(id, &format!("Active {id}"), "2020-01-01", None, false, 2, 1))
-        .collect::<Vec<_>>();
+    let mut summaries =
+        (1..=51).map(|id| summary(id, &format!("Active {id}"), "2020-01-01", None, false, 2, 1)).collect::<Vec<_>>();
     summaries.push(summary(100, "Done", "2020-01-02", None, false, 2, 2));
     summaries.push(summary(101, "Shelf", "2020-01-03", None, false, 0, 0));
     summaries.push(summary(102, "Later", "2020-01-04", None, true, 2, 0));
@@ -260,57 +206,27 @@ fn home_pages_rotation_and_counts_other_lifecycles_without_cards() {
     assert_eq!(first.sections[0].count_label(), "51");
     assert_eq!(first.sections[0].cards[0].id, 1);
     assert_eq!(first.sections[0].cards[49].id, 50);
-    assert!(
-        first.sections[1..]
-            .iter()
-            .all(|section| section.cards.is_empty() && section.count_label() == "1")
-    );
+    assert!(first.sections[1..].iter().all(|section| section.cards.is_empty() && section.count_label() == "1"));
     assert_eq!(first.totals, "54 watchlists, 106 items");
     let cursor = first.next_cursor.expect("rotation continues");
-    let second = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            cursor: Some(cursor),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let second = BrowseView::build(&summaries, &BrowseFilters { cursor: Some(cursor), ..Default::default() }).unwrap();
     assert_eq!(second.sections[0].cards.len(), 1);
     assert_eq!(second.sections[0].cards[0].id, 51);
     assert!(second.next_cursor.is_none());
     assert_eq!(second.sections[0].count_label(), "51");
-    assert_eq!(
-        second
-            .sections
-            .iter()
-            .filter(|section| section.collapsible)
-            .count(),
-        3
-    );
+    assert_eq!(second.sections.iter().filter(|section| section.collapsible).count(), 3);
 }
 
 #[test]
 fn search_cursor_rejects_a_query_mismatch() {
-    let summaries = (1..=51)
-        .map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0))
-        .collect::<Vec<_>>();
-    let first = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            query: "list".into(),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let summaries =
+        (1..=51).map(|id| summary(id, &format!("List {id}"), "2020-01-01", None, false, 1, 0)).collect::<Vec<_>>();
+    let first = BrowseView::build(&summaries, &BrowseFilters { query: "list".into(), ..Default::default() }).unwrap();
     let cursor = first.next_cursor.unwrap();
     assert!(
         BrowseView::build(
             &summaries,
-            &BrowseFilters {
-                query: "other".into(),
-                cursor: Some(cursor),
-                ..Default::default()
-            },
+            &BrowseFilters { query: "other".into(), cursor: Some(cursor), ..Default::default() },
         )
         .is_err()
     );
@@ -320,19 +236,13 @@ fn search_cursor_rejects_a_query_mismatch() {
 fn card_next_label_uses_season_episode_marker() {
     let mut summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
     summaries[0].stats.next_unwatched = Some(item(Some("3"), Some(2), "tmdb", MediaType::Episode));
-    assert_eq!(
-        card_for(1, &summaries).next_label.as_deref(),
-        Some("S2:E3 • Episode title")
-    );
+    assert_eq!(card_for(1, &summaries).next_label.as_deref(), Some("S2:E3 • Episode title"));
 }
 
 #[test]
 fn card_paused_since_formats_the_paused_date() {
     let summaries = vec![summary(1, "List", "2020-01-01", None, true, 2, 1)];
-    assert_eq!(
-        card_for(1, &summaries).paused_since.as_deref(),
-        Some("January 5, 2021")
-    );
+    assert_eq!(card_for(1, &summaries).paused_since.as_deref(), Some("January 5, 2021"));
 }
 
 #[test]
@@ -342,24 +252,13 @@ fn card_paused_since_normalizes_timezone_and_ignores_unix_epoch() {
     let mut epoch_list = summary(2, "Epoch", "2020-01-01", None, true, 2, 1);
     epoch_list.watchlist.paused_at = Some("1970-01-01T00:00:00.000Z".into());
     let summaries = vec![offset_list, epoch_list];
-    assert_eq!(
-        card_for(1, &summaries).paused_since.as_deref(),
-        Some("January 1, 2026")
-    );
+    assert_eq!(card_for(1, &summaries).paused_since.as_deref(), Some("January 1, 2026"));
     assert_eq!(card_for(2, &summaries).paused_since, None);
 }
 
 #[test]
 fn totals_and_card_counts_format_with_thousands_separators() {
-    let summaries = vec![summary(
-        1,
-        "Archive",
-        "2020-01-01",
-        None,
-        false,
-        1_284,
-        1_024,
-    )];
+    let summaries = vec![summary(1, "Archive", "2020-01-01", None, false, 1_284, 1_024)];
     let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
     assert_eq!(view.totals, "1 watchlist, 1,284 items");
     let card = &view.sections[0].cards[0];
@@ -384,11 +283,7 @@ fn primary_section_marks_only_first_two_cards_as_priority_covers() {
         summary(4, "Done", "2020-01-05", None, false, 2, 2),
     ];
     let view = BrowseView::build(&summaries, &BrowseFilters::default()).unwrap();
-    let flags = view.sections[0]
-        .cards
-        .iter()
-        .map(|card| card.priority_cover)
-        .collect::<Vec<_>>();
+    let flags = view.sections[0].cards.iter().map(|card| card.priority_cover).collect::<Vec<_>>();
     assert_eq!(flags, vec![true, true, false]);
     assert!(view.sections[1].cards.is_empty());
     assert_eq!(view.sections[1].card_count, 1);
@@ -439,48 +334,17 @@ fn keyset_cursor_stays_drift_free_rejects_offset_and_honors_loaded_watermark() {
     summaries[49].watchlist.last_watched_at = Some("2026-01-01 00:00:02.000".into());
     summaries[1].watchlist.paused_at = Some("2026-01-01T00:00:00.000Z".into());
 
-    let second = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            cursor: Some(cursor),
-            append: true,
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let ids = second
-        .primary_cards()
-        .iter()
-        .map(|card| card.id)
-        .collect::<Vec<_>>();
+    let second =
+        BrowseView::build(&summaries, &BrowseFilters { cursor: Some(cursor), append: true, ..Default::default() })
+            .unwrap();
+    let ids = second.primary_cards().iter().map(|card| card.id).collect::<Vec<_>>();
     assert_eq!(ids, (51..=65).chain([1, 50]).collect::<Vec<_>>());
-    assert!(
-        second
-            .primary_cards()
-            .iter()
-            .all(|c| c.cursor.is_empty() && !c.priority_cover)
-    );
+    assert!(second.primary_cards().iter().all(|c| c.cursor.is_empty() && !c.priority_cover));
 
     let legacy = URL_SAFE_NO_PAD.encode(r#"{"offset":50}"#);
-    assert!(
-        BrowseView::build(
-            &summaries,
-            &BrowseFilters {
-                cursor: Some(legacy),
-                ..Default::default()
-            }
-        )
-        .is_err()
-    );
+    assert!(BrowseView::build(&summaries, &BrowseFilters { cursor: Some(legacy), ..Default::default() }).is_err());
 
-    let watermarked = BrowseView::build(
-        &summaries,
-        &BrowseFilters {
-            loaded: Some(60),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let watermarked = BrowseView::build(&summaries, &BrowseFilters { loaded: Some(60), ..Default::default() }).unwrap();
     assert_eq!(watermarked.loaded_count(), 60);
     assert!(watermarked.next_cursor.is_some());
 }
@@ -494,35 +358,12 @@ fn card_shows_progress_when_any_item_is_watched() {
 #[test]
 fn next_item_markers_cover_custom_and_seasonless_episodes() {
     for (episode, season, source, media, expected) in [
-        (
-            Some("7"),
-            Some(1),
-            "custom",
-            MediaType::Episode,
-            "7 • Episode title",
-        ),
-        (
-            Some("7"),
-            None,
-            "tmdb",
-            MediaType::Anime,
-            "E7 • Episode title",
-        ),
-        (
-            Some("7"),
-            None,
-            "tmdb",
-            MediaType::Movie,
-            "7 • Episode title",
-        ),
+        (Some("7"), Some(1), "custom", MediaType::Episode, "7 • Episode title"),
+        (Some("7"), None, "tmdb", MediaType::Anime, "E7 • Episode title"),
+        (Some("7"), None, "tmdb", MediaType::Movie, "7 • Episode title"),
     ] {
         let mut summaries = vec![summary(1, "List", "2020-01-01", None, false, 1, 0)];
         summaries[0].stats.next_unwatched = Some(item(episode, season, source, media));
-        assert_eq!(
-            card_for(1, &summaries).next_label.as_deref(),
-            Some(expected),
-            "{source}/{}",
-            media.as_str()
-        );
+        assert_eq!(card_for(1, &summaries).next_label.as_deref(), Some(expected), "{source}/{}", media.as_str());
     }
 }

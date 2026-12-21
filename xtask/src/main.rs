@@ -11,10 +11,7 @@ use clap::{Parser, Subcommand};
 use std::{path::Path, process::Command};
 
 #[derive(Debug, Parser)]
-#[command(
-    name = "xtask",
-    about = "Hermetic Rust developer and CI tasks for Janus"
-)]
+#[command(name = "xtask", about = "Hermetic Rust developer and CI tasks for Janus")]
 struct Cli {
     #[command(subcommand)]
     command: TaskCommand,
@@ -59,12 +56,7 @@ async fn main() -> Result<()> {
 }
 
 async fn run_lint(repo_root: &Path) -> Result<()> {
-    tools::run_tool(
-        tools::Tool::Oxlint,
-        &["--config", ".oxlintrc.json", "."],
-        repo_root,
-    )
-    .await?;
+    tools::run_tool(tools::Tool::Oxlint, &["--config", ".oxlintrc.json", "."], repo_root).await?;
     checks::run_all_fitness_checks(repo_root)
 }
 
@@ -76,11 +68,8 @@ async fn run_fmt(repo_root: &Path, check: bool) -> Result<()> {
     if check {
         cargo_args.extend(["--", "--check"]);
     }
-    let status = Command::new("cargo")
-        .args(&cargo_args)
-        .current_dir(repo_root)
-        .status()
-        .context("running cargo fmt")?;
+    let status =
+        Command::new("cargo").args(&cargo_args).current_dir(repo_root).status().context("running cargo fmt")?;
     if !status.success() {
         bail!("cargo fmt failed with status {status}");
     }

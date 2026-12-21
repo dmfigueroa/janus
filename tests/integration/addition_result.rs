@@ -4,11 +4,8 @@ use janus_v2::addition::{Unchanged, WatchlistWriteResult, WriteFailure};
 
 #[test]
 fn added_count_selects_the_added_code() {
-    let added = WatchlistWriteResult::from_count(
-        2,
-        "Added to watchlist",
-        Unchanged::Duplicate("Already in watchlist".into()),
-    );
+    let added =
+        WatchlistWriteResult::from_count(2, "Added to watchlist", Unchanged::Duplicate("Already in watchlist".into()));
     assert!(added.success());
     assert_eq!(added.code(), "added");
     assert_eq!(added.affected_count(), 2);
@@ -16,11 +13,8 @@ fn added_count_selects_the_added_code() {
 
 #[test]
 fn zero_count_with_duplicate_unchanged_is_duplicate() {
-    let duplicate = WatchlistWriteResult::from_count(
-        0,
-        "Added to watchlist",
-        Unchanged::Duplicate("Already in watchlist".into()),
-    );
+    let duplicate =
+        WatchlistWriteResult::from_count(0, "Added to watchlist", Unchanged::Duplicate("Already in watchlist".into()));
     assert!(duplicate.success());
     assert_eq!(duplicate.code(), "duplicate");
     assert_eq!(duplicate.affected_count(), 0);

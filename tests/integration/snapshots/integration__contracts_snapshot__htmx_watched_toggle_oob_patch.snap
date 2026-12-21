@@ -8,41 +8,12 @@ expression: html
 <div id="timeline-item-101" hx-swap-oob="delete"></div>
 
 
-<details class="watched-run"
-    id="watched-run-102" data-watched-run-ids="102,101" hx-swap-oob="outerHTML"
-hx-get="/watchlists/41/watched-run?start=102&amp;query="
-      hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]"
-      hx-target="#watched-run-loading-102"
-      hx-swap="outerHTML"
-      hx-sync="this:replace"
-
->
+<details class="watched-run" id="watched-run-102" data-watched-run-ids="102,101" hx-swap-oob="outerHTML" hx-get="/watchlists/41/watched-run?start=102&amp;query=" hx-trigger="toggle[this.open && !!this.querySelector('.watched-run-loading')]" hx-target="#watched-run-loading-102" hx-swap="outerHTML" hx-sync="this:replace" >
     <summary>
-      <svg
-        class="watched-run-chevron"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        width="14"
-        height="14"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="m9 18 6-6-6-6"></path>
-      </svg>
+      <svg class="ui-none watched-run-chevron" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
 
-<span class="watched-run-label is-collapsed">
-
-2 watched items hidden
-
-</span>
-        <span class="watched-run-label is-expanded">
-
-2 watched items — collapse
-
-</span>
+<span class="watched-run-label is-collapsed"> 2 watched items hidden </span>
+        <span class="watched-run-label is-expanded"> 2 watched items — collapse </span>
 
 </summary>
 
@@ -56,28 +27,13 @@ hx-get="/watchlists/41/watched-run?start=102&amp;query="
 
 <article data-item-id="103" id="timeline-item-103" class="is-up-next" hx-swap-oob="outerHTML">
 
-<button
-      type="button"
-      class="reorder-handle"
-      aria-label="Move Last. Use Alt and arrow keys to reorder"
-    >
-      <svg aria-hidden="true" width="16" height="16">
-        <use href="#janus-icon-grip"></use>
-      </svg>
-    </button>
+<button type="button" class="ui-none ui-icon reorder-handle" aria-label="Move Last. Use Alt and arrow keys to reorder"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-grip"></use></svg></button>
 
 
-<details
-      class="index-accordion"
-      hx-get="/watchlists/41/items/103/details"
-      hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]"
-      hx-target="#index-details-103"
-      hx-swap="outerHTML"
-      hx-sync="this:replace"
-    >
+<details class="index-accordion" hx-get="/watchlists/41/items/103/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-103" hx-swap="outerHTML" hx-sync="this:replace">
       <summary class="index-pick">
 
- 
+
 
 <div class="item-content is-up-next" data-media="book">
 
@@ -86,134 +42,56 @@ hx-get="/watchlists/41/watched-run?start=102&amp;query="
 
 
 <h3 dir="auto">Last</h3>
- 
+
+
 </div>
-<svg class="index-chevron" aria-hidden="true" width="16" height="16">
-          <use href="#janus-icon-chevron-down"></use>
-        </svg>
+<svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
       </summary>
       <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
     </details>
 
-<div class="item-controls">
+<div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="103">
-      <button
-        type="button"
-        class="item-actions-trigger"
-        data-item-actions-trigger="103"
-        aria-label="More actions for Last"
-        popovertarget="item-actions-menu-103"
-        hx-get="/watchlists/41/items/103/menu?query=&amp;unwatched=true"
-        hx-trigger="click[!document.getElementById('item-actions-menu-103')?.childElementCount]"
-        hx-target="#item-actions-menu-103"
-        hx-swap="innerHTML"
-        hx-sync="#item-actions-menu-103:replace"
-      >
-        <svg aria-hidden="true" width="16" height="16">
-          <use href="#janus-icon-item-menu"></use>
-        </svg>
-      </button>
+      <button type="button" class="ui-icon item-actions-trigger" data-item-actions-trigger="103" aria-label="More actions for Last" popovertarget="item-actions-menu-103" hx-get="/watchlists/41/items/103/menu?query=&amp;unwatched=true" hx-trigger="click[!document.getElementById('item-actions-menu-103')?.childElementCount]" hx-target="#item-actions-menu-103" hx-swap="innerHTML" hx-sync="#item-actions-menu-103:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-item-menu"></use></svg></button>
       <div id="item-actions-menu-103" class="item-actions-menu" popover="auto"></div>
     </div>
-    <button
-      type="button"
-      class="item-status"
-      aria-pressed="false"
-      aria-label="Mark Last watched"
-      hx-post="/watchlists/41/items/103/watched?query=&amp;unwatched=true"
-      hx-include="#timeline-focus"
-      hx-target=".timeline"
-      hx-swap="none"
-      hx-sync="closest .timeline:queue"
-      hx-indicator="closest .timeline"
-      hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
-      hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'
-    >
-      <svg aria-hidden="true" width="16" height="16">
-        <use href="#janus-icon-item-check"></use>
-      </svg>
-    </button>
+    <button type="button" class="item-status" aria-pressed="false" aria-label="Mark Last watched" hx-post="/watchlists/41/items/103/watched?query=&amp;unwatched=true" hx-include="#timeline-focus" hx-target=".timeline" hx-swap="none" hx-sync="closest .timeline:queue" hx-indicator="closest .timeline" hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch" hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-item-check"></use></svg></button>
   </div>
 </article>
 
 
 
-<div
-  id="watchlist-progress"
-  class="watchlist-progress"
-  data-watched="2"
-  data-total="3"
-  hx-swap-oob="outerHTML"
->
-<div class="watchlist-progress-labels">
-  <span class="watchlist-progress-count">2/3 Watched</span>
-  <span class="watchlist-progress-percent">67% Complete</span>
+<div id="watchlist-progress" class="ui-mt3 watchlist-progress" data-watched="2" data-total="3" hx-swap-oob="outerHTML">
+<div class="ui-wrap-f ui-fw-m ui-tn ui-between ui-sm watchlist-progress-labels">
+  <span class="ui-accent ui-fw-b watchlist-progress-count">2/3 Watched</span>
+  <span class="ui-muted watchlist-progress-percent">67% Complete</span>
 </div>
-<div
-  class="progress-track"
-  role="progressbar"
-  aria-label="Watchlist progress"
-  aria-valuenow="67"
-  aria-valuemin="0"
-  aria-valuemax="100"
->
-  <div
-    class="progress-fill"
-    style="--progress: 0.67"
-  ></div>
+<div class="ui-mt2 ui-oh ui-rr ui-bg-sub progress-track" role="progressbar" aria-label="Watchlist progress" aria-valuenow="67" aria-valuemin="0" aria-valuemax="100">
+  <div class="progress-fill" style="--progress: 0.67"></div>
 </div>
 </div>
 
-<div id="queue-focus" hx-swap-oob="outerHTML"
->
+<div id="queue-focus" hx-swap-oob="outerHTML">
 
-<input
-      type="hidden"
-      id="timeline-focus" name="focus" value="103" disabled
-/>
+<input type="hidden" id="timeline-focus" name="focus" value="103" disabled />
     <dialog id="reel-detail" class="dialog" closedby="any" aria-label="Item details">
-      <button
-        class="dialog-close"
-        type="button"
-        commandfor="reel-detail"
-        command="request-close"
-        aria-label="Close details"
-      >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"
-        >
-          <path d="M6 6l12 12M6 18 18 6"></path>
-        </svg>
-      </button>
-      <aside class="queue-focus" aria-label="Focused item">
-        <p class="queue-focus-label">Item details</p>
-        <div class="queue-focus-item">
+      <button class="ui-icon dialog-close" type="button" commandfor="reel-detail" command="request-close" aria-label="Close details"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"></path></svg></button>
+      <aside class="ui-as0 ui-g3 ui-grid ui-card queue-focus" aria-label="Focused item">
+        <p class="ui-accent ui-sm ui-fw-b queue-focus-label">Item details</p>
+        <div class="ui-ai0 ui-g3 ui-stack queue-focus-item">
           <div class="poster-slot">
-            <div class="poster-frame book">
+            <div class="ui-box poster-frame book">
 
-<img
-                  class="poster book"
-                  loading="lazy"
-                  src="https://images.example/poster.jpg"
-                  alt=""
-width="80" height="128"
-referrerpolicy="no-referrer"
-                />
+<img class="poster book" loading="lazy" src="https://images.example/poster.jpg" alt="" width="80" height="128" referrerpolicy="no-referrer" />
 
 
-<span class="poster-label" aria-hidden="true">Book</span>
+<span class="ui-on-accent ui-fw-b ui-tc poster-label" aria-hidden="true">Book</span>
 
 </div>
           </div>
 
 
- 
+
 
 <div class="item-content is-up-next" data-media="book">
 
@@ -222,22 +100,11 @@ referrerpolicy="no-referrer"
 
 
 <h3 dir="auto">Last</h3>
- 
+
+
 </div>
 </div>
-        <button
-          type="button"
-          class="queue-watch"
-          hx-post="/watchlists/41/items/103/watched?query=&amp;unwatched=true"
-          hx-vals='{"isWatched":true,"updateWatchlistRecency":true}'
-          hx-target=".timeline"
-          hx-swap="none"
-          hx-sync=".timeline:queue"
-          hx-indicator=".timeline"
-          hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch"
-        >
-Mark watched
-</button>
+        <button type="button" class="ui-bg-acc ui-px4 ui-b0 ui-btn ui-btn-accent queue-watch" hx-post="/watchlists/41/items/103/watched?query=&amp;unwatched=true" hx-vals='{"isWatched":true,"updateWatchlistRecency":true}' hx-target=".timeline" hx-swap="none" hx-sync=".timeline:queue" hx-indicator=".timeline" hx-disabled-elt=".timeline .item-status, .timeline .item-quiet-watch, .queue-watch">Mark watched</button>
       </aside>
     </dialog>
 

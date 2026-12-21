@@ -9,9 +9,7 @@ use std::{path::Path, time::Duration};
 
 pub fn assert_read_only_sql(query: &str) -> Result<()> {
     let normalized = query.trim().to_ascii_uppercase();
-    let allowed = ["SELECT ", "PRAGMA ", "WITH "]
-        .iter()
-        .any(|prefix| normalized.starts_with(prefix));
+    let allowed = ["SELECT ", "PRAGMA ", "WITH "].iter().any(|prefix| normalized.starts_with(prefix));
     if !allowed {
         bail!("Only read-only SELECT, PRAGMA, or WITH queries are permitted by verify-janus db.");
     }
@@ -22,10 +20,8 @@ pub async fn open_read_only(database_path: &Path) -> Result<SqlitePool> {
     if !database_path.is_file() {
         bail!("Database file missing: {}", database_path.display());
     }
-    let options = SqliteConnectOptions::new()
-        .filename(database_path)
-        .read_only(true)
-        .busy_timeout(Duration::from_secs(5));
+    let options =
+        SqliteConnectOptions::new().filename(database_path).read_only(true).busy_timeout(Duration::from_secs(5));
     SqlitePoolOptions::new()
         .max_connections(1)
         .connect_with(options)
@@ -35,10 +31,8 @@ pub async fn open_read_only(database_path: &Path) -> Result<SqlitePool> {
 
 pub async fn database_counts(database_path: &Path) -> Result<(i64, i64)> {
     let pool = open_read_only(database_path).await?;
-    let watchlists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watchlists")
-        .fetch_one(&pool)
-        .await
-        .context("counting watchlists")?;
+    let watchlists: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM watchlists").fetch_one(&pool).await.context("counting watchlists")?;
     let items: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watchlist_items")
         .fetch_one(&pool)
         .await
@@ -81,9 +75,7 @@ fn decode_column(row: &SqliteRow, index: usize) -> Result<Value> {
         }
         "REAL" | "FLOAT" | "DOUBLE" | "NUMERIC" => {
             let value: f64 = row.try_get(index).context("decoding SQLite real")?;
-            Ok(Number::from_f64(value)
-                .map(Value::Number)
-                .unwrap_or(Value::Null))
+            Ok(Number::from_f64(value).map(Value::Number).unwrap_or(Value::Null))
         }
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).context("decoding SQLite blob")?;
@@ -95,13 +87,9 @@ fn decode_column(row: &SqliteRow, index: usize) -> Result<Value> {
             } else if let Ok(integer) = row.try_get::<i64, _>(index) {
                 Ok(Value::Number(Number::from(integer)))
             } else if let Ok(float) = row.try_get::<f64, _>(index) {
-                Ok(Number::from_f64(float)
-                    .map(Value::Number)
-                    .unwrap_or(Value::Null))
+                Ok(Number::from_f64(float).map(Value::Number).unwrap_or(Value::Null))
             } else {
-                let bytes: Vec<u8> = row
-                    .try_get(index)
-                    .context("decoding fallback SQLite value")?;
+                let bytes: Vec<u8> = row.try_get(index).context("decoding fallback SQLite value")?;
                 Ok(Value::String(BASE64.encode(bytes)))
             }
         }
@@ -124,30 +112,18 @@ mod tests {
 
     #[tokio::test]
     async fn query_rows_decodes_sqlite_types_in_read_only_mode() {
-        let path =
-            std::env::temp_dir().join(format!("janus-xtask-sqlite-test-{}.db", std::process::id()));
+        let path = std::env::temp_dir().join(format!("janus-xtask-sqlite-test-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let write_opts = SqliteConnectOptions::new()
-            .filename(&path)
-            .create_if_missing(true);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(write_opts)
-            .await
-            .unwrap();
+        let write_opts = SqliteConnectOptions::new().filename(&path).create_if_missing(true);
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(write_opts).await.unwrap();
         sqlx::query("CREATE TABLE sample (id INTEGER, title TEXT, rating REAL, note TEXT)")
             .execute(&pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO sample VALUES (1, 'Dune', 8.4, NULL)")
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query("INSERT INTO sample VALUES (1, 'Dune', 8.4, NULL)").execute(&pool).await.unwrap();
         pool.close().await;
 
-        let rows = query_rows(&path, "SELECT id, title, rating, note FROM sample")
-            .await
-            .unwrap();
+        let rows = query_rows(&path, "SELECT id, title, rating, note FROM sample").await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], Value::from(1));
         assert_eq!(rows[0]["title"], Value::from("Dune"));

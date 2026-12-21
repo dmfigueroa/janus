@@ -17,10 +17,7 @@ fn token_rules() -> &'static [TokenRule] {
                 pattern: Regex::new(r"\bmin-height:\s*2\.75rem\b").expect("regex"),
                 token: "--control-size-lg",
             },
-            TokenRule {
-                pattern: Regex::new(r"\bmin-width:\s*2\.75rem\b").expect("regex"),
-                token: "--control-size-lg",
-            },
+            TokenRule { pattern: Regex::new(r"\bmin-width:\s*2\.75rem\b").expect("regex"), token: "--control-size-lg" },
             TokenRule {
                 pattern: Regex::new(r"(?:^|[^a-z-])height:\s*2\.75rem\b").expect("regex"),
                 token: "--control-size-lg",
@@ -33,34 +30,19 @@ fn token_rules() -> &'static [TokenRule] {
                 pattern: Regex::new(r"\bborder-radius:\s*0\.75rem\b").expect("regex"),
                 token: "--radius-control",
             },
-            TokenRule {
-                pattern: Regex::new(r"\bfont-size:\s*0\.875rem\b").expect("regex"),
-                token: "--font-size-sm",
-            },
-            TokenRule {
-                pattern: Regex::new(r"\bfont-size:\s*0\.75rem\b").expect("regex"),
-                token: "--font-size-0",
-            },
-            TokenRule {
-                pattern: Regex::new(r"\bfont-weight:\s*500\b").expect("regex"),
-                token: "--font-weight-medium",
-            },
+            TokenRule { pattern: Regex::new(r"\bfont-size:\s*0\.875rem\b").expect("regex"), token: "--font-size-sm" },
+            TokenRule { pattern: Regex::new(r"\bfont-size:\s*0\.75rem\b").expect("regex"), token: "--font-size-0" },
+            TokenRule { pattern: Regex::new(r"\bfont-weight:\s*500\b").expect("regex"), token: "--font-weight-medium" },
             TokenRule {
                 pattern: Regex::new(r"\bfont-weight:\s*600\b").expect("regex"),
                 token: "--font-weight-semibold",
             },
-            TokenRule {
-                pattern: Regex::new(r"\bfont-weight:\s*700\b").expect("regex"),
-                token: "--font-weight-bold",
-            },
+            TokenRule { pattern: Regex::new(r"\bfont-weight:\s*700\b").expect("regex"), token: "--font-weight-bold" },
             TokenRule {
                 pattern: Regex::new(r"\bletter-spacing:\s*-0\.025em\b").expect("regex"),
                 token: "--letter-spacing-tight",
             },
-            TokenRule {
-                pattern: Regex::new(r"\bscale\(\s*0\.97\s*\)").expect("regex"),
-                token: "--press-scale",
-            },
+            TokenRule { pattern: Regex::new(r"\bscale\(\s*0\.97\s*\)").expect("regex"), token: "--press-scale" },
             TokenRule {
                 pattern: Regex::new(r"\b(?:transition|animation)[^;]*\b120ms\b").expect("regex"),
                 token: "--motion-duration-fast",
@@ -157,13 +139,10 @@ fn scan_block(
                 is_at_rule = true;
                 at_rule_name = name.to_ascii_lowercase();
             }
-            Token::Dimension {
-                value, ref unit, ..
-            } => {
+            Token::Dimension { value, ref unit, .. } => {
                 if unit.eq_ignore_ascii_case("px") {
-                    violations.push(format!(
-                        "{file_path}:{line}: Unexpected unit \"px\" (use relative units instead)."
-                    ));
+                    violations
+                        .push(format!("{file_path}:{line}: Unexpected unit \"px\" (use relative units instead)."));
                 }
                 if in_declaration_value
                     && let Some(property) = property_name.as_deref()
@@ -187,8 +166,7 @@ fn scan_block(
                         ));
                     }
                 } else if inside_style_rule && !is_at_rule && property_name.is_none() {
-                    let preceding =
-                        source[prelude_start.byte_index()..token_start.byte_index()].trim();
+                    let preceding = source[prelude_start.byte_index()..token_start.byte_index()].trim();
                     if preceding.is_empty() {
                         property_name = Some(ident.to_ascii_lowercase());
                     }
@@ -214,17 +192,15 @@ fn scan_block(
                     }
                     true
                 };
-                let is_keyframes = is_at_rule
-                    && (at_rule_name == "keyframes" || at_rule_name.ends_with("-keyframes"));
-                let _ =
-                    parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
-                        if is_keyframes {
-                            scan_keyframes_block(file_path, source, nested, violations);
-                        } else {
-                            scan_block(file_path, source, nested, child_is_style_rule, violations);
-                        }
-                        Ok(())
-                    });
+                let is_keyframes = is_at_rule && (at_rule_name == "keyframes" || at_rule_name.ends_with("-keyframes"));
+                let _ = parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
+                    if is_keyframes {
+                        scan_keyframes_block(file_path, source, nested, violations);
+                    } else {
+                        scan_block(file_path, source, nested, child_is_style_rule, violations);
+                    }
+                    Ok(())
+                });
                 prelude_start = parser.position();
                 is_at_rule = false;
                 at_rule_name.clear();
@@ -234,17 +210,10 @@ fn scan_block(
             Token::ParenthesisBlock | Token::SquareBracketBlock | Token::Function(_) => {
                 let current_property = property_name.clone();
                 let current_in_value = in_declaration_value;
-                let _ =
-                    parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
-                        scan_nested_value(
-                            file_path,
-                            nested,
-                            current_in_value,
-                            current_property.as_deref(),
-                            violations,
-                        );
-                        Ok(())
-                    });
+                let _ = parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
+                    scan_nested_value(file_path, nested, current_in_value, current_property.as_deref(), violations);
+                    Ok(())
+                });
             }
             _ => {
                 if !in_declaration_value {
@@ -255,12 +224,7 @@ fn scan_block(
     }
 }
 
-fn scan_keyframes_block(
-    file_path: &str,
-    source: &str,
-    parser: &mut Parser<'_>,
-    violations: &mut Vec<String>,
-) {
+fn scan_keyframes_block(file_path: &str, source: &str, parser: &mut Parser<'_>, violations: &mut Vec<String>) {
     while let Ok(token) = parser.next_including_whitespace() {
         if let Token::CurlyBracketBlock = token.clone() {
             let _ = parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
@@ -285,13 +249,10 @@ fn scan_nested_value(
             Err(_) => break,
         };
         match token {
-            Token::Dimension {
-                value, ref unit, ..
-            } => {
+            Token::Dimension { value, ref unit, .. } => {
                 if unit.eq_ignore_ascii_case("px") {
-                    violations.push(format!(
-                        "{file_path}:{line}: Unexpected unit \"px\" (use relative units instead)."
-                    ));
+                    violations
+                        .push(format!("{file_path}:{line}: Unexpected unit \"px\" (use relative units instead)."));
                 }
                 if in_declaration_value
                     && let Some(property) = property_name
@@ -299,23 +260,14 @@ fn scan_nested_value(
                     && unit.eq_ignore_ascii_case("rem")
                     && (value - 0.0625).abs() < 1e-6
                 {
-                    violations.push(format!(
-                        "{file_path}:{line}: Unexpected value \"0.0625rem\" for \"{property}\"."
-                    ));
+                    violations.push(format!("{file_path}:{line}: Unexpected value \"0.0625rem\" for \"{property}\"."));
                 }
             }
             Token::ParenthesisBlock | Token::SquareBracketBlock | Token::Function(_) => {
-                let _ =
-                    parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
-                        scan_nested_value(
-                            file_path,
-                            nested,
-                            in_declaration_value,
-                            property_name,
-                            violations,
-                        );
-                        Ok(())
-                    });
+                let _ = parser.parse_nested_block(|nested| -> Result<(), cssparser::ParseError<()>> {
+                    scan_nested_value(file_path, nested, in_declaration_value, property_name, violations);
+                    Ok(())
+                });
             }
             _ => {}
         }
@@ -340,9 +292,7 @@ fn record_selectors(
     }
     let key = normalized_list.join(", ");
     if !seen_selectors.insert(key.clone()) {
-        violations.push(format!(
-            "{file_path}:{line}: Duplicate selector \"{key}\" in the same scope."
-        ));
+        violations.push(format!("{file_path}:{line}: Duplicate selector \"{key}\" in the same scope."));
     }
 }
 

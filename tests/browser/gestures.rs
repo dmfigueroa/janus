@@ -73,17 +73,9 @@ async fn reorder_custom_element_upgrades_guards_drag_and_releases_listeners() {
     assert_eq!(signals["beforePress"].as_bool(), Some(false), "{signals}");
     assert_eq!(signals["afterPress"].as_bool(), Some(true), "{signals}");
     assert_eq!(signals["draggingAttr"].as_bool(), Some(true), "{signals}");
-    assert_eq!(
-        signals["actionTriggerBlocked"].as_bool(),
-        Some(true),
-        "{signals}"
-    );
+    assert_eq!(signals["actionTriggerBlocked"].as_bool(), Some(true), "{signals}");
     assert_eq!(signals["ownSwapBlocked"].as_bool(), Some(true), "{signals}");
-    assert_eq!(
-        signals["detachedSwapBlocked"].as_bool(),
-        Some(false),
-        "{signals}"
-    );
+    assert_eq!(signals["detachedSwapBlocked"].as_bool(), Some(false), "{signals}");
 
     client.close().await.unwrap();
 }
@@ -97,7 +89,8 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
 
     // 1. Search detail sheet swipe surface & touch-action transitions.
     client.goto(&format!("{base}/search")).await.unwrap();
-    let long_overview = "Long overview sentence for testing vertical scrolling inside the mobile search detail sheet. ".repeat(35);
+    let long_overview =
+        "Long overview sentence for testing vertical scrolling inside the mobile search detail sheet. ".repeat(35);
     let sheet_states = client
         .execute_async(
             r#"
@@ -141,43 +134,13 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        sheet_states["atTop"]["open"].as_bool(),
-        Some(true),
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["atTop"]["overflows"].as_bool(),
-        Some(true),
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["atTop"]["surface"].as_str(),
-        Some("top"),
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["atTop"]["handleTouchAction"].as_str(),
-        Some("none"),
-        "{sheet_states}"
-    );
-    assert!(
-        sheet_states["scrolled"]["scrollTop"]
-            .as_f64()
-            .unwrap_or(0.0)
-            > 0.0,
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["scrolled"]["surface"].as_str(),
-        Some("scrolled"),
-        "{sheet_states}"
-    );
-    assert_eq!(
-        sheet_states["scrolled"]["dialogTouchAction"].as_str(),
-        Some("pan-y"),
-        "{sheet_states}"
-    );
+    assert_eq!(sheet_states["atTop"]["open"].as_bool(), Some(true), "{sheet_states}");
+    assert_eq!(sheet_states["atTop"]["overflows"].as_bool(), Some(true), "{sheet_states}");
+    assert_eq!(sheet_states["atTop"]["surface"].as_str(), Some("top"), "{sheet_states}");
+    assert_eq!(sheet_states["atTop"]["handleTouchAction"].as_str(), Some("none"), "{sheet_states}");
+    assert!(sheet_states["scrolled"]["scrollTop"].as_f64().unwrap_or(0.0) > 0.0, "{sheet_states}");
+    assert_eq!(sheet_states["scrolled"]["surface"].as_str(), Some("scrolled"), "{sheet_states}");
+    assert_eq!(sheet_states["scrolled"]["dialogTouchAction"].as_str(), Some("pan-y"), "{sheet_states}");
 
     // 2. Browse infinite scroll appends cards past the initial 50-item page.
     client.goto(&format!("{base}/watchlists")).await.unwrap();
@@ -190,25 +153,16 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
         .unwrap()
         .as_u64()
         .unwrap_or(0);
-    assert_eq!(
-        initial_cards, 50,
-        "initial browse page should render 50 cards"
-    );
+    assert_eq!(initial_cards, 50, "initial browse page should render 50 cards");
 
     client
-        .execute(
-            "document.getElementById('browse-more')?.scrollIntoView({ behavior: 'instant' });",
-            vec![],
-        )
+        .execute("document.getElementById('browse-more')?.scrollIntoView({ behavior: 'instant' });", vec![])
         .await
         .unwrap();
-    wait_until(
-        Duration::from_secs(10),
-        "browse infinite scroll appended",
-        || {
-            let client = client.clone();
-            async move {
-                client
+    wait_until(Duration::from_secs(10), "browse infinite scroll appended", || {
+        let client = client.clone();
+        async move {
+            client
                 .execute(
                     "return document.querySelectorAll('#watchlist-grid .watchlist-card[data-watchlist-id]').length;",
                     vec![],
@@ -218,9 +172,8 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
                 .and_then(|value| value.as_u64())
                 .unwrap_or(0)
                 > 50
-            }
-        },
-    )
+        }
+    })
     .await;
 
     client.close().await.unwrap();

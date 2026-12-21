@@ -3,9 +3,8 @@
 use janus_v2::integrations::Providers;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use janus_v2::search::{
-    DEPRECATED_MEDIA_MESSAGE, EMPTY_QUERY_MESSAGE, MediaProvider, MediaSearchOutcome,
-    PROVIDER_UNAVAILABLE_MESSAGE, SearchableMediaType, local_rejection, normalize_page,
-    search_media,
+    DEPRECATED_MEDIA_MESSAGE, EMPTY_QUERY_MESSAGE, MediaProvider, MediaSearchOutcome, PROVIDER_UNAVAILABLE_MESSAGE,
+    SearchableMediaType, local_rejection, normalize_page, search_media,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -56,35 +55,21 @@ fn deprecated_types_keep_their_message() {
 #[test]
 fn active_types_are_not_local_rejections() {
     for media_type in [SearchableMediaType::Book, SearchableMediaType::Movie] {
-        assert!(
-            local_rejection("query", media_type, 1).is_none(),
-            "{media_type:?}"
-        );
+        assert!(local_rejection("query", media_type, 1).is_none(), "{media_type:?}");
     }
 }
 
 #[test]
 fn tabs_omit_deprecated_categories() {
-    let labels: Vec<_> = SearchableMediaType::tabs()
-        .iter()
-        .map(|media_type| media_type.label())
-        .collect();
+    let labels: Vec<_> = SearchableMediaType::tabs().iter().map(|media_type| media_type.label()).collect();
     assert_eq!(labels, ["Movies", "TV", "Games", "Books", "Comics"]);
 }
 
 #[tokio::test]
 async fn movie_search_normalizes_page_zero_to_one() {
-    let (client, _) = catalog(vec![FixtureRoute {
-        path_contains: "/search/movie".into(),
-        body: FixtureBody::Json(fight_club()),
-    }]);
-    let outcome = search_media(
-        &providers(client),
-        " fight club ",
-        SearchableMediaType::Movie,
-        0,
-    )
-    .await;
+    let (client, _) =
+        catalog(vec![FixtureRoute { path_contains: "/search/movie".into(), body: FixtureBody::Json(fight_club()) }]);
+    let outcome = search_media(&providers(client), " fight club ", SearchableMediaType::Movie, 0).await;
     let MediaSearchOutcome::Results { page, .. } = outcome else {
         panic!("expected results, got {}", outcome.status());
     };
@@ -93,23 +78,10 @@ async fn movie_search_normalizes_page_zero_to_one() {
 
 #[tokio::test]
 async fn movie_search_uses_a_minimum_page_count_of_one() {
-    let (client, _) = catalog(vec![FixtureRoute {
-        path_contains: "/search/movie".into(),
-        body: FixtureBody::Json(fight_club()),
-    }]);
-    let outcome = search_media(
-        &providers(client),
-        " fight club ",
-        SearchableMediaType::Movie,
-        0,
-    )
-    .await;
-    let MediaSearchOutcome::Results {
-        total_pages,
-        total_results,
-        ..
-    } = outcome
-    else {
+    let (client, _) =
+        catalog(vec![FixtureRoute { path_contains: "/search/movie".into(), body: FixtureBody::Json(fight_club()) }]);
+    let outcome = search_media(&providers(client), " fight club ", SearchableMediaType::Movie, 0).await;
+    let MediaSearchOutcome::Results { total_pages, total_results, .. } = outcome else {
         panic!("expected results, got {}", outcome.status());
     };
     assert_eq!(total_pages, 1);
@@ -118,17 +90,9 @@ async fn movie_search_uses_a_minimum_page_count_of_one() {
 
 #[tokio::test]
 async fn movie_search_maps_the_first_hit() {
-    let (client, _) = catalog(vec![FixtureRoute {
-        path_contains: "/search/movie".into(),
-        body: FixtureBody::Json(fight_club()),
-    }]);
-    let outcome = search_media(
-        &providers(client),
-        " fight club ",
-        SearchableMediaType::Movie,
-        0,
-    )
-    .await;
+    let (client, _) =
+        catalog(vec![FixtureRoute { path_contains: "/search/movie".into(), body: FixtureBody::Json(fight_club()) }]);
+    let outcome = search_media(&providers(client), " fight club ", SearchableMediaType::Movie, 0).await;
     let MediaSearchOutcome::Results { results, .. } = outcome else {
         panic!("expected results, got {}", outcome.status());
     };
@@ -139,17 +103,9 @@ async fn movie_search_maps_the_first_hit() {
 
 #[tokio::test]
 async fn movie_search_requests_trimmed_query_on_page_one() {
-    let (client, transport) = catalog(vec![FixtureRoute {
-        path_contains: "/search/movie".into(),
-        body: FixtureBody::Json(fight_club()),
-    }]);
-    let _ = search_media(
-        &providers(client),
-        " fight club ",
-        SearchableMediaType::Movie,
-        0,
-    )
-    .await;
+    let (client, transport) =
+        catalog(vec![FixtureRoute { path_contains: "/search/movie".into(), body: FixtureBody::Json(fight_club()) }]);
+    let _ = search_media(&providers(client), " fight club ", SearchableMediaType::Movie, 0).await;
     assert!(transport.calls()[0].url.contains("page=1"));
     assert!(transport.calls()[0].url.contains("query=fight%20club"));
 }
@@ -166,8 +122,7 @@ async fn empty_query_does_not_call_tmdb() {
 #[tokio::test]
 async fn deprecated_media_does_not_call_tmdb() {
     let (client, transport) = catalog(vec![]);
-    let deprecated =
-        search_media(&providers(client), "naruto", SearchableMediaType::Anime, 1).await;
+    let deprecated = search_media(&providers(client), "naruto", SearchableMediaType::Anime, 1).await;
     assert_eq!(deprecated.status(), "deprecated_media_type");
     assert!(transport.calls().is_empty());
 }

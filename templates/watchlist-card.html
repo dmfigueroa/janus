@@ -1,164 +1,70 @@
 <div class="watchlist-card" data-watchlist-id="{{card.id}}" role="group">
-  <label class="merge-toggle">
-    <input class="merge-toggle-input" type="checkbox" value="{{card.id}}" />
-    <span class="visually-hidden">Select {{card.name}}</span>
-  </label>
-  <div class="card-art">
-    <a class="card-cover" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
+  <label class="merge-toggle"><input class="ui-ptr ui-fill merge-toggle-input" type="checkbox" value="{{card.id}}" /> <span class="visually-hidden">Select {{card.name}}</span></label>
+  <div class="ui-rel card-art">
+    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
       {% if card.cover.is_empty() %}
-      <div class="cover-placeholder" aria-hidden="true"></div>
-      {% else %} {% if card.cover_is_episode %}
-      <div class="cover-episode">
-        <img
-          class="cover-blur"
-          src="{{card.cover}}"
-          alt=""
-          width="500"
-          height="281"
-          {% if !card.priority_cover %}loading="lazy"{% endif %}
-          referrerpolicy="no-referrer"
-        />
-        <img
-          class="cover-frame"
-          src="{{card.cover}}"
-          alt=""
-          width="500"
-          height="281"
-          {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
-          referrerpolicy="no-referrer"
-        />
-      </div>
+        <div class="cover-placeholder" aria-hidden="true"></div>
       {% else %}
-      <img
-        class="cover-image"
-        src="{{card.cover}}"
-        alt=""
-        width="500"
-        height="750"
-        {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
-        referrerpolicy="no-referrer"
-      />
-      {% endif %} {% endif %}
-      <div class="cover-shade" aria-hidden="true"></div>
+        {% if card.cover_is_episode %}
+          <div class="ui-w100 ui-oh ui-center ui-fill cover-episode">
+            <img class="ui-cover cover-blur" src="{{card.cover}}" alt="" width="500" height="281" {% if !card.priority_cover %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
+            <img class="ui-rel ui-w100 ui-rc cover-frame" src="{{card.cover}}" alt="" width="500" height="281" {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
+          </div>
+        {% else %}
+          <img class="ui-cover cover-image" src="{{card.cover}}" alt="" width="500" height="750" {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
+        {% endif %}
+      {% endif %}
+      <div class="ui-pe0 ui-fill cover-shade" aria-hidden="true"></div>
     </a>
-    <button
-      type="button"
-      class="card-menu-trigger"
-      popovertarget="{{card.menu_id}}"
-      aria-label="Watchlist actions for {{card.name}}"
-      hx-get="{{card.menu_url()}}"
-      hx-trigger="click[!document.getElementById('{{card.menu_id}}')?.childElementCount]"
-      hx-target="#{{card.menu_id}}"
-      hx-swap="innerHTML"
-      hx-sync="#{{card.menu_id}}:replace"
-    >
-      <svg aria-hidden="true" width="16" height="16">
-        <use href="#janus-icon-card-menu"></use>
-      </svg>
-    </button>
+    <button type="button" class="ui-icon card-menu-trigger" popovertarget="{{card.menu_id}}" aria-label="Watchlist actions for {{card.name}}" hx-get="{{card.menu_url()}}" hx-trigger="click[!document.getElementById('{{card.menu_id}}')?.childElementCount]" hx-target="#{{card.menu_id}}" hx-swap="innerHTML" hx-sync="#{{card.menu_id}}:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-card-menu"></use></svg></button>
     {% if card.can_rotate %}
-    <div class="card-rotation">
-      <form
-        method="post"
-        action="/watchlists/{{card.id}}/rotate"
-        hx-post="/watchlists/{{card.id}}/rotate"
-        hx-include="#browse-loaded"
-        hx-target="{{card.target}}"
-        hx-select="{{card.target}}"
-        hx-swap="outerHTML"
-        hx-sync="#list-requests:queue all"
-        hx-disabled-elt="#list-requests button, #list-requests input"
-        hx-indicator="closest .watchlist-card"
-      >
-        <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
-        <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
-        <input type="hidden" name="query" value="{{card.query}}" />
-        <input type="hidden" name="cursor" value="{{card.cursor}}" />
-        <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
-        <input type="hidden" name="action" value="watched" />
-        <button
-          type="submit"
-          class="card-rotation-button is-watch"
-          aria-label="Mark {{card.next_title}} watched"
-          title="Mark {{card.next_title}} watched"
-        >
-          <span class="action-disc" aria-hidden="true">
-            <svg width="18" height="18">
-              <use href="#janus-icon-card-watch"></use>
-            </svg>
-          </span>
-        </button>
-      </form>
-      <form
-        method="post"
-        action="/watchlists/{{card.id}}/rotate"
-        hx-post="/watchlists/{{card.id}}/rotate"
-        hx-include="#browse-loaded"
-        hx-target="{{card.target}}"
-        hx-select="{{card.target}}"
-        hx-swap="outerHTML"
-        hx-sync="#list-requests:queue all"
-        hx-disabled-elt="#list-requests button, #list-requests input"
-        hx-indicator="closest .watchlist-card"
-      >
-        <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
-        <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
-        <input type="hidden" name="query" value="{{card.query}}" />
-        <input type="hidden" name="cursor" value="{{card.cursor}}" />
-        <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
-        <input type="hidden" name="action" value="skip" />
-        <button
-          type="submit"
-          class="card-rotation-button"
-          aria-label="Skip turn for {{card.name}}"
-          title="Skip turn: move to back of rotation"
-        >
-          <span class="action-disc" aria-hidden="true">
-            <svg width="18" height="18">
-              <use href="#janus-icon-card-skip"></use>
-            </svg>
-          </span>
-        </button>
-      </form>
-    </div>
+      <div class="ui-g1 ui-row card-rotation">
+        <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-include="#browse-loaded" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+          <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
+          <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+          <input type="hidden" name="query" value="{{card.query}}" />
+          <input type="hidden" name="cursor" value="{{card.cursor}}" />
+          <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+          <input type="hidden" name="action" value="watched" />
+          <button type="submit" class="ui-icon card-rotation-button is-watch" aria-label="Mark {{card.next_title}} watched" title="Mark {{card.next_title}} watched"><span class="ui-rr ui-center action-disc" aria-hidden="true"> <svg width="18" height="18"><use href="#janus-icon-card-watch"></use></svg> </span></button>
+        </form>
+        <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-include="#browse-loaded" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+          <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
+          <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
+          <input type="hidden" name="query" value="{{card.query}}" />
+          <input type="hidden" name="cursor" value="{{card.cursor}}" />
+          <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
+          <input type="hidden" name="action" value="skip" />
+          <button type="submit" class="ui-icon card-rotation-button" aria-label="Skip turn for {{card.name}}" title="Skip turn: move to back of rotation"><span class="ui-rr ui-center action-disc" aria-hidden="true"> <svg width="18" height="18"><use href="#janus-icon-card-skip"></use></svg> </span></button>
+        </form>
+      </div>
     {% endif %}
   </div>
-  <a class="card-info" href="/watchlists/{{card.id}}">
+  <a class="ui-nd ui-blk card-info" href="/watchlists/{{card.id}}">
     {% if card.up_next %}
-    <h3 class="card-title" dir="auto" title="{{card.featured_title}}">{{card.featured_title}}</h3>
-    {% if let Some(subtitle) = card.featured_subtitle %}
-    <p class="card-next" dir="auto" title="{{subtitle}}">{{subtitle}}</p>
-    {% endif %} {% else %}
-    <h3 class="card-title" dir="auto" title="{{card.name}}">{{card.name}}</h3>
-    <div class="card-meta">
-      <span class="card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
-      <span class="card-meta-sep" aria-hidden="true">•</span>
-      <span class="card-progress-value {% if card.complete %}complete{% endif %}"
-        >{{card.progress}}%</span
-      >
-    </div>
-    {% if card.show_progress %}
-    <div
-      class="card-progress"
-      role="progressbar"
-      aria-label="Watchlist progress"
-      aria-valuenow="{{card.progress}}"
-      aria-valuemin="0"
-      aria-valuemax="100"
-    >
-      <div
-        class="card-progress-bar {% if card.complete %}complete{% endif %}"
-        style="width: {{card.progress}}%"
-      ></div>
-    </div>
-    {% endif %} {% if let Some(label) = card.next_label %}
-    <p class="card-next" dir="auto" title="Next: {{label}}">Next: {{label}}</p>
-    {% endif %} {% if let Some(paused) = card.paused_since %}
-    <p class="card-paused">
-      Paused since
-      {% if let Some(iso) = card.paused_at_iso %}<time datetime="{{iso}}">{{paused}}</time>{% else %}{{paused}}{% endif %}
-    </p>
-    {% endif %} {% endif %}
+      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.featured_title}}">{{card.featured_title}}</h3>
+      {% if let Some(subtitle) = card.featured_subtitle %}
+        <p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="{{subtitle}}">{{subtitle}}</p>
+      {% endif %}
+    {% else %}
+      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.name}}">{{card.name}}</h3>
+      <div class="ui-wrap-f ui-row ui-xs ui-muted card-meta">
+        <span class="ui-nowrap ui-accent card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
+        <span class="card-meta-sep" aria-hidden="true">•</span>
+        <span class="ui-nowrap ui-accent card-progress-value {% if card.complete %}complete{% endif %}">{{card.progress}}%</span>
+      </div>
+      {% if card.show_progress %}
+        <div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" role="progressbar" aria-label="Watchlist progress" aria-valuenow="{{card.progress}}" aria-valuemin="0" aria-valuemax="100">
+          <div class="ui-rr card-progress-bar {% if card.complete %}complete{% endif %}" style="width: {{card.progress}}%"></div>
+        </div>
+      {% endif %}
+      {% if let Some(label) = card.next_label %}
+        <p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: {{label}}">Next: {{label}}</p>
+      {% endif %}
+      {% if let Some(paused) = card.paused_since %}
+        <p class="ui-xs ui-muted card-paused">Paused since {% if let Some(iso) = card.paused_at_iso %}<time datetime="{{iso}}">{{paused}}</time>{% else %}{{paused}}{% endif %}</p>
+      {% endif %}
+    {% endif %}
   </a>
   <div id="{{card.menu_id}}" class="card-menu" popover="auto"></div>
 </div>

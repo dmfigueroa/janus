@@ -38,14 +38,10 @@ pub async fn base_url() -> &'static str {
                     .build()
                     .expect("shared browser smoke runtime");
                 runtime.block_on(async move {
-                    let database = janus_v2::open_in_memory_database()
-                        .await
-                        .expect("open in-memory browser smoke db");
+                    let database = janus_v2::open_in_memory_database().await.expect("open in-memory browser smoke db");
                     seed_browser_fixture(&database).await;
                     let app = janus_v2::database_router(database);
-                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                        .await
-                        .expect("bind browser smoke port");
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind browser smoke port");
                     let address = listener.local_addr().expect("browser smoke local addr");
                     let _ = ready_tx.send(format!("http://127.0.0.1:{}", address.port()));
                     let _ = axum::serve(listener, app).await;
@@ -78,10 +74,7 @@ pub async fn open_client() -> Client {
 /// Resizes the browser window so `window.innerWidth x window.innerHeight` matches
 /// the requested viewport dimensions cleanly in headless Chrome/Firefox.
 pub async fn set_viewport(client: &Client, width: u32, height: u32) {
-    client
-        .set_window_size(width, height)
-        .await
-        .expect("initial set_window_size");
+    client.set_window_size(width, height).await.expect("initial set_window_size");
     let frame = client
         .execute(
             "return { dw: window.outerWidth - window.innerWidth, dh: window.outerHeight - window.innerHeight };",
@@ -92,10 +85,7 @@ pub async fn set_viewport(client: &Client, width: u32, height: u32) {
     let dw = frame["dw"].as_i64().unwrap_or(0).max(0) as u32;
     let dh = frame["dh"].as_i64().unwrap_or(0).max(0) as u32;
     if dw > 0 || dh > 0 {
-        client
-            .set_window_size(width + dw, height + dh)
-            .await
-            .expect("compensated set_window_size");
+        client.set_window_size(width + dw, height + dh).await.expect("compensated set_window_size");
     }
 }
 
@@ -133,22 +123,17 @@ async fn webdriver_url() -> String {
             } else {
                 ("chromedriver", vec![format!("--port={port}")])
             };
-            let child = Command::new(binary)
-                .args(&args)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "failed to spawn `{binary}`: {error}. \
+            let child =
+                Command::new(binary).args(&args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap_or_else(
+                    |error| {
+                        panic!(
+                            "failed to spawn `{binary}`: {error}. \
                          Install `{binary}` on PATH or set WEBDRIVER_URL."
-                    )
-                });
+                        )
+                    },
+                );
             let url = format!("http://127.0.0.1:{port}");
-            *guard = Some(ManagedDriver {
-                url: url.clone(),
-                child,
-            });
+            *guard = Some(ManagedDriver { url: url.clone(), child });
             url
         }
     };
@@ -162,12 +147,7 @@ async fn wait_for_driver_ready(url: &str) {
     wait_until(Duration::from_secs(15), "WebDriver /status ready", || {
         let http = http.clone();
         let status_url = status_url.clone();
-        async move {
-            http.get(&status_url)
-                .send()
-                .await
-                .is_ok_and(|response| response.status().is_success())
-        }
+        async move { http.get(&status_url).send().await.is_ok_and(|response| response.status().is_success()) }
     })
     .await;
 }
@@ -181,31 +161,19 @@ fn chrome_capabilities() -> Map<String, Value> {
     let mut chrome_options = Map::new();
     chrome_options.insert(
         "args".to_owned(),
-        json!([
-            "--headless=new",
-            "--no-sandbox",
-            "--disable-dev-shm-usage",
-            "--disable-gpu",
-            "--window-size=1280,900"
-        ]),
+        json!(["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--window-size=1280,900"]),
     );
     if let Some(binary) = detect_chrome_binary() {
         chrome_options.insert("binary".to_owned(), json!(binary.to_string_lossy()));
     }
     let mut caps = Map::new();
-    caps.insert(
-        "goog:chromeOptions".to_owned(),
-        Value::Object(chrome_options),
-    );
+    caps.insert("goog:chromeOptions".to_owned(), Value::Object(chrome_options));
     caps
 }
 
 fn firefox_capabilities() -> Map<String, Value> {
     let mut caps = Map::new();
-    caps.insert(
-        "moz:firefoxOptions".to_owned(),
-        json!({ "args": ["-headless"] }),
-    );
+    caps.insert("moz:firefoxOptions".to_owned(), json!({ "args": ["-headless"] }));
     caps
 }
 
@@ -307,11 +275,7 @@ async fn seed_browser_fixture(database: &DatabaseConnection) {
             database,
             "INSERT INTO watchlists(id, name, description, item_order_mode, last_watched_at) \
              VALUES(?, ?, 'Layout fixture', 'release', ?)",
-            vec![
-                watchlist_id.into(),
-                format!("Layout list {}", index + 1).into(),
-                stamp.into(),
-            ],
+            vec![watchlist_id.into(), format!("Layout list {}", index + 1).into(), stamp.into()],
         )
         .await;
         execute(
@@ -337,11 +301,7 @@ async fn seed_browser_fixture(database: &DatabaseConnection) {
 
 async fn execute(database: &DatabaseConnection, sql: &str, values: Vec<DbValue>) {
     database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
+        .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
         .await
         .expect("seed browser fixture SQL");
 }

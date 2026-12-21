@@ -1,137 +1,46 @@
-{% extends "layout.html" %} {% block title %}Watchlists · Janus{% endblock %} {% block content %}
-<main class="home">
+{% extends "layout.html" %}
+{% block title %}Watchlists · Janus{% endblock %}
+
+{% block content %}
+<main class="ui-page home">
   <watchlist-merge>
-    <header class="home-header">
-      <div class="home-heading">
+    <header class="ui-stack home-header">
+      <div class="ui-min0 ui-between home-heading">
         <h1 class="home-title" data-merge-title>My Lists</h1>
-        <div class="home-actions">
-          <button
-            type="button"
-            class="merge-lists-button"
-            data-merge-enter
-            title="Select watchlists"
-          >
-            Merge lists
-          </button>
-          <button type="button" class="merge-lists-button" data-merge-cancel>Cancel</button>
-          <button
-            type="button"
-            class="merge-lists-button"
-            commandfor="watchlist-merge-dialog"
-            command="show-modal"
-            data-merge-open
-            disabled
-          >
-            Merge
-          </button>
+        <div class="ui-none ui-row home-actions">
+          <button type="button" class="ui-nowrap ui-rr ui-muted ui-btn merge-lists-button" data-merge-enter title="Select watchlists">Merge lists</button>
+          <button type="button" class="ui-nowrap ui-rr ui-muted ui-btn merge-lists-button" data-merge-cancel>Cancel</button>
+          <button type="button" class="ui-nowrap ui-rr ui-muted ui-btn merge-lists-button" commandfor="watchlist-merge-dialog" command="show-modal" data-merge-open disabled>Merge</button>
         </div>
       </div>
-      <p class="home-totals" data-merge-totals>{{view.totals}}</p>
-      <p class="home-totals" data-merge-hint>Select watchlists to merge</p>
+      <p class="ui-tn ui-sm ui-muted home-totals" data-merge-totals>{{view.totals}}</p>
+      <p class="ui-tn ui-sm ui-muted home-totals" data-merge-hint>Select watchlists to merge</p>
     </header>
-
-    <div id="list-requests" class="home-content">
-    <form
-      id="watchlist-search"
-      class="watchlist-search"
-      role="search"
-      hx-get="/watchlists"
-      hx-target="#watchlist-browse"
-      hx-select="#watchlist-browse"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-      hx-trigger="submit, input changed delay:300ms from:#query"
-      hx-sync="#list-requests:queue all"
-      hx-indicator="#watchlist-browse, #browse-indicator"
-    >
-      <label class="visually-hidden" for="query">Search watchlists</label>
-      <div class="search-field">
-        <svg
-          class="search-icon"
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-        >
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="16" y1="16" x2="21" y2="21"></line>
-        </svg>
-        <input
-          id="query"
-          name="query"
-          type="search"
-          value="{{view.query}}"
-          placeholder="Search watchlists…"
-          autocomplete="off"
-          enterkeyhint="search"
-        />
-        <a class="clear-search" href="/watchlists" aria-label="Clear search">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-          >
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-          </svg>
-        </a>
-      </div>
-      <noscript><button type="submit">Search</button></noscript>
-      <span id="browse-indicator" class="htmx-indicator" role="status">Loading watchlists…</span>
-    </form>
-    <p id="browse-status" class="browse-status" role="status" aria-live="polite"></p>
-
+    <div id="list-requests" class="ui-g0 ui-stack home-content">
+      <form id="watchlist-search" class="ui-rel ui-w100 ui-row watchlist-search" role="search" hx-get="/watchlists" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, input changed delay:300ms from:#query" hx-sync="#list-requests:queue all" hx-indicator="#watchlist-browse, #browse-indicator">
+        <label class="visually-hidden" for="query">Search watchlists</label>
+        <div class="ui-g0 ui-rel ui-f1 ui-row search-field">
+          <svg class="ui-pe0 ui-muted search-icon" aria-hidden="true" width="18" height="18"><use href="#janus-icon-search"></use></svg>
+          <input id="query" name="query" type="search" value="{{view.query}}" placeholder="Search watchlists…" autocomplete="off" enterkeyhint="search" />
+          <a class="ui-icon clear-search" href="/watchlists" aria-label="Clear search"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></a>
+        </div>
+        <noscript>
+          <button type="submit">Search</button>
+        </noscript>
+        <span id="browse-indicator" class="ui-sm ui-muted htmx-indicator" role="status">Loading watchlists…</span>
+      </form>
+      <p id="browse-status" class="ui-sm ui-muted browse-status" role="status" aria-live="polite"></p>
       {% include "watchlist-browse.html" %}
     </div>
     {% include "watchlist-merge-dialog.html" %}
   </watchlist-merge>
 </main>
-<span
-  id="watchlist-refresh"
-  hidden
-  hx-get=""
-  hx-include="#browse-loaded"
-  hx-trigger="watchlist-saved from:body, live-invalidate from:body"
-  hx-target="#watchlist-browse"
-  hx-select="#watchlist-browse"
-  hx-select-oob="#watchlist-form"
-  hx-swap="outerHTML"
-  hx-sync="#list-requests:queue all"
-></span>
-<button
-  type="button"
-  class="create-watchlist-floating"
-  commandfor="watchlist-dialog"
-  command="show-modal"
-  data-watchlist-dialog-open="create"
-  data-watchlist-dialog-trigger="floating"
-  aria-label="Create watchlist"
->
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 24 24"
-    width="28"
-    height="28"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-  >
-    <line x1="12" y1="5" x2="12" y2="19"></line>
-    <line x1="5" y1="12" x2="19" y2="12"></line>
-  </svg>
-</button>
-{% include "watchlist-dialog.html" %} {% include "watchlist-delete-dialog.html" %}
-{% endblock %} {% block scripts %}
+<span id="watchlist-refresh" hidden hx-get="" hx-include="#browse-loaded" hx-trigger="watchlist-saved from:body, live-invalidate from:body" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-select-oob="#watchlist-form" hx-swap="outerHTML" hx-sync="#list-requests:queue all"></span>
+<button type="button" class="ui-p0 ui-b0 ui-rr ui-nd ui-center create-watchlist-floating" commandfor="watchlist-dialog" command="show-modal" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="floating" aria-label="Create watchlist"><svg aria-hidden="true" width="28" height="28"><use href="#janus-icon-plus"></use></svg></button>
+{% include "watchlist-dialog.html" %}
+{% include "watchlist-delete-dialog.html" %}
+{% endblock %}
+
+{% block scripts %}
 <script type="module" src="{{ crate::assets::WATCHLIST_MERGE_JS_URL }}"></script>
-<script type="module" src="{{ crate::assets::WATCHLIST_BROWSE_SCROLL_JS_URL }}"></script>
 {% endblock %}

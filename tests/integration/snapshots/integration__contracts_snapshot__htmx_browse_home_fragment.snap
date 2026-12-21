@@ -5,188 +5,91 @@ expression: html
 <div id="watchlist-browse" class="watchlist-browse" aria-busy="false">
   <input type="hidden" id="browse-loaded" name="loaded" value="1" />
 
-<details
-    class="watchlist-section"
-    id="watchlist-section-empty"
-    hx-get="/watchlists/sections/empty"
-    hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]"
-    hx-target="#watchlist-section-body-empty"
-    hx-swap="innerHTML"
-    hx-sync="#list-requests:queue all"
-  >
-    <summary>
-      <h3>Empty (1)</h3>
-      <svg
-        class="chevron"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="m6 9 6 6 6-6"></path>
-      </svg>
-    </summary>
-    <div id="watchlist-section-body-empty" class="watchlist-grid">
-      <p class="section-loading" role="status">Loading…</p>
-    </div>
-  </details>
 
-<div class="browse-heading">
+
+
+<details class="watchlist-section" id="watchlist-section-empty" hx-get="/watchlists/sections/empty" hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]" hx-target="#watchlist-section-body-empty" hx-swap="innerHTML" hx-sync="#list-requests:queue all">
+        <summary>
+          <h3>Empty (1)</h3>
+          <svg class="ui-none ui-muted chevron" aria-hidden="true" width="20" height="20"><use href="#janus-icon-chevron-down"></use></svg>
+        </summary>
+        <div id="watchlist-section-body-empty" class="ui-grid watchlist-grid">
+          <p class="ui-py3 ui-fcol ui-sm ui-muted section-loading" role="status">Loading…</p>
+        </div>
+      </details>
+
+
+<div class="ui-wrap-f ui-mb3 browse-heading">
     <h2 id="browse-heading" tabindex="-1">Watchlists</h2>
 
 </div>
 
-<div id="watchlist-grid" class="watchlist-grid">
+
+<div id="watchlist-grid" class="ui-grid watchlist-grid">
+
 <div class="watchlist-card" data-watchlist-id="41" role="group">
-  <label class="merge-toggle">
-    <input class="merge-toggle-input" type="checkbox" value="41" />
-    <span class="visually-hidden">Select Café 東京 &#60;collection&#62;</span>
-  </label>
-  <div class="card-art">
-    <a class="card-cover" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
+  <label class="merge-toggle"><input class="ui-ptr ui-fill merge-toggle-input" type="checkbox" value="41" /> <span class="visually-hidden">Select Café 東京 &#60;collection&#62;</span></label>
+  <div class="ui-rel card-art">
+    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
 
 <div class="cover-placeholder" aria-hidden="true"></div>
 
-<div class="cover-shade" aria-hidden="true"></div>
+<div class="ui-pe0 ui-fill cover-shade" aria-hidden="true"></div>
     </a>
-    <button
-      type="button"
-      class="card-menu-trigger"
-      popovertarget="card-menu-41-browse"
-      aria-label="Watchlist actions for Café 東京 &#60;collection&#62;"
-      hx-get="/watchlists/41/menu?surface=browse&#38;menuId=card-menu-41-browse"
-      hx-trigger="click[!document.getElementById('card-menu-41-browse')?.childElementCount]"
-      hx-target="#card-menu-41-browse"
-      hx-swap="innerHTML"
-      hx-sync="#card-menu-41-browse:replace"
-    >
-      <svg aria-hidden="true" width="16" height="16">
-        <use href="#janus-icon-card-menu"></use>
-      </svg>
-    </button>
+    <button type="button" class="ui-icon card-menu-trigger" popovertarget="card-menu-41-browse" aria-label="Watchlist actions for Café 東京 &#60;collection&#62;" hx-get="/watchlists/41/menu?surface=browse&#38;menuId=card-menu-41-browse" hx-trigger="click[!document.getElementById('card-menu-41-browse')?.childElementCount]" hx-target="#card-menu-41-browse" hx-swap="innerHTML" hx-sync="#card-menu-41-browse:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-card-menu"></use></svg></button>
 
-<div class="card-rotation">
-      <form
-        method="post"
-        action="/watchlists/41/rotate"
-        hx-post="/watchlists/41/rotate"
-        hx-include="#browse-loaded"
-        hx-target="#watchlist-browse"
-        hx-select="#watchlist-browse"
-        hx-swap="outerHTML"
-        hx-sync="#list-requests:queue all"
-        hx-disabled-elt="#list-requests button, #list-requests input"
-        hx-indicator="closest .watchlist-card"
-      >
-        <input type="hidden" name="surface" value="browse" />
-        <input type="hidden" name="lineupId" value="" />
-        <input type="hidden" name="query" value="" />
-        <input type="hidden" name="cursor" value="" />
-        <input type="hidden" name="itemId" value="101" />
-        <input type="hidden" name="action" value="watched" />
-        <button
-          type="submit"
-          class="card-rotation-button is-watch"
-          aria-label="Mark Opening &#60;script&#62; watched"
-          title="Mark Opening &#60;script&#62; watched"
-        >
-          <span class="action-disc" aria-hidden="true">
-            <svg width="18" height="18">
-              <use href="#janus-icon-card-watch"></use>
-            </svg>
-          </span>
-        </button>
-      </form>
-      <form
-        method="post"
-        action="/watchlists/41/rotate"
-        hx-post="/watchlists/41/rotate"
-        hx-include="#browse-loaded"
-        hx-target="#watchlist-browse"
-        hx-select="#watchlist-browse"
-        hx-swap="outerHTML"
-        hx-sync="#list-requests:queue all"
-        hx-disabled-elt="#list-requests button, #list-requests input"
-        hx-indicator="closest .watchlist-card"
-      >
-        <input type="hidden" name="surface" value="browse" />
-        <input type="hidden" name="lineupId" value="" />
-        <input type="hidden" name="query" value="" />
-        <input type="hidden" name="cursor" value="" />
-        <input type="hidden" name="itemId" value="101" />
-        <input type="hidden" name="action" value="skip" />
-        <button
-          type="submit"
-          class="card-rotation-button"
-          aria-label="Skip turn for Café 東京 &#60;collection&#62;"
-          title="Skip turn: move to back of rotation"
-        >
-          <span class="action-disc" aria-hidden="true">
-            <svg width="18" height="18">
-              <use href="#janus-icon-card-skip"></use>
-            </svg>
-          </span>
-        </button>
-      </form>
-    </div>
+<div class="ui-g1 ui-row card-rotation">
+        <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-include="#browse-loaded" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+          <input type="hidden" name="surface" value="browse" />
+          <input type="hidden" name="lineupId" value="" />
+          <input type="hidden" name="query" value="" />
+          <input type="hidden" name="cursor" value="" />
+          <input type="hidden" name="itemId" value="101" />
+          <input type="hidden" name="action" value="watched" />
+          <button type="submit" class="ui-icon card-rotation-button is-watch" aria-label="Mark Opening &#60;script&#62; watched" title="Mark Opening &#60;script&#62; watched"><span class="ui-rr ui-center action-disc" aria-hidden="true"> <svg width="18" height="18"><use href="#janus-icon-card-watch"></use></svg> </span></button>
+        </form>
+        <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-include="#browse-loaded" hx-target="#watchlist-browse" hx-select="#watchlist-browse" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+          <input type="hidden" name="surface" value="browse" />
+          <input type="hidden" name="lineupId" value="" />
+          <input type="hidden" name="query" value="" />
+          <input type="hidden" name="cursor" value="" />
+          <input type="hidden" name="itemId" value="101" />
+          <input type="hidden" name="action" value="skip" />
+          <button type="submit" class="ui-icon card-rotation-button" aria-label="Skip turn for Café 東京 &#60;collection&#62;" title="Skip turn: move to back of rotation"><span class="ui-rr ui-center action-disc" aria-hidden="true"> <svg width="18" height="18"><use href="#janus-icon-card-skip"></use></svg> </span></button>
+        </form>
+      </div>
 
 </div>
-  <a class="card-info" href="/watchlists/41">
+  <a class="ui-nd ui-blk card-info" href="/watchlists/41">
 
-<h3 class="card-title" dir="auto" title="Café 東京 &#60;collection&#62;">Café 東京 &#60;collection&#62;</h3>
-    <div class="card-meta">
-      <span class="card-meta-counts">1 of 3 watched</span>
-      <span class="card-meta-sep" aria-hidden="true">•</span>
-      <span class="card-progress-value "
-        >33%</span
-      >
-    </div>
+<h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="Café 東京 &#60;collection&#62;">Café 東京 &#60;collection&#62;</h3>
+      <div class="ui-wrap-f ui-row ui-xs ui-muted card-meta">
+        <span class="ui-nowrap ui-accent card-meta-counts">1 of 3 watched</span>
+        <span class="card-meta-sep" aria-hidden="true">•</span>
+        <span class="ui-nowrap ui-accent card-progress-value ">33%</span>
+      </div>
 
-<div
-      class="card-progress"
-      role="progressbar"
-      aria-label="Watchlist progress"
-      aria-valuenow="33"
-      aria-valuemin="0"
-      aria-valuemax="100"
-    >
-      <div
-        class="card-progress-bar "
-        style="width: 33%"
-      ></div>
-    </div>
- 
-<p class="card-next" dir="auto" title="Next: E1 • Opening &#60;script&#62;">Next: E1 • Opening &#60;script&#62;</p>
-  
+<div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" role="progressbar" aria-label="Watchlist progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100">
+          <div class="ui-rr card-progress-bar " style="width: 33%"></div>
+        </div>
+
+
+<p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: E1 • Opening &#60;script&#62;">Next: E1 • Opening &#60;script&#62;</p>
+
+
+
 </a>
   <div id="card-menu-41-browse" class="card-menu" popover="auto"></div>
-</div>  <button
-  type="button"
-  class="watchlist-card create-tile"
-  commandfor="watchlist-dialog"
-  command="show-modal"
-  data-watchlist-dialog-open="create"
-  data-watchlist-dialog-trigger="tile"
->
-  <span class="create-tile-art" aria-hidden="true">
-    <svg
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-    >
-      <line x1="12" y1="5" x2="12" y2="19"></line>
-      <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-  </span>
-  <span class="create-tile-title">Create New List</span>
-</button>
 </div>
- 
+
+
+
+<button type="button" class="ui-muted watchlist-card create-tile" commandfor="watchlist-dialog" command="show-modal" data-watchlist-dialog-open="create" data-watchlist-dialog-trigger="tile"><span class="ui-rr ui-bg-sub ui-center create-tile-art" aria-hidden="true"><svg width="24" height="24"><use href="#janus-icon-plus"></use></svg></span> <span class="ui-fw-s create-tile-title">Create New List</span></button>
+
+</div>
+
+
+
+
+
 </div>

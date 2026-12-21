@@ -103,14 +103,7 @@ fn episode_parent_accepts_a_prefixed_tmdb_show_id() {
             .unwrap(),
     )
     .unwrap();
-    assert!(matches!(
-        show,
-        MediaAddition::Episode {
-            episode_id: 1002,
-            show_id: 1399,
-            ..
-        }
-    ));
+    assert!(matches!(show, MediaAddition::Episode { episode_id: 1002, show_id: 1399, .. }));
 }
 
 #[test]
@@ -142,10 +135,7 @@ fn custom_addition_projection_matches_its_output_schema() {
 #[test]
 fn custom_addition_parser_keeps_v1_validation_messages() {
     let cases = [
-        (
-            json!({"watchlistId": 42, "title": "   ", "mediaType": "movie"}),
-            "Title is required.",
-        ),
+        (json!({"watchlistId": 42, "title": "   ", "mediaType": "movie"}), "Title is required."),
         (
             json!({"watchlistId": 42, "title": "Bad", "mediaType": "movie", "year": "20x5"}),
             "Release date must be YYYY or YYYY-MM-DD.",
@@ -154,10 +144,7 @@ fn custom_addition_parser_keeps_v1_validation_messages() {
             json!({"watchlistId": 42, "title": "Bad", "mediaType": "movie", "releaseDate": "2025-02-29"}),
             "Release date must be a valid calendar date.",
         ),
-        (
-            json!({"watchlistId": 42, "title": "Pilot", "mediaType": "episode"}),
-            "Series title is required.",
-        ),
+        (json!({"watchlistId": 42, "title": "Pilot", "mediaType": "episode"}), "Series title is required."),
         (
             json!({"watchlistId": 42, "title": "Pilot", "mediaType": "episode", "parentTitle": "Show"}),
             "Episode label is required.",

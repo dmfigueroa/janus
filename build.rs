@@ -25,10 +25,7 @@ fn main() {
     let (pwa_code, pwa_ver) = render_pwa(&assets, pwa_dir);
     let render_ver = render_version(&pwa_ver, templates_dir, src_dir, askama_config);
     let output = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    write_if_changed(
-        &output.join("static_assets.rs"),
-        &render_manifest(&assets, &render_ver),
-    );
+    write_if_changed(&output.join("static_assets.rs"), &render_manifest(&assets, &render_ver));
     write_if_changed(&output.join("pwa_assets.rs"), &pwa_code);
 }
 
@@ -62,12 +59,7 @@ fn embedded_assets(root: &Path) -> Vec<Asset> {
             println!("cargo:rerun-if-changed={}", source.display());
             let content_type = content_type(&path)?;
             let bytes = fs::read(&source).expect("static asset must be readable");
-            Some(Asset {
-                version: sha256_hex(&bytes),
-                path,
-                content_type,
-                source,
-            })
+            Some(Asset { version: sha256_hex(&bytes), path, content_type, source })
         })
         .collect()
 }
@@ -90,13 +82,7 @@ fn collect_sources(root: &Path, directory: &Path, sources: &mut BTreeMap<String,
 
 fn relative_path(root: &Path, path: &Path) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
-    Some(
-        relative
-            .components()
-            .map(|component| component.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/"),
-    )
+    Some(relative.components().map(|component| component.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
 }
 
 /// Browser content type for an embedded asset, or `None` when it must stay private.
@@ -124,10 +110,7 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
     .expect("writing to a String cannot fail");
     code.push_str("pub static EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n");
     for asset in assets {
-        let source = asset
-            .source
-            .to_str()
-            .expect("static asset paths must be UTF-8");
+        let source = asset.source.to_str().expect("static asset paths must be UTF-8");
         let etag = format!("\"{}\"", asset.version);
         writeln!(
             code,
@@ -148,18 +131,10 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
         }
         let name = constant_name(&asset.path);
         if let Some(previous) = names.insert(name.clone(), asset.path.clone()) {
-            panic!(
-                "static assets {previous:?} and {:?} share the generated constant {name}",
-                asset.path
-            );
+            panic!("static assets {previous:?} and {:?} share the generated constant {name}", asset.path);
         }
-        writeln!(
-            code,
-            "/// Versioned URL for `{}`.\npub const {name}: &str = {:?};",
-            asset.path,
-            asset.url()
-        )
-        .expect("writing to a String cannot fail");
+        writeln!(code, "/// Versioned URL for `{}`.\npub const {name}: &str = {:?};", asset.path, asset.url())
+            .expect("writing to a String cannot fail");
     }
     code
 }
@@ -168,11 +143,7 @@ fn render_manifest(assets: &[Asset], render_version: &str) -> String {
 fn constant_name(path: &str) -> String {
     let mut name = String::with_capacity(path.len() + 4);
     for character in path.chars() {
-        name.push(if character.is_ascii_alphanumeric() {
-            character.to_ascii_uppercase()
-        } else {
-            '_'
-        });
+        name.push(if character.is_ascii_alphanumeric() { character.to_ascii_uppercase() } else { '_' });
     }
     name.push_str("_URL");
     name
@@ -192,11 +163,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
     let manifest_template = read_template(pwa_dir, "manifest.webmanifest");
     let worker_template = read_template(pwa_dir, "service-worker.js");
     let version = pwa_version(assets, &manifest_template, &worker_template);
-    let precache_urls = assets
-        .iter()
-        .map(|asset| format!("  {:?},", asset.url()))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let precache_urls = assets.iter().map(|asset| format!("  {:?},", asset.url())).collect::<Vec<_>>().join("\n");
     let manifest = manifest_template
         .replace("__ICON_192_URL__", &asset_url(assets, "icons/icon-192.png"))
         .replace("__ICON_512_URL__", &asset_url(assets, "icons/icon-512.png"));
@@ -205,8 +172,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
         .replace("__PRECACHE_URLS__", &format!("[\n{precache_urls}\n]"));
 
     let mut code = String::new();
-    writeln!(code, "pub const PWA_VERSION: &str = {version:?};")
-        .expect("writing to a String cannot fail");
+    writeln!(code, "pub const PWA_VERSION: &str = {version:?};").expect("writing to a String cannot fail");
     push_generated_constant(&mut code, "MANIFEST_BODY", &manifest);
     push_generated_constant(&mut code, "SERVICE_WORKER_BODY", &worker);
     (code, version)
@@ -214,12 +180,7 @@ fn render_pwa(assets: &[Asset], pwa_dir: &Path) -> (String, String) {
 
 /// Deterministic fingerprint covering browser assets, Askama templates/config, and Rust sources.
 /// Optional paths (`templates/`, `askama.toml`) may be absent during Dockerfile's stub dependency build.
-fn render_version(
-    pwa_version: &str,
-    templates_dir: &Path,
-    src_dir: &Path,
-    askama_config: &Path,
-) -> String {
+fn render_version(pwa_version: &str, templates_dir: &Path, src_dir: &Path, askama_config: &Path) -> String {
     let mut hasher = Sha256::new();
     hash_chunk(&mut hasher, b"pwa", pwa_version.as_bytes());
     if askama_config.is_file() {
@@ -257,8 +218,7 @@ fn hash_chunk(hasher: &mut Sha256, label: &[u8], bytes: &[u8]) {
 fn read_template(directory: &Path, name: &str) -> String {
     let path = directory.join(name);
     println!("cargo:rerun-if-changed={}", path.display());
-    fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("PWA template {name} must be readable: {error}"))
 }
 
 fn asset_url(assets: &[Asset], path: &str) -> String {
@@ -289,8 +249,7 @@ fn pwa_version(assets: &[Asset], manifest: &str, worker: &str) -> String {
 
 fn push_generated_constant(code: &mut String, name: &str, content: &str) {
     let version = sha256_hex(content.as_bytes());
-    let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR"))
-        .join(format!("{}.{name}", version));
+    let path = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR")).join(format!("{}.{name}", version));
     write_if_changed(&path, content);
     writeln!(
         code,

@@ -1,11 +1,5 @@
 {% include "timeline-items.html" %}
-<div
-  id="watchlist-progress"
-  class="watchlist-progress"
-  data-watched="{{view.watched}}"
-  data-total="{{view.total}}"
-  hx-swap-oob="outerHTML"
->
+<div id="watchlist-progress" class="ui-mt3 watchlist-progress" data-watched="{{view.watched}}" data-total="{{view.total}}" hx-swap-oob="outerHTML">
   {% include "watchlist-progress.html" %}
 </div>
 {% let queue_focus_oob = true %}

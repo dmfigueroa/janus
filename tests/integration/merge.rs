@@ -2,8 +2,8 @@ use crate::common;
 
 use common::seeded_memory_db;
 use janus_v2::{
-    LineupReference, MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest,
-    SkipOutcome, SystemLineupKey, Watchlists, read_lineup,
+    LineupReference, MergeInput, MergeInputTarget, MergeOutcome, MergeRejectionCode, MergeRequest, SkipOutcome,
+    SystemLineupKey, Watchlists, read_lineup,
 };
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value};
 
@@ -12,15 +12,7 @@ async fn open() -> Watchlists {
 }
 
 async fn query(lists: &Watchlists, sql: &str, values: Vec<Value>) -> Vec<QueryResult> {
-    lists
-        .0
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            values,
-        ))
-        .await
-        .unwrap()
+    lists.0.query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)).await.unwrap()
 }
 
 async fn one(lists: &Watchlists, sql: &str, values: Vec<Value>) -> QueryResult {
@@ -65,11 +57,7 @@ async fn snapshot(lists: &Watchlists) -> String {
 }
 
 async fn assert_foreign_keys(lists: &Watchlists) {
-    assert!(
-        query(lists, "PRAGMA foreign_key_check", vec![])
-            .await
-            .is_empty()
-    );
+    assert!(query(lists, "PRAGMA foreign_key_check", vec![]).await.is_empty());
 }
 
 async fn insert_watchlist(
@@ -167,36 +155,20 @@ async fn insert_item(lists: &Watchlists, watchlist_id: i64, seed: Seed<'_>) -> i
     )
 }
 
-async fn merge(
-    lists: &Watchlists,
-    source_watchlist_ids: Vec<i64>,
-    target: MergeInputTarget,
-) -> MergeOutcome {
-    let request = MergeRequest::try_from(MergeInput {
-        source_watchlist_ids,
-        target,
-    })
-    .unwrap();
+async fn merge(lists: &Watchlists, source_watchlist_ids: Vec<i64>, target: MergeInputTarget) -> MergeOutcome {
+    let request = MergeRequest::try_from(MergeInput { source_watchlist_ids, target }).unwrap();
     lists.merge(request).await.unwrap()
 }
 
 fn merged_id(outcome: MergeOutcome) -> (i64, Vec<i64>) {
     match outcome {
-        MergeOutcome::Merged {
-            target_id,
-            deleted_source_ids,
-        } => (target_id, deleted_source_ids),
+        MergeOutcome::Merged { target_id, deleted_source_ids } => (target_id, deleted_source_ids),
         MergeOutcome::Rejected(rejection) => panic!("{}", rejection.message),
     }
 }
 
 async fn watchlist_row(lists: &Watchlists, id: i64) -> QueryResult {
-    one(
-        lists,
-        "SELECT * FROM watchlists WHERE id = ?",
-        vec![id.into()],
-    )
-    .await
+    one(lists, "SELECT * FROM watchlists WHERE id = ?", vec![id.into()]).await
 }
 
 async fn item_rows(lists: &Watchlists, watchlist_id: i64) -> Vec<QueryResult> {
@@ -228,16 +200,8 @@ async fn validation_and_missing_watchlists_write_nothing() {
         source_watchlist_ids: vec![0, 41],
         target: MergeInputTarget::Existing(41),
     });
-    assert_eq!(
-        negative.unwrap_err().message,
-        "Number must be greater than 0"
-    );
-    let missing = merge(
-        &lists,
-        vec![41, 9_999_999],
-        MergeInputTarget::New("Must Not Exist".into()),
-    )
-    .await;
+    assert_eq!(negative.unwrap_err().message, "Number must be greater than 0");
+    let missing = merge(&lists, vec![41, 9_999_999], MergeInputTarget::New("Must Not Exist".into())).await;
     assert_eq!(
         missing,
         MergeOutcome::Rejected(janus_v2::MergeRejection {
@@ -250,15 +214,11 @@ async fn validation_and_missing_watchlists_write_nothing() {
 }
 
 async fn empty_message(lists: &Watchlists) -> Option<String> {
-    query(
-        lists,
-        "SELECT name FROM watchlists WHERE name = 'Should Not Exist'",
-        vec![],
-    )
-    .await
-    .into_iter()
-    .next()
-    .and_then(|row| text(&row, "name"))
+    query(lists, "SELECT name FROM watchlists WHERE name = 'Should Not Exist'", vec![])
+        .await
+        .into_iter()
+        .next()
+        .and_then(|row| text(&row, "name"))
 }
 
 #[tokio::test]
@@ -325,25 +285,13 @@ async fn release_merge_keeps_target_rows_and_ors_watched_state() {
     )
     .await;
 
-    let (target_id, deleted) = merged_id(
-        merge(
-            &lists,
-            vec![target, source, source],
-            MergeInputTarget::Existing(target),
-        )
-        .await,
-    );
+    let (target_id, deleted) =
+        merged_id(merge(&lists, vec![target, source, source], MergeInputTarget::Existing(target)).await);
     assert_eq!(target_id, target);
     assert_eq!(deleted, vec![source]);
     let header = watchlist_row(&lists, target).await;
-    assert_eq!(
-        text(&header, "paused_at").as_deref(),
-        Some("2001-01-01 00:00:00")
-    );
-    assert_eq!(
-        text(&header, "last_watched_at").as_deref(),
-        Some("2000-01-01 00:00:00.000")
-    );
+    assert_eq!(text(&header, "paused_at").as_deref(), Some("2001-01-01 00:00:00"));
+    assert_eq!(text(&header, "last_watched_at").as_deref(), Some("2000-01-01 00:00:00.000"));
     assert!(text(&header, "last_item_added_at").is_some());
     assert!(text(&header, "updated_at").is_some());
     let items = item_rows(&lists, target).await;
@@ -351,37 +299,17 @@ async fn release_merge_keeps_target_rows_and_ors_watched_state() {
     let shared = items
         .iter()
         .find(|row| {
-            text(row, "tmdb_id").as_deref() == Some("shared")
-                && text(row, "media_type").as_deref() == Some("movie")
+            text(row, "tmdb_id").as_deref() == Some("shared") && text(row, "media_type").as_deref() == Some("movie")
         })
         .unwrap();
     assert_eq!(integer(shared, "id"), kept);
     assert_eq!(integer(shared, "is_watched"), 1);
     assert_eq!(text(shared, "title").as_deref(), Some("Shared"));
     assert_eq!(text(shared, "authors").as_deref(), Some("[\"Ada\"]"));
-    assert_eq!(
-        text(shared, "added_at").as_deref(),
-        Some("2020-01-01 00:00:00")
-    );
-    assert!(
-        items
-            .iter()
-            .any(|row| text(row, "tmdb_id").as_deref() == Some("source-only"))
-    );
-    assert!(
-        items
-            .iter()
-            .any(|row| text(row, "media_type").as_deref() == Some("episode"))
-    );
-    assert!(
-        query(
-            &lists,
-            "SELECT id FROM watchlists WHERE id = ?",
-            vec![source.into()]
-        )
-        .await
-        .is_empty()
-    );
+    assert_eq!(text(shared, "added_at").as_deref(), Some("2020-01-01 00:00:00"));
+    assert!(items.iter().any(|row| text(row, "tmdb_id").as_deref() == Some("source-only")));
+    assert!(items.iter().any(|row| text(row, "media_type").as_deref() == Some("episode")));
+    assert!(query(&lists, "SELECT id FROM watchlists WHERE id = ?", vec![source.into()]).await.is_empty());
     assert_eq!(item_rows(&lists, untouched).await.len(), 1);
     assert_foreign_keys(&lists).await;
 }
@@ -460,26 +388,14 @@ async fn custom_merge_orders_participants_and_dedupes() {
     )
     .await;
 
-    let (target_id, deleted) = merged_id(
-        merge(
-            &lists,
-            vec![release, custom],
-            MergeInputTarget::Existing(target),
-        )
-        .await,
-    );
+    let (target_id, deleted) =
+        merged_id(merge(&lists, vec![release, custom], MergeInputTarget::Existing(target)).await);
     assert_eq!(target_id, target);
     assert_eq!(deleted, vec![release, custom]);
     let header = watchlist_row(&lists, target).await;
     assert_eq!(text(&header, "item_order_mode").as_deref(), Some("custom"));
-    assert_eq!(
-        text(&header, "paused_at").as_deref(),
-        Some("2002-02-02 00:00:00")
-    );
-    assert_eq!(
-        text(&header, "last_watched_at").as_deref(),
-        Some("2000-02-02 00:00:00.000")
-    );
+    assert_eq!(text(&header, "paused_at").as_deref(), Some("2002-02-02 00:00:00"));
+    assert_eq!(text(&header, "last_watched_at").as_deref(), Some("2000-02-02 00:00:00.000"));
     let titles: Vec<_> = item_rows(&lists, target)
         .await
         .iter()
@@ -530,21 +446,11 @@ async fn target_position_in_the_source_list_is_kept() {
             .authors(None),
     )
     .await;
-    let (target_id, deleted) = merged_id(
-        merge(
-            &lists,
-            vec![first, target, first],
-            MergeInputTarget::Existing(target),
-        )
-        .await,
-    );
+    let (target_id, deleted) =
+        merged_id(merge(&lists, vec![first, target, first], MergeInputTarget::Existing(target)).await);
     assert_eq!(target_id, target);
     assert_eq!(deleted, vec![first]);
-    let titles: Vec<_> = item_rows(&lists, target)
-        .await
-        .iter()
-        .map(|row| text(row, "tmdb_id").unwrap())
-        .collect();
+    let titles: Vec<_> = item_rows(&lists, target).await.iter().map(|row| text(row, "tmdb_id").unwrap()).collect();
     assert_eq!(titles, vec!["first".to_owned(), "target".to_owned()]);
 }
 
@@ -573,21 +479,12 @@ async fn new_target_uses_creation_lifecycle_and_release_order() {
             .authors(None),
     )
     .await;
-    let (target_id, deleted) = merged_id(
-        merge(
-            &lists,
-            vec![first, second],
-            MergeInputTarget::New("  Merged Queue  ".into()),
-        )
-        .await,
-    );
+    let (target_id, deleted) =
+        merged_id(merge(&lists, vec![first, second], MergeInputTarget::New("  Merged Queue  ".into())).await);
     assert_eq!(deleted, vec![first, second]);
     let header = watchlist_row(&lists, target_id).await;
     assert_eq!(text(&header, "name").as_deref(), Some("Merged Queue"));
-    assert_eq!(
-        text(&header, "description").as_deref(),
-        Some("Merged watchlist")
-    );
+    assert_eq!(text(&header, "description").as_deref(), Some("Merged watchlist"));
     assert_eq!(text(&header, "item_order_mode").as_deref(), Some("release"));
     assert_eq!(text(&header, "paused_at"), None);
     let watched = text(&header, "last_watched_at").unwrap();
@@ -604,11 +501,7 @@ async fn new_target_uses_creation_lifecycle_and_release_order() {
     assert_eq!(created.paused_at, None);
     assert_eq!(created.item_order_mode, janus_v2::ItemOrderMode::Release);
     assert!(created.last_watched_at.as_deref().unwrap() > watched.as_str());
-    let titles: Vec<_> = item_rows(&lists, target_id)
-        .await
-        .iter()
-        .map(|row| text(row, "title").unwrap())
-        .collect();
+    let titles: Vec<_> = item_rows(&lists, target_id).await.iter().map(|row| text(row, "title").unwrap()).collect();
     assert_eq!(titles, vec!["January".to_owned(), "March".to_owned()]);
     assert_foreign_keys(&lists).await;
 }
@@ -652,27 +545,18 @@ async fn lineup_memberships_move_to_the_target() {
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO lineup_watchlists (lineup_id, watchlist_id) VALUES (?, ?), (?, ?)",
-            vec![
-                lineup_one.into(),
-                first.into(),
-                lineup_two.into(),
-                second.into(),
-            ],
+            vec![lineup_one.into(), first.into(), lineup_two.into(), second.into()],
         ))
         .await
         .unwrap();
-    let (target_id, _) =
-        merged_id(merge(&lists, vec![second], MergeInputTarget::Existing(first)).await);
+    let (target_id, _) = merged_id(merge(&lists, vec![second], MergeInputTarget::Existing(first)).await);
     let memberships = query(
         &lists,
         "SELECT lineup_id FROM lineup_watchlists WHERE watchlist_id = ? ORDER BY lineup_id",
         vec![target_id.into()],
     )
     .await;
-    let lineup_ids: Vec<_> = memberships
-        .iter()
-        .map(|row| integer(row, "lineup_id"))
-        .collect();
+    let lineup_ids: Vec<_> = memberships.iter().map(|row| integer(row, "lineup_id")).collect();
     assert_eq!(lineup_ids, vec![lineup_one, lineup_two]);
     assert_foreign_keys(&lists).await;
 }
@@ -712,10 +596,7 @@ async fn deletion_failure_rolls_the_merge_back() {
         .unwrap();
         lists.merge(request).await.unwrap_err()
     };
-    assert!(
-        error.to_string().contains("test deletion failure"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("test deletion failure"), "{error}");
     assert_eq!(snapshot(&lists).await, before);
     let created = {
         let request = MergeRequest::try_from(MergeInput {
@@ -743,12 +624,7 @@ async fn movie_lineup_ids(lists: &Watchlists) -> Vec<i64> {
 
 async fn insert_movie_list(lists: &Watchlists, name: &str, tmdb_id: &str) -> i64 {
     let id = insert_watchlist(lists, name, "release", None, Some("2000-01-01 00:00:00")).await;
-    insert_item(
-        lists,
-        id,
-        Seed::new(tmdb_id, "movie", name, "2020-01-01 00:00:00"),
-    )
-    .await;
+    insert_item(lists, id, Seed::new(tmdb_id, "movie", name, "2020-01-01 00:00:00")).await;
     id
 }
 
@@ -759,26 +635,13 @@ async fn a_new_merge_target_is_immediately_eligible_at_the_back_and_cools_after_
     let first = insert_movie_list(&lists, "First", "first").await;
     let second = insert_movie_list(&lists, "Second", "second").await;
 
-    let (target_id, _) = merged_id(
-        merge(
-            &lists,
-            vec![first, second],
-            MergeInputTarget::New("Merged".into()),
-        )
-        .await,
-    );
+    let (target_id, _) = merged_id(merge(&lists, vec![first, second], MergeInputTarget::New("Merged".into())).await);
 
     let header = watchlist_row(&lists, target_id).await;
-    assert_eq!(
-        text(&header, "rotation_entry_position"),
-        text(&header, "last_watched_at")
-    );
+    assert_eq!(text(&header, "rotation_entry_position"), text(&header, "last_watched_at"));
     assert_eq!(movie_lineup_ids(&lists).await, vec![older, target_id]);
 
-    assert_eq!(
-        lists.skip_watchlist(target_id).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.skip_watchlist(target_id).await.unwrap(), SkipOutcome::Skipped);
     assert_eq!(movie_lineup_ids(&lists).await, vec![older]);
 
     let _ = query(
@@ -802,10 +665,7 @@ async fn merging_into_a_cooling_watchlist_keeps_it_hidden() {
     let target = insert_movie_list(&lists, "Target", "target").await;
     let source = insert_movie_list(&lists, "Source", "source").await;
     assert_eq!(movie_lineup_ids(&lists).await, vec![target, source]);
-    assert_eq!(
-        lists.skip_watchlist(target).await.unwrap(),
-        SkipOutcome::Skipped
-    );
+    assert_eq!(lists.skip_watchlist(target).await.unwrap(), SkipOutcome::Skipped);
 
     merged_id(merge(&lists, vec![source], MergeInputTarget::Existing(target)).await);
 
@@ -825,12 +685,7 @@ async fn merging_into_a_newly_created_eligible_watchlist_keeps_it_eligible() {
         .await
         .unwrap()
         .id;
-    insert_item(
-        &lists,
-        target,
-        Seed::new("target", "movie", "Target Film", "2020-01-01 00:00:00"),
-    )
-    .await;
+    insert_item(&lists, target, Seed::new("target", "movie", "Target Film", "2020-01-01 00:00:00")).await;
     assert_eq!(movie_lineup_ids(&lists).await, vec![source, target]);
 
     merged_id(merge(&lists, vec![source], MergeInputTarget::Existing(target)).await);

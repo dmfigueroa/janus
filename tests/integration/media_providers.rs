@@ -13,9 +13,7 @@ use janus_v2::integrations::comicvine::ComicvineClient;
 use janus_v2::integrations::google_books::{
     FixtureRoute as BookRoute, FixtureTransport as BookTransport, GoogleBooksClient,
 };
-use janus_v2::integrations::rawg::{
-    FixtureRoute as GameRoute, FixtureTransport as GameTransport, RawgClient,
-};
+use janus_v2::integrations::rawg::{FixtureRoute as GameRoute, FixtureTransport as GameTransport, RawgClient};
 use janus_v2::integrations::tmdb::{FixtureTransport as TmdbTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -36,15 +34,9 @@ impl Harness {
         let games = GameTransport::new(games);
         let books = BookTransport::new(books);
         let providers = Providers::new(
-            Arc::new(TmdbClient::with_key(
-                TmdbTransport::new(vec![]),
-                Some("tmdb-key".into()),
-            )),
+            Arc::new(TmdbClient::with_key(TmdbTransport::new(vec![]), Some("tmdb-key".into()))),
             Arc::new(RawgClient::with_key(games.clone(), Some("rawg-key".into()))),
-            Arc::new(GoogleBooksClient::with_key(
-                books.clone(),
-                Some("books-key".into()),
-            )),
+            Arc::new(GoogleBooksClient::with_key(books.clone(), Some("books-key".into()))),
             Arc::new(ComicvineClient::with_key(
                 janus_v2::integrations::comicvine::LiveTransport::query("api_key"),
                 None,
@@ -52,13 +44,7 @@ impl Harness {
         );
         let app = janus_v2::database_router_with_providers(database.clone(), providers);
         let session = init_session(&app).await;
-        Self {
-            database,
-            app,
-            session,
-            games,
-            books,
-        }
+        Self { database, app, session, games, books }
     }
 }
 
@@ -89,13 +75,7 @@ async fn init_session(app: &axum::Router) -> String {
         )
         .await
         .unwrap();
-    let session = response
-        .headers()
-        .get("mcp-session-id")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let notified = app
         .clone()
@@ -107,9 +87,7 @@ async fn init_session(app: &axum::Router) -> String {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
                 .unwrap(),
         )
         .await
@@ -160,11 +138,7 @@ async fn web(
     for (name, value) in headers {
         builder = builder.header(*name, *value);
     }
-    let response = app
-        .clone()
-        .oneshot(builder.body(Body::from(body.to_owned())).unwrap())
-        .await
-        .unwrap();
+    let response = app.clone().oneshot(builder.body(Body::from(body.to_owned())).unwrap()).await.unwrap();
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(bytes.to_vec()).unwrap())
@@ -281,26 +255,12 @@ async fn web_search_shows_authors_only_for_books() {
     )
     .await;
 
-    let (status, book) = web(
-        &harness.app,
-        "GET",
-        "/search?query=Dune&type=book",
-        &[("hx-request", "true")],
-        "",
-    )
-    .await;
+    let (status, book) = web(&harness.app, "GET", "/search?query=Dune&type=book", &[("hx-request", "true")], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(book.contains("class=\"search-authors\""));
     assert!(book.contains("Author One, Author Two"));
 
-    let (status, game) = web(
-        &harness.app,
-        "GET",
-        "/search?query=Hades&type=game",
-        &[("hx-request", "true")],
-        "",
-    )
-    .await;
+    let (status, game) = web(&harness.app, "GET", "/search?query=Hades&type=game", &[("hx-request", "true")], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!game.contains("search-authors"));
 }
@@ -318,47 +278,21 @@ async fn mcp_add_game_persists_canonical_metadata_then_duplicates() {
     let additions = json!({"additions": [
         {"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}
     ]});
-    let added = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        additions.clone(),
-    )
-    .await;
+    let added = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", additions.clone()).await;
     assert_eq!(added["results"][0]["code"], "added");
     assert_eq!(added["results"][0]["affectedCount"], 1);
 
     let stored = row(&harness.database, "3498").await;
     assert_eq!(stored.try_get::<String>("", "source").unwrap(), "rawg");
     assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "game");
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Canonical Hades"
-    );
-    assert_eq!(
-        stored.try_get::<Option<String>>("", "poster_path").unwrap(),
-        Some("/hades.jpg".to_owned())
-    );
-    assert_eq!(
-        stored
-            .try_get::<Option<String>>("", "release_date")
-            .unwrap(),
-        Some("2020-09-17".to_owned())
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Hades");
+    assert_eq!(stored.try_get::<Option<String>>("", "poster_path").unwrap(), Some("/hades.jpg".to_owned()));
+    assert_eq!(stored.try_get::<Option<String>>("", "release_date").unwrap(), Some("2020-09-17".to_owned()));
     assert!((stored.try_get::<f64>("", "vote_average").unwrap() - 8.8).abs() < 1e-9);
     assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 0);
-    assert_eq!(
-        stored.try_get::<Option<String>>("", "authors").unwrap(),
-        None
-    );
+    assert_eq!(stored.try_get::<Option<String>>("", "authors").unwrap(), None);
 
-    let duplicate = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        additions,
-    )
-    .await;
+    let duplicate = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", additions).await;
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
     assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
     assert_eq!(harness.games.calls().len(), 1);
@@ -386,23 +320,14 @@ async fn mcp_add_book_persists_authors_json() {
     assert_eq!(added["results"][0]["code"], "added");
 
     let stored = row(&harness.database, "book-42").await;
-    assert_eq!(
-        stored.try_get::<String>("", "source").unwrap(),
-        "google_books"
-    );
+    assert_eq!(stored.try_get::<String>("", "source").unwrap(), "google_books");
     assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "book");
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Canonical Book"
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Book");
     assert_eq!(
         stored.try_get::<Option<String>>("", "poster_path").unwrap(),
         Some("https://example.com/cover.jpg&zoom=0".to_owned())
     );
-    assert_eq!(
-        stored.try_get::<String>("", "authors").unwrap(),
-        r#"["Author One","Author Two"]"#
-    );
+    assert_eq!(stored.try_get::<String>("", "authors").unwrap(), r#"["Author One","Author Two"]"#);
     assert_eq!(harness.books.calls().len(), 1);
 }
 
@@ -420,10 +345,7 @@ async fn web_add_game_reports_durable_row() {
         &harness.app,
         "POST",
         "/search/add",
-        &[
-            ("content-type", "application/json"),
-            ("accept", "application/json"),
-        ],
+        &[("content-type", "application/json"), ("accept", "application/json")],
         &json!({
             "watchlistId": 42,
             "provider": "rawg",
@@ -436,13 +358,7 @@ async fn web_add_game_reports_durable_row() {
     assert_eq!(status, StatusCode::OK);
     let body: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(body["code"], "added");
-    assert_eq!(
-        row(&harness.database, "3498")
-            .await
-            .try_get::<String>("", "source")
-            .unwrap(),
-        "rawg"
-    );
+    assert_eq!(row(&harness.database, "3498").await.try_get::<String>("", "source").unwrap(), "rawg");
 }
 
 #[tokio::test]
@@ -465,16 +381,11 @@ async fn configured_outage_and_missing_key_use_distinct_codes() {
     )
     .await;
     assert_eq!(unavailable["results"][0]["code"], "provider_unavailable");
-    assert_eq!(
-        unavailable["results"][0]["message"],
-        "RAWG is temporarily unavailable. Please try again later."
-    );
+    assert_eq!(unavailable["results"][0]["message"], "RAWG is temporarily unavailable. Please try again later.");
 
     let database = seeded_memory_db().await;
-    let providers = Providers::tmdb_only(Arc::new(TmdbClient::with_key(
-        TmdbTransport::new(vec![]),
-        Some("tmdb-key".into()),
-    )));
+    let providers =
+        Providers::tmdb_only(Arc::new(TmdbClient::with_key(TmdbTransport::new(vec![]), Some("tmdb-key".into()))));
     let app = janus_v2::database_router_with_providers(database, providers);
     let session = init_session(&app).await;
     let not_configured = tool_call(
@@ -486,10 +397,7 @@ async fn configured_outage_and_missing_key_use_distinct_codes() {
         ]}),
     )
     .await;
-    assert_eq!(
-        not_configured["results"][0]["code"],
-        "provider_not_configured"
-    );
+    assert_eq!(not_configured["results"][0]["code"], "provider_not_configured");
 }
 
 #[tokio::test]
@@ -532,9 +440,6 @@ async fn invalid_game_id_is_a_boundary_validation_error() {
     )
     .await;
     assert_eq!(result["results"][0]["code"], "validation_error");
-    assert_eq!(
-        result["results"][0]["message"],
-        "Provider ID must be a positive decimal integer."
-    );
+    assert_eq!(result["results"][0]["message"], "Provider ID must be a positive decimal integer.");
     assert!(harness.games.calls().is_empty());
 }

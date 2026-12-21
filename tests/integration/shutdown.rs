@@ -12,11 +12,7 @@ use std::{
 fn sigterm_exits_zero() {
     let mut server = start_server();
     send_sigterm(server.child.as_ref().expect("child"), &server.log);
-    let status = wait_for_exit(
-        server.child.as_mut().expect("child"),
-        Duration::from_secs(5),
-        &server.log,
-    );
+    let status = wait_for_exit(server.child.as_mut().expect("child"), Duration::from_secs(5), &server.log);
     server.child = None;
     assert_exit_zero(status, &server.log);
 }
@@ -33,11 +29,7 @@ fn healthcheck_flag_reports_live_and_unreachable_servers() {
         .env("JANUS_V2_BIND", format!("0.0.0.0:{}", server.port))
         .status()
         .expect("run live healthcheck");
-    assert!(
-        live_status.success(),
-        "--healthcheck should exit 0 against live server\n{}",
-        log_text(&server.log)
-    );
+    assert!(live_status.success(), "--healthcheck should exit 0 against live server\n{}", log_text(&server.log));
 
     let closed_port = reserve_port();
     let down_status = Command::new(&binary)
@@ -45,10 +37,7 @@ fn healthcheck_flag_reports_live_and_unreachable_servers() {
         .env("JANUS_V2_BIND", format!("127.0.0.1:{closed_port}"))
         .status()
         .expect("run unreachable healthcheck");
-    assert!(
-        !down_status.success(),
-        "--healthcheck should exit non-zero when server is unreachable"
-    );
+    assert!(!down_status.success(), "--healthcheck should exit non-zero when server is unreachable");
 }
 
 #[test]
@@ -57,26 +46,14 @@ fn sigterm_drains_in_flight_request() {
     let port = server.port;
     let address = format!("127.0.0.1:{port}").parse().expect("address");
     let mut held = TcpStream::connect_timeout(&address, Duration::from_secs(2)).expect("hold conn");
-    held.set_read_timeout(Some(Duration::from_secs(5)))
-        .expect("read timeout");
-    held.set_write_timeout(Some(Duration::from_secs(5)))
-        .expect("write timeout");
-    write!(
-        held,
-        "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-    )
-    .expect("partial headers");
+    held.set_read_timeout(Some(Duration::from_secs(5))).expect("read timeout");
+    held.set_write_timeout(Some(Duration::from_secs(5))).expect("write timeout");
+    write!(held, "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n").expect("partial headers");
 
     send_sigterm(server.child.as_ref().expect("child"), &server.log);
     thread::sleep(Duration::from_millis(400));
     assert!(
-        server
-            .child
-            .as_mut()
-            .expect("child")
-            .try_wait()
-            .expect("poll")
-            .is_none(),
+        server.child.as_mut().expect("child").try_wait().expect("poll").is_none(),
         "process should still drain after SIGTERM\n{}",
         log_text(&server.log)
     );
@@ -88,8 +65,7 @@ fn sigterm_drains_in_flight_request() {
 
     held.write_all(b"\r\n").expect("finish headers");
     let mut buffer = Vec::new();
-    held.read_to_end(&mut buffer)
-        .expect("read drained response");
+    held.read_to_end(&mut buffer).expect("read drained response");
     let text = String::from_utf8_lossy(&buffer);
     assert!(
         text.contains("200") && text.contains("live"),
@@ -97,11 +73,7 @@ fn sigterm_drains_in_flight_request() {
         log_text(&server.log)
     );
 
-    let status = wait_for_exit(
-        server.child.as_mut().expect("child"),
-        Duration::from_secs(5),
-        &server.log,
-    );
+    let status = wait_for_exit(server.child.as_mut().expect("child"), Duration::from_secs(5), &server.log);
     server.child = None;
     assert_exit_zero(status, &server.log);
 }
@@ -155,49 +127,28 @@ fn start_server() -> RunningServer {
     drain(stdout, Arc::clone(&log));
     drain(stderr, Arc::clone(&log));
     wait_until_live(port, &mut child, &log);
-    RunningServer {
-        child: Some(child),
-        port,
-        log,
-        _database: database,
-    }
+    RunningServer { child: Some(child), port, log, _database: database }
 }
 
 fn send_sigterm(child: &Child, log: &Arc<Mutex<String>>) {
-    let kill = Command::new("kill")
-        .args(["-s", "TERM", &child.id().to_string()])
-        .status()
-        .expect("send SIGTERM");
+    let kill = Command::new("kill").args(["-s", "TERM", &child.id().to_string()]).status().expect("send SIGTERM");
     assert!(kill.success(), "kill failed\n{}", log_text(log));
 }
 
 fn assert_exit_zero(status: ExitStatus, log: &Arc<Mutex<String>>) {
     let observed = shell_exit_code(status);
-    assert_eq!(
-        observed,
-        Some(0),
-        "SIGTERM should exit 0, observed {observed:?}\n{}",
-        log_text(log)
-    );
+    assert_eq!(observed, Some(0), "SIGTERM should exit 0, observed {observed:?}\n{}", log_text(log));
 }
 
 fn migrated_database() -> Database {
     let path = std::env::temp_dir().join(format!(
         "janus-v2-shutdown-{}-{}.db",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos()
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
     ));
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("shutdown fixture runtime");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("shutdown fixture runtime");
     runtime.block_on(async {
-        let database = janus_v2::open_database(&path)
-            .await
-            .expect("open shutdown fixture database");
+        let database = janus_v2::open_database(&path).await.expect("open shutdown fixture database");
         crate::common::seed_baseline(&database).await;
         database.close().await.expect("close shutdown fixture");
     });
@@ -228,11 +179,7 @@ fn wait_until_live(port: u16, child: &mut Child, log: &Arc<Mutex<String>>) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if let Some(status) = child.try_wait().expect("poll startup") {
-            panic!(
-                "janus-v2 exited before listening: {:?}\n{}",
-                shell_exit_code(status),
-                log_text(log)
-            );
+            panic!("janus-v2 exited before listening: {:?}\n{}", shell_exit_code(status), log_text(log));
         }
         if health_is_live(port) {
             return;
@@ -247,14 +194,9 @@ fn health_is_live(port: u16) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(200)) else {
         return false;
     };
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("read timeout");
-    stream
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .expect("write timeout");
-    let request =
-        format!("GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    stream.set_read_timeout(Some(Duration::from_secs(2))).expect("read timeout");
+    stream.set_write_timeout(Some(Duration::from_secs(2))).expect("write timeout");
+    let request = format!("GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
@@ -272,15 +214,10 @@ fn wait_for_exit(child: &mut Child, limit: Duration, log: &Arc<Mutex<String>>) -
         }
         thread::sleep(Duration::from_millis(20));
     }
-    panic!(
-        "janus-v2 did not exit within {limit:?} after SIGTERM\n{}",
-        log_text(log)
-    );
+    panic!("janus-v2 did not exit within {limit:?} after SIGTERM\n{}", log_text(log));
 }
 
 fn shell_exit_code(status: ExitStatus) -> Option<i32> {
     use std::os::unix::process::ExitStatusExt;
-    status
-        .code()
-        .or_else(|| status.signal().map(|signal| 128 + signal))
+    status.code().or_else(|| status.signal().map(|signal| 128 + signal))
 }

@@ -5,8 +5,8 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use janus_v2::addition::{
-    CustomItemAddition, CustomItemKind, InsertionIntent, WatchlistWriteResult, WriteFailure,
-    add_custom_item, custom_parent_id,
+    CustomItemAddition, CustomItemKind, InsertionIntent, WatchlistWriteResult, WriteFailure, add_custom_item,
+    custom_parent_id,
 };
 use janus_v2::{ItemTitle, ReleaseDate, Watchlists};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
@@ -24,11 +24,7 @@ impl Harness {
         let database = seeded_memory_db().await;
         let app = janus_v2::database_router(database.clone());
         let session = init_session(&app).await;
-        Self {
-            database,
-            app,
-            session,
-        }
+        Self { database, app, session }
     }
 }
 
@@ -60,13 +56,7 @@ async fn init_session(app: &axum::Router) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let session = response
-        .headers()
-        .get("mcp-session-id")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let _ = app
         .clone()
@@ -78,9 +68,7 @@ async fn init_session(app: &axum::Router) -> String {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
                 .unwrap(),
         )
         .await
@@ -122,25 +110,11 @@ async fn call_custom(harness: &Harness, arguments: Value) -> Value {
 }
 
 async fn query(database: &DatabaseConnection, sql: &str) -> Vec<sea_orm::QueryResult> {
-    database
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            vec![],
-        ))
-        .await
-        .unwrap()
+    database.query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, vec![])).await.unwrap()
 }
 
 async fn execute(database: &DatabaseConnection, sql: &str) {
-    database
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            sql,
-            vec![],
-        ))
-        .await
-        .unwrap();
+    database.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, vec![])).await.unwrap();
 }
 
 #[test]
@@ -148,10 +122,7 @@ fn custom_parent_id_matches_v1_uri_encoding() {
     assert_eq!(custom_parent_id("Local Series"), "custom:local%20series");
     assert_eq!(custom_parent_id("A B"), "custom:a%20b");
     assert_eq!(custom_parent_id("A-B"), "custom:a-b");
-    assert_eq!(
-        custom_parent_id("Café 東京"),
-        "custom:caf%C3%A9%20%E6%9D%B1%E4%BA%AC"
-    );
+    assert_eq!(custom_parent_id("Café 東京"), "custom:caf%C3%A9%20%E6%9D%B1%E4%BA%AC");
     assert_eq!(custom_parent_id("Bob's (1)!"), "custom:bob's%20(1)!");
 }
 
@@ -189,15 +160,9 @@ async fn mcp_custom_items_persist_fields_unicode_and_distinct_ids() {
     )
     .await;
 
-    let results = payload["result"]["structuredContent"]["results"]
-        .as_array()
-        .unwrap();
+    let results = payload["result"]["structuredContent"]["results"].as_array().unwrap();
     assert_eq!(results.len(), 3);
-    assert!(
-        results
-            .iter()
-            .all(|row| row["code"] == "added" && row["affectedCount"] == 1)
-    );
+    assert!(results.iter().all(|row| row["code"] == "added" && row["affectedCount"] == 1));
 
     let rows = query(
         &harness.database,
@@ -211,22 +176,14 @@ async fn mcp_custom_items_persist_fields_unicode_and_distinct_ids() {
     assert!(first_id.starts_with("custom-"));
     assert!(second_id.starts_with("custom-"));
     assert_ne!(first_id, second_id);
-    assert_eq!(
-        rows[0]
-            .try_get::<Option<String>>("", "release_date")
-            .unwrap(),
-        Some("2025-02-03".into())
-    );
+    assert_eq!(rows[0].try_get::<Option<String>>("", "release_date").unwrap(), Some("2025-02-03".into()));
     assert_eq!(rows[0].try_get::<i64>("", "runtime").unwrap(), 0);
     assert_eq!(rows[0].try_get::<i64>("", "is_watched").unwrap(), 0);
     assert_eq!(
         rows[2].try_get::<Option<String>>("", "parent_id").unwrap(),
         Some("custom:caf%C3%A9%20%E6%9D%B1%E4%BA%AC".into())
     );
-    assert_eq!(
-        rows[2].try_get::<Option<String>>("", "episode").unwrap(),
-        Some("S01E01".into())
-    );
+    assert_eq!(rows[2].try_get::<Option<String>>("", "episode").unwrap(), Some("S01E01".into()));
 }
 
 #[tokio::test]
@@ -247,9 +204,7 @@ async fn mcp_custom_batch_isolates_malformed_and_wrong_type_entries() {
     .await;
 
     assert_ne!(payload["result"]["isError"], json!(true));
-    let results = payload["result"]["structuredContent"]["results"]
-        .as_array()
-        .unwrap();
+    let results = payload["result"]["structuredContent"]["results"].as_array().unwrap();
     assert_eq!(results.len(), 4);
     assert_eq!(results[0]["code"], json!("added"));
     assert_eq!(results[1]["code"], json!("validation_error"));
@@ -257,10 +212,7 @@ async fn mcp_custom_batch_isolates_malformed_and_wrong_type_entries() {
     assert_eq!(results[1]["mediaType"], json!("game"));
     assert_eq!(results[2]["code"], json!("validation_error"));
     assert_eq!(results[3]["code"], json!("validation_error"));
-    assert_eq!(
-        results[3]["message"],
-        json!("Release date must be YYYY or YYYY-MM-DD.")
-    );
+    assert_eq!(results[3]["message"], json!("Release date must be YYYY or YYYY-MM-DD."));
 }
 
 #[tokio::test]
@@ -309,10 +261,7 @@ async fn custom_tv_checks_destination_before_unsupported() {
     )
     .await;
     assert_eq!(unsupported.code(), "unsupported");
-    assert_eq!(
-        unsupported.message(),
-        "TV shows must come from TMDB so Janus can expand them into episodes."
-    );
+    assert_eq!(unsupported.message(), "TV shows must come from TMDB so Janus can expand them into episodes.");
 }
 
 #[tokio::test]
@@ -332,29 +281,14 @@ async fn stable_custom_id_deduplicates_without_advancing_timestamp() {
     assert_eq!(first.code(), "added");
     assert_eq!(first.affected_count(), 1);
 
-    execute(
-        &harness.database,
-        "UPDATE watchlists SET last_item_added_at = '2020-01-01 00:00:00' WHERE id = 42",
-    )
-    .await;
+    execute(&harness.database, "UPDATE watchlists SET last_item_added_at = '2020-01-01 00:00:00' WHERE id = 42").await;
 
     let second = add_custom_item(&lists, &addition).await;
-    assert_eq!(
-        second,
-        WatchlistWriteResult::Duplicate {
-            message: "Already in watchlist".into()
-        }
-    );
+    assert_eq!(second, WatchlistWriteResult::Duplicate { message: "Already in watchlist".into() });
 
-    let stamp = query(
-        &harness.database,
-        "SELECT last_item_added_at FROM watchlists WHERE id = 42",
-    )
-    .await;
+    let stamp = query(&harness.database, "SELECT last_item_added_at FROM watchlists WHERE id = 42").await;
     assert_eq!(
-        stamp[0]
-            .try_get::<Option<String>>("", "last_item_added_at")
-            .unwrap(),
+        stamp[0].try_get::<Option<String>>("", "last_item_added_at").unwrap(),
         Some("2020-01-01 00:00:00".into())
     );
 }
@@ -363,26 +297,16 @@ async fn stable_custom_id_deduplicates_without_advancing_timestamp() {
 async fn custom_order_rollback_leaves_existing_ranks_and_timestamps_intact() {
     let harness = Harness::new().await;
     let lists = Watchlists(harness.database.clone());
-    let before_ranks: Vec<(i64, Option<i64>)> = query(
-        &harness.database,
-        "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id = 41 ORDER BY id ASC",
-    )
-    .await
-    .into_iter()
-    .map(|row| {
-        (
-            row.try_get("", "id").unwrap(),
-            row.try_get("", "custom_rank").unwrap(),
-        )
-    })
-    .collect();
-    let before_added: Option<String> = query(
-        &harness.database,
-        "SELECT last_item_added_at FROM watchlists WHERE id = 41",
-    )
-    .await[0]
-        .try_get("", "last_item_added_at")
-        .unwrap();
+    let before_ranks: Vec<(i64, Option<i64>)> =
+        query(&harness.database, "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id = 41 ORDER BY id ASC")
+            .await
+            .into_iter()
+            .map(|row| (row.try_get("", "id").unwrap(), row.try_get("", "custom_rank").unwrap()))
+            .collect();
+    let before_added: Option<String> =
+        query(&harness.database, "SELECT last_item_added_at FROM watchlists WHERE id = 41").await[0]
+            .try_get("", "last_item_added_at")
+            .unwrap();
 
     execute(
         &harness.database,
@@ -403,34 +327,18 @@ async fn custom_order_rollback_leaves_existing_ranks_and_timestamps_intact() {
         },
     )
     .await;
-    assert!(matches!(
-        result,
-        WatchlistWriteResult::Failed {
-            code: WriteFailure::InternalError,
-            ..
-        }
-    ));
+    assert!(matches!(result, WatchlistWriteResult::Failed { code: WriteFailure::InternalError, .. }));
 
-    let after_ranks: Vec<(i64, Option<i64>)> = query(
-        &harness.database,
-        "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id = 41 ORDER BY id ASC",
-    )
-    .await
-    .into_iter()
-    .map(|row| {
-        (
-            row.try_get("", "id").unwrap(),
-            row.try_get("", "custom_rank").unwrap(),
-        )
-    })
-    .collect();
-    let after_added: Option<String> = query(
-        &harness.database,
-        "SELECT last_item_added_at FROM watchlists WHERE id = 41",
-    )
-    .await[0]
-        .try_get("", "last_item_added_at")
-        .unwrap();
+    let after_ranks: Vec<(i64, Option<i64>)> =
+        query(&harness.database, "SELECT id, custom_rank FROM watchlist_items WHERE watchlist_id = 41 ORDER BY id ASC")
+            .await
+            .into_iter()
+            .map(|row| (row.try_get("", "id").unwrap(), row.try_get("", "custom_rank").unwrap()))
+            .collect();
+    let after_added: Option<String> =
+        query(&harness.database, "SELECT last_item_added_at FROM watchlists WHERE id = 41").await[0]
+            .try_get("", "last_item_added_at")
+            .unwrap();
 
     assert_eq!(after_ranks, before_ranks);
     assert_eq!(after_added, before_added);

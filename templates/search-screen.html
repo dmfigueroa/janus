@@ -1,108 +1,32 @@
-<div id="search-screen" class="search-page">
-  <input
-    id="search-preferred-watchlist"
-    type="hidden"
-    name="watchlist"
-    value="{% if let Some(watchlist) = &view.active_watchlist %}{{ watchlist.id }}{% endif %}"
-    {% if view.active_watchlist.is_none() %}disabled{% endif %}
-  />
+<div id="search-screen" class="ui-grid ui-page search-page">
+  <input id="search-preferred-watchlist" type="hidden" name="watchlist" value="{% if let Some(watchlist) = &view.active_watchlist %}{{ watchlist.id }}{% endif %}" {% if view.active_watchlist.is_none() %}disabled{% endif %} />
   {% if let Some(watchlist) = &view.active_watchlist %}
-  <input id="search-quick-watchlist-id" type="hidden" name="watchlistId" value="{{ watchlist.id }}" />
+    <input id="search-quick-watchlist-id" type="hidden" name="watchlistId" value="{{ watchlist.id }}" />
   {% endif %}
-  <header class="search-heading">
-    <h1>
-      <span class="search-accent">Discover</span>
-      <span class="search-muted">Everything</span>
-    </h1>
-    <p class="search-lede">Find movies, shows, games, books, and comics.</p>
-    <p class="search-notice">{{ view.notice }}</p>
+  <header class="ui-tc ui-grid search-heading">
+    <h1><span class="search-accent">Discover</span> <span class="ui-muted search-muted">Everything</span></h1>
+    <p class="ui-muted search-lede">Find movies, shows, games, books, and comics.</p>
+    <p class="ui-rm ui-tc ui-sm search-notice">{{ view.notice }}</p>
   </header>
   {% if let Some(watchlist) = &view.active_watchlist %}
-  <p id="search-context" class="search-context" role="status">
-    <span class="search-context-target">
-      Adding to <a href="/watchlists/{{ watchlist.id }}" dir="auto">{{ watchlist.name }}</a>
-    </span>
-    <a
-      class="search-context-clear"
-      href="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page=1"
-      hx-get="/search?type={{ view.media_type }}&amp;page=1"
-      hx-include="#search-query"
-      hx-target="#search-screen"
-      hx-select="#search-screen"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-      hx-sync="#search-screen:replace"
-      >Switch list</a
-    >
-  </p>
+    <p id="search-context" class="ui-p23 ui-wrap-f ui-sm ui-between ui-box search-context" role="status"><span class="search-context-target">Adding to <a href="/watchlists/{{ watchlist.id }}" dir="auto">{{ watchlist.name }}</a></span> <a class="ui-accent ui-nd ui-fw-m search-context-clear" href="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page=1" hx-get="/search?type={{ view.media_type }}&amp;page=1" hx-include="#search-query" hx-target="#search-screen" hx-select="#search-screen" hx-swap="outerHTML" hx-push-url="true" hx-sync="#search-screen:replace">Switch list</a></p>
   {% endif %}
-  <form
-    id="search-form"
-    class="search-form"
-    action="/search"
-    method="get"
-    hx-get="/search"
-    hx-target="#search-results"
-    hx-select="#search-results"
-    hx-swap="outerHTML"
-    hx-trigger="submit, input changed delay:300ms from:find input[type='search']"
-    hx-push-url="true"
-    hx-indicator="#search-indicator"
-    hx-sync="#search-results:abort"
-  >
+  <form id="search-form" class="ui-row search-form" action="/search" method="get" hx-get="/search" hx-target="#search-results" hx-select="#search-results" hx-swap="outerHTML" hx-trigger="submit, input changed delay:300ms from:find input[type='search']" hx-push-url="true" hx-indicator="#search-indicator" hx-sync="#search-results:abort">
     <label class="visually-hidden" for="search-query">Search media</label>
-    <div class="search-field">
-      <svg
-        class="search-icon"
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        width="16"
-        height="16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <circle cx="11" cy="11" r="7"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
-      <input
-        id="search-query"
-        type="search"
-        name="query"
-        value="{{ view.query }}"
-        placeholder="Search..."
-        autocomplete="off"
-        enterkeyhint="search"
-        aria-label="Search media"
-      />
+    <div class="ui-g0 ui-rel ui-f1 ui-row search-field">
+      <svg class="ui-pe0 ui-muted search-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input id="search-query" type="search" name="query" value="{{ view.query }}" placeholder="Search..." autocomplete="off" enterkeyhint="search" aria-label="Search media" />
     </div>
     <input type="hidden" name="type" value="{{ view.media_type }}" />
     <input type="hidden" name="page" value="1" />
     {% if let Some(watchlist) = &view.active_watchlist %}
-    <input id="search-active-watchlist" type="hidden" name="watchlist" value="{{ watchlist.id }}" />
+      <input id="search-active-watchlist" type="hidden" name="watchlist" value="{{ watchlist.id }}" />
     {% endif %}
-    <button type="submit">
-      <span class="search-submit-label">Search</span>
-      <span id="search-indicator" class="htmx-indicator" role="status">Searching...</span>
-    </button>
+    <button type="submit"><span class="search-submit-label">Search</span> <span id="search-indicator" class="ui-sm ui-muted htmx-indicator" role="status">Searching...</span></button>
   </form>
   <div class="search-tabs" role="tablist" aria-label="Media type">
     {% for tab in view.tabs %}
-    <a
-      role="tab"
-      aria-selected="{{ tab.selected }}"
-      href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}"
-      hx-get="/search?type={{ tab.value }}&amp;page=1"
-      hx-include="#search-query, #search-active-watchlist"
-      hx-target="#search-screen"
-      hx-select="#search-screen"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-      hx-sync="#search-screen:replace"
-      >{{ tab.label }}</a
-    >
+      <a role="tab" aria-selected="{{ tab.selected }}" href="/search?query={{ view.query|urlencode }}&amp;type={{ tab.value }}&amp;page=1{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}" hx-get="/search?type={{ tab.value }}&amp;page=1" hx-include="#search-query, #search-active-watchlist" hx-target="#search-screen" hx-select="#search-screen" hx-swap="outerHTML" hx-push-url="true" hx-sync="#search-screen:replace">{{ tab.label }}</a>
     {% endfor %}
   </div>
   {% include "search-results.html" %}

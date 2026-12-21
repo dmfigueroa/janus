@@ -7,10 +7,7 @@ use janus_v2::{
 
 #[test]
 fn missing_watchlist_is_not_found() {
-    assert_eq!(
-        validate_addition_destination(None, None),
-        Err(DestinationFailure::NotFound)
-    );
+    assert_eq!(validate_addition_destination(None, None), Err(DestinationFailure::NotFound));
 }
 
 #[test]
@@ -23,19 +20,13 @@ fn custom_order_requires_an_insertion_position() {
 
 #[test]
 fn custom_order_accepts_an_explicit_position() {
-    assert_eq!(
-        validate_addition_destination(Some(ItemOrderMode::Custom), Some(InsertionPosition::End)),
-        Ok(())
-    );
+    assert_eq!(validate_addition_destination(Some(ItemOrderMode::Custom), Some(InsertionPosition::End)), Ok(()));
 }
 
 #[test]
 fn release_order_rejects_anchor_positions() {
     assert_eq!(
-        validate_addition_destination(
-            Some(ItemOrderMode::Release),
-            Some(InsertionPosition::Before)
-        ),
+        validate_addition_destination(Some(ItemOrderMode::Release), Some(InsertionPosition::Before)),
         Err(DestinationFailure::NotCustomMode)
     );
 }
@@ -43,10 +34,6 @@ fn release_order_rejects_anchor_positions() {
 #[test]
 fn release_order_allows_absent_or_beginning_positions() {
     for position in [None, Some(InsertionPosition::Beginning)] {
-        assert_eq!(
-            validate_addition_destination(Some(ItemOrderMode::Release), position),
-            Ok(()),
-            "{position:?}"
-        );
+        assert_eq!(validate_addition_destination(Some(ItemOrderMode::Release), position), Ok(()), "{position:?}");
     }
 }

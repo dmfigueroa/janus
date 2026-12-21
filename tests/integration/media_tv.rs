@@ -27,15 +27,7 @@ fn show(name: Option<&str>, seasons: &[i64], poster: Option<&str>) -> Value {
     })
 }
 
-fn episode(
-    id: u64,
-    name: &str,
-    season: i64,
-    number: i64,
-    still: Option<&str>,
-    vote: f64,
-    runtime: i64,
-) -> Value {
+fn episode(id: u64, name: &str, season: i64, number: i64, still: Option<&str>, vote: f64, runtime: i64) -> Value {
     json!({
         "id": id,
         "name": name,
@@ -63,15 +55,7 @@ fn routes() -> Vec<FixtureRoute> {
         },
         FixtureRoute {
             path_contains: "/tv/1399/season/2".into(),
-            body: FixtureBody::Json(season(vec![episode(
-                2001,
-                "Later Season",
-                2,
-                1,
-                Some("/later.jpg"),
-                8.0,
-                40,
-            )])),
+            body: FixtureBody::Json(season(vec![episode(2001, "Later Season", 2, 1, Some("/later.jpg"), 8.0, 40)])),
         },
         FixtureRoute {
             path_contains: "/tv/1399".into(),
@@ -81,14 +65,8 @@ fn routes() -> Vec<FixtureRoute> {
             path_contains: "/tv/43".into(),
             body: FixtureBody::Json(show(Some("Specials Only"), &[0], None)),
         },
-        FixtureRoute {
-            path_contains: "/tv/44".into(),
-            body: FixtureBody::Json(json!({"invalid": true})),
-        },
-        FixtureRoute {
-            path_contains: "/tv/45/season/2".into(),
-            body: FixtureBody::Json(json!({"invalid": true})),
-        },
+        FixtureRoute { path_contains: "/tv/44".into(), body: FixtureBody::Json(json!({"invalid": true})) },
+        FixtureRoute { path_contains: "/tv/45/season/2".into(), body: FixtureBody::Json(json!({"invalid": true})) },
         FixtureRoute {
             path_contains: "/tv/45/season/1".into(),
             body: FixtureBody::Json(season(vec![episode(4501, "Kept", 1, 1, None, 1.0, 20)])),
@@ -111,18 +89,12 @@ fn routes() -> Vec<FixtureRoute> {
             path_contains: "/tv/46/season/1".into(),
             body: FixtureBody::Json(season(vec![episode(4601, "Fallback", 1, 1, None, 1.0, 10)])),
         },
-        FixtureRoute {
-            path_contains: "/tv/46".into(),
-            body: FixtureBody::Json(show(None, &[1], None)),
-        },
+        FixtureRoute { path_contains: "/tv/46".into(), body: FixtureBody::Json(show(None, &[1], None)) },
         FixtureRoute {
             path_contains: "/tv/47/season/1".into(),
             body: FixtureBody::Json(season(vec![episode(4701, "Nameless", 1, 1, None, 1.0, 10)])),
         },
-        FixtureRoute {
-            path_contains: "/tv/47".into(),
-            body: FixtureBody::Json(show(None, &[1], None)),
-        },
+        FixtureRoute { path_contains: "/tv/47".into(), body: FixtureBody::Json(show(None, &[1], None)) },
     ];
     for season_number in 1_i64..=6 {
         routes.push(FixtureRoute {
@@ -160,13 +132,7 @@ impl Harness {
         let catalog = Arc::new(TmdbClient::with_key(transport.clone(), api_key));
         let app = janus_v2::database_router_with(database.clone(), catalog.clone());
         let session = init_session(&app).await;
-        Self {
-            database,
-            transport,
-            catalog,
-            app,
-            session,
-        }
+        Self { database, transport, catalog, app, session }
     }
 }
 
@@ -198,13 +164,7 @@ async fn init_session(app: &axum::Router) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let session = response
-        .headers()
-        .get("mcp-session-id")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let notified = app
         .clone()
@@ -216,9 +176,7 @@ async fn init_session(app: &axum::Router) -> String {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
                 .unwrap(),
         )
         .await
@@ -259,8 +217,7 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
 fn structured(payload: &Value) -> Value {
     assert!(payload.get("error").is_none(), "{payload}");
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value =
-        serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(text, payload["result"]["structuredContent"]);
     payload["result"]["structuredContent"].clone()
 }
@@ -274,9 +231,7 @@ async fn ids(database: &DatabaseConnection, watchlist_id: i64) -> Vec<String> {
         ))
         .await
         .unwrap();
-    rows.iter()
-        .map(|row| row.try_get::<String>("", "tmdb_id").unwrap())
-        .collect()
+    rows.iter().map(|row| row.try_get::<String>("", "tmdb_id").unwrap()).collect()
 }
 
 fn bare() -> Option<InsertionIntent> {
@@ -324,25 +279,10 @@ async fn media_tv_invalid_reference() {
         .await,
     );
     assert_eq!(invalid["results"][0]["code"], "invalid_reference");
-    assert_eq!(
-        invalid["results"][0]["message"],
-        "Reference item 999 is not in this watchlist."
-    );
+    assert_eq!(invalid["results"][0]["message"], "Reference item 999 is not in this watchlist.");
     assert!(ids(&harness.database, 41).await.is_empty());
-    assert!(
-        harness
-            .transport
-            .calls()
-            .iter()
-            .any(|call| call.url.contains("/tv/1399/season/1"))
-    );
-    assert!(
-        !harness
-            .transport
-            .calls()
-            .iter()
-            .any(|call| call.url.contains("/season/0"))
-    );
+    assert!(harness.transport.calls().iter().any(|call| call.url.contains("/tv/1399/season/1")));
+    assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/season/0")));
 }
 
 #[tokio::test]
@@ -364,10 +304,7 @@ async fn media_tv_episode_add_metadata_and_duplicate() {
         .await,
     );
     assert_eq!(episode["results"][0]["code"], "added");
-    assert_eq!(
-        episode["results"][0]["message"],
-        "Added 1 episode to watchlist"
-    );
+    assert_eq!(episode["results"][0]["message"], "Added 1 episode to watchlist");
     assert_eq!(episode["results"][0]["affectedCount"], 1);
     let stored = harness
         .database
@@ -380,28 +317,13 @@ async fn media_tv_episode_add_metadata_and_duplicate() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(
-        stored.try_get::<String>("", "title").unwrap(),
-        "Second Wave"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "parent_id").unwrap(),
-        "tmdb:1399"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "parent_title").unwrap(),
-        "Canonical Show"
-    );
+    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Second Wave");
+    assert_eq!(stored.try_get::<String>("", "parent_id").unwrap(), "tmdb:1399");
+    assert_eq!(stored.try_get::<String>("", "parent_title").unwrap(), "Canonical Show");
     assert_eq!(stored.try_get::<i64>("", "season").unwrap(), 1);
     assert_eq!(stored.try_get::<String>("", "episode").unwrap(), "2");
-    assert_eq!(
-        stored.try_get::<String>("", "poster_path").unwrap(),
-        "/show.jpg"
-    );
-    assert_eq!(
-        stored.try_get::<String>("", "release_date").unwrap(),
-        "2024-01-01"
-    );
+    assert_eq!(stored.try_get::<String>("", "poster_path").unwrap(), "/show.jpg");
+    assert_eq!(stored.try_get::<String>("", "release_date").unwrap(), "2024-01-01");
     assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 44);
     assert_eq!(stored.try_get::<i64>("", "is_watched").unwrap(), 0);
 
@@ -444,10 +366,7 @@ async fn media_tv_episode_not_found() {
         .await,
     );
     assert_eq!(missing["results"][0]["code"], "not_found");
-    assert_eq!(
-        missing["results"][0]["message"],
-        "TMDB episode was not found for this show."
-    );
+    assert_eq!(missing["results"][0]["message"], "TMDB episode was not found for this show.");
 }
 
 #[tokio::test]
@@ -483,14 +402,8 @@ async fn media_tv_show_expand_new_and_no_new_episodes() {
     );
     assert_eq!(expanded["results"][0]["code"], "added");
     assert_eq!(expanded["results"][0]["affectedCount"], 2);
-    assert_eq!(
-        expanded["results"][0]["message"],
-        "Added 2 new episodes to watchlist"
-    );
-    assert_eq!(
-        ids(&harness.database, 42).await,
-        vec!["1002".to_owned(), "1001".to_owned(), "2001".to_owned()]
-    );
+    assert_eq!(expanded["results"][0]["message"], "Added 2 new episodes to watchlist");
+    assert_eq!(ids(&harness.database, 42).await, vec!["1002".to_owned(), "1001".to_owned(), "2001".to_owned()]);
 
     let again = structured(
         &call(
@@ -507,10 +420,7 @@ async fn media_tv_show_expand_new_and_no_new_episodes() {
         .await,
     );
     assert_eq!(again["results"][0]["code"], "no_new_items");
-    assert_eq!(
-        again["results"][0]["message"],
-        "No new episodes found for this show"
-    );
+    assert_eq!(again["results"][0]["message"], "No new episodes found for this show");
     assert_eq!(again["results"][0]["affectedCount"], 0);
     assert_eq!(ids(&harness.database, 42).await.len(), 3);
 }
@@ -535,10 +445,7 @@ async fn media_tv_custom_order_end_renumbers() {
     );
     assert_eq!(ordered["results"][0]["code"], "added");
     assert_eq!(ordered["results"][0]["affectedCount"], 6);
-    assert_eq!(
-        ordered["results"][0]["message"],
-        "Added 6 new episodes to watchlist"
-    );
+    assert_eq!(ordered["results"][0]["message"], "Added 6 new episodes to watchlist");
     let ordered_ids = harness
         .database
         .query_all_raw(Statement::from_sql_and_values(
@@ -548,10 +455,8 @@ async fn media_tv_custom_order_end_renumbers() {
         ))
         .await
         .unwrap();
-    let ordered_ids: Vec<String> = ordered_ids
-        .iter()
-        .map(|row| row.try_get::<String>("", "tmdb_id").unwrap())
-        .collect();
+    let ordered_ids: Vec<String> =
+        ordered_ids.iter().map(|row| row.try_get::<String>("", "tmdb_id").unwrap()).collect();
     assert_eq!(
         ordered_ids,
         vec![
@@ -586,17 +491,8 @@ async fn media_tv_show_without_episodes_skips_season_calls() {
         .await,
     );
     assert_eq!(specials["results"][0]["code"], "no_new_items");
-    assert_eq!(
-        specials["results"][0]["message"],
-        "No episodes found for this show"
-    );
-    assert!(
-        !harness
-            .transport
-            .calls()
-            .iter()
-            .any(|call| call.url.contains("/tv/43/season"))
-    );
+    assert_eq!(specials["results"][0]["message"], "No episodes found for this show");
+    assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/tv/43/season")));
 }
 
 #[tokio::test]
@@ -617,13 +513,7 @@ async fn media_tv_broken_show_provider_unavailable() {
         .await,
     );
     assert_eq!(broken_show["results"][0]["code"], "provider_unavailable");
-    assert!(
-        !harness
-            .transport
-            .calls()
-            .iter()
-            .any(|call| call.url.contains("/tv/44/season"))
-    );
+    assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/tv/44/season")));
 }
 
 #[tokio::test]
@@ -647,12 +537,7 @@ async fn media_tv_batch_tv_failure_isolates_movie() {
     assert_eq!(batch["results"][1]["index"], 1);
     assert_eq!(batch["results"][1]["code"], "added");
     assert_eq!(batch["results"][1]["affectedCount"], 1);
-    assert!(
-        ids(&harness.database, 42)
-            .await
-            .iter()
-            .all(|id| id != "4501")
-    );
+    assert!(ids(&harness.database, 42).await.iter().all(|id| id != "4501"));
 }
 
 #[tokio::test]
@@ -663,12 +548,7 @@ async fn media_tv_direct_add_fallback_parent_titles() {
     let fallback = add_provider_media(
         &lists,
         &providers,
-        &MediaAddition::Television {
-            watchlist_id: 42,
-            show_id: 46,
-            title: "Search Title".into(),
-            insertion: bare(),
-        },
+        &MediaAddition::Television { watchlist_id: 42, show_id: 46, title: "Search Title".into(), insertion: bare() },
     )
     .await;
     assert_eq!(fallback.code(), "added");
@@ -682,12 +562,7 @@ async fn media_tv_direct_add_fallback_parent_titles() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(
-        fallback_title
-            .try_get::<String>("", "parent_title")
-            .unwrap(),
-        "Search Title"
-    );
+    assert_eq!(fallback_title.try_get::<String>("", "parent_title").unwrap(), "Search Title");
     let unknown = add_provider_media(
         &lists,
         &providers,
@@ -712,10 +587,7 @@ async fn media_tv_direct_add_fallback_parent_titles() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(
-        unknown_title.try_get::<String>("", "parent_title").unwrap(),
-        "Unknown Show"
-    );
+    assert_eq!(unknown_title.try_get::<String>("", "parent_title").unwrap(), "Unknown Show");
 }
 
 #[tokio::test]

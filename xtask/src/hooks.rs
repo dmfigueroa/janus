@@ -54,9 +54,7 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
         .iter()
         .map(String::as_str)
         .filter(|path| {
-            path.rsplit('/')
-                .next()
-                .is_some_and(|name| name == "Dockerfile" || name.starts_with("Dockerfile."))
+            path.rsplit('/').next().is_some_and(|name| name == "Dockerfile" || name.starts_with("Dockerfile."))
         })
         .collect();
     if !dockerfiles.is_empty() {
@@ -65,50 +63,16 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
         run_command(repo_root, "bash", &args)?;
     }
 
-    let rust_files: Vec<&str> = staged
-        .iter()
-        .map(String::as_str)
-        .filter(|path| path.ends_with(".rs"))
-        .collect();
+    let rust_files: Vec<&str> = staged.iter().map(String::as_str).filter(|path| path.ends_with(".rs")).collect();
     if !rust_files.is_empty() {
-        run_command(
-            repo_root,
-            "cargo",
-            &[
-                "fmt",
-                "--all",
-                "--manifest-path",
-                "Cargo.toml",
-                "--",
-                "--check",
-            ],
-        )?;
-        run_command(
-            repo_root,
-            "cargo",
-            &["check", "--locked", "--manifest-path", "Cargo.toml"],
-        )?;
+        run_command(repo_root, "cargo", &["fmt", "--all", "--manifest-path", "Cargo.toml", "--", "--check"])?;
+        run_command(repo_root, "cargo", &["check", "--locked", "--manifest-path", "Cargo.toml"])?;
         if rust_files.iter().any(|path| path.starts_with("xtask/")) {
-            run_command(
-                repo_root,
-                "cargo",
-                &[
-                    "check",
-                    "-p",
-                    "xtask",
-                    "--locked",
-                    "--manifest-path",
-                    "Cargo.toml",
-                ],
-            )?;
+            run_command(repo_root, "cargo", &["check", "-p", "xtask", "--locked", "--manifest-path", "Cargo.toml"])?;
         }
     }
 
-    let js_files: Vec<&str> = staged
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_checked_js(path))
-        .collect();
+    let js_files: Vec<&str> = staged.iter().map(String::as_str).filter(|path| is_checked_js(path)).collect();
     if !js_files.is_empty() {
         let mut oxlint_args = vec!["--config", ".oxlintrc.json"];
         oxlint_args.extend(&js_files);
@@ -130,11 +94,7 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
         }
     }
 
-    let css_files: Vec<&str> = staged
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_checked_css(path))
-        .collect();
+    let css_files: Vec<&str> = staged.iter().map(String::as_str).filter(|path| is_checked_css(path)).collect();
     if !css_files.is_empty() {
         let mut violations = Vec::new();
         for file in &css_files {
@@ -149,11 +109,7 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
         }
     }
 
-    let format_files: Vec<&str> = staged
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_oxfmt_target(path))
-        .collect();
+    let format_files: Vec<&str> = staged.iter().map(String::as_str).filter(|path| is_oxfmt_target(path)).collect();
     if !format_files.is_empty() {
         let mut oxfmt_args = vec!["--check", "--no-error-on-unmatched-pattern"];
         oxfmt_args.extend(&format_files);
@@ -165,29 +121,12 @@ async fn run_pre_commit(repo_root: &Path) -> Result<()> {
 
 async fn run_pre_push(repo_root: &Path) -> Result<()> {
     run_tool(Tool::Oxfmt, &[".", "--check"], repo_root).await?;
-    run_command(
-        repo_root,
-        "cargo",
-        &[
-            "fmt",
-            "--all",
-            "--manifest-path",
-            "Cargo.toml",
-            "--",
-            "--check",
-        ],
-    )
+    run_command(repo_root, "cargo", &["fmt", "--all", "--manifest-path", "Cargo.toml", "--", "--check"])
 }
 
 fn staged_files(repo_root: &Path) -> Result<Vec<String>> {
     let output = Command::new("git")
-        .args([
-            "diff",
-            "--cached",
-            "--name-only",
-            "--diff-filter=ACMR",
-            "-z",
-        ])
+        .args(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
         .current_dir(repo_root)
         .output()
         .context("listing staged git files")?;
@@ -227,10 +166,7 @@ fn is_checked_css(path: &str) -> bool {
 }
 
 fn is_oxfmt_target(path: &str) -> bool {
-    if path.starts_with("static/vendor/")
-        || path.starts_with("templates/")
-        || path.starts_with("target/")
-    {
+    if path.starts_with("static/vendor/") || path.starts_with("templates/") || path.starts_with("target/") {
         return false;
     }
     path.ends_with(".js")

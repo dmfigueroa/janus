@@ -2,201 +2,50 @@
 source: tests/integration/contracts_snapshot.rs
 expression: html
 ---
-<form
-  id="lineup-editor-form"
-  class="dialog-form lineup-editor-form"
-  method="post"
-  action="/rotations"
-  hx-post="/rotations"
-  hx-target="#lineup-editor-form"
-  hx-swap="outerHTML"
-  hx-include="#lineup-watchlist-search"
-  hx-disabled-elt="#lineup-editor-form input:not([disabled]), #lineup-editor-form button:not([disabled])"
-  data-lineup-editor-form
->
+<form id="lineup-editor-form" class="dialog-form lineup-editor-form" method="post" action="/rotations" hx-post="/rotations" hx-target="#lineup-editor-form" hx-swap="outerHTML" hx-include="#lineup-watchlist-search" hx-disabled-elt="#lineup-editor-form input:not([disabled]), #lineup-editor-form button:not([disabled])" data-lineup-editor-form>
   <header class="dialog-header lineup-dialog-header">
     <h2 id="lineup-editor-title">Create lineup</h2>
   </header>
   <input type="hidden" name="surface" value="manage" />
-  <fieldset class="dialog-fields lineup-editor-body">
+  <fieldset class="ui-g3 ui-stack dialog-fields lineup-editor-body">
     <legend class="visually-hidden">Create lineup</legend>
-    <div class="form-field">
+    <div class="ui-stack form-field">
       <label for="lineup-name">Name</label>
-      <input
-        id="lineup-name"
-        name="name"
-        type="text"
-        value=""
-        maxlength="120"
-        placeholder="e.g., Weeknights"
-        autocomplete="off"
-        required
-        pattern=".*\S.*"
-        title="Enter a name for this lineup."
-        autofocus
-
-/>
-      <p id="lineup-name-error" class="form-error" role="alert">
-
-</p>
+      <input id="lineup-name" name="name" type="text" value="" maxlength="120" placeholder="e.g., Weeknights" autocomplete="off" required pattern=".*\S.*" title="Enter a name for this lineup." autofocus  />
+      <p id="lineup-name-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert"></p>
     </div>
-    <div class="lineup-watchlists-section" role="region" aria-label="Watchlists">
-      <div class="lineup-watchlists-header">
-        <p class="lineup-watchlists-heading">Watchlists</p>
-        <p
-          id="lineup-selected-count"
-          class="lineup-watchlists-count"
-          aria-live="polite"
-          data-lineup-selected-count
-        >
-0 selected
-        </p>
+    <div class="ui-stack lineup-watchlists-section" role="region" aria-label="Watchlists">
+      <div class="ui-wrap-f ui-between lineup-watchlists-header">
+        <p class="ui-fw-s lineup-watchlists-heading">Watchlists</p>
+        <p id="lineup-selected-count" class="ui-sm ui-muted lineup-watchlists-count" aria-live="polite" data-lineup-selected-count>0 selected</p>
       </div>
-      <p class="lineup-watchlists-help">
-        Paused, completed, and empty lists can be selected. They appear on Watch Now when available.
-      </p>
-      <div class="form-field">
+      <p class="ui-sm ui-muted lineup-watchlists-help">Paused, completed, and empty lists can be selected. They appear on Watch Now when available.</p>
+      <div class="ui-stack form-field">
         <label for="lineup-watchlist-search">Search watchlists</label>
-        <input
-          id="lineup-watchlist-search"
-          name="search"
-          type="search"
-          form="lineup-watchlist-filter-form"
-          value=""
-          placeholder="Search your lists"
-          autocomplete="off"
-          enterkeyhint="search"
-          data-lineup-search
-          hx-get="/rotations/editor-watchlists"
-          hx-trigger="input changed delay:150ms, search"
-          hx-target="#lineup-watchlists-results"
-          hx-swap="outerHTML"
-          hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-selected-only"
-          hx-sync="#lineup-watchlists-results:abort"
-        />
+        <input id="lineup-watchlist-search" name="search" type="search" form="lineup-watchlist-filter-form" value="" placeholder="Search your lists" autocomplete="off" enterkeyhint="search" data-lineup-search hx-get="/rotations/editor-watchlists" hx-trigger="input changed delay:150ms, search" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-selected-only" hx-sync="#lineup-watchlists-results:abort" />
       </div>
-      <label class="lineup-filter-toggle" for="lineup-selected-only">
-        <input
-          id="lineup-selected-only"
-          name="selectedOnly"
-          value="true"
-          type="checkbox"
-
-data-lineup-selected-only
-          hx-get="/rotations/editor-watchlists"
-          hx-trigger="change"
-          hx-target="#lineup-watchlists-results"
-          hx-swap="outerHTML"
-          hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search"
-          hx-sync="#lineup-watchlists-results:abort"
-        />
-        <span>Show selected only</span>
-      </label>
+      <label class="ui-ptr ui-hl ui-irow ui-sm lineup-filter-toggle" for="lineup-selected-only"><input id="lineup-selected-only" name="selectedOnly" value="true" type="checkbox"  data-lineup-selected-only hx-get="/rotations/editor-watchlists" hx-trigger="change" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search" hx-sync="#lineup-watchlists-results:abort" /><span>Show selected only</span></label>
 <div id="lineup-watchlists-results">
-  <div class="lineup-choices-list" data-lineup-choices>
+  <div class="ui-g1 ui-stack ui-scroll lineup-choices-list" data-lineup-choices>
 
-<label
-      class="lineup-choice"
-      for="lineup-choice-41"
-      data-lineup-choice
-      data-choice-name="Café 東京 &#60;collection&#62;"
+<label class="ui-ai0 ui-p23 ui-ptr ui-none ui-hl ui-rm ui-row lineup-choice" for="lineup-choice-41" data-lineup-choice data-choice-name="Café 東京 &#60;collection&#62;" ><input id="lineup-choice-41" type="checkbox" name="watchlistIds" value="41"  data-lineup-choice-input hx-get="/rotations/editor-watchlists" hx-trigger="change" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search, #lineup-selected-only" hx-sync="#lineup-watchlists-results:abort" /><span class="ui-f1 ui-g0 ui-stack lineup-choice-text"><span class="ui-wrap lineup-choice-label" dir="auto">Café 東京 &#60;collection&#62;</span><small class="ui-wrap ui-xs ui-muted lineup-choice-meta">3 items</small></span></label>
 
->
-      <input
-        id="lineup-choice-41"
-        type="checkbox"
-        name="watchlistIds"
-        value="41"
-
-data-lineup-choice-input
-        hx-get="/rotations/editor-watchlists"
-        hx-trigger="change"
-        hx-target="#lineup-watchlists-results"
-        hx-swap="outerHTML"
-        hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search, #lineup-selected-only"
-        hx-sync="#lineup-watchlists-results:abort"
-      />
-      <span class="lineup-choice-text">
-        <span class="lineup-choice-label" dir="auto">Café 東京 &#60;collection&#62;</span>
-        <small class="lineup-choice-meta">3 items</small>
-      </span>
-    </label>
-
-<label
-      class="lineup-choice"
-      for="lineup-choice-42"
-      data-lineup-choice
-      data-choice-name="ΟΣ"
-
->
-      <input
-        id="lineup-choice-42"
-        type="checkbox"
-        name="watchlistIds"
-        value="42"
-
-data-lineup-choice-input
-        hx-get="/rotations/editor-watchlists"
-        hx-trigger="change"
-        hx-target="#lineup-watchlists-results"
-        hx-swap="outerHTML"
-        hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search, #lineup-selected-only"
-        hx-sync="#lineup-watchlists-results:abort"
-      />
-      <span class="lineup-choice-text">
-        <span class="lineup-choice-label" dir="auto">ΟΣ</span>
-        <small class="lineup-choice-meta">0 items</small>
-      </span>
-    </label>
+<label class="ui-ai0 ui-p23 ui-ptr ui-none ui-hl ui-rm ui-row lineup-choice" for="lineup-choice-42" data-lineup-choice data-choice-name="ΟΣ" ><input id="lineup-choice-42" type="checkbox" name="watchlistIds" value="42"  data-lineup-choice-input hx-get="/rotations/editor-watchlists" hx-trigger="change" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-watchlist-search, #lineup-selected-only" hx-sync="#lineup-watchlists-results:abort" /><span class="ui-f1 ui-g0 ui-stack lineup-choice-text"><span class="ui-wrap lineup-choice-label" dir="auto">ΟΣ</span><small class="ui-wrap ui-xs ui-muted lineup-choice-meta">0 items</small></span></label>
 
 </div>
 
-<div
-    class="lineup-choices-empty"
-    data-lineup-no-matches
-hidden
->
-    <p class="lineup-watchlists-empty">No watchlists match your filters.</p>
-    <button
-      type="button"
-      class="lineup-clear-filters"
-      data-lineup-clear-filters
-      hx-get="/rotations/editor-watchlists?clear=true"
-      hx-target="#lineup-watchlists-results"
-      hx-swap="outerHTML"
-      hx-include="#lineup-editor-form input[name='watchlistIds']"
-      hx-sync="#lineup-watchlists-results:abort"
-    >
-      Clear filters
-    </button>
-  </div>
-  <p class="lineup-watchlists-later" data-lineup-add-later>You can add watchlists later.</p>
+<div class="ui-wrap-f ui-row lineup-choices-empty" data-lineup-no-matches hidden>
+      <p class="ui-sm ui-muted lineup-watchlists-empty">No watchlists match your filters.</p>
+      <button type="button" class="ui-bg-t ui-rm ui-b0 ui-btn lineup-clear-filters" data-lineup-clear-filters hx-get="/rotations/editor-watchlists?clear=true" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds']" hx-sync="#lineup-watchlists-results:abort">Clear filters</button>
+    </div>
+    <p class="ui-sm ui-muted lineup-watchlists-later" data-lineup-add-later>You can add watchlists later.</p>
 
 </div>
 </div>
-    <p
-      id="lineup-editor-error"
-      class="form-error"
-      role="alert"
-      data-lineup-general-error
-hidden
->
-
-</p>
+    <p id="lineup-editor-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert" data-lineup-general-error hidden></p>
   </fieldset>
-  <footer class="dialog-footer lineup-dialog-footer">
-    <button
-      type="button"
-      class="button-secondary"
-      commandfor="lineup-editor-dialog"
-      command="request-close"
-      data-lineup-editor-cancel
-    >
-      Cancel
-    </button>
-    <button type="submit" class="button-primary" data-lineup-editor-submit>
-      <span class="submit-label-idle">Create lineup</span>
-      <span class="submit-label-busy" aria-hidden="true">Saving…</span>
-    </button>
+  <footer class="ui-g3 ui-row dialog-footer lineup-dialog-footer">
+    <button type="button" class="ui-btn button-secondary" commandfor="lineup-editor-dialog" command="request-close" data-lineup-editor-cancel>Cancel</button>
+    <button type="submit" class="ui-btn ui-btn-accent button-primary" data-lineup-editor-submit><span class="submit-label-idle">Create lineup</span> <span class="submit-label-busy" aria-hidden="true">Saving…</span></button>
   </footer>
 </form>

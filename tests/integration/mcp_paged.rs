@@ -3,8 +3,8 @@ use crate::common;
 use common::mcp_contract::{assert_accepted_matches_declared, assert_output_matches};
 use janus_v2::mcp::paged::{contract, contracts, item_envelope, summary_envelope};
 use janus_v2::{
-    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, MediaType, SummaryPage, WatchlistItem,
-    WatchlistRecord, WatchlistStats, WatchlistSummary,
+    GroupedTitle, ItemOrderMode, ItemPage, ItemResults, MediaType, SummaryPage, WatchlistItem, WatchlistRecord,
+    WatchlistStats, WatchlistSummary,
 };
 use serde_json::Value;
 
@@ -70,10 +70,7 @@ fn every_page_contract_accepts_exactly_its_declared_fields() {
 
 #[test]
 fn summary_pages_satisfy_the_list_and_search_schema() {
-    let page = summary_envelope(SummaryPage {
-        watchlists: vec![summary()],
-        next_cursor: Some("cursor".into()),
-    });
+    let page = summary_envelope(SummaryPage { watchlists: vec![summary()], next_cursor: Some("cursor".into()) });
     assert_page_output("list_watchlists", &page);
     assert_page_output("search_watchlists", &page);
 }

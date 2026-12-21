@@ -1,180 +1,64 @@
-<form
-  id="custom-item-form"
-  class="dialog-form custom-item-form"
-  method="post"
-  action="/search/custom"
-  hx-post="/search/custom"
-  hx-target="#custom-item-form"
-  hx-swap="outerHTML"
-  hx-disabled-elt="#custom-item-form input:not([disabled]), #custom-item-form button:not([disabled]), #custom-item-form select:not([disabled]), #custom-item-form textarea:not([disabled])"
-  hx-indicator="#custom-item-pending"
->
+<form id="custom-item-form" class="dialog-form custom-item-form" method="post" action="/search/custom" hx-post="/search/custom" hx-target="#custom-item-form" hx-swap="outerHTML" hx-disabled-elt="#custom-item-form input:not([disabled]), #custom-item-form button:not([disabled]), #custom-item-form select:not([disabled]), #custom-item-form textarea:not([disabled])" hx-indicator="#custom-item-pending">
   <input type="hidden" name="providerId" value="{{ custom_form.provider_id }}" />
-  <fieldset class="dialog-fields">
+  <fieldset class="ui-g3 ui-stack dialog-fields">
     <legend class="visually-hidden">Add custom item</legend>
-    <div class="form-field">
+    <div class="ui-stack form-field">
       <label for="custom-item-title">Title</label>
-      <input
-        id="custom-item-title"
-        name="title"
-        type="text"
-        value="{{ custom_form.title }}"
-        maxlength="250"
-        placeholder="e.g. My Favorite obscure movie"
-        autocomplete="off"
-        required
-        pattern=".*\S.*"
-        {% if custom_form.year_error == "" %}autofocus{% endif %}
-        {% if custom_form.title_error != "" %}aria-invalid="true" aria-describedby="custom-item-title-error"{% endif %}
-      />
-      <p id="custom-item-title-error" class="form-error" role="alert">
-        {{- custom_form.title_error -}}
-      </p>
+      <input id="custom-item-title" name="title" type="text" value="{{ custom_form.title }}" maxlength="250" placeholder="e.g. My Favorite obscure movie" autocomplete="off" required pattern=".*\S.*" {% if custom_form.year_error == "" %}autofocus{% endif %} {% if custom_form.title_error != "" %}aria-invalid="true" aria-describedby="custom-item-title-error"{% endif %} />
+      <p id="custom-item-title-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert">{{- custom_form.title_error -}}</p>
     </div>
-    <div class="custom-item-row">
-      <div class="form-field">
+    <div class="ui-g3 ui-grid custom-item-row">
+      <div class="ui-stack form-field">
         <label for="custom-item-type">Type</label>
-        <select id="custom-item-type" name="mediaType">
-          <option value="movie" {% if custom_form.media_type == "movie" %}selected{% endif %}>
-            Movie
-          </option>
-          <option value="book" {% if custom_form.media_type == "book" %}selected{% endif %}>
-            Book
-          </option>
-          <option value="game" {% if custom_form.media_type == "game" %}selected{% endif %}>
-            Game
-          </option>
-          <option value="comic" {% if custom_form.media_type == "comic" %}selected{% endif %}>
-            Comic
-          </option>
-        </select>
+        <select id="custom-item-type" name="mediaType"><option value="movie" {% if custom_form.media_type == "movie" %}selected{% endif %}>Movie</option><option value="book" {% if custom_form.media_type == "book" %}selected{% endif %}>Book</option><option value="game" {% if custom_form.media_type == "game" %}selected{% endif %}>Game</option><option value="comic" {% if custom_form.media_type == "comic" %}selected{% endif %}>Comic</option></select>
       </div>
-      <div class="form-field">
+      <div class="ui-stack form-field">
         <label for="custom-item-year">Year (Optional)</label>
-        <input
-          id="custom-item-year"
-          name="year"
-          type="text"
-          value="{{ custom_form.year }}"
-          placeholder="YYYY"
-          inputmode="numeric"
-          autocomplete="off"
-          {% if custom_form.year_error != "" %}autofocus aria-invalid="true" aria-describedby="custom-item-year-error"{% endif %}
-        />
-        <p id="custom-item-year-error" class="form-error" role="alert">
-          {{- custom_form.year_error -}}
-        </p>
+        <input id="custom-item-year" name="year" type="text" value="{{ custom_form.year }}" placeholder="YYYY" inputmode="numeric" autocomplete="off" {% if custom_form.year_error != "" %}autofocus aria-invalid="true" aria-describedby="custom-item-year-error"{% endif %} />
+        <p id="custom-item-year-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert">{{- custom_form.year_error -}}</p>
       </div>
     </div>
-    <div class="form-field">
+    <div class="ui-stack form-field">
       <label for="custom-item-overview">Description (Optional)</label>
-      <textarea
-        id="custom-item-overview"
-        name="overview"
-        maxlength="2000"
-        placeholder="Brief description..."
-        rows="3"
-      >{{- custom_form.overview -}}</textarea>
+      <textarea id="custom-item-overview" name="overview" maxlength="2000" placeholder="Brief description..." rows="3">{{- custom_form.overview -}}</textarea>
     </div>
-    {% if custom_form.has_lists %}
-    {% if custom_form.has_multiple_lists %}
-    <details class="search-watchlist-picker">
-      <summary class="search-watchlist-summary">
-        <span class="search-target-label">
-          <span class="search-target-default">
-            Adding to <strong dir="auto" data-search-target-name>{{ custom_form.selected_name }}</strong>
-          </span>
-          <span class="search-target-changed">Different watchlist selected</span>
-          <span class="search-target-none">Choose a watchlist</span>
-        </span>
-        <span class="search-target-toggle">
-          <span class="is-closed">Change</span>
-          <span class="is-open">Done</span>
-          <svg class="search-target-chevron" aria-hidden="true" width="14" height="14">
-            <use href="#janus-icon-chevron-down"></use>
-          </svg>
-        </span>
-      </summary>
-      <div class="search-watchlist">
-        <label class="visually-hidden" id="custom-watchlist-field-label" for="custom-watchlist-input"
-          >Watchlist</label
-        >
-        <input
-          id="custom-watchlist-input"
-          type="search"
-          name="q"
-          form="custom-watchlist-filter"
-          autocomplete="off"
-          spellcheck="false"
-          enterkeyhint="search"
-          placeholder="Search watchlists..."
-          value=""
-          hx-get="/search/watchlists?scope=custom{% if let Some(id) = custom_form.anticipated_id %}&amp;anticipatedId={{ id }}{% endif %}"
-          hx-trigger="input changed delay:150ms, search"
-          hx-target="#custom-watchlist-options"
-          hx-swap="outerHTML"
-          hx-include="#custom-item-form input[name='watchlistId']:checked"
-          hx-sync="#custom-watchlist-options:abort"
-        />
-        {% let watchlists = &custom_form.watchlists %}{% let selected_id = &custom_form.selected_id %}{% let anticipated_id = &custom_form.anticipated_id %}{% let options_id = "custom-watchlist-options" %}{% let label_id = "custom-watchlist-field-label" %}{% include "search-watchlist-options.html" %}
-      </div>
-    </details>
+    {% if custom_form.destinations.has_lists() %}
+      {% if custom_form.destinations.has_multiple() %}
+        <details class="search-watchlist-picker">
+          <summary class="ui-p23 ui-hm ui-sm ui-between search-watchlist-summary">
+            <span class="ui-min0 ui-muted search-target-label"><span class="search-target-default">Adding to <strong dir="auto" data-search-target-name>{{ custom_form.destinations.selected_name }}</strong></span> <span class="search-target-changed">Different watchlist selected</span> <span class="search-target-none">Choose a watchlist</span></span>
+            <span class="ui-none ui-accent ui-irow ui-fw-m search-target-toggle"><span class="is-closed">Change</span> <span class="is-open">Done</span> <svg class="search-target-chevron" aria-hidden="true" width="14" height="14"><use href="#janus-icon-chevron-down"></use></svg></span>
+          </summary>
+          <div class="ui-f1 ui-grid search-watchlist">
+            <label class="visually-hidden" id="custom-watchlist-field-label" for="custom-watchlist-input">Watchlist</label>
+            <input id="custom-watchlist-input" type="search" name="q" form="custom-watchlist-filter" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Search watchlists..." value="" hx-get="/search/watchlists?scope=custom{% if let Some(id) = custom_form.destinations.selected_id %}&amp;anticipatedId={{ id }}{% endif %}" hx-trigger="input changed delay:150ms, search" hx-target="#custom-watchlist-options" hx-swap="outerHTML" hx-include="#custom-item-form input[name='watchlistId']:checked" hx-sync="#custom-watchlist-options:abort" />
+            {% let watchlists = &custom_form.destinations.watchlists %}
+            {% let selected_id = &custom_form.destinations.selected_id %}
+            {% let anticipated_id = &custom_form.destinations.selected_id %}
+            {% let options_id = "custom-watchlist-options" %}
+            {% let label_id = "custom-watchlist-field-label" %}
+            {% include "search-watchlist-options.html" %}
+          </div>
+        </details>
+      {% else %}
+        <p class="ui-sm ui-muted search-target-single">Adding to <strong dir="auto">{{ custom_form.destinations.selected_name }}</strong></p>
+        {% for list in custom_form.destinations.watchlists %}
+          <input type="radio" name="watchlistId" value="{{ list.id }}" data-order="{% if list.custom %}custom{% else %}release{% endif %}" data-anticipated checked class="visually-hidden" aria-label="{{ list.name }}" />
+        {% endfor %}
+      {% endif %}
+      <fieldset id="custom-item-insertion" class="ui-grid ui-box custom-item-insertion">
+        <legend>Insert in custom order</legend>
+        <label><input type="radio" name="insertionPosition" value="beginning" {% if custom_form.beginning_selected() %}checked{% endif %} /> Beginning</label>
+        <label><input type="radio" name="insertionPosition" value="end" {% if !custom_form.beginning_selected() %}checked{% endif %} /> End</label>
+      </fieldset>
     {% else %}
-    <p class="search-target-single">
-      Adding to <strong dir="auto">{{ custom_form.selected_name }}</strong>
-    </p>
-    {% for list in custom_form.watchlists %}
-    <input
-      type="radio"
-      name="watchlistId"
-      value="{{ list.id }}"
-      data-order="{% if list.custom %}custom{% else %}release{% endif %}"
-      data-anticipated
-      checked
-      class="visually-hidden"
-      aria-label="{{ list.name }}"
-    />
-    {% endfor %}
-    {% endif %}
-    <fieldset id="custom-item-insertion" class="custom-item-insertion">
-      <legend>Insert in custom order</legend>
-      <label>
-        <input
-          type="radio"
-          name="insertionPosition"
-          value="beginning"
-          {% if custom_form.beginning_selected() %}checked{% endif %}
-        />
-        Beginning
-      </label>
-      <label>
-        <input
-          type="radio"
-          name="insertionPosition"
-          value="end"
-          {% if !custom_form.beginning_selected() %}checked{% endif %}
-        />
-        End
-      </label>
-    </fieldset>
-    {% else %}
-    <p class="search-watchlist-empty">Create a watchlist before adding media.</p>
+      <p class="ui-p23 ui-sm ui-muted search-watchlist-empty">Create a watchlist before adding media.</p>
     {% endif %}
   </fieldset>
-  <p id="custom-item-form-error" class="form-error" role="alert">{{- custom_form.form_error -}}</p>
-  <footer class="dialog-footer">
-    <span id="custom-item-pending" class="htmx-indicator" role="status">Adding…</span>
-    <button
-      type="button"
-      class="button-secondary"
-      commandfor="custom-item-dialog"
-      command="request-close"
-      data-custom-item-dialog-close
-    >
-      Cancel
-    </button>
-    <button type="submit" class="button-primary" {% if !custom_form.has_lists %}disabled{% endif %}>
-      Add item
-    </button>
+  <p id="custom-item-form-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert">{{- custom_form.form_error -}}</p>
+  <footer class="ui-g3 ui-row dialog-footer">
+    <span id="custom-item-pending" class="ui-sm ui-muted htmx-indicator" role="status">Adding…</span>
+    <button type="button" class="ui-btn button-secondary" commandfor="custom-item-dialog" command="request-close" data-custom-item-dialog-close>Cancel</button>
+    <button type="submit" class="ui-btn ui-btn-accent button-primary" {% if !custom_form.destinations.has_lists() %}disabled{% endif %}>Add item</button>
   </footer>
 </form>

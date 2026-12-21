@@ -3,19 +3,7 @@
   "lsp": {
     "oxlint": {
       "command": ["oxlint", "--lsp"],
-      "extensions": [
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        ".mjs",
-        ".cjs",
-        ".mts",
-        ".cts",
-        ".vue",
-        ".astro",
-        ".svelte"
-      ]
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".astro", ".svelte"]
     }
   }
 }

@@ -1,8 +1,6 @@
 //! Fixture-backed RAWG client: URLs, mapping, and ID validation.
 
-use janus_v2::integrations::rawg::{
-    FixtureBody, FixtureRoute, FixtureTransport, RawgCatalog, RawgClient, RawgFailure,
-};
+use janus_v2::integrations::rawg::{FixtureBody, FixtureRoute, FixtureTransport, RawgCatalog, RawgClient, RawgFailure};
 use serde_json::json;
 
 fn client(routes: Vec<FixtureRoute>) -> (RawgClient<FixtureTransport>, FixtureTransport) {
@@ -43,11 +41,7 @@ async fn search_requests_page_and_maps_hit() {
     assert_eq!(hit.overview, None);
     let calls = transport.calls();
     assert_eq!(calls.len(), 1);
-    assert!(
-        calls[0]
-            .url
-            .contains("/api/games?search=Grand%20Theft%20Auto%20V")
-    );
+    assert!(calls[0].url.contains("/api/games?search=Grand%20Theft%20Auto%20V"));
     assert!(calls[0].url.contains("page=2"));
     assert!(calls[0].url.contains("page_size=20"));
     assert_eq!(calls[0].api_key, "test-rawg-key");
@@ -114,14 +108,7 @@ async fn malformed_body_is_unavailable() {
 #[tokio::test]
 async fn adversarial_ids_are_rejected_before_a_call() {
     let (client, transport) = client(vec![]);
-    for id in [
-        "..",
-        "1?key=x",
-        "123,name:bar",
-        "0",
-        "007",
-        "99999999999999999999",
-    ] {
+    for id in ["..", "1?key=x", "123,name:bar", "0", "007", "99999999999999999999"] {
         let error = client.game(id).await.unwrap_err();
         assert_eq!(error, RawgFailure::Unavailable, "{id}");
     }
@@ -132,14 +119,8 @@ async fn adversarial_ids_are_rejected_before_a_call() {
 fn boundary_messages_name_the_problem() {
     use janus_v2::integrations::rawg::validate_id;
     assert_eq!(validate_id("  "), Err("Provider ID is required."));
-    assert_eq!(
-        validate_id("abc"),
-        Err("Provider ID must be a positive decimal integer.")
-    );
-    assert_eq!(
-        validate_id("99999999999999999999"),
-        Err("Provider ID must be a safe integer.")
-    );
+    assert_eq!(validate_id("abc"), Err("Provider ID must be a positive decimal integer."));
+    assert_eq!(validate_id("99999999999999999999"), Err("Provider ID must be a safe integer."));
     assert_eq!(validate_id("3498"), Ok("3498"));
     assert_eq!(validate_id(" 3498 "), Ok("3498"));
 }

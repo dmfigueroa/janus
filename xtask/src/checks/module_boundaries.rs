@@ -14,21 +14,13 @@ fn script_tag_regex() -> &'static Regex {
 
 fn type_module_regex() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| {
-        Regex::new(r#"\btype\s*=\s*["']module["']"#).expect("valid type=module regex")
-    })
+    PATTERN.get_or_init(|| Regex::new(r#"\btype\s*=\s*["']module["']"#).expect("valid type=module regex"))
 }
 
 pub fn asset_constant_name(asset_path: &str) -> String {
     let normalized: String = asset_path
         .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character.to_ascii_uppercase()
-            } else {
-                '_'
-            }
-        })
+        .map(|character| if character.is_ascii_alphanumeric() { character.to_ascii_uppercase() } else { '_' })
         .collect();
     format!("{normalized}_URL")
 }
@@ -116,10 +108,7 @@ mod tests {
     #[test]
     fn rejects_former_global_class_when_loaded_as_classic_script() {
         let former_helper = "window.WatchlistReorderGroups = class {};";
-        assert!(!is_referenced_as_module(
-            r#"<script defer src="groups.js"></script>"#,
-            "groups.js",
-        ));
+        assert!(!is_referenced_as_module(r#"<script defer src="groups.js"></script>"#, "groups.js",));
         assert!(!has_module_syntax(former_helper));
     }
 }

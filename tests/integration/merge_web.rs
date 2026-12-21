@@ -43,11 +43,8 @@ fn get(uri: &str, accept: &str, htmx: bool) -> Request<Body> {
 }
 
 fn post(uri: &str, content_type: &str, accept: &str, htmx: bool, body: &str) -> Request<Body> {
-    let mut request = Request::builder()
-        .method("POST")
-        .uri(uri)
-        .header("content-type", content_type)
-        .header("accept", accept);
+    let mut request =
+        Request::builder().method("POST").uri(uri).header("content-type", content_type).header("accept", accept);
     if htmx {
         request = request.header("hx-request", "true");
     }
@@ -59,11 +56,7 @@ async fn merge_dialog_negotiates_html_and_json() {
     let lists = open().await;
     let app = janus_v2::database_router(lists.0.clone());
 
-    let html = app
-        .clone()
-        .oneshot(get("/watchlists/merge?ids=41&ids=42", "text/html", true))
-        .await
-        .unwrap();
+    let html = app.clone().oneshot(get("/watchlists/merge?ids=41&ids=42", "text/html", true)).await.unwrap();
     let html_status = html.status();
     let html = text(html).await;
     assert_eq!(html_status, StatusCode::OK, "{html}");
@@ -77,29 +70,14 @@ async fn merge_dialog_negotiates_html_and_json() {
     assert!(html.contains("Move "));
     assert!(html.contains("ΟΣ"));
 
-    let json = app
-        .clone()
-        .oneshot(get(
-            "/watchlists/merge?ids=41&ids=42",
-            "application/json",
-            false,
-        ))
-        .await
-        .unwrap();
+    let json = app.clone().oneshot(get("/watchlists/merge?ids=41&ids=42", "application/json", false)).await.unwrap();
     assert_eq!(json.status(), StatusCode::OK);
     let json: serde_json::Value = serde_json::from_str(&text(json).await).unwrap();
     assert_eq!(json["watchlists"][0]["itemOrderMode"], "custom");
     assert_eq!(json["watchlists"][1]["name"], "ΟΣ");
     assert_eq!(json["watchlists"][1]["itemOrderMode"], "release");
 
-    let missing = app
-        .oneshot(get(
-            "/watchlists/merge?ids=41&ids=999999",
-            "application/json",
-            false,
-        ))
-        .await
-        .unwrap();
+    let missing = app.oneshot(get("/watchlists/merge?ids=41&ids=999999", "application/json", false)).await.unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
     let missing: serde_json::Value = serde_json::from_str(&text(missing).await).unwrap();
     assert_eq!(missing["code"], "not_found");
@@ -141,12 +119,8 @@ async fn merge_submit_reports_validation_success_and_not_found() {
         .await
         .unwrap();
     assert_eq!(missing_target.status(), StatusCode::BAD_REQUEST);
-    let missing_target: serde_json::Value =
-        serde_json::from_str(&text(missing_target).await).unwrap();
-    assert_eq!(
-        missing_target["message"],
-        "Please select a target watchlist"
-    );
+    let missing_target: serde_json::Value = serde_json::from_str(&text(missing_target).await).unwrap();
+    assert_eq!(missing_target["message"], "Please select a target watchlist");
 
     let merged = app
         .clone()
@@ -178,12 +152,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
         .await
         .unwrap();
     assert_eq!(stale.status(), StatusCode::OK);
-    assert!(
-        stale.headers()["hx-trigger"]
-            .to_str()
-            .unwrap()
-            .contains("watchlist-saved")
-    );
+    assert!(stale.headers()["hx-trigger"].to_str().unwrap().contains("watchlist-saved"));
     let stale = text(stale).await;
     assert!(stale.contains("One or more watchlists were not found."));
     assert!(stale.contains("value=\"Again\""));
@@ -199,12 +168,7 @@ async fn merge_submit_reports_validation_success_and_not_found() {
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
-    assert!(
-        created.headers()["hx-trigger"]
-            .to_str()
-            .unwrap()
-            .contains("merge-finished")
-    );
+    assert!(created.headers()["hx-trigger"].to_str().unwrap().contains("merge-finished"));
     let created = text(created).await;
     assert!(created.contains("Watchlists merged successfully"));
     assert_eq!(count_named(&lists, "Merged Queue").await, 1);

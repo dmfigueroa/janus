@@ -4,10 +4,7 @@ use janus_v2::ItemOrderMode;
 
 #[test]
 fn item_order_mode_decodes_release_and_custom() {
-    for (stored, expected) in [
-        ("release", ItemOrderMode::Release),
-        ("custom", ItemOrderMode::Custom),
-    ] {
+    for (stored, expected) in [("release", ItemOrderMode::Release), ("custom", ItemOrderMode::Custom)] {
         assert_eq!(ItemOrderMode::parse(stored).unwrap(), expected);
     }
 }

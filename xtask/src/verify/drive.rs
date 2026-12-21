@@ -65,20 +65,14 @@ pub async fn drive(options: DriveOptions) -> Result<Value> {
         _ => None,
     }
     .with_context(|| {
-        format!(
-            "Target \"{}\" is not running in verification run \"{}\".",
-            options.target, state.run_id
-        )
+        format!("Target \"{}\" is not running in verification run \"{}\".", options.target, state.run_id)
     })?;
 
     let steps = read_steps(&options)?;
-    let evidence_name = options
-        .evidence_name
-        .unwrap_or_else(|| options.target.clone());
+    let evidence_name = options.evidence_name.unwrap_or_else(|| options.target.clone());
     let feature_directory = PathBuf::from(&state.evidence_directory).join(&options.feature);
-    let chromium = find_chromium().context(
-        "Chromium executable not found. Set CHROME_BINARY/PLAYWRIGHT_CHROMIUM or install Chromium on PATH.",
-    )?;
+    let chromium = find_chromium()
+        .context("Chromium executable not found. Set CHROME_BINARY/PLAYWRIGHT_CHROMIUM or install Chromium on PATH.")?;
 
     let page = CdpPage::launch(&chromium, width, height).await?;
     let mut context = DriveContext {
@@ -100,14 +94,10 @@ pub async fn drive(options: DriveOptions) -> Result<Value> {
                 "completedSteps": completed_steps,
                 "artifacts": context.artifacts,
             });
-            let transcript_path = write_transcript(
-                &feature_directory,
-                &format!("{evidence_name}.transcript.json"),
-                &summary,
-            )?;
+            let transcript_path =
+                write_transcript(&feature_directory, &format!("{evidence_name}.transcript.json"), &summary)?;
             let mut output = summary;
-            output["transcriptPath"] =
-                Value::String(transcript_path.to_string_lossy().into_owned());
+            output["transcriptPath"] = Value::String(transcript_path.to_string_lossy().into_owned());
             Ok(output)
         }
         Err(error) => {
@@ -130,22 +120,21 @@ pub async fn drive(options: DriveOptions) -> Result<Value> {
 }
 
 fn parse_viewport(raw: &str) -> Result<(u32, u32)> {
-    let (width_text, height_text) = raw.split_once('x').with_context(|| {
-        format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800.")
-    })?;
-    let width: u32 = width_text.parse().with_context(|| {
-        format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800.")
-    })?;
-    let height: u32 = height_text.parse().with_context(|| {
-        format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800.")
-    })?;
+    let (width_text, height_text) = raw
+        .split_once('x')
+        .with_context(|| format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800."))?;
+    let width: u32 = width_text
+        .parse()
+        .with_context(|| format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800."))?;
+    let height: u32 = height_text
+        .parse()
+        .with_context(|| format!("Invalid --viewport \"{raw}\". Expected WIDTHxHEIGHT such as 1280x800."))?;
     Ok((width, height))
 }
 
 fn read_steps(options: &DriveOptions) -> Result<Vec<Step>> {
     if let Some(path) = &options.steps_file {
-        let content = fs::read_to_string(path)
-            .with_context(|| format!("reading steps file {}", path.display()))?;
+        let content = fs::read_to_string(path).with_context(|| format!("reading steps file {}", path.display()))?;
         return serde_json::from_str(&content).context("parsing --steps-file JSON");
     }
     if !options.inline_steps.is_empty() {
@@ -156,9 +145,7 @@ fn read_steps(options: &DriveOptions) -> Result<Vec<Step>> {
             .collect();
     }
     let mut stdin_content = String::new();
-    std::io::stdin()
-        .read_to_string(&mut stdin_content)
-        .context("reading steps from stdin")?;
+    std::io::stdin().read_to_string(&mut stdin_content).context("reading steps from stdin")?;
     let trimmed = stdin_content.trim();
     if trimmed.is_empty() {
         bail!("Provide steps via --steps-file <path>, repeated --step '<json>', or JSON on stdin.");
@@ -171,12 +158,7 @@ async fn execute_steps(context: &mut DriveContext, steps: &[Step]) -> Result<Vec
     for (index, step) in steps.iter().enumerate() {
         let result = run_single_step(context, step, index).await?;
         let url = context.page.current_url().await?;
-        completed.push(CompletedStep {
-            index,
-            op: step.op.clone(),
-            url,
-            result,
-        });
+        completed.push(CompletedStep { index, op: step.op.clone(), url, result });
     }
     Ok(completed)
 }
@@ -192,10 +174,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             Ok(json!({ "url": url }))
         }
         "click" => {
-            let target = step
-                .target
-                .as_deref()
-                .context("click step missing target")?;
+            let target = step.target.as_deref().context("click step missing target")?;
             let object_id = wait_for_element(&context.page, target, true, timeout).await?;
             let point = scroll_and_center(&context.page, &object_id, target).await?;
             context.page.dispatch_click(point.0, point.1).await?;
@@ -225,10 +204,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             Ok(json!({ "filled": target, "value": value }))
         }
         "select" => {
-            let target = step
-                .target
-                .as_deref()
-                .context("select step missing target")?;
+            let target = step.target.as_deref().context("select step missing target")?;
             let value = step.value.as_deref().unwrap_or("");
             let object_id = wait_for_element(&context.page, target, true, timeout).await?;
             let matched = context
@@ -256,10 +232,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             let key = step.key.as_deref().context("press step missing key")?;
             if let Some(target) = step.target.as_deref() {
                 let object_id = wait_for_element(&context.page, target, true, timeout).await?;
-                context
-                    .page
-                    .call_on_object_value(&object_id, "function() { this.focus(); }", vec![])
-                    .await?;
+                context.page.call_on_object_value(&object_id, "function() { this.focus(); }", vec![]).await?;
             }
             context.page.dispatch_key(key).await?;
             Ok(json!({ "pressed": key }))
@@ -279,10 +252,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             Ok(json!({ "waited": target, "state": state }))
         }
         "expectText" => {
-            let expected = step
-                .text
-                .as_deref()
-                .context("expectText step missing text")?;
+            let expected = step.text.as_deref().context("expectText step missing text")?;
             let label = step.target.as_deref().unwrap_or("body");
             let deadline = Instant::now() + timeout;
             while Instant::now() < deadline {
@@ -296,16 +266,11 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             bail!("Timed out waiting for text \"{expected}\" in {label}.");
         }
         "expectNoText" => {
-            let absent = step
-                .text
-                .as_deref()
-                .context("expectNoText step missing text")?;
+            let absent = step.text.as_deref().context("expectNoText step missing text")?;
             let label = step.target.as_deref().unwrap_or("body");
             let deadline = Instant::now() + timeout;
             while Instant::now() < deadline {
-                let text = read_target_text(&context.page, step.target.as_deref())
-                    .await?
-                    .unwrap_or_default();
+                let text = read_target_text(&context.page, step.target.as_deref()).await?.unwrap_or_default();
                 if !text.contains(absent) {
                     return Ok(json!({ "absentText": absent }));
                 }
@@ -314,10 +279,7 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             bail!("Timed out waiting for text \"{absent}\" to disappear from {label}.");
         }
         "expectUrl" => {
-            let contains = step
-                .contains
-                .as_deref()
-                .context("expectUrl step missing contains")?;
+            let contains = step.contains.as_deref().context("expectUrl step missing contains")?;
             let deadline = Instant::now() + timeout;
             while Instant::now() < deadline {
                 let current = context.page.current_url().await?;
@@ -339,14 +301,8 @@ async fn run_single_step(context: &mut DriveContext, step: &Step, index: usize) 
             Ok(json!({ "artifact": path_string }))
         }
         "screenshot" => {
-            let file = step
-                .file
-                .as_deref()
-                .context("screenshot step missing file")?;
-            let png = context
-                .page
-                .capture_screenshot(step.full_page.unwrap_or(false))
-                .await?;
+            let file = step.file.as_deref().context("screenshot step missing file")?;
+            let png = context.page.capture_screenshot(step.full_page.unwrap_or(false)).await?;
             let output_path = resolve_artifact_path(&context.feature_directory, file)?;
             fs::write(&output_path, png)?;
             let path_string = output_path.to_string_lossy().into_owned();
@@ -376,25 +332,16 @@ async fn capture_failure_artifacts(context: &mut DriveContext) -> Result<()> {
     let aria_path = resolve_artifact_path(&context.feature_directory, "failure.aria.txt")?;
     if let Ok(png) = context.page.capture_screenshot(true).await {
         let _ = fs::write(&screenshot_path, png);
-        context
-            .artifacts
-            .push(screenshot_path.to_string_lossy().into_owned());
+        context.artifacts.push(screenshot_path.to_string_lossy().into_owned());
     }
     if let Ok(snapshot) = capture_aria_snapshot(&context.page, None).await {
         let _ = fs::write(&aria_path, format!("{snapshot}\n"));
-        context
-            .artifacts
-            .push(aria_path.to_string_lossy().into_owned());
+        context.artifacts.push(aria_path.to_string_lossy().into_owned());
     }
     Ok(())
 }
 
-async fn wait_for_element(
-    page: &CdpPage,
-    target: &str,
-    require_visible: bool,
-    timeout: Duration,
-) -> Result<String> {
+async fn wait_for_element(page: &CdpPage, target: &str, require_visible: bool, timeout: Duration) -> Result<String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if let Some(object_id) = resolve_target(page, target).await?
@@ -464,21 +411,13 @@ async fn scroll_and_center(page: &CdpPage, object_id: &str, target: &str) -> Res
 
 async fn read_target_text(page: &CdpPage, target: Option<&str>) -> Result<Option<String>> {
     let Some(target) = target else {
-        let value = page
-            .eval_value("document.body ? document.body.textContent : ''")
-            .await?;
+        let value = page.eval_value("document.body ? document.body.textContent : ''").await?;
         return Ok(Some(value.as_str().unwrap_or_default().to_owned()));
     };
     let Some(object_id) = resolve_target(page, target).await? else {
         return Ok(None);
     };
-    let value = page
-        .call_on_object_value(
-            &object_id,
-            "function() { return this.textContent || ''; }",
-            vec![],
-        )
-        .await?;
+    let value = page.call_on_object_value(&object_id, "function() { return this.textContent || ''; }", vec![]).await?;
     Ok(Some(value.as_str().unwrap_or_default().to_owned()))
 }
 
@@ -495,11 +434,7 @@ async fn resolve_target(page: &CdpPage, target: &str) -> Result<Option<String>> 
     Ok(scope)
 }
 
-async fn resolve_segment(
-    page: &CdpPage,
-    scope: Option<&str>,
-    segment: &str,
-) -> Result<Option<String>> {
+async fn resolve_segment(page: &CdpPage, scope: Option<&str>, segment: &str) -> Result<Option<String>> {
     if let Some(expr) = segment.strip_prefix("role=") {
         return resolve_role(page, scope, expr).await;
     }
@@ -595,11 +530,7 @@ async fn resolve_segment(
     .await
 }
 
-async fn resolve_role(
-    page: &CdpPage,
-    scope: Option<&str>,
-    expression: &str,
-) -> Result<Option<String>> {
+async fn resolve_role(page: &CdpPage, scope: Option<&str>, expression: &str) -> Result<Option<String>> {
     let query = parse_role_target(expression)?;
     let nodes = page.full_ax_tree().await?;
     let matches = find_role_backend_nodes(&nodes, &query);
@@ -636,16 +567,11 @@ async fn element_in_scope(page: &CdpPage, scope_id: &str, candidate_id: &str) ->
             }),
         )
         .await?;
-    Ok(result
-        .get("result")
-        .and_then(|obj| obj.get("value"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false))
+    Ok(result.get("result").and_then(|obj| obj.get("value")).and_then(Value::as_bool).unwrap_or(false))
 }
 
 fn resolve_artifact_path(feature_directory: &Path, filename: &str) -> Result<PathBuf> {
-    fs::create_dir_all(feature_directory)
-        .with_context(|| format!("creating {}", feature_directory.display()))?;
+    fs::create_dir_all(feature_directory).with_context(|| format!("creating {}", feature_directory.display()))?;
     Ok(feature_directory.join(filename))
 }
 

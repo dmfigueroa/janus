@@ -56,10 +56,7 @@ async fn init_session(app: &axum::Router) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let session = response.headers()["mcp-session-id"]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let session = response.headers()["mcp-session-id"].to_str().unwrap().to_owned();
     let _ = response.into_body().collect().await.unwrap();
     let notified = app
         .clone()
@@ -71,18 +68,12 @@ async fn init_session(app: &axum::Router) -> String {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert!(
-        notified.status() == StatusCode::OK || notified.status() == StatusCode::ACCEPTED,
-        "{}",
-        notified.status()
-    );
+    assert!(notified.status() == StatusCode::OK || notified.status() == StatusCode::ACCEPTED, "{}", notified.status());
     let _ = notified.into_body().collect().await.unwrap();
     session
 }
@@ -119,8 +110,7 @@ async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> V
 fn structured(payload: &Value) -> &Value {
     assert!(payload.get("error").is_none(), "{payload}");
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value =
-        serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(&text, &payload["result"]["structuredContent"]);
     &payload["result"]["structuredContent"]
 }
@@ -137,17 +127,10 @@ impl Harness {
         let database = seeded_memory_db().await;
         let app = janus_v2::database_router_with(
             database,
-            Arc::new(TmdbClient::with_key(
-                transport.clone(),
-                Some("test-tmdb-key".into()),
-            )),
+            Arc::new(TmdbClient::with_key(transport.clone(), Some("test-tmdb-key".into()))),
         );
         let session = init_session(&app).await;
-        Self {
-            transport,
-            app,
-            session,
-        }
+        Self { transport, app, session }
     }
 }
 
@@ -165,32 +148,17 @@ async fn media_search_tools_list() {
                 .header("accept", "application/json, text/event-stream")
                 .header("host", "localhost:3001")
                 .header("mcp-session-id", &harness.session)
-                .body(Body::from(
-                    json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).to_string(),
-                ))
+                .body(Body::from(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).to_string()))
                 .unwrap(),
         )
         .await
         .unwrap();
-    let listed: Value =
-        serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    let tool = listed["result"]["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|tool| tool["name"] == "search_media")
-        .unwrap();
+    let listed: Value = serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let tool =
+        listed["result"]["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "search_media").unwrap();
     assert_eq!(tool["title"], "Search supported media providers");
-    assert_eq!(
-        tool["annotations"],
-        json!({"readOnlyHint": true, "destructiveHint": false})
-    );
-    assert!(
-        tool["description"]
-            .as_str()
-            .unwrap()
-            .contains("TMDB for movies and TV")
-    );
+    assert_eq!(tool["annotations"], json!({"readOnlyHint": true, "destructiveHint": false}));
+    assert!(tool["description"].as_str().unwrap().contains("TMDB for movies and TV"));
 }
 
 #[tokio::test]
@@ -200,13 +168,8 @@ async fn media_search_tmdb_movie_page2_hit() {
         body: FixtureBody::Json(fight_club()),
     }])
     .await;
-    let found_payload = call(
-        &harness.app,
-        &harness.session,
-        3,
-        json!({"query": "Fight Club", "mediaType": "movie", "page": 2}),
-    )
-    .await;
+    let found_payload =
+        call(&harness.app, &harness.session, 3, json!({"query": "Fight Club", "mediaType": "movie", "page": 2})).await;
     let found = structured(&found_payload);
     assert_eq!(
         found,
@@ -236,13 +199,7 @@ async fn media_search_tmdb_movie_page2_hit() {
 #[tokio::test]
 async fn media_search_empty_query() {
     let harness = Harness::new(vec![]).await;
-    let empty_payload = call(
-        &harness.app,
-        &harness.session,
-        4,
-        json!({"query": "   ", "mediaType": "book"}),
-    )
-    .await;
+    let empty_payload = call(&harness.app, &harness.session, 4, json!({"query": "   ", "mediaType": "book"})).await;
     let empty = structured(&empty_payload);
     assert_eq!(
         empty,
@@ -258,13 +215,8 @@ async fn media_search_empty_query() {
 #[tokio::test]
 async fn media_search_deprecated_anime() {
     let harness = Harness::new(vec![]).await;
-    let deprecated_payload = call(
-        &harness.app,
-        &harness.session,
-        5,
-        json!({"query": "Cowboy Bebop", "mediaType": "anime"}),
-    )
-    .await;
+    let deprecated_payload =
+        call(&harness.app, &harness.session, 5, json!({"query": "Cowboy Bebop", "mediaType": "anime"})).await;
     let deprecated = structured(&deprecated_payload);
     assert_eq!(
         deprecated,
@@ -280,13 +232,8 @@ async fn media_search_deprecated_anime() {
 #[tokio::test]
 async fn media_search_game_unavailable() {
     let harness = Harness::new(vec![]).await;
-    let game_payload = call(
-        &harness.app,
-        &harness.session,
-        6,
-        json!({"query": "Hades", "mediaType": "game", "page": 1}),
-    )
-    .await;
+    let game_payload =
+        call(&harness.app, &harness.session, 6, json!({"query": "Hades", "mediaType": "game", "page": 1})).await;
     let game = structured(&game_payload);
     assert_eq!(
         game,
@@ -306,13 +253,8 @@ async fn media_search_tv_malformed() {
         body: FixtureBody::Json(json!({"invalid": true})),
     }])
     .await;
-    let malformed_payload = call(
-        &harness.app,
-        &harness.session,
-        7,
-        json!({"query": "Thrones", "mediaType": "tv"}),
-    )
-    .await;
+    let malformed_payload =
+        call(&harness.app, &harness.session, 7, json!({"query": "Thrones", "mediaType": "tv"})).await;
     let malformed = structured(&malformed_payload);
     assert_eq!(malformed["code"], "provider_unavailable");
     assert_eq!(malformed["success"], false);

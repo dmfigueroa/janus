@@ -1,50 +1,50 @@
 {% let next_row = view.up_next_row() %}
 {% let focused_id = view.focused_id() %}
 {% match view.edit %}
-  {% when PatchEdit::None %}
-  {% when PatchEdit::ReplaceRow(row) %}
-    {% let row_oob = "outerHTML" %}
-    {% include "timeline-item-row.html" %}
-  {% when PatchEdit::CollapseItemIntoRun { item_id, run } %}
-    {% let run_oob = format!("outerHTML:#timeline-item-{item_id}") %}
-    {% include "timeline-run.html" %}
-  {% when PatchEdit::MergeIntoPreviousRun { item_id, run } %}
-    <div id="timeline-item-{{item_id}}" hx-swap-oob="delete"></div>
+{% when PatchEdit::None %}
+{% when PatchEdit::ReplaceRow(row) %}
+  {% let row_oob = "outerHTML" %}
+  {% include "timeline-item-row.html" %}
+{% when PatchEdit::CollapseItemIntoRun { item_id, run } %}
+  {% let run_oob = format!("outerHTML:#timeline-item-{item_id}") %}
+  {% include "timeline-run.html" %}
+{% when PatchEdit::MergeIntoPreviousRun { item_id, run } %}
+  <div id="timeline-item-{{item_id}}" hx-swap-oob="delete"></div>
+  {% let run_oob = "outerHTML" %}
+  {% include "timeline-run.html" %}
+{% when PatchEdit::MergeIntoNextRun { item_id, next_first_id, run } %}
+  <div id="watched-run-{{next_first_id}}" hx-swap-oob="delete"></div>
+  {% let run_oob = format!("outerHTML:#timeline-item-{item_id}") %}
+  {% include "timeline-run.html" %}
+{% when PatchEdit::BridgeRuns { item_id, next_first_id, run } %}
+  <div id="timeline-item-{{item_id}}" hx-swap-oob="delete"></div>
+  <div id="watched-run-{{next_first_id}}" hx-swap-oob="delete"></div>
+  {% let run_oob = "outerHTML" %}
+  {% include "timeline-run.html" %}
+{% when PatchEdit::SplitRun { old_first_id, left, item, right } %}
+  {% if let Some(run) = left %}
     {% let run_oob = "outerHTML" %}
     {% include "timeline-run.html" %}
-  {% when PatchEdit::MergeIntoNextRun { item_id, next_first_id, run } %}
-    <div id="watched-run-{{next_first_id}}" hx-swap-oob="delete"></div>
-    {% let run_oob = format!("outerHTML:#timeline-item-{item_id}") %}
-    {% include "timeline-run.html" %}
-  {% when PatchEdit::BridgeRuns { item_id, next_first_id, run } %}
-    <div id="timeline-item-{{item_id}}" hx-swap-oob="delete"></div>
-    <div id="watched-run-{{next_first_id}}" hx-swap-oob="delete"></div>
-    {% let run_oob = "outerHTML" %}
-    {% include "timeline-run.html" %}
-  {% when PatchEdit::SplitRun { old_first_id, left, item, right } %}
-    {% if let Some(run) = left %}
-      {% let run_oob = "outerHTML" %}
-      {% include "timeline-run.html" %}
-      <div hx-swap-oob="afterend:#watched-run-{{run.first_id()}}">
-        {% let row = item %}
-        {% let row_oob = "" %}
-        {% include "timeline-item-row.html" %}
-        {% if let Some(run) = right %}
-          {% let run_oob = "" %}
-          {% include "timeline-run.html" %}
-        {% endif %}
-      </div>
-    {% else %}
+    <div hx-swap-oob="afterend:#watched-run-{{run.first_id()}}">
       {% let row = item %}
-      {% let row_oob = format!("outerHTML:#watched-run-{old_first_id}") %}
+      {% let row_oob = "" %}
       {% include "timeline-item-row.html" %}
       {% if let Some(run) = right %}
-        <div hx-swap-oob="afterend:#timeline-item-{{item.id}}">
-          {% let run_oob = "" %}
-          {% include "timeline-run.html" %}
-        </div>
+        {% let run_oob = "" %}
+        {% include "timeline-run.html" %}
       {% endif %}
+    </div>
+  {% else %}
+    {% let row = item %}
+    {% let row_oob = format!("outerHTML:#watched-run-{old_first_id}") %}
+    {% include "timeline-item-row.html" %}
+    {% if let Some(run) = right %}
+      <div hx-swap-oob="afterend:#timeline-item-{{item.id}}">
+        {% let run_oob = "" %}
+        {% include "timeline-run.html" %}
+      </div>
     {% endif %}
+  {% endif %}
 {% endmatch %}
 {% if let Some(row) = view.other_up_next %}
   {% let row_oob = "outerHTML" %}
@@ -54,13 +54,7 @@
 {% for row in view.focus_picks %}
   {% include "watchlist-queue-pick.html" %}
 {% endfor %}
-<div
-  id="watchlist-progress"
-  class="watchlist-progress"
-  data-watched="{{view.watched}}"
-  data-total="{{view.total}}"
-  hx-swap-oob="outerHTML"
->
+<div id="watchlist-progress" class="ui-mt3 watchlist-progress" data-watched="{{view.watched}}" data-total="{{view.total}}" hx-swap-oob="outerHTML">
   {% include "watchlist-progress.html" %}
 </div>
 {% let queue_focus_oob = true %}
