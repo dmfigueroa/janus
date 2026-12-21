@@ -6,6 +6,7 @@ use super::view::{CustomLineupView, LineupDeleteView, ManageLineupsView, WatchNo
 use super::*;
 use crate::features::PrimaryNav;
 use crate::features::watchlists::{Watchlists, mcp::lineups::list_envelope};
+use crate::features::wrapped::{current_seasonal_review_year, local_timezone_offset};
 use crate::http::*;
 use askama::Template;
 use axum::{
@@ -120,7 +121,7 @@ pub(crate) struct MoveLineupFields {
     direction: LineupMoveDirection,
 }
 
-tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav);
+tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav, janus_end_year: Option<i32>);
 
 tpl!(WatchNowFragment<'a>, "watch-now-list.html", view: &'a WatchNowView);
 
@@ -157,7 +158,12 @@ pub(crate) async fn watch_now_page(
     let html = if is_htmx_request(&headers) {
         render_html(&WatchNowFragment { view: &view }, "Watch Now fragment", "Unable to load Watch Now.")?
     } else {
-        render_html(&WatchNowPage { view: &view, nav: PrimaryNav::watch() }, "Watch Now", "Unable to load Watch Now.")?
+        let janus_end_year = current_seasonal_review_year(local_timezone_offset());
+        render_html(
+            &WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year },
+            "Watch Now",
+            "Unable to load Watch Now.",
+        )?
     };
     Ok(with_api_vary(html.into_response()))
 }
@@ -488,4 +494,28 @@ pub(crate) fn render_custom_lineup_fragment(lineup: &CustomLineup) -> Result<Str
 pub(crate) fn current_url_lineup(headers: &HeaderMap) -> Option<String> {
     let query = headers.get("hx-current-url")?.to_str().ok()?.split_once('?')?.1.split('#').next()?;
     form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == "lineup").map(|(_, value)| value.into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watch_now_page_shows_janus_end_only_when_seasonal_year_present() {
+        let view = WatchNowView::Empty;
+        let visible = WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: Some(2026) }
+            .render()
+            .expect("render visible Watch Now");
+        assert!(
+            visible.contains("janus-end-banner")
+                && visible.contains(r#"href="/wrapped/2026""#)
+                && visible.contains("Janus End")
+        );
+        assert!(!visible.contains("Wrapped"));
+
+        let hidden = WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: None }
+            .render()
+            .expect("render hidden Watch Now");
+        assert!(!hidden.contains("janus-end-banner") && !hidden.contains("Janus End") && !hidden.contains("/wrapped"));
+    }
 }
