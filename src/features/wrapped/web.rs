@@ -180,6 +180,10 @@ impl WrappedView {
             .take(4)
             .collect()
     }
+    pub(crate) fn slide_poster(&self, idx: impl std::borrow::Borrow<usize>) -> String {
+        let posters = self.hero_posters();
+        if posters.is_empty() { String::new() } else { posters[*idx.borrow() % posters.len()].1.clone() }
+    }
     pub(crate) fn verb(&self) -> &'static str {
         if self.report.mediums.iter().all(|m| media_carries_screen_runtime(m.media_type)) {
             "watched"
