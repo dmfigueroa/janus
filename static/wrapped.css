@@ -408,6 +408,30 @@ select.wrapped-input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.wrapped-wall-more {
+  grid-column: 1 / -1;
+  padding-block: var(--size-2);
+  &.htmx-request .wrapped-more-btn {
+    opacity: var(--opacity-disabled);
+    pointer-events: none;
+  }
+}
+.wrapped-more-btn {
+  min-height: var(--control-size-lg);
+  padding-inline: var(--size-5);
+  border-radius: var(--radius-round);
+  border: var(--b);
+  background: var(--bg-surface);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  transition: var(--t-press-field);
+  &:hover {
+    border-color: var(--accent);
+  }
+  &:active {
+    transform: scale(var(--press-scale));
+  }
+}
 .wrapped-empty {
   padding: clamp(2.5rem, 8vw, 4.5rem) var(--size-5);
   align-items: center;

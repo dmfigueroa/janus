@@ -179,6 +179,23 @@ fn seasonal_review_window_matches_dec_15_through_jan_15() {
     assert_eq!(seasonal_review_year(date(2026, 7, 1)), None);
 }
 
+#[test]
+fn wall_pagination_clamps_bounds_and_computes_remaining() {
+    let empty: Vec<i32> = Vec::new();
+    let (slice, meta) = WallPagination::paginate(&empty, 3, 48);
+    assert!(slice.is_empty());
+    assert_eq!((meta.page, meta.total_pages, meta.has_more, meta.next_page, meta.remaining()), (1, 1, false, None, 0));
+
+    let items: Vec<usize> = (1..=55).collect();
+    let (p1, m1) = WallPagination::paginate(&items, 0, 48);
+    assert_eq!((p1.len(), p1[0], *p1.last().unwrap()), (48, 1, 48));
+    assert_eq!((m1.page, m1.total_pages, m1.next_page, m1.previous_page(), m1.remaining()), (1, 2, Some(2), None, 7));
+
+    let (p2, m2) = WallPagination::paginate(&items, 99, 48);
+    assert_eq!((p2.len(), p2[0], *p2.last().unwrap()), (7, 49, 55));
+    assert_eq!((m2.page, m2.total_pages, m2.next_page, m2.previous_page(), m2.remaining()), (2, 2, None, Some(1), 0));
+}
+
 proptest! {
     #[test]
     fn net_backlog_delta_and_screen_runtime_invariants(movies in 0_usize..8, books in 0_usize..8, extra_intake in 0_usize..10) {

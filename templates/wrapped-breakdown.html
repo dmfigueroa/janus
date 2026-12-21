@@ -1,8 +1,8 @@
-{%- let items = view.filter.filter_items(&view.report.items) -%}{%- let completed = view.filter.filter_completed_watchlists(&view.report.completed_watchlists) -%}
+{%- let wall = view.wall_page() -%}{%- let completed = view.filter.filter_completed_watchlists(&view.report.completed_watchlists) -%}
 <div id="wrapped-breakdown" class="ui-stack ui-g4">
   <div class="ui-between ui-wrap-f">
     <h2 id="wrapped-breakdown-heading" class="ui-fw-b ui-tight wrapped-section-title">{{ view.report.year }} Poster Wall</h2>
-    <p class="ui-sm ui-muted ui-tn" role="status" aria-live="polite">{% if items.len() == view.report.items.len() %}{{ view.plural(items.len(), "item", "items") }}{% else %}{{ items.len() }} of {{ view.report.items.len() }}{% endif %}</p>
+    <p class="ui-sm ui-muted ui-tn" role="status" aria-live="polite">{% if wall.1.total_items == view.report.items.len() %}{{ view.plural(wall.1.total_items, "item", "items") }}{% else %}{{ self::format_count(wall.1.total_items) }} of {{ self::format_count(view.report.items.len()) }}{% endif %}</p>
   </div>
 
   <div class="ui-row ui-wrap-f wrapped-toolbar">
@@ -36,22 +36,17 @@
   </ul>
   {% endif %}
 
-  {% if items.is_empty() %}
+  {% if wall.0.is_empty() %}
   <p class="ui-muted ui-sm">No matches.</p>
   {% else %}
+  {% if let Some(prev_page) = wall.1.previous_page() %}
+  <p class="ui-between ui-sm ui-muted">
+    <a class="ui-nd ui-accent" href="{{ view.page_href(prev_page, false) }}">← Previous page</a>
+    <span class="ui-tn">Page {{ wall.1.page }} of {{ wall.1.total_pages }}</span>
+  </p>
+  {% endif %}
   <ol class="ui-grid wrapped-wall">
-    {% for item in items %}{% let rt = self::fmt_rt(item.runtime_minutes) %}{% let short_date = item.occurred_date_label.split(',').next().unwrap_or(&item.occurred_date_label) %}
-    <li class="ui-stack ui-g1 wrapped-poster-tile">
-      <a class="ui-rel ui-b ui-bg-sub ui-oh wrapped-poster-art" href="/watchlists/{{ item.watchlist_id }}" title="{{ item.title }} · {{ item.watchlist_name }}">
-        {% if !item.poster_url().is_empty() %}<img src="{{ item.poster_url() }}" alt="{{ item.title }}" width="160" height="240" loading="lazy" />{% else %}<span class="ui-center ui-fw-b ui-muted wrapped-poster-fallback">{{ self::fmt_media(item.media_type) }}</span>{% endif %}
-        <time class="ui-tn ui-fw-s wrapped-poster-date">{{ short_date }}</time>
-      </a>
-      <strong class="ui-sm wrapped-poster-title">{{ item.title }}</strong>
-      <span class="ui-muted ui-xs wrapped-poster-meta">
-        {% if !item.sequence_label.is_empty() %}{{ item.sequence_label }} · {% endif %}{% if let Some(ry) = item.release_year %}{{ ry }}{% endif %}{% if !rt.is_empty() %}{% if item.release_year.is_some() %} · {% endif %}{{ rt }}{% endif %}
-      </span>
-    </li>
-    {% endfor %}
+    {% include "wrapped-wall-chunk.html" %}
   </ol>
   {% endif %}
 </div>

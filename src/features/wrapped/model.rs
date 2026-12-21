@@ -5,6 +5,8 @@ use crate::features::watchlists::format::{format_count, poster_url};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 
+pub const POSTER_WALL_PAGE_SIZE: usize = 48;
+
 const POSTER_BASE: &str = "https://image.tmdb.org/t/p/w200/";
 const MONTHS: [&str; 12] = [
     "January",
@@ -242,6 +244,41 @@ impl BreakdownFilter {
                     && (q.is_empty() || e.watchlist_name.to_ascii_lowercase().contains(&q))
             })
             .collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallPagination {
+    pub page: usize,
+    pub page_size: usize,
+    pub total_items: usize,
+    pub total_pages: usize,
+    pub has_more: bool,
+    pub next_page: Option<usize>,
+}
+
+impl WallPagination {
+    pub fn paginate<T>(items: &[T], requested_page: usize, page_size: usize) -> (&[T], Self) {
+        let page_size = page_size.max(1);
+        let total_items = items.len();
+        let total_pages = total_items.div_ceil(page_size).max(1);
+        let page = requested_page.clamp(1, total_pages);
+        let start = (page - 1) * page_size;
+        let end = (start + page_size).min(total_items);
+        let next_page = (end < total_items).then_some(page + 1);
+        (
+            &items[start..end],
+            Self { page, page_size, total_items, total_pages, has_more: next_page.is_some(), next_page },
+        )
+    }
+
+    pub fn remaining(&self) -> usize {
+        self.total_items.saturating_sub(self.page * self.page_size)
+    }
+
+    pub fn previous_page(&self) -> Option<usize> {
+        (self.page > 1).then_some(self.page - 1)
     }
 }
 

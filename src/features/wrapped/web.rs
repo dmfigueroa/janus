@@ -33,9 +33,14 @@ pub struct WrappedQuery {
     month: String,
     q: String,
     tz: Option<i32>,
+    page: Option<usize>,
+    append: Option<String>,
 }
 
 impl WrappedQuery {
+    fn is_append(&self) -> bool {
+        matches!(self.append.as_deref(), Some("1" | "true"))
+    }
     fn offset(&self) -> FixedOffset {
         self.tz
             .filter(|&m| (-720..=840).contains(&m))
@@ -101,12 +106,16 @@ pub async fn year_page(
         month: q.month.trim().parse::<u8>().ok().filter(|&m| (1..=12).contains(&m)),
         query: q.q.trim().to_owned(),
     };
+    let page = q.page.unwrap_or(1);
     if client.is_json() {
+        let filtered = filter.filter_items(&loaded.report.items);
+        let (page_items, pagination) = WallPagination::paginate(&filtered, page, POSTER_WALL_PAGE_SIZE);
         return json_response(
             StatusCode::OK,
             json!({
                 "report": loaded.report, "availableYears": loaded.available_years, "canFreeze": loaded.can_freeze,
-                "filteredItems": filter.filter_items(&loaded.report.items),
+                "filteredItems": page_items,
+                "pagination": pagination,
                 "filteredCompletedWatchlists": filter.filter_completed_watchlists(&loaded.report.completed_watchlists),
             }),
         );
@@ -123,9 +132,13 @@ pub async fn year_page(
         can_freeze: loaded.can_freeze,
         report: loaded.report,
         filter,
+        page,
         tz_param: q.tz,
     };
     if client.htmx {
+        if q.is_append() {
+            return render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.");
+        }
         return render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.");
     }
     vary_response(
@@ -164,6 +177,7 @@ pub(crate) struct WrappedView {
     pub(crate) origin_label: String,
     pub(crate) report: WrappedReport,
     pub(crate) filter: BreakdownFilter,
+    pub(crate) page: usize,
     pub(crate) tz_param: Option<i32>,
 }
 
@@ -210,14 +224,25 @@ impl WrappedView {
     pub(crate) fn href(&self, year: &i32, suffix: &str) -> String {
         self.tz_param.map_or_else(|| format!("/wrapped/{year}{suffix}"), |m| format!("/wrapped/{year}{suffix}?tz={m}"))
     }
-    pub(crate) fn medium_href(&self, medium: Option<&MediaType>) -> String {
+    pub(crate) fn wall_page(&self) -> (Vec<&ConsumedEntry>, WallPagination) {
+        let filtered = self.filter.filter_items(&self.report.items);
+        let (slice, pagination) = WallPagination::paginate(&filtered, self.page, POSTER_WALL_PAGE_SIZE);
+        (slice.to_vec(), pagination)
+    }
+    fn breakdown_href(&self, medium: Option<&MediaType>, page: Option<usize>, append: bool) -> String {
         let mut s = form_urlencoded::Serializer::new(String::new());
-        let (month, tz) = (self.filter.month.map(|m| m.to_string()), self.tz_param.map(|m| m.to_string()));
+        let (month, tz, page_str) = (
+            self.filter.month.map(|m| m.to_string()),
+            self.tz_param.map(|m| m.to_string()),
+            page.filter(|&p| p > 1).map(|p| p.to_string()),
+        );
         for (k, v) in [
             ("medium", medium.copied().map(MediaType::as_str)),
             ("month", month.as_deref()),
             ("q", (!self.filter.query.is_empty()).then_some(self.filter.query.as_str())),
             ("tz", tz.as_deref()),
+            ("page", page_str.as_deref()),
+            ("append", append.then_some("1")),
         ] {
             if let Some(v) = v {
                 s.append_pair(k, v);
@@ -229,6 +254,12 @@ impl WrappedView {
         } else {
             format!("/wrapped/{}?{q}", self.report.year)
         }
+    }
+    pub(crate) fn medium_href(&self, medium: Option<&MediaType>) -> String {
+        self.breakdown_href(medium, None, false)
+    }
+    pub(crate) fn page_href(&self, page: &usize, append: bool) -> String {
+        self.breakdown_href(self.filter.medium.as_ref(), Some(*page), append)
     }
 }
 
@@ -244,3 +275,4 @@ fn fmt_pct(a: &usize, b: &usize) -> u8 {
 
 crate::http::tpl!(WrappedPage<'a>, "wrapped.html", view: &'a WrappedView, nav: PrimaryNav);
 crate::http::tpl!(BreakdownFragment<'a>, "wrapped-breakdown.html", view: &'a WrappedView);
+crate::http::tpl!(WallChunkFragment<'a>, "wrapped-wall-chunk.html", view: &'a WrappedView);

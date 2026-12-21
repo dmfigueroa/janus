@@ -180,7 +180,53 @@ async fn wrapped_http_martini_glass_htmx_filters_and_json_contracts() {
         (p["filteredItems"].as_array().unwrap().len(), p["filteredItems"][0]["title"].as_str()),
         (1, Some("Parasite"))
     );
+    assert_eq!((p["pagination"]["page"].as_u64(), p["pagination"]["hasMore"].as_bool()), (Some(1), Some(false)));
     assert_eq!(get_body(&app, "/wrapped/nope", None).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn poster_wall_paginates_large_years_for_html_htmx_append_and_json() {
+    let db = empty_memory_db().await;
+    db.execute_unprepared("INSERT INTO watchlists (id, name, item_order_mode) VALUES (1, 'Big Year', 'release');")
+        .await
+        .unwrap();
+    let total = janus_v2::wrapped::POSTER_WALL_PAGE_SIZE + 7;
+    let mut sql = String::from(
+        "INSERT INTO consumption_events (event_type, recorded_at, occurred_at, watchlist_id, watchlist_name, item_id, canonical_work_key, source, external_id, media_type, title) VALUES ",
+    );
+    for i in 1..=total {
+        if i > 1 {
+            sql.push(',');
+        }
+        sql.push_str(&format!(
+            "('item_watched','2026-06-01T12:00:00Z','2026-06-01T12:00:00Z',1,'Big Year',{i},'tmdb:movie:{i}','tmdb','{i}','movie','Film {i}')"
+        ));
+    }
+    db.execute_unprepared(&sql).await.unwrap();
+
+    let app = janus_v2::database_router(db);
+    let (st, page1) = get_body(&app, "/wrapped/2026?tz=0", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(page1.matches("wrapped-poster-tile").count(), janus_v2::wrapped::POSTER_WALL_PAGE_SIZE);
+    assert!(page1.contains(r#"id="wrapped-wall-more""#) && page1.contains("page=2") && page1.contains("(7 left)"));
+
+    let (st2, chunk2) = get_body(&app, "/wrapped/2026?tz=0&page=2&append=1", Some(("hx-request", "true"))).await;
+    assert_eq!(st2, StatusCode::OK);
+    assert_eq!(chunk2.matches("wrapped-poster-tile").count(), 7);
+    assert!(!chunk2.contains(r#"id="wrapped-wall-more""#) && !chunk2.contains(r#"id="wrapped-breakdown""#));
+
+    let (_, raw_json) = get_body(&app, "/wrapped/2026?tz=0&page=2", Some(("accept", "application/json"))).await;
+    let payload: Value = serde_json::from_str(&raw_json).unwrap();
+    assert_eq!(
+        (
+            payload["filteredItems"].as_array().unwrap().len(),
+            payload["pagination"]["page"].as_u64(),
+            payload["pagination"]["totalItems"].as_u64(),
+            payload["pagination"]["totalPages"].as_u64(),
+            payload["pagination"]["hasMore"].as_bool(),
+        ),
+        (7, Some(2), Some(total as u64), Some(2), Some(false))
+    );
 }
 
 #[tokio::test]
