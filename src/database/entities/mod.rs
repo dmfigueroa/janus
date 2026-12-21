@@ -221,3 +221,69 @@ pub mod lineup_watchlists {
 
     leaf_relation!();
 }
+
+active_enum!(consumption_event_type, ConsumptionEventType {
+    ItemWatched => "item_watched",
+    ItemUnwatched => "item_unwatched",
+    WatchlistSkipped => "watchlist_skipped",
+    WatchlistSkipUndone => "watchlist_skip_undone",
+    WatchlistPaused => "watchlist_paused",
+    WatchlistResumed => "watchlist_resumed",
+    WatchlistCompleted => "watchlist_completed",
+    WatchlistUncompleted => "watchlist_uncompleted",
+});
+
+pub mod consumption_events {
+    use sea_orm::entity::prelude::*;
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, DeriveEntityModel)]
+    #[sea_orm(table_name = "consumption_events")]
+    #[serde(rename_all = "camelCase")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub event_type: super::consumption_event_type::ConsumptionEventType,
+        pub recorded_at: String,
+        pub occurred_at: Option<String>,
+        pub compensates_event_id: Option<i64>,
+        pub watchlist_id: i64,
+        pub watchlist_name: String,
+        pub item_id: Option<i64>,
+        pub canonical_work_key: Option<String>,
+        pub source: Option<String>,
+        pub external_id: Option<String>,
+        pub media_type: Option<super::media_type::MediaType>,
+        pub title: Option<String>,
+        pub parent_id: Option<String>,
+        pub parent_title: Option<String>,
+        pub season: Option<i64>,
+        pub episode: Option<String>,
+        pub poster_path: Option<String>,
+        pub release_date: Option<String>,
+        pub vote_average: Option<f64>,
+        pub runtime: Option<i64>,
+        pub authors: Option<super::authors::Authors>,
+        pub item_added_at: Option<String>,
+        pub watchlist_total_items: Option<i64>,
+    }
+
+    leaf_relation!();
+}
+
+pub mod annual_wrapped_snapshots {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "annual_wrapped_snapshots")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub year: i32,
+        pub timezone_offset_seconds: i32,
+        pub last_event_id: i64,
+        pub frozen_at: String,
+        pub payload_json: String,
+    }
+
+    leaf_relation!();
+}

@@ -103,6 +103,7 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
     use features::lineups::web as lw;
     use features::search::web as sw;
     use features::watchlists::{item_web, lifecycle_http as lh, merge_web, web as ww};
+    use features::wrapped::web as wrw;
     let state =
         AppState { lists: features::watchlists::Watchlists(database), providers, sync: sync::InvalidationHub::new() };
     let rotations = Router::new()
@@ -156,6 +157,10 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
         .route("/watchlists", get(sw::watchlists))
         .route("/custom", get(sw::custom_form).post(sw::submit_custom_item))
         .route("/add", post(sw::add));
+    let wrapped = Router::new()
+        .route("/", get(wrw::index))
+        .route("/{year}", get(wrw::year_page))
+        .route("/{year}/freeze", post(wrw::freeze_year));
     let mcp_state = state.clone();
     with_legacy_v2_redirects(
         Router::new()
@@ -163,6 +168,7 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
             .nest("/rotations", rotations)
             .nest("/watchlists", watchlists)
             .nest("/search", search)
+            .nest("/wrapped", wrapped)
             .route("/sync", get(sync::events))
             .layer(axum::middleware::from_fn_with_state(state.sync.clone(), sync::publish_mutations))
             .with_state(state)
@@ -189,3 +195,4 @@ pub use features::watchlists::discovery::*;
 pub use features::watchlists::mcp::{self, legacy_json_response};
 pub use features::watchlists::merge::*;
 pub use features::watchlists::{self as watchlists_api, *};
+pub use features::wrapped;

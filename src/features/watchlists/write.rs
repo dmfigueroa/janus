@@ -3,6 +3,10 @@ use super::storage::{
 };
 use super::{FieldPatch, ItemOrderMode, MediaType, WatchlistItem, WatchlistRecord, Watchlists};
 use crate::database::entities::{watchlist_items, watchlists};
+use crate::features::wrapped::events::{
+    EventTimestamp, completed_item_count, record_item_unwatched, record_item_watched, record_watchlist_completed,
+    record_watchlist_uncompleted,
+};
 use sea_orm::{FromQueryResult, QuerySelect, TransactionTrait, prelude::*, sea_query::*};
 
 pub const ITEM_REMOVE_FAILED_MESSAGE: &str = "Failed to remove item";
@@ -180,8 +184,16 @@ impl Watchlists {
     }
 
     pub async fn set_watched(&self, command: SetWatched) -> Result<SetWatchedOutcome, DbErr> {
+        self.set_watched_at(command, EventTimestamp::Now).await
+    }
+
+    pub async fn set_watched_at(
+        &self,
+        command: SetWatched,
+        occurred_at: EventTimestamp,
+    ) -> Result<SetWatchedOutcome, DbErr> {
         self.write_transaction(async move |transaction| {
-            let outcome = set_watched_in(transaction, command).await?;
+            let outcome = set_watched_in_at(transaction, command, occurred_at).await?;
             let bump = match outcome {
                 SetWatchedOutcome::Updated { watchlist_id } => Some(watchlist_id),
                 _ => None,
@@ -305,36 +317,59 @@ pub(crate) async fn delete_watchlist_in<C: ConnectionTrait>(
 
 pub(crate) async fn set_watched_in<C: ConnectionTrait>(
     transaction: &C,
-
     command: SetWatched,
 ) -> Result<SetWatchedOutcome, DbErr> {
+    set_watched_in_at(transaction, command, EventTimestamp::Now).await
+}
+
+pub(crate) async fn set_watched_in_at<C: ConnectionTrait>(
+    transaction: &C,
+    command: SetWatched,
+    occurred_at: EventTimestamp,
+) -> Result<SetWatchedOutcome, DbErr> {
     use watchlist_items::{Column, Entity};
-    let Some((watchlist_id, stored_watched)) = Entity::find_by_id(command.item_id)
-        .select_only()
-        .columns([Column::WatchlistId, Column::IsWatched])
-        .into_tuple::<(i64, bool)>()
-        .one(transaction)
-        .await?
-    else {
+    let Some(item) = Entity::find_by_id(command.item_id).one(transaction).await? else {
         return Ok(SetWatchedOutcome::NotFound);
     };
+    let watchlist_id = item.watchlist_id;
     if command.expect_watchlist_id.is_some_and(|expected| expected != watchlist_id) {
         return Ok(SetWatchedOutcome::NotFound);
     }
-    if stored_watched == command.is_watched {
+    if item.is_watched == command.is_watched {
         return Ok(SetWatchedOutcome::Unchanged { watchlist_id });
     }
+    let watchlist_name = watchlists::Entity::find_by_id(watchlist_id)
+        .select_only()
+        .column(watchlists::Column::Name)
+        .into_tuple::<String>()
+        .one(transaction)
+        .await?
+        .unwrap_or_default();
+    let previously_completed =
+        if !command.is_watched { completed_item_count(transaction, watchlist_id).await? } else { None };
     Entity::update_many()
         .col_expr(Column::IsWatched, Expr::val(command.is_watched))
         .filter(Column::Id.eq(command.item_id))
         .exec(transaction)
         .await?;
-    if command.is_watched && command.update_watchlist_recency {
-        update_watchlists()
-            .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
-            .filter(watchlists::Column::Id.eq(watchlist_id))
-            .exec(transaction)
-            .await?;
+    if command.is_watched {
+        if command.update_watchlist_recency {
+            update_watchlists()
+                .col_expr(watchlists::Column::LastWatchedAt, next_rotation_position())
+                .filter(watchlists::Column::Id.eq(watchlist_id))
+                .exec(transaction)
+                .await?;
+        }
+        let (_, resolved_occurred) = record_item_watched(transaction, &watchlist_name, &item, occurred_at).await?;
+        if let Some(total_items) = completed_item_count(transaction, watchlist_id).await? {
+            record_watchlist_completed(transaction, watchlist_id, &watchlist_name, total_items, resolved_occurred)
+                .await?;
+        }
+    } else {
+        record_item_unwatched(transaction, &watchlist_name, &item).await?;
+        if let Some(total_items) = previously_completed {
+            record_watchlist_uncompleted(transaction, watchlist_id, &watchlist_name, total_items).await?;
+        }
     }
     Ok(SetWatchedOutcome::Updated { watchlist_id })
 }

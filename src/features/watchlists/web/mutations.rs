@@ -404,6 +404,10 @@ pub struct WatchedFields {
     #[serde(default = "recency_enabled")]
     update_watchlist_recency: bool,
     focus: Option<i64>,
+    #[serde(default)]
+    occurred_at: Option<String>,
+    #[serde(default)]
+    back_catalog: bool,
 }
 
 fn recency_enabled() -> bool {
@@ -424,13 +428,27 @@ pub async fn set_item_watched(
     FormOrJson(fields): FormOrJson<WatchedFields>,
 ) -> Result<Response, Failure> {
     let (watchlist_id, item_id) = ids;
+    let occurred_at = if fields.back_catalog {
+        crate::features::wrapped::EventTimestamp::Unknown
+    } else if let Some(timestamp) = fields.occurred_at.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+        if timestamp.eq_ignore_ascii_case("unknown") {
+            crate::features::wrapped::EventTimestamp::Unknown
+        } else {
+            crate::features::wrapped::EventTimestamp::At(timestamp.to_owned())
+        }
+    } else {
+        crate::features::wrapped::EventTimestamp::Now
+    };
     let outcome = lists
-        .set_watched(SetWatched {
-            item_id,
-            is_watched: fields.is_watched,
-            update_watchlist_recency: fields.update_watchlist_recency,
-            expect_watchlist_id: Some(watchlist_id),
-        })
+        .set_watched_at(
+            SetWatched {
+                item_id,
+                is_watched: fields.is_watched,
+                update_watchlist_recency: fields.update_watchlist_recency,
+                expect_watchlist_id: Some(watchlist_id),
+            },
+            occurred_at,
+        )
         .await;
     match outcome {
         Ok(SetWatchedOutcome::Updated { .. } | SetWatchedOutcome::Unchanged { .. }) => {

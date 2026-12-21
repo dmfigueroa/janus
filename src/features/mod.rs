@@ -1,6 +1,7 @@
 pub mod lineups;
 pub mod search;
 pub mod watchlists;
+pub mod wrapped;
 
 pub mod smoke {
     use askama::Template;

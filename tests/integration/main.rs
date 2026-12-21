@@ -56,3 +56,4 @@ mod tmdb;
 mod watched;
 mod watchlist_dialog;
 mod watchlist_summary;
+mod wrapped;
