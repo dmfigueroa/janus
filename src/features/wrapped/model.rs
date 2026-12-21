@@ -145,13 +145,13 @@ impl HighlightDeckCard {
     pub const fn meta(self) -> (&'static str, &'static str) {
         match self {
             Self::YearOverview => ("var(--accent)", "Overview"),
-            Self::MediumsAndRuntime => ("#6366f1", "Mediums and runtime"),
-            Self::MonthlyCadence => ("#0ea5e9", "Monthly cadence"),
-            Self::ErasByReleaseDate => ("#f59e0b", "Release eras"),
-            Self::CompletedMilestones => ("var(--green)", "Completed lists and shows"),
-            Self::QueueFlow => ("#14b8a6", "Backlog flow"),
-            Self::LongestCycleTime => ("#a855f7", "Longest wait cleared"),
-            Self::RotationPulse => ("#f97316", "Rotation pulse"),
+            Self::MediumsAndRuntime => ("#6366f1", "Mediums"),
+            Self::MonthlyCadence => ("#0ea5e9", "Monthly"),
+            Self::ErasByReleaseDate => ("#f59e0b", "Eras"),
+            Self::CompletedMilestones => ("var(--green)", "Finished"),
+            Self::QueueFlow => ("#14b8a6", "Backlog"),
+            Self::LongestCycleTime => ("#a855f7", "Longest wait"),
+            Self::RotationPulse => ("#f97316", "Rotation"),
         }
     }
 }

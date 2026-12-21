@@ -169,9 +169,34 @@ impl WrappedView {
     pub(crate) fn show_completed_shows(&self) -> bool {
         !self.report.completed_shows.is_empty() && self.filter.medium.is_none_or(media_has_parents)
     }
+    pub(crate) fn hero_posters(&self) -> Vec<(&str, String)> {
+        self.report
+            .items
+            .iter()
+            .filter_map(|i| {
+                let url = i.poster_url();
+                (!url.is_empty()).then_some((i.title.as_str(), url))
+            })
+            .take(4)
+            .collect()
+    }
+    pub(crate) fn verb(&self) -> &'static str {
+        if self.report.mediums.iter().all(|m| media_carries_screen_runtime(m.media_type)) {
+            "watched"
+        } else {
+            "finished"
+        }
+    }
+    pub(crate) fn plural(&self, n: impl std::borrow::Borrow<usize>, singular: &str, plural: &str) -> String {
+        let n = *n.borrow();
+        format!("{} {}", format_count(n), if n == 1 { singular } else { plural })
+    }
+    pub(crate) fn flow_bar(&self, v: &usize) -> u8 {
+        pct(*v, self.report.flow.intake_count.max(self.report.flow.throughput_count))
+    }
     pub(crate) fn screen_days(&self) -> String {
         if self.report.screen_runtime_minutes >= 1440 {
-            format!("({:.1} days)", self.report.screen_runtime_minutes as f64 / 1440.0)
+            format!("· {:.1} days", self.report.screen_runtime_minutes as f64 / 1440.0)
         } else {
             String::new()
         }
