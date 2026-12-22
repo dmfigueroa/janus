@@ -236,6 +236,27 @@ impl MigratorTrait for Migrator {
                     )",
                 ],
             )),
+            Box::new(Step::Sql(
+                "m20261223_wrapped_performance",
+                Some(true),
+                &[
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_items_added_at ON watchlist_items (added_at)",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_items_parent_watched ON watchlist_items (media_type, watchlist_id, is_watched, parent_id, parent_title) WHERE parent_title IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_compensates ON consumption_events (compensates_event_id) WHERE compensates_event_id IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_type_occurred ON consumption_events (event_type, occurred_at, id)",
+                    "CREATE TABLE IF NOT EXISTS wrapped_cache_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 1)",
+                    "INSERT OR IGNORE INTO wrapped_cache_meta (id, version) VALUES (1, 1)",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_events_ins AFTER INSERT ON consumption_events BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_events_upd AFTER UPDATE ON consumption_events BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_events_del AFTER DELETE ON consumption_events BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_items_ins AFTER INSERT ON watchlist_items BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_items_upd AFTER UPDATE OF is_watched, added_at, parent_id, parent_title, media_type, source, tmdb_id, title ON watchlist_items BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_items_del AFTER DELETE ON watchlist_items BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_snap_ins AFTER INSERT ON annual_wrapped_snapshots BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_snap_upd AFTER UPDATE ON annual_wrapped_snapshots BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                    "CREATE TRIGGER IF NOT EXISTS wrapped_meta_snap_del AFTER DELETE ON annual_wrapped_snapshots BEGIN UPDATE wrapped_cache_meta SET version = version + 1 WHERE id = 1; END",
+                ],
+            )),
         ]
     }
 }
@@ -394,7 +415,7 @@ mod tests {
         let database = raw_connect(&path).await;
         migrate(&database).await.unwrap();
         assert_eq!(application_table_count(&database).await.unwrap(), TABLES.len());
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -405,7 +426,7 @@ mod tests {
         database.execute_unprepared(include_str!("baseline.sql")).await.unwrap();
         migrate(&database).await.unwrap();
         migrate(&database).await.unwrap();
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
         let _ = std::fs::remove_file(&path);
     }
 }

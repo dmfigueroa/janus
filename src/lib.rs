@@ -77,6 +77,7 @@ pub(crate) struct AppState {
     pub(crate) lists: features::watchlists::Watchlists,
     pub(crate) providers: Providers,
     pub(crate) sync: sync::InvalidationHub,
+    pub(crate) wrapped_cache: features::wrapped::WrappedCache,
 }
 
 impl FromRef<AppState> for features::watchlists::Watchlists {
@@ -88,6 +89,12 @@ impl FromRef<AppState> for features::watchlists::Watchlists {
 impl FromRef<AppState> for sync::InvalidationHub {
     fn from_ref(state: &AppState) -> Self {
         state.sync.clone()
+    }
+}
+
+impl FromRef<AppState> for features::wrapped::WrappedCache {
+    fn from_ref(state: &AppState) -> Self {
+        state.wrapped_cache.clone()
     }
 }
 
@@ -104,8 +111,12 @@ pub fn database_router_with_providers(database: sea_orm::DatabaseConnection, pro
     use features::search::web as sw;
     use features::watchlists::{item_web, lifecycle_http as lh, merge_web, web as ww};
     use features::wrapped::web as wrw;
-    let state =
-        AppState { lists: features::watchlists::Watchlists(database), providers, sync: sync::InvalidationHub::new() };
+    let state = AppState {
+        lists: features::watchlists::Watchlists(database),
+        providers,
+        sync: sync::InvalidationHub::new(),
+        wrapped_cache: features::wrapped::WrappedCache::new(),
+    };
     let rotations = Router::new()
         .route("/", get(lw::manage_lineups_page).post(lw::create_lineup_submit))
         .route("/new", get(lw::new_lineup_form))

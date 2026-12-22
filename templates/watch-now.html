@@ -4,7 +4,7 @@
 {% block styles %}
 <link rel="stylesheet" href="{{ crate::assets::LINEUPS_CSS_URL }}" />
 {% endblock %}
-{% block scripts %}{% endblock %}
+{% block scripts %}{% if let Some(year) = janus_end_year %}<script type="speculationrules">{"prefetch":[{"urls":["/wrapped/{{ year }}"],"eagerness":"moderate"}]}</script>{% endif %}{% endblock %}
 
 {% block content %}
 <main id="list-requests" class="ui-page home">

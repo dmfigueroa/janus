@@ -1,30 +1,33 @@
 //! HTTP handlers, content negotiation, and Askama presentation for `/wrapped/{year}`.
 
+use super::cache::{CachedWrapped, WrappedCache};
 use super::model::*;
 use super::storage::{
-    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, load_wrapped_year,
-    local_timezone_offset,
+    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, local_timezone_offset,
 };
 use crate::database::entities::media_type::MediaType;
 use crate::features::{
     PrimaryNav,
     watchlists::{
         Watchlists,
-        format::{format_count, format_runtime, format_timestamp_date},
+        format::{format_count, format_runtime},
     },
 };
 use crate::http::{
-    Representation, ResponseFormat, WebClient, json_error, json_response, render_api_template, render_template,
-    see_other_owned, vary_response,
+    API_VARY, Representation, ResponseFormat, WebClient, if_none_match_matches, json_error, json_response,
+    not_modified_with_vary, render_api_template, render_template, see_other_owned, vary_response, with_html_etag,
 };
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use chrono::FixedOffset;
 use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
+
+const COMPLETED_CHIPS_VISIBLE: usize = 6;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -67,6 +70,42 @@ fn parse_year(raw: &str, client: WebClient) -> Result<i32, Response> {
         .ok_or_else(|| fail(client, StatusCode::BAD_REQUEST, "invalid_year", "Year must be between 1970 and 9999."))
 }
 
+struct WrappedEtagKey<'a> {
+    render_version: &'a str,
+    cache_version: i64,
+    year: i32,
+    offset_seconds: i32,
+    current_year: i32,
+    filter: &'a BreakdownFilter,
+    page: usize,
+    append: bool,
+    htmx: bool,
+    tz_param: Option<i32>,
+}
+
+impl WrappedEtagKey<'_> {
+    fn digest(&self) -> String {
+        let mut hasher = Sha256::new();
+        let payload = format!(
+            "{}|v{}|y{}|o{}|c{}|m{:?}|mo{:?}|q{}|p{}|a{}|h{}|t{:?}",
+            self.render_version,
+            self.cache_version,
+            self.year,
+            self.offset_seconds,
+            self.current_year,
+            self.filter.medium.map(MediaType::as_str),
+            self.filter.month,
+            self.filter.query,
+            self.page,
+            self.append,
+            self.htmx,
+            self.tz_param,
+        );
+        hasher.update(payload.as_bytes());
+        format!("\"{:x}\"", hasher.finalize())
+    }
+}
+
 pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery>, format: ResponseFormat) -> Response {
     let offset = q.offset();
     let current = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
@@ -84,6 +123,7 @@ pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery
 
 pub async fn year_page(
     State(lists): State<Watchlists>,
+    State(cache): State<WrappedCache>,
     Path(raw_year): Path<String>,
     Query(q): Query<WrappedQuery>,
     format: ResponseFormat,
@@ -94,57 +134,93 @@ pub async fn year_page(
         Ok(y) => y,
         Err(res) => return res,
     };
-    let loaded = match load_wrapped_year(&lists.0, year, q.offset()).await {
-        Ok(loaded) => loaded,
-        Err(err) => {
-            eprintln!("Wrapped load failed for {year}: {err}");
-            return fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load year in review.");
-        }
-    };
+    let offset = q.offset();
     let filter = BreakdownFilter {
         medium: MediaType::parse(q.medium.trim()),
         month: q.month.trim().parse::<u8>().ok().filter(|&m| (1..=12).contains(&m)),
         query: q.q.trim().to_owned(),
     };
     let page = q.page.unwrap_or(1);
+    let is_append = q.is_append();
+    let current_year = current_local_year(offset);
+
+    if !client.is_json()
+        && let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
+        && let Ok(version) = cache.cache_version(&lists.0).await
+    {
+        let etag = WrappedEtagKey {
+            render_version: crate::RENDER_VERSION,
+            cache_version: version,
+            year,
+            offset_seconds: offset.local_minus_utc(),
+            current_year,
+            filter: &filter,
+            page,
+            append: is_append,
+            htmx: client.htmx,
+            tz_param: q.tz,
+        }
+        .digest();
+        if if_none_match_matches(Some(if_none_match), &etag) {
+            return not_modified_with_vary(&etag, if client.htmx { API_VARY } else { format.vary() });
+        }
+    }
+
+    let (version, cached) = match cache.load_year(&lists.0, year, offset).await {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("Wrapped load failed for {year}: {err}");
+            return fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load year in review.");
+        }
+    };
+
     if client.is_json() {
-        let filtered = filter.filter_items(&loaded.report.items);
+        let filtered = filter.filter_items_indexed(&cached.loaded.report.items, &cached.item_search_index);
         let (page_items, pagination) = WallPagination::paginate(&filtered, page, POSTER_WALL_PAGE_SIZE);
+        let completed_watchlists = filter.filter_completed_watchlists_indexed(
+            &cached.loaded.report.completed_watchlists,
+            &cached.completed_watchlist_search,
+        );
         return json_response(
             StatusCode::OK,
             json!({
-                "report": loaded.report, "availableYears": loaded.available_years, "canFreeze": loaded.can_freeze,
+                "report": &cached.loaded.report,
+                "availableYears": &cached.loaded.available_years,
+                "canFreeze": cached.loaded.can_freeze,
                 "filteredItems": page_items,
                 "pagination": pagination,
-                "filteredCompletedWatchlists": filter.filter_completed_watchlists(&loaded.report.completed_watchlists),
+                "filteredCompletedWatchlists": completed_watchlists,
             }),
         );
     }
-    let origin_label = match &loaded.report.origin {
-        WrappedOrigin::Live => "Live".into(),
-        WrappedOrigin::Frozen { frozen_at } => {
-            format_timestamp_date(frozen_at).map_or_else(|| "Frozen snapshot".into(), |d| format!("Frozen {d}"))
-        }
-    };
-    let view = WrappedView {
-        origin_label,
-        available_years: loaded.available_years,
-        can_freeze: loaded.can_freeze,
-        report: loaded.report,
-        filter,
+
+    let etag = WrappedEtagKey {
+        render_version: crate::RENDER_VERSION,
+        cache_version: version,
+        year,
+        offset_seconds: offset.local_minus_utc(),
+        current_year,
+        filter: &filter,
         page,
+        append: is_append,
+        htmx: client.htmx,
         tz_param: q.tz,
-    };
-    if client.htmx {
-        if q.is_append() {
-            return render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.");
-        }
-        return render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.");
     }
-    vary_response(
+    .digest();
+    let view = WrappedView::build(&cached, filter, page, q.tz, client.htmx && is_append);
+    if client.htmx {
+        let response = if is_append {
+            render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.")
+        } else {
+            render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.")
+        };
+        return with_html_etag(response, &etag);
+    }
+    let response = vary_response(
         format,
         render_template(StatusCode::OK, &WrappedPage { view: &view, nav: PrimaryNav::none() }, "Unable to render."),
-    )
+    );
+    with_html_etag(response, &etag)
 }
 
 pub async fn freeze_year(
@@ -171,34 +247,90 @@ pub async fn freeze_year(
     }
 }
 
-pub(crate) struct WrappedView {
-    pub(crate) available_years: Vec<i32>,
-    pub(crate) can_freeze: bool,
-    pub(crate) origin_label: String,
-    pub(crate) report: WrappedReport,
-    pub(crate) filter: BreakdownFilter,
-    pub(crate) page: usize,
-    pub(crate) tz_param: Option<i32>,
+pub(crate) struct WallEntry<'a> {
+    pub(crate) item: &'a ConsumedEntry,
+    pub(crate) poster_url: &'a str,
 }
 
-impl WrappedView {
-    pub(crate) fn show_completed_shows(&self) -> bool {
-        !self.report.completed_shows.is_empty() && self.filter.medium.is_none_or(media_has_parents)
-    }
-    pub(crate) fn hero_posters(&self) -> Vec<(&str, String)> {
-        self.report
+pub(crate) struct WrappedView<'a> {
+    pub(crate) cached: &'a CachedWrapped,
+    pub(crate) available_years: &'a [i32],
+    pub(crate) can_freeze: bool,
+    pub(crate) origin_label: &'a str,
+    pub(crate) report: &'a WrappedReport,
+    pub(crate) filter: BreakdownFilter,
+    pub(crate) tz_param: Option<i32>,
+    pub(crate) wall_entries: Vec<WallEntry<'a>>,
+    pub(crate) wall_pagination: WallPagination,
+    pub(crate) completed_watchlists: Vec<&'a CompletedWatchlist>,
+    pub(crate) completed_shows: Vec<&'a CompletedShow>,
+}
+
+impl<'a> WrappedView<'a> {
+    fn build(
+        cached: &'a CachedWrapped,
+        filter: BreakdownFilter,
+        page: usize,
+        tz_param: Option<i32>,
+        chunk_only: bool,
+    ) -> Self {
+        let report = &cached.loaded.report;
+        let query = filter.query.trim().to_ascii_lowercase();
+        let matched_indices: Vec<usize> = report
             .items
             .iter()
-            .filter_map(|i| {
-                let url = i.poster_url();
-                (!url.is_empty()).then_some((i.title.as_str(), url))
+            .enumerate()
+            .filter(|(idx, entry)| {
+                filter.medium.is_none_or(|media| entry.media_type == media)
+                    && filter.month.is_none_or(|month| entry.occurred_month == month)
+                    && (query.is_empty()
+                        || cached.item_search_index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
             })
-            .take(4)
-            .collect()
+            .map(|(idx, _)| idx)
+            .collect();
+        let (page_indices, wall_pagination) = WallPagination::paginate(&matched_indices, page, POSTER_WALL_PAGE_SIZE);
+        let wall_entries: Vec<WallEntry<'a>> = page_indices
+            .iter()
+            .map(|&idx| WallEntry {
+                item: &report.items[idx],
+                poster_url: cached.item_poster_urls.get(idx).map_or("", String::as_str),
+            })
+            .collect();
+        let (completed_watchlists, completed_shows) = if chunk_only {
+            (Vec::new(), Vec::new())
+        } else {
+            (
+                filter.filter_completed_watchlists_indexed(
+                    &report.completed_watchlists,
+                    &cached.completed_watchlist_search,
+                ),
+                filter.filter_completed_shows_indexed(&report.completed_shows, &cached.completed_show_search),
+            )
+        };
+        Self {
+            cached,
+            available_years: &cached.loaded.available_years,
+            can_freeze: cached.loaded.can_freeze,
+            origin_label: &cached.origin_label,
+            report,
+            filter,
+            tz_param,
+            wall_entries,
+            wall_pagination,
+            completed_watchlists,
+            completed_shows,
+        }
     }
-    pub(crate) fn slide_poster(&self, idx: impl std::borrow::Borrow<usize>) -> String {
-        let posters = self.hero_posters();
-        if posters.is_empty() { String::new() } else { posters[*idx.borrow() % posters.len()].1.clone() }
+
+    pub(crate) fn visible_chip_limit(&self) -> usize {
+        COMPLETED_CHIPS_VISIBLE
+    }
+    pub(crate) fn hero_posters(&self) -> &[(String, String)] {
+        &self.cached.hero_posters
+    }
+    pub(crate) fn slide_poster(&self, idx: impl std::borrow::Borrow<usize>) -> &str {
+        let posters = &self.cached.hero_posters;
+        if posters.is_empty() { "" } else { posters[*idx.borrow() % posters.len()].1.as_str() }
     }
     pub(crate) fn verb(&self) -> &'static str {
         if self.report.mediums.iter().all(|m| media_carries_screen_runtime(m.media_type)) {
@@ -223,11 +355,6 @@ impl WrappedView {
     }
     pub(crate) fn href(&self, year: &i32, suffix: &str) -> String {
         self.tz_param.map_or_else(|| format!("/wrapped/{year}{suffix}"), |m| format!("/wrapped/{year}{suffix}?tz={m}"))
-    }
-    pub(crate) fn wall_page(&self) -> (Vec<&ConsumedEntry>, WallPagination) {
-        let filtered = self.filter.filter_items(&self.report.items);
-        let (slice, pagination) = WallPagination::paginate(&filtered, self.page, POSTER_WALL_PAGE_SIZE);
-        (slice.to_vec(), pagination)
     }
     fn breakdown_href(&self, medium: Option<&MediaType>, page: Option<usize>, append: bool) -> String {
         let mut s = form_urlencoded::Serializer::new(String::new());
@@ -273,6 +400,6 @@ fn fmt_pct(a: &usize, b: &usize) -> u8 {
     pct(*a, *b)
 }
 
-crate::http::tpl!(WrappedPage<'a>, "wrapped.html", view: &'a WrappedView, nav: PrimaryNav);
-crate::http::tpl!(BreakdownFragment<'a>, "wrapped-breakdown.html", view: &'a WrappedView);
-crate::http::tpl!(WallChunkFragment<'a>, "wrapped-wall-chunk.html", view: &'a WrappedView);
+crate::http::tpl!(WrappedPage<'a>, "wrapped.html", view: &'a WrappedView<'a>, nav: PrimaryNav);
+crate::http::tpl!(BreakdownFragment<'a>, "wrapped-breakdown.html", view: &'a WrappedView<'a>);
+crate::http::tpl!(WallChunkFragment<'a>, "wrapped-wall-chunk.html", view: &'a WrappedView<'a>);

@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 pub const POSTER_WALL_PAGE_SIZE: usize = 48;
 
 const POSTER_BASE: &str = "https://image.tmdb.org/t/p/w200/";
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",
@@ -243,6 +243,52 @@ impl BreakdownFilter {
                 self.month.is_none_or(|m| e.completed_month == m)
                     && (q.is_empty() || e.watchlist_name.to_ascii_lowercase().contains(&q))
             })
+            .collect()
+    }
+    pub fn filter_items_indexed<'a>(&self, items: &'a [ConsumedEntry], index: &[String]) -> Vec<&'a ConsumedEntry> {
+        let query = self.query.trim().to_ascii_lowercase();
+        items
+            .iter()
+            .enumerate()
+            .filter(|(idx, entry)| {
+                self.medium.is_none_or(|media| entry.media_type == media)
+                    && self.month.is_none_or(|month| entry.occurred_month == month)
+                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
+            })
+            .map(|(_, entry)| entry)
+            .collect()
+    }
+    pub fn filter_completed_watchlists_indexed<'a>(
+        &self,
+        list: &'a [CompletedWatchlist],
+        index: &[String],
+    ) -> Vec<&'a CompletedWatchlist> {
+        let query = self.query.trim().to_ascii_lowercase();
+        list.iter()
+            .enumerate()
+            .filter(|(idx, entry)| {
+                self.month.is_none_or(|month| entry.completed_month == month)
+                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
+            })
+            .map(|(_, entry)| entry)
+            .collect()
+    }
+    pub fn filter_completed_shows_indexed<'a>(
+        &self,
+        list: &'a [CompletedShow],
+        index: &[String],
+    ) -> Vec<&'a CompletedShow> {
+        if self.medium.is_some_and(|media| !media_has_parents(media)) {
+            return Vec::new();
+        }
+        let query = self.query.trim().to_ascii_lowercase();
+        list.iter()
+            .enumerate()
+            .filter(|(idx, show)| {
+                self.medium.is_none_or(|media| show.media_type == media)
+                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
+            })
+            .map(|(_, show)| show)
             .collect()
     }
 }

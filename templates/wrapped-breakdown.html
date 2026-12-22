@@ -1,8 +1,7 @@
-{%- let wall = view.wall_page() -%}{%- let completed = view.filter.filter_completed_watchlists(&view.report.completed_watchlists) -%}
 <div id="wrapped-breakdown" class="ui-stack ui-g4">
   <div class="ui-between ui-wrap-f">
     <h2 id="wrapped-breakdown-heading" class="ui-fw-b ui-tight wrapped-section-title">{{ view.report.year }} Poster Wall</h2>
-    <p class="ui-sm ui-muted ui-tn" role="status" aria-live="polite">{% if wall.1.total_items == view.report.items.len() %}{{ view.plural(wall.1.total_items, "item", "items") }}{% else %}{{ self::format_count(wall.1.total_items) }} of {{ self::format_count(view.report.items.len()) }}{% endif %}</p>
+    <p class="ui-sm ui-muted ui-tn" role="status" aria-live="polite">{% if view.wall_pagination.total_items == view.report.items.len() %}{{ view.plural(view.wall_pagination.total_items, "item", "items") }}{% else %}{{ self::format_count(view.wall_pagination.total_items) }} of {{ self::format_count(view.report.items.len()) }}{% endif %}</p>
   </div>
 
   <div class="ui-row ui-wrap-f wrapped-toolbar">
@@ -12,7 +11,7 @@
       {% for m in view.report.mediums %}{% let href = view.medium_href(Some(m.media_type)) %}<a class="ui-nd ui-row wrapped-pill {% if view.filter.medium.as_ref() == Some(m.media_type) %}is-active{% endif %}" href="{{ href }}" hx-get="{{ href }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-sync="#wrapped-controls:replace" {% if view.filter.medium.as_ref() == Some(m.media_type) %}aria-current="true"{% endif %}><span>{{ self::fmt_media(m.media_type) }}</span><span class="ui-xs">{{ self::format_count(m.units) }}</span></a>{% endfor %}
     </nav>
 
-    <form class="ui-f1 ui-row ui-wrap-f wrapped-search-bar" role="search" action="/wrapped/{{ view.report.year }}" method="get" hx-get="/wrapped/{{ view.report.year }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change from:#wrapped-month, input changed delay:250ms from:#wrapped-query" hx-sync="#wrapped-controls:replace">
+    <form class="ui-f1 ui-row ui-wrap-f wrapped-search-bar" role="search" action="/wrapped/{{ view.report.year }}" method="get" hx-get="/wrapped/{{ view.report.year }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change from:#wrapped-month, input changed delay:80ms from:#wrapped-query" hx-sync="#wrapped-controls:replace">
       {% if let Some(active) = view.filter.medium %}<input type="hidden" name="medium" value="{{ active.as_str() }}" />{% endif %}
       {% if let Some(tz) = view.tz_param %}<input type="hidden" name="tz" value="{{ tz }}" />{% endif %}
       <label class="visually-hidden" for="wrapped-query">Search consumed items</label>
@@ -24,25 +23,42 @@
     </form>
   </div>
 
-  {% if !completed.is_empty() %}
+  {% let chip_limit = view.visible_chip_limit() %}
+  {% if !view.completed_watchlists.is_empty() %}
   <ul class="ui-row ui-wrap-f" aria-label="Completed watchlists">
-    {% for wl in completed %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
+    {% for wl in view.completed_watchlists.iter().take(*chip_limit) %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
   </ul>
+  {% if view.completed_watchlists.len() > chip_limit %}
+  <details class="wrapped-chip-overflow">
+    <summary class="ui-xs ui-muted wrapped-chip-toggle">+{{ self::format_count(view.completed_watchlists.len() - chip_limit) }} more completed lists</summary>
+    <ul class="ui-row ui-wrap-f wrapped-chip-more" aria-label="More completed watchlists">
+      {% for wl in view.completed_watchlists.iter().skip(*chip_limit) %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
   {% endif %}
 
-  {% if view.show_completed_shows() %}
+  {% if !view.completed_shows.is_empty() %}
   <ul class="ui-row ui-wrap-f" aria-label="Completed series">
-    {% for show in view.report.completed_shows %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
+    {% for show in view.completed_shows.iter().take(*chip_limit) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
   </ul>
+  {% if view.completed_shows.len() > chip_limit %}
+  <details class="wrapped-chip-overflow">
+    <summary class="ui-xs ui-muted wrapped-chip-toggle">+{{ self::format_count(view.completed_shows.len() - chip_limit) }} more completed series</summary>
+    <ul class="ui-row ui-wrap-f wrapped-chip-more" aria-label="More completed series">
+      {% for show in view.completed_shows.iter().skip(*chip_limit) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
   {% endif %}
 
-  {% if wall.0.is_empty() %}
+  {% if view.wall_entries.is_empty() %}
   <p class="ui-muted ui-sm">No matches.</p>
   {% else %}
-  {% if let Some(prev_page) = wall.1.previous_page() %}
+  {% if let Some(prev_page) = view.wall_pagination.previous_page() %}
   <p class="ui-between ui-sm ui-muted">
     <a class="ui-nd ui-accent" href="{{ view.page_href(prev_page, false) }}">← Previous page</a>
-    <span class="ui-tn">Page {{ wall.1.page }} of {{ wall.1.total_pages }}</span>
+    <span class="ui-tn">Page {{ view.wall_pagination.page }} of {{ view.wall_pagination.total_pages }}</span>
   </p>
   {% endif %}
   <ol class="ui-grid wrapped-wall">

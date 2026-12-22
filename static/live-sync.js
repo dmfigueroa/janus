@@ -89,26 +89,32 @@ function reopen() {
   revalidate();
 }
 
-document.body.addEventListener("htmx:beforeRequest", ({ detail }) => isPost(detail) && armQuiet(), { signal });
+const hasLiveRefreshTarget = () => [...LIVE_REFRESH_IDS].some((id) => document.getElementById(id) !== null);
 
-document.body.addEventListener(
-  "htmx:afterRequest",
-  ({ detail }) => detail?.successful && isPost(detail) && armQuiet(),
-  { signal },
-);
+if (hasLiveRefreshTarget()) {
+  document.body.addEventListener("htmx:beforeRequest", ({ detail }) => isPost(detail) && armQuiet(), { signal });
 
-document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
+  document.body.addEventListener(
+    "htmx:afterRequest",
+    ({ detail }) => detail?.successful && isPost(detail) && armQuiet(),
+    { signal },
+  );
 
-document.addEventListener("close", onDialogClose, { signal, capture: true });
+  document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && revalidate(), { signal });
+  document.addEventListener("close", onDialogClose, { signal, capture: true });
 
-window.addEventListener("pagehide", closeSync, { signal });
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && revalidate(), {
+    signal,
+  });
 
-window.addEventListener("pageshow", ({ persisted }) => persisted && reopen(), { signal });
+  window.addEventListener("pagehide", closeSync, { signal });
 
-document.addEventListener("resume", reopen, { signal });
+  window.addEventListener("pageshow", ({ persisted }) => persisted && reopen(), { signal });
 
-signal.addEventListener("abort", closeSync, { once: true });
+  document.addEventListener("resume", reopen, { signal });
 
-openSync();
+  signal.addEventListener("abort", closeSync, { once: true });
+
+  openSync();
+}
