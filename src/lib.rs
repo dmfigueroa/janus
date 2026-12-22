@@ -6,6 +6,7 @@ mod features;
 pub mod http;
 pub mod integrations;
 mod seed;
+mod seed_wrapped;
 mod sync;
 
 use assets::with_legacy_v2_redirects;

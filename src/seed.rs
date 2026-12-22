@@ -75,6 +75,8 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
         return Ok(SeedOutcome::Skipped { existing_watchlists });
     }
     let mut seeded = Vec::with_capacity(DEMO_WATCHLISTS.len());
+    let mut watchlist_pairs = Vec::with_capacity(DEMO_WATCHLISTS.len());
+    let mut watched_items = Vec::new();
     for &(name, description, mode, rows) in DEMO_WATCHLISTS {
         let position = read_next_rotation_position(&transaction).await?;
         let inserted = watchlists::ActiveModel {
@@ -88,19 +90,31 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
         }
         .insert(&transaction)
         .await?;
-        let models: Vec<_> =
-            rows.lines().enumerate().filter_map(|(index, line)| parse_row(inserted.id, mode, index, line)).collect();
-        let item_count = models.len();
-        if !models.is_empty() {
-            watchlist_items::Entity::insert_many(models).exec_without_returning(&transaction).await?;
+        watchlist_pairs.push((inserted.id, name));
+        let mut item_count = 0;
+        for (index, line) in rows.lines().enumerate() {
+            let Some((model, watched_meta)) = parse_row(inserted.id, name, mode, index, line) else { continue };
+            let saved = model.insert(&transaction).await?;
+            item_count += 1;
+            if let Some(mut meta) = watched_meta {
+                meta.item_id = saved.id;
+                watched_items.push(meta);
+            }
         }
         seeded.push(SeededWatchlist { id: inserted.id, name, item_count });
     }
+    crate::seed_wrapped::seed_wrapped_history(&transaction, &watchlist_pairs, &watched_items).await?;
     transaction.commit().await?;
     Ok(SeedOutcome::Seeded(seeded))
 }
 
-fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -> Option<watchlist_items::ActiveModel> {
+fn parse_row(
+    watchlist_id: i64,
+    watchlist_name: &'static str,
+    mode: ItemOrderMode,
+    index: usize,
+    line: &'static str,
+) -> Option<(watchlist_items::ActiveModel, Option<crate::seed_wrapped::SeededWatchedItem>)> {
     let cols: Vec<_> = line.split('|').collect();
     let media_type = MediaType::parse(cols.get(4)?)?;
     let source = match media_type {
@@ -108,18 +122,40 @@ fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -
         MediaType::Book => "google_books",
         _ => "tmdb",
     };
-    Some(watchlist_items::ActiveModel {
+    let external_id = *cols.first()?;
+    let title = *cols.get(1)?;
+    let release_date = *cols.get(2)?;
+    let vote_average: Option<f64> = cols.get(3)?.parse().ok();
+    let runtime: Option<i64> = cols.get(5)?.parse().ok();
+    let is_watched = cols.get(7).is_some_and(|flag| *flag == "1");
+    let author = cols.get(6).copied().filter(|value| !value.is_empty());
+    let authors = author.map(|value| Authors(vec![value.to_owned()]));
+    let model = watchlist_items::ActiveModel {
         watchlist_id: Set(watchlist_id),
-        tmdb_id: Set((*cols.first()?).to_owned()),
+        tmdb_id: Set(external_id.to_owned()),
         source: Set(source.to_owned()),
         media_type: Set(media_type),
-        title: Set((*cols.get(1)?).to_owned()),
-        release_date: Set(Some((*cols.get(2)?).to_owned())),
-        vote_average: Set(cols.get(3)?.parse().ok()),
-        runtime: Set(cols.get(5)?.parse().ok()),
+        title: Set(title.to_owned()),
+        release_date: Set(Some(release_date.to_owned())),
+        vote_average: Set(vote_average),
+        runtime: Set(runtime),
         custom_rank: Set((mode == ItemOrderMode::Custom).then_some((index + 1) as i64)),
-        is_watched: Set(cols.get(7).is_some_and(|flag| *flag == "1")),
-        authors: Set(cols.get(6).filter(|author| !author.is_empty()).map(|author| Authors(vec![(*author).to_owned()]))),
+        is_watched: Set(is_watched),
+        authors: Set(authors.clone()),
         ..Default::default()
-    })
+    };
+    let watched_meta = is_watched.then_some(crate::seed_wrapped::SeededWatchedItem {
+        watchlist_id,
+        watchlist_name,
+        item_id: 0,
+        source,
+        external_id,
+        media_type,
+        title,
+        release_date,
+        vote_average,
+        runtime,
+        authors,
+    });
+    Some((model, watched_meta))
 }

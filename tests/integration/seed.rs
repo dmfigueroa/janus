@@ -257,6 +257,39 @@ async fn seed_preview_movies_use_canonical_tmdb_ids_for_duplicate_detection() {
     assert_eq!(mcu.watchlist.stats.watched_items, 6);
 }
 
+#[tokio::test]
+async fn seed_preview_populates_rich_janus_end_history() {
+    use janus_v2::wrapped::{
+        POSTER_WALL_PAGE_SIZE, current_local_year, current_seasonal_review_year, load_wrapped_year,
+        local_timezone_offset,
+    };
+
+    let temp = TempDatabase::fresh("wrapped-history");
+    let database = open_database(&temp.0).await.expect("open database");
+    let outcome = seed_preview(&database).await.expect("seed preview");
+    assert!(matches!(outcome, SeedOutcome::Seeded(_)));
+
+    let offset = local_timezone_offset();
+    let review_year = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
+    let current = load_wrapped_year(&database, review_year, offset).await.expect("load current wrapped year");
+    assert_eq!(current.report.deck_cards.len(), 8, "expected all 8 highlight cards");
+    assert!(
+        current.report.total_items > POSTER_WALL_PAGE_SIZE,
+        "expected paginated poster wall (> {POSTER_WALL_PAGE_SIZE} items), got {}",
+        current.report.total_items
+    );
+    assert_eq!(current.report.mediums.len(), 7, "expected all 7 media types");
+    assert!(!current.report.completed_watchlists.is_empty());
+    assert!(!current.report.completed_shows.is_empty());
+    assert!(current.report.flow.longest_cycle_time.is_some());
+    assert!(current.report.flow.rotation.is_some());
+    assert!(current.available_years.contains(&review_year) && current.available_years.contains(&(review_year - 1)));
+
+    let prior = load_wrapped_year(&database, review_year - 1, offset).await.expect("load prior wrapped year");
+    assert!(prior.report.total_items >= 10);
+    assert!(prior.can_freeze);
+}
+
 #[cfg(unix)]
 mod binary_startup {
     use super::TempDatabase;
