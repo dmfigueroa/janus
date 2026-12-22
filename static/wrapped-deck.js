@@ -4,15 +4,15 @@ const { signal } = createPageController();
 const nearestIndex = (track, slides) => {
   const center = track.scrollLeft + track.clientWidth / 2;
   let [best, bestDist] = [0, Infinity];
-  slides.forEach((slide, index) => {
-    const distance = Math.abs(slide.offsetLeft + slide.offsetWidth / 2 - center);
-    if (distance < bestDist) [best, bestDist] = [index, distance];
+  slides.forEach((s, i) => {
+    const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - center);
+    if (d < bestDist) [best, bestDist] = [i, d];
   });
   return best;
 };
 
-function syncNav(prev, next, index, total) {
-  const [atStart, atEnd] = [index <= 0, index >= total - 1];
+function syncNav(prev, next, idx, total) {
+  const [atStart, atEnd] = [idx <= 0, idx >= total - 1];
   const [moveNext, movePrev] = [atStart && document.activeElement === prev, atEnd && document.activeElement === next];
   if (prev) prev.disabled = atStart;
   if (next) next.disabled = atEnd;
@@ -38,37 +38,30 @@ function bindDeck(deck) {
   if (!track || slides.length === 0) return;
 
   let [active, settled, rafId, timer] = [0, 0, 0, 0];
-  const setMarker = (index) => {
-    if (index === active) return;
-    active = index;
-    markers.forEach((marker, idx) =>
-      idx === index ? marker.setAttribute("aria-current", "true") : marker.removeAttribute("aria-current"),
-    );
+  const setMarker = (idx) => {
+    if (idx === active) return;
+    active = idx;
+    markers.forEach((m, i) => (i === idx ? m.setAttribute("aria-current", "true") : m.removeAttribute("aria-current")));
   };
-  const settle = (index, announce) => {
-    setMarker(index);
-    syncNav(prev, next, index, slides.length);
-    if (announce && index !== settled && status) {
-      const name = slides[index]?.dataset.markerName ?? "";
-      status.textContent = `Slide ${index + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
+  const settle = (idx, announce) => {
+    setMarker(idx);
+    syncNav(prev, next, idx, slides.length);
+    if (announce && idx !== settled && status) {
+      const name = slides[idx]?.dataset.markerName ?? "";
+      status.textContent = `Slide ${idx + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
     }
-    settled = index;
+    settled = idx;
   };
-  const goTo = (index) => {
-    const target = Math.max(0, Math.min(slides.length - 1, index));
-    const slide = slides[target];
-    track.scrollTo({
-      left: slide.offsetLeft + slide.offsetWidth / 2 - track.clientWidth / 2,
-      behavior: "instant",
-    });
+  const goTo = (idx) => {
+    const target = Math.max(0, Math.min(slides.length - 1, idx));
+    const s = slides[target];
+    track.scrollTo({ left: s.offsetLeft + s.offsetWidth / 2 - track.clientWidth / 2, behavior: "instant" });
     settle(target, true);
   };
 
   prev?.addEventListener("click", () => goTo(active - 1), { signal });
   next?.addEventListener("click", () => goTo(active + 1), { signal });
-  for (const marker of markers) {
-    marker.addEventListener("click", () => goTo(Number(marker.dataset.slideIndex)), { signal });
-  }
+  for (const m of markers) m.addEventListener("click", () => goTo(Number(m.dataset.slideIndex)), { signal });
   track.addEventListener(
     "keydown",
     (event) => {
@@ -87,7 +80,7 @@ function bindDeck(deck) {
       if (!rafId) rafId = requestAnimationFrame(() => ((rafId = 0), setMarker(nearestIndex(track, slides))));
       if (!hasSnap && !hasEnd) {
         clearTimeout(timer);
-        timer = window.setTimeout(() => settle(nearestIndex(track, slides), true), 120);
+        timer = window.setTimeout(() => settle(nearestIndex(track, slides), true), 140);
       }
     },
     { signal, passive: true },

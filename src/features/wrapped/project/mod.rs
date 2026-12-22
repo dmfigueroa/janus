@@ -18,78 +18,50 @@ pub(crate) fn parent_key(parent_id: Option<&str>, parent_title: Option<&str>) ->
     [parent_id, parent_title].into_iter().flatten().map(str::trim).find(|v| !v.is_empty()).map(str::to_ascii_lowercase)
 }
 
-fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
-    let mut value = 0_u32;
-    for &byte in bytes {
-        if !byte.is_ascii_digit() {
-            return None;
-        }
-        value = value * 10 + u32::from(byte - b'0');
-    }
-    Some(value)
+fn ascii_u32(bytes: &[u8]) -> Option<u32> {
+    bytes.iter().try_fold(0_u32, |acc, &b| b.is_ascii_digit().then(|| acc * 10 + u32::from(b - b'0')))
 }
 
 fn parse_fast_utc(raw: &str) -> Option<DateTime<Utc>> {
-    let bytes = raw.as_bytes();
-    if bytes.len() < 19
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !matches!(bytes[10], b'T' | b' ')
-        || bytes[13] != b':'
-        || bytes[16] != b':'
-    {
-        return None;
-    }
-    let year = parse_ascii_digits(&bytes[0..4])? as i32;
-    let month = parse_ascii_digits(&bytes[5..7])?;
-    let day = parse_ascii_digits(&bytes[8..10])?;
-    let hour = parse_ascii_digits(&bytes[11..13])?;
-    let minute = parse_ascii_digits(&bytes[14..16])?;
-    let second = parse_ascii_digits(&bytes[17..19])?;
-    let mut rest = &bytes[19..];
-    let mut nanos = 0_u32;
-    if let Some(after_dot) = rest.strip_prefix(b".") {
-        let digit_count = after_dot.iter().take_while(|byte| byte.is_ascii_digit()).count();
-        if digit_count == 0 {
+    let b = raw.as_bytes();
+    let sep =
+        b.len() >= 19 && b[4] == b'-' && b[7] == b'-' && matches!(b[10], b'T' | b' ') && b[13] == b':' && b[16] == b':';
+    let tail = sep.then(|| &b[19..])?;
+    let (mut rest, mut nanos) = (tail, 0_u32);
+    if let Some(frac) = rest.strip_prefix(b".") {
+        let count = frac.iter().take_while(|c| c.is_ascii_digit()).count();
+        if count == 0 {
             return None;
         }
-        let mut scale = 100_000_000_u32;
-        for &byte in &after_dot[..digit_count.min(9)] {
-            nanos += u32::from(byte - b'0') * scale;
-            scale /= 10;
-        }
-        rest = &after_dot[digit_count..];
+        nanos = ascii_u32(&frac[..count.min(9)])? * 10_u32.pow(9 - count.min(9) as u32);
+        rest = &frac[count..];
     }
-    if !rest.is_empty() && rest != b"Z" && rest != b"z" {
+    if !rest.is_empty() && !rest.eq_ignore_ascii_case(b"z") {
         return None;
     }
-    let naive = NaiveDate::from_ymd_opt(year, month, day)?.and_hms_nano_opt(hour, minute, second, nanos)?;
-    Some(DateTime::from_naive_utc_and_offset(naive, Utc))
+    let date = NaiveDate::from_ymd_opt(ascii_u32(&b[0..4])? as i32, ascii_u32(&b[5..7])?, ascii_u32(&b[8..10])?)?;
+    let dt = date.and_hms_nano_opt(ascii_u32(&b[11..13])?, ascii_u32(&b[14..16])?, ascii_u32(&b[17..19])?, nanos)?;
+    Some(DateTime::from_naive_utc_and_offset(dt, Utc))
 }
 
 pub fn parse_utc_timestamp(raw: &str) -> Option<DateTime<Utc>> {
-    let trimmed = raw.trim();
-    if let Some(parsed) = parse_fast_utc(trimmed) {
+    let s = raw.trim();
+    if let Some(parsed) = parse_fast_utc(s) {
         return Some(parsed);
     }
-    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+    if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
         return Some(dt.with_timezone(&Utc));
     }
     ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S"]
         .into_iter()
-        .find_map(|f| NaiveDateTime::parse_from_str(trimmed, f).ok())
-        .or_else(|| NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))
+        .find_map(|f| NaiveDateTime::parse_from_str(s, f).ok())
+        .or_else(|| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))
         .map(|n| DateTime::from_naive_utc_and_offset(n, Utc))
 }
 
-fn format_short_date(date: NaiveDate) -> String {
-    let month_name = MONTHS[(date.month() - 1) as usize];
-    format!("{} {}, {}", &month_name[..3], date.day(), date.year())
-}
-
-fn format_long_date(date: NaiveDate) -> String {
-    let month_name = MONTHS[(date.month() - 1) as usize];
-    format!("{month_name} {}, {}", date.day(), date.year())
+fn format_date(date: NaiveDate, short: bool) -> String {
+    let month = MONTHS[(date.month() - 1) as usize];
+    format!("{} {}, {}", if short { &month[..3] } else { month }, date.day(), date.year())
 }
 
 pub(crate) fn local_date(ts: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
@@ -133,7 +105,7 @@ pub(crate) fn project_year_with_compensated(
             watchlist_id: e.watchlist_id,
             watchlist_name: e.watchlist_name.clone(),
             total_items: e.watchlist_total_items,
-            completed_on: format_long_date(local),
+            completed_on: format_date(local, false),
             completed_month: local.month() as u8,
         };
         done_lists.insert(e.watchlist_id, (e.occurred_at.clone().unwrap_or_default(), w));
@@ -218,7 +190,7 @@ pub(crate) fn project_year_with_compensated(
             release_year,
             runtime_minutes,
             occurred_at: e.occurred_at.clone().unwrap_or_default(),
-            occurred_date_label: format_short_date(local),
+            occurred_date_label: format_date(local, true),
             occurred_month: local.month() as u8,
             cycle_days,
         };
@@ -231,7 +203,7 @@ pub(crate) fn project_year_with_compensated(
             })
         {
             longest_cycle_time = Some(CycleTimeHighlight {
-                added_on: format_short_date(local_date(added_ts, offset)),
+                added_on: format_date(local_date(added_ts, offset), true),
                 item: entry.clone(),
                 cycle_days: days,
             });
@@ -260,7 +232,7 @@ pub(crate) fn project_year_with_compensated(
                 parent_title,
                 media_type,
                 episodes_watched: works.len(),
-                completed_on: format_short_date(last),
+                completed_on: format_date(last, true),
             })
         })
         .collect();
@@ -321,12 +293,13 @@ pub fn available_years(events: &[Event], frozen: &[i32], current_year: i32, offs
     years.into_keys().rev().collect()
 }
 
-type OpenEventStack = Vec<(usize, i64)>;
+pub(crate) type EventComp<'a> = (i64, EventType, Option<i64>, i64, Option<i64>, Option<&'a str>);
+type OpenStack = Vec<(usize, i64)>;
 
-fn pop_latest_open(stack: Option<&mut OpenEventStack>, compensated: &HashSet<i64>) -> Option<(usize, i64)> {
+fn latest_open(stack: Option<&mut OpenStack>, comp: &HashSet<i64>) -> Option<(usize, i64)> {
     let entries = stack?;
     while let Some(&(_, id)) = entries.last() {
-        if !compensated.contains(&id) {
+        if !comp.contains(&id) {
             return Some(entries[entries.len() - 1]);
         }
         entries.pop();
@@ -334,59 +307,52 @@ fn pop_latest_open(stack: Option<&mut OpenEventStack>, compensated: &HashSet<i64
     None
 }
 
-pub(crate) fn compensated_ids(events: &[Event]) -> HashSet<i64> {
-    let mut compensated = HashSet::new();
-    let mut item_by_slot: HashMap<(i64, Option<i64>), OpenEventStack> = HashMap::new();
-    let mut item_by_key: HashMap<&str, OpenEventStack> = HashMap::new();
-    let mut watchlist_open: HashMap<(EventType, i64), OpenEventStack> = HashMap::new();
-
-    for (index, event) in events.iter().enumerate() {
-        match event.event_type {
+pub(crate) fn compensated_ids_from<'a>(rows: impl IntoIterator<Item = EventComp<'a>>) -> HashSet<i64> {
+    let (mut comp, mut by_slot) = (HashSet::new(), HashMap::<(i64, Option<i64>), OpenStack>::new());
+    let (mut by_key, mut by_wl) = (HashMap::<&'a str, OpenStack>::new(), HashMap::<(EventType, i64), OpenStack>::new());
+    for (idx, (id, kind, target_id, wl_id, item_id, key)) in rows.into_iter().enumerate() {
+        match kind {
             EventType::ItemWatched => {
-                item_by_slot.entry((event.watchlist_id, event.item_id)).or_default().push((index, event.id));
-                if let Some(work_key) = event.canonical_work_key.as_deref() {
-                    item_by_key.entry(work_key).or_default().push((index, event.id));
+                by_slot.entry((wl_id, item_id)).or_default().push((idx, id));
+                if let Some(k) = key {
+                    by_key.entry(k).or_default().push((idx, id));
                 }
             }
             EventType::WatchlistSkipped | EventType::WatchlistCompleted => {
-                watchlist_open.entry((event.event_type, event.watchlist_id)).or_default().push((index, event.id));
+                by_wl.entry((kind, wl_id)).or_default().push((idx, id));
             }
             EventType::ItemUnwatched => {
-                let target = event.compensates_event_id.or_else(|| {
-                    let by_slot =
-                        pop_latest_open(item_by_slot.get_mut(&(event.watchlist_id, event.item_id)), &compensated);
-                    let by_key = event
-                        .canonical_work_key
-                        .as_deref()
-                        .and_then(|work_key| pop_latest_open(item_by_key.get_mut(work_key), &compensated));
-                    match (by_slot, by_key) {
-                        (Some(left), Some(right)) => Some(if left.0 >= right.0 { left.1 } else { right.1 }),
-                        (Some(found), None) | (None, Some(found)) => Some(found.1),
-                        (None, None) => None,
-                    }
+                let found = target_id.or_else(|| {
+                    let s = latest_open(by_slot.get_mut(&(wl_id, item_id)), &comp);
+                    let k = key.and_then(|k| latest_open(by_key.get_mut(k), &comp));
+                    s.into_iter().chain(k).max_by_key(|&(pos, _)| pos).map(|(_, id)| id)
                 });
-                if let Some(id) = target {
-                    compensated.insert(id);
+                if let Some(id) = found {
+                    comp.insert(id);
                 }
             }
             EventType::WatchlistSkipUndone | EventType::WatchlistUncompleted => {
-                let original = if event.event_type == EventType::WatchlistSkipUndone {
+                let orig = if kind == EventType::WatchlistSkipUndone {
                     EventType::WatchlistSkipped
                 } else {
                     EventType::WatchlistCompleted
                 };
-                let target = event.compensates_event_id.or_else(|| {
-                    pop_latest_open(watchlist_open.get_mut(&(original, event.watchlist_id)), &compensated)
-                        .map(|(_, id)| id)
-                });
-                if let Some(id) = target {
-                    compensated.insert(id);
+                if let Some(id) =
+                    target_id.or_else(|| latest_open(by_wl.get_mut(&(orig, wl_id)), &comp).map(|(_, id)| id))
+                {
+                    comp.insert(id);
                 }
             }
             _ => {}
         }
     }
-    compensated
+    comp
+}
+
+pub(crate) fn compensated_ids(events: &[Event]) -> HashSet<i64> {
+    compensated_ids_from(events.iter().map(|e| {
+        (e.id, e.event_type, e.compensates_event_id, e.watchlist_id, e.item_id, e.canonical_work_key.as_deref())
+    }))
 }
 
 fn compute_eras(items: &[ConsumedEntry]) -> Option<EraHighlight> {

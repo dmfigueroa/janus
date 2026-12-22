@@ -79,7 +79,7 @@ function revalidate() {
   queueMicrotask(() => {
     revalidateQueued = false;
     dispatchInvalidation({ full: true });
-    if (!source || source.readyState === EventSource.CLOSED) openSync();
+    if (hasLiveRefreshTarget() && (!source || source.readyState === EventSource.CLOSED)) openSync();
   });
 }
 
@@ -91,30 +91,26 @@ function reopen() {
 
 const hasLiveRefreshTarget = () => [...LIVE_REFRESH_IDS].some((id) => document.getElementById(id) !== null);
 
-if (hasLiveRefreshTarget()) {
-  document.body.addEventListener("htmx:beforeRequest", ({ detail }) => isPost(detail) && armQuiet(), { signal });
+document.body.addEventListener("htmx:beforeRequest", ({ detail }) => isPost(detail) && armQuiet(), { signal });
 
-  document.body.addEventListener(
-    "htmx:afterRequest",
-    ({ detail }) => detail?.successful && isPost(detail) && armQuiet(),
-    { signal },
-  );
+document.body.addEventListener(
+  "htmx:afterRequest",
+  ({ detail }) => detail?.successful && isPost(detail) && armQuiet(),
+  { signal },
+);
 
-  document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
+document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
 
-  document.addEventListener("close", onDialogClose, { signal, capture: true });
+document.addEventListener("close", onDialogClose, { signal, capture: true });
 
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && revalidate(), {
-    signal,
-  });
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && revalidate(), { signal });
 
-  window.addEventListener("pagehide", closeSync, { signal });
+window.addEventListener("pagehide", closeSync, { signal });
 
-  window.addEventListener("pageshow", ({ persisted }) => persisted && reopen(), { signal });
+window.addEventListener("pageshow", ({ persisted }) => persisted && reopen(), { signal });
 
-  document.addEventListener("resume", reopen, { signal });
+document.addEventListener("resume", reopen, { signal });
 
-  signal.addEventListener("abort", closeSync, { once: true });
+signal.addEventListener("abort", closeSync, { once: true });
 
-  openSync();
-}
+if (hasLiveRefreshTarget()) openSync();

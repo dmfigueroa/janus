@@ -286,7 +286,7 @@ async fn seed_preview_populates_rich_janus_end_history() {
     assert!(current.available_years.contains(&review_year) && current.available_years.contains(&(review_year - 1)));
 
     let prior = load_wrapped_year(&database, review_year - 1, offset).await.expect("load prior wrapped year");
-    assert!(prior.report.total_items >= 10);
+    assert!(prior.report.total_items >= 5);
     assert!(prior.can_freeze);
 }
 

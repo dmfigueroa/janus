@@ -4,6 +4,7 @@ use super::cache::{CachedWrapped, WrappedCache};
 use super::model::*;
 use super::storage::{
     current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, local_timezone_offset,
+    wrapped_cache_version,
 };
 use crate::database::entities::media_type::MediaType;
 use crate::features::{
@@ -26,8 +27,6 @@ use chrono::FixedOffset;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-
-const COMPLETED_CHIPS_VISIBLE: usize = 6;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -53,6 +52,25 @@ impl WrappedQuery {
     fn year_url(&self, year: i32) -> String {
         self.tz.map_or_else(|| format!("/wrapped/{year}"), |tz| format!("/wrapped/{year}?tz={tz}"))
     }
+    fn etag(&self, version: i64, year: i32, offset: FixedOffset, filter: &BreakdownFilter, htmx: bool) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(
+            format!(
+                "{}|v{version}|y{year}|o{}|c{}|m{:?}|mo{:?}|q{}|p{}|a{}|h{htmx}|t{:?}",
+                crate::RENDER_VERSION,
+                offset.local_minus_utc(),
+                current_local_year(offset),
+                filter.medium.map(MediaType::as_str),
+                filter.month,
+                filter.query,
+                self.page.unwrap_or(1),
+                self.is_append(),
+                self.tz,
+            )
+            .as_bytes(),
+        );
+        format!("\"{:x}\"", hasher.finalize())
+    }
 }
 
 fn fail(client: WebClient, status: StatusCode, code: &'static str, msg: &'static str) -> Response {
@@ -68,42 +86,6 @@ fn parse_year(raw: &str, client: WebClient) -> Result<i32, Response> {
         .then(|| raw.parse::<i32>().ok().filter(|&y| (1970..=9999).contains(&y)))
         .flatten()
         .ok_or_else(|| fail(client, StatusCode::BAD_REQUEST, "invalid_year", "Year must be between 1970 and 9999."))
-}
-
-struct WrappedEtagKey<'a> {
-    render_version: &'a str,
-    cache_version: i64,
-    year: i32,
-    offset_seconds: i32,
-    current_year: i32,
-    filter: &'a BreakdownFilter,
-    page: usize,
-    append: bool,
-    htmx: bool,
-    tz_param: Option<i32>,
-}
-
-impl WrappedEtagKey<'_> {
-    fn digest(&self) -> String {
-        let mut hasher = Sha256::new();
-        let payload = format!(
-            "{}|v{}|y{}|o{}|c{}|m{:?}|mo{:?}|q{}|p{}|a{}|h{}|t{:?}",
-            self.render_version,
-            self.cache_version,
-            self.year,
-            self.offset_seconds,
-            self.current_year,
-            self.filter.medium.map(MediaType::as_str),
-            self.filter.month,
-            self.filter.query,
-            self.page,
-            self.append,
-            self.htmx,
-            self.tz_param,
-        );
-        hasher.update(payload.as_bytes());
-        format!("\"{:x}\"", hasher.finalize())
-    }
 }
 
 pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery>, format: ResponseFormat) -> Response {
@@ -141,26 +123,12 @@ pub async fn year_page(
         query: q.q.trim().to_owned(),
     };
     let page = q.page.unwrap_or(1);
-    let is_append = q.is_append();
-    let current_year = current_local_year(offset);
 
     if !client.is_json()
         && let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
-        && let Ok(version) = cache.cache_version(&lists.0).await
+        && let Ok(version) = wrapped_cache_version(&lists.0).await
     {
-        let etag = WrappedEtagKey {
-            render_version: crate::RENDER_VERSION,
-            cache_version: version,
-            year,
-            offset_seconds: offset.local_minus_utc(),
-            current_year,
-            filter: &filter,
-            page,
-            append: is_append,
-            htmx: client.htmx,
-            tz_param: q.tz,
-        }
-        .digest();
+        let etag = q.etag(version, year, offset, &filter, client.htmx);
         if if_none_match_matches(Some(if_none_match), &etag) {
             return not_modified_with_vary(&etag, if client.htmx { API_VARY } else { format.vary() });
         }
@@ -175,12 +143,9 @@ pub async fn year_page(
     };
 
     if client.is_json() {
-        let filtered = filter.filter_items_indexed(&cached.loaded.report.items, &cached.item_search_index);
-        let (page_items, pagination) = WallPagination::paginate(&filtered, page, POSTER_WALL_PAGE_SIZE);
-        let completed_watchlists = filter.filter_completed_watchlists_indexed(
-            &cached.loaded.report.completed_watchlists,
-            &cached.completed_watchlist_search,
-        );
+        let matched = cached.matching_indices(&filter);
+        let (page_idx, pagination) = WallPagination::paginate(&matched, page, POSTER_WALL_PAGE_SIZE);
+        let page_items: Vec<_> = page_idx.iter().map(|&i| &cached.loaded.report.items[i]).collect();
         return json_response(
             StatusCode::OK,
             json!({
@@ -189,37 +154,23 @@ pub async fn year_page(
                 "canFreeze": cached.loaded.can_freeze,
                 "filteredItems": page_items,
                 "pagination": pagination,
-                "filteredCompletedWatchlists": completed_watchlists,
+                "filteredCompletedWatchlists": filter.filter_completed_watchlists(&cached.loaded.report.completed_watchlists),
             }),
         );
     }
 
-    let etag = WrappedEtagKey {
-        render_version: crate::RENDER_VERSION,
-        cache_version: version,
-        year,
-        offset_seconds: offset.local_minus_utc(),
-        current_year,
-        filter: &filter,
-        page,
-        append: is_append,
-        htmx: client.htmx,
-        tz_param: q.tz,
-    }
-    .digest();
-    let view = WrappedView::build(&cached, filter, page, q.tz, client.htmx && is_append);
-    if client.htmx {
-        let response = if is_append {
-            render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.")
-        } else {
-            render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.")
-        };
-        return with_html_etag(response, &etag);
-    }
-    let response = vary_response(
-        format,
-        render_template(StatusCode::OK, &WrappedPage { view: &view, nav: PrimaryNav::none() }, "Unable to render."),
-    );
+    let etag = q.etag(version, year, offset, &filter, client.htmx);
+    let view = WrappedView::build(&cached, filter, page, q.tz, client.htmx && q.is_append());
+    let response = if client.htmx && q.is_append() {
+        render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.")
+    } else if client.htmx {
+        render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.")
+    } else {
+        vary_response(
+            format,
+            render_template(StatusCode::OK, &WrappedPage { view: &view, nav: PrimaryNav::none() }, "Unable to render."),
+        )
+    };
     with_html_etag(response, &etag)
 }
 
@@ -275,36 +226,18 @@ impl<'a> WrappedView<'a> {
         chunk_only: bool,
     ) -> Self {
         let report = &cached.loaded.report;
-        let query = filter.query.trim().to_ascii_lowercase();
-        let matched_indices: Vec<usize> = report
-            .items
+        let matched = cached.matching_indices(&filter);
+        let (page_idx, wall_pagination) = WallPagination::paginate(&matched, page, POSTER_WALL_PAGE_SIZE);
+        let wall_entries = page_idx
             .iter()
-            .enumerate()
-            .filter(|(idx, entry)| {
-                filter.medium.is_none_or(|media| entry.media_type == media)
-                    && filter.month.is_none_or(|month| entry.occurred_month == month)
-                    && (query.is_empty()
-                        || cached.item_search_index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
-            })
-            .map(|(idx, _)| idx)
-            .collect();
-        let (page_indices, wall_pagination) = WallPagination::paginate(&matched_indices, page, POSTER_WALL_PAGE_SIZE);
-        let wall_entries: Vec<WallEntry<'a>> = page_indices
-            .iter()
-            .map(|&idx| WallEntry {
-                item: &report.items[idx],
-                poster_url: cached.item_poster_urls.get(idx).map_or("", String::as_str),
-            })
+            .map(|&i| WallEntry { item: &report.items[i], poster_url: &cached.poster_urls[i] })
             .collect();
         let (completed_watchlists, completed_shows) = if chunk_only {
             (Vec::new(), Vec::new())
         } else {
             (
-                filter.filter_completed_watchlists_indexed(
-                    &report.completed_watchlists,
-                    &cached.completed_watchlist_search,
-                ),
-                filter.filter_completed_shows_indexed(&report.completed_shows, &cached.completed_show_search),
+                filter.filter_completed_watchlists(&report.completed_watchlists),
+                filter.filter_completed_shows(&report.completed_shows),
             )
         };
         Self {
@@ -322,9 +255,6 @@ impl<'a> WrappedView<'a> {
         }
     }
 
-    pub(crate) fn visible_chip_limit(&self) -> usize {
-        COMPLETED_CHIPS_VISIBLE
-    }
     pub(crate) fn hero_posters(&self) -> &[(String, String)] {
         &self.cached.hero_posters
     }

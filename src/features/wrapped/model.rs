@@ -245,50 +245,16 @@ impl BreakdownFilter {
             })
             .collect()
     }
-    pub fn filter_items_indexed<'a>(&self, items: &'a [ConsumedEntry], index: &[String]) -> Vec<&'a ConsumedEntry> {
-        let query = self.query.trim().to_ascii_lowercase();
-        items
-            .iter()
-            .enumerate()
-            .filter(|(idx, entry)| {
-                self.medium.is_none_or(|media| entry.media_type == media)
-                    && self.month.is_none_or(|month| entry.occurred_month == month)
-                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
-            })
-            .map(|(_, entry)| entry)
-            .collect()
-    }
-    pub fn filter_completed_watchlists_indexed<'a>(
-        &self,
-        list: &'a [CompletedWatchlist],
-        index: &[String],
-    ) -> Vec<&'a CompletedWatchlist> {
-        let query = self.query.trim().to_ascii_lowercase();
-        list.iter()
-            .enumerate()
-            .filter(|(idx, entry)| {
-                self.month.is_none_or(|month| entry.completed_month == month)
-                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
-            })
-            .map(|(_, entry)| entry)
-            .collect()
-    }
-    pub fn filter_completed_shows_indexed<'a>(
-        &self,
-        list: &'a [CompletedShow],
-        index: &[String],
-    ) -> Vec<&'a CompletedShow> {
+    pub fn filter_completed_shows<'a>(&self, list: &'a [CompletedShow]) -> Vec<&'a CompletedShow> {
         if self.medium.is_some_and(|media| !media_has_parents(media)) {
             return Vec::new();
         }
-        let query = self.query.trim().to_ascii_lowercase();
+        let q = self.query.trim().to_ascii_lowercase();
         list.iter()
-            .enumerate()
-            .filter(|(idx, show)| {
-                self.medium.is_none_or(|media| show.media_type == media)
-                    && (query.is_empty() || index.get(*idx).is_some_and(|haystack| haystack.contains(&query)))
+            .filter(|s| {
+                self.medium.is_none_or(|m| s.media_type == m)
+                    && (q.is_empty() || s.parent_title.to_ascii_lowercase().contains(&q))
             })
-            .map(|(_, show)| show)
             .collect()
     }
 }

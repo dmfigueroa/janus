@@ -23,30 +23,21 @@
     </form>
   </div>
 
-  {% let chip_limit = view.visible_chip_limit() %}
   {% if !view.completed_watchlists.is_empty() %}
   <ul class="ui-row ui-wrap-f" aria-label="Completed watchlists">
-    {% for wl in view.completed_watchlists.iter().take(*chip_limit) %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
+    {% for wl in view.completed_watchlists %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
   </ul>
-  {% if view.completed_watchlists.len() > chip_limit %}
-  <details class="wrapped-chip-overflow">
-    <summary class="ui-xs ui-muted wrapped-chip-toggle">+{{ self::format_count(view.completed_watchlists.len() - chip_limit) }} more completed lists</summary>
-    <ul class="ui-row ui-wrap-f wrapped-chip-more" aria-label="More completed watchlists">
-      {% for wl in view.completed_watchlists.iter().skip(*chip_limit) %}<li class="ui-box wrapped-done-chip"><a class="ui-nd ui-row" href="/watchlists/{{ wl.watchlist_id }}"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ wl.watchlist_name }}</strong><span class="ui-muted ui-xs">{% if let Some(t) = wl.total_items %}{{ t }} · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
-    </ul>
-  </details>
-  {% endif %}
   {% endif %}
 
   {% if !view.completed_shows.is_empty() %}
   <ul class="ui-row ui-wrap-f" aria-label="Completed series">
-    {% for show in view.completed_shows.iter().take(*chip_limit) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
+    {% for show in view.completed_shows.iter().take(6) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
   </ul>
-  {% if view.completed_shows.len() > chip_limit %}
+  {% if view.completed_shows.len() > 6 %}
   <details class="wrapped-chip-overflow">
-    <summary class="ui-xs ui-muted wrapped-chip-toggle">+{{ self::format_count(view.completed_shows.len() - chip_limit) }} more completed series</summary>
+    <summary class="ui-xs ui-muted wrapped-chip-toggle">+{{ self::format_count(view.completed_shows.len() - 6) }} more completed series</summary>
     <ul class="ui-row ui-wrap-f wrapped-chip-more" aria-label="More completed series">
-      {% for show in view.completed_shows.iter().skip(*chip_limit) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
+      {% for show in view.completed_shows.iter().skip(6) %}<li class="ui-box ui-row wrapped-done-chip"><svg class="wrapped-check" aria-hidden="true" width="14" height="14"><use href="#janus-icon-item-check"></use></svg><strong>{{ show.parent_title }}</strong><span class="ui-muted ui-xs">{{ show.episodes_watched }} watched</span></li>{% endfor %}
     </ul>
   </details>
   {% endif %}
