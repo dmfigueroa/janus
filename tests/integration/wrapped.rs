@@ -323,3 +323,20 @@ async fn wrapped_cache_etag_revalidates_and_invalidates_on_write_and_filters_sho
     let (_, filtered) = get_body(&app, "/wrapped/2026?tz=0&q=nonexistent", Some(("hx-request", "true"))).await;
     assert!(filtered.contains("No matches.") && !filtered.contains("Severance") && !filtered.contains("Andor"));
 }
+
+#[tokio::test]
+async fn stored_non_utc_offset_crosses_year_boundary_accurately() {
+    let db = empty_memory_db().await;
+    db.execute_unprepared("INSERT INTO watchlists (id, name, item_order_mode) VALUES (1, 'TZ List', 'release');
+        INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, release_date, runtime, is_watched, added_at)
+        VALUES (1, 1, 'm-1', 'tmdb', 'movie', 'Boundary Film', '2024-01-01', 100, 0, '2025-12-01 00:00:00');")
+        .await
+        .unwrap();
+    watch_at(&Watchlists(db.clone()), 1, 1, false, "2026-01-02T00:30:00+14:00").await;
+
+    let viewer = FixedOffset::west_opt(11 * 3600).unwrap();
+    let loaded = load_wrapped_year(&db, 2025, viewer).await.unwrap();
+    assert_eq!(loaded.report.total_items, 1);
+    assert_eq!(loaded.report.items[0].title, "Boundary Film");
+    assert!(loaded.available_years.contains(&2025));
+}

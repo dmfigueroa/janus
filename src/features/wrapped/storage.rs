@@ -44,7 +44,8 @@ pub struct LoadedWrapped {
 }
 
 fn year_utc_bounds(year: i32) -> (String, String) {
-    (format!("{:04}-12-31", year - 1), format!("{:04}-01-02", year + 1))
+    // +/-3 day buffer covers max stored RFC3339 offset (+/-14h) combined with viewer offset (-12h..+14h).
+    (format!("{:04}-12-29", year - 1), format!("{:04}-01-04", year + 1))
 }
 
 pub async fn wrapped_cache_version<C: ConnectionTrait>(db: &C) -> Result<i64, DbErr> {
@@ -207,7 +208,9 @@ async fn load_fast_available_years<C: ConnectionTrait>(
         .expr(Expr::cust("substr(occurred_at, 1, 4)"))
         .from(Entity)
         .and_where(Expr::col(C::OccurredAt).is_not_null())
-        .and_where(Expr::cust("substr(occurred_at, 6, 5) NOT IN ('01-01', '12-31')"))
+        .and_where(Expr::cust(
+            "substr(occurred_at, 6, 5) NOT IN ('01-01', '01-02', '01-03', '12-29', '12-30', '12-31')",
+        ))
         .and_where(Expr::col(C::Id).not_in_subquery(compensated_subquery.clone()))
         .to_owned();
     let boundary_query = Query::select()
@@ -215,7 +218,7 @@ async fn load_fast_available_years<C: ConnectionTrait>(
         .column(C::OccurredAt)
         .from(Entity)
         .and_where(Expr::col(C::OccurredAt).is_not_null())
-        .and_where(Expr::cust("substr(occurred_at, 6, 5) IN ('01-01', '12-31')"))
+        .and_where(Expr::cust("substr(occurred_at, 6, 5) IN ('01-01', '01-02', '01-03', '12-29', '12-30', '12-31')"))
         .and_where(Expr::col(C::Id).not_in_subquery(compensated_subquery))
         .to_owned();
 
