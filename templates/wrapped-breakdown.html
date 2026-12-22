@@ -11,7 +11,7 @@
       {% for m in view.report.mediums %}{% let href = view.medium_href(Some(m.media_type)) %}<a class="ui-nd ui-row wrapped-pill {% if view.filter.medium.as_ref() == Some(m.media_type) %}is-active{% endif %}" href="{{ href }}" hx-get="{{ href }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-sync="#wrapped-controls:replace" {% if view.filter.medium.as_ref() == Some(m.media_type) %}aria-current="true"{% endif %}><span>{{ self::fmt_media(m.media_type) }}</span><span class="ui-xs">{{ self::format_count(m.units) }}</span></a>{% endfor %}
     </nav>
 
-    <form class="ui-f1 ui-row ui-wrap-f wrapped-search-bar" role="search" action="/wrapped/{{ view.report.year }}" method="get" hx-get="/wrapped/{{ view.report.year }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change from:#wrapped-month, input changed delay:80ms from:#wrapped-query" hx-sync="#wrapped-controls:replace">
+    <form class="ui-f1 ui-row ui-wrap-f wrapped-search-bar" role="search" action="/wrapped/{{ view.report.year }}" method="get" hx-get="/wrapped/{{ view.report.year }}" hx-target="#wrapped-breakdown" hx-select="#wrapped-breakdown" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change from:#wrapped-month, input changed delay:150ms from:#wrapped-query" hx-sync="#wrapped-controls:replace">
       {% if let Some(active) = view.filter.medium %}<input type="hidden" name="medium" value="{{ active.as_str() }}" />{% endif %}
       {% if let Some(tz) = view.tz_param %}<input type="hidden" name="tz" value="{{ tz }}" />{% endif %}
       <label class="visually-hidden" for="wrapped-query">Search consumed items</label>

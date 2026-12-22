@@ -202,8 +202,12 @@ pub(crate) fn project_year_with_compensated(
             })
         })
         .collect();
-    completed_shows
-        .sort_by(|l, r| r.episodes_watched.cmp(&l.episodes_watched).then_with(|| l.parent_title.cmp(&r.parent_title)));
+    completed_shows.sort_by(|l, r| {
+        r.episodes_watched
+            .cmp(&l.episodes_watched)
+            .then_with(|| l.parent_title.cmp(&r.parent_title))
+            .then_with(|| l.media_type.as_str().cmp(r.media_type.as_str()))
+    });
 
     let (total_items, intake_count, eras) = (items.len(), intake_keys.len(), compute_eras(&items));
     let flow = FlowMetrics {

@@ -142,8 +142,6 @@ tpl!(ReorderLineupsFragment<'a>, "rotations-reorder-response.html", view: &'a Ma
 pub(crate) async fn watch_now_page(
     State(lists): State<Watchlists>,
 
-    State(wrapped_cache): State<crate::features::wrapped::WrappedCache>,
-
     Query(query): Query<WatchNowQuery>,
 
     headers: HeaderMap,
@@ -160,11 +158,7 @@ pub(crate) async fn watch_now_page(
     let html = if is_htmx_request(&headers) {
         render_html(&WatchNowFragment { view: &view }, "Watch Now fragment", "Unable to load Watch Now.")?
     } else {
-        let offset = local_timezone_offset();
-        let janus_end_year = current_seasonal_review_year(offset);
-        if let Some(year) = janus_end_year {
-            wrapped_cache.warm_in_background(lists.0.clone(), year, offset);
-        }
+        let janus_end_year = current_seasonal_review_year(local_timezone_offset());
         render_html(
             &WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year },
             "Watch Now",

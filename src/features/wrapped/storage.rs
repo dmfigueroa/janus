@@ -45,18 +45,16 @@ pub struct LoadedWrapped {
     pub can_freeze: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WrappedLoadScope {
+    Full,
+    Breakdown,
+    WallChunk,
+}
+
 fn year_query_bounds(year: i32) -> (String, String) {
     // +/-3 day buffer covers max stored RFC3339 offset (+/-14h) combined with viewer offset (-12h..+14h).
     (format!("{:04}-12-29", year - 1), format!("{:04}-01-04", year + 1))
-}
-
-pub async fn load_wrapped_cache_version<C: ConnectionTrait>(database: &C) -> Result<i64, DbErr> {
-    let query = Query::select()
-        .column(Alias::new("version"))
-        .from(Alias::new("wrapped_cache_meta"))
-        .and_where(Expr::col(Alias::new("id")).eq(1))
-        .to_owned();
-    Ok(database.query_one(&query).await?.and_then(|row| row.try_get_by_index::<i64>(0).ok()).unwrap_or(0))
 }
 
 async fn load_frozen_years<C: ConnectionTrait>(database: &C) -> Result<Vec<i32>, DbErr> {
@@ -64,77 +62,122 @@ async fn load_frozen_years<C: ConnectionTrait>(database: &C) -> Result<Vec<i32>,
     Entity::find().select_only().column(Column::Year).order_by_desc(Column::Year).into_tuple().all(database).await
 }
 
+async fn load_frozen_snapshot<C: ConnectionTrait>(
+    database: &C,
+    year: i32,
+    offset: FixedOffset,
+) -> Result<Option<WrappedReport>, DbErr> {
+    let Some(snapshot) = annual_wrapped_snapshots::Entity::find_by_id(year).one(database).await? else {
+        return Ok(None);
+    };
+    if snapshot.timezone_offset_seconds != offset.local_minus_utc() {
+        return Ok(None);
+    }
+    let Ok(mut report) = serde_json::from_str::<WrappedReport>(&snapshot.payload_json) else {
+        return Ok(None);
+    };
+    report.origin = WrappedOrigin::Frozen { frozen_at: snapshot.frozen_at };
+    Ok(Some(report))
+}
+
 #[derive(FromQueryResult)]
-struct EventMetadataRow {
+struct CompensationMetadataRow {
     id: i64,
     event_type: EventType,
-    occurred_at: Option<String>,
     compensates_event_id: Option<i64>,
     watchlist_id: i64,
     item_id: Option<i64>,
     canonical_work_key: Option<String>,
 }
 
-struct EventHistoryIndex {
-    compensated_ids: HashSet<i64>,
-    available_years: Vec<i32>,
-    last_event_id: i64,
-}
-
-async fn load_event_history_index<C: ConnectionTrait>(
-    database: &C,
-    frozen_years: &[i32],
-    current_year: i32,
-    offset: FixedOffset,
-) -> Result<EventHistoryIndex, DbErr> {
+async fn load_compensated_event_ids<C: ConnectionTrait>(database: &C) -> Result<HashSet<i64>, DbErr> {
     use consumption_events::{Column, Entity};
-    let rows = Entity::find()
+    let compensating_types =
+        [EventType::ItemUnwatched, EventType::WatchlistSkipUndone, EventType::WatchlistUncompleted];
+    let compensating_targets: Vec<Option<i64>> = Entity::find()
+        .select_only()
+        .column(Column::CompensatesEventId)
+        .filter(Column::EventType.is_in(compensating_types))
+        .into_tuple()
+        .all(database)
+        .await?;
+    if compensating_targets.iter().all(Option::is_some) {
+        return Ok(compensating_targets.into_iter().flatten().collect());
+    }
+    let all_rows = Entity::find()
         .select_only()
         .columns([
             Column::Id,
             Column::EventType,
-            Column::OccurredAt,
             Column::CompensatesEventId,
             Column::WatchlistId,
             Column::ItemId,
             Column::CanonicalWorkKey,
         ])
         .order_by_asc(Column::Id)
-        .into_model::<EventMetadataRow>()
+        .into_model::<CompensationMetadataRow>()
         .all(database)
         .await?;
-    let last_event_id = rows.last().map_or(0, |row| row.id);
-    let compensated_ids = resolve_compensated_event_ids(rows.iter().map(|row| CompensationEvent {
+    Ok(resolve_compensated_event_ids(all_rows.iter().map(|row| CompensationEvent {
         id: row.id,
         event_type: row.event_type,
         compensates_event_id: row.compensates_event_id,
         watchlist_id: row.watchlist_id,
         item_id: row.item_id,
         canonical_work_key: row.canonical_work_key.as_deref(),
-    }));
+    })))
+}
+
+async fn load_available_years_with_compensated<C: ConnectionTrait>(
+    database: &C,
+    frozen_years: &[i32],
+    compensated_ids: &HashSet<i64>,
+    current_year: i32,
+    offset: FixedOffset,
+) -> Result<Vec<i32>, DbErr> {
+    use consumption_events::{Column, Entity};
+    let event_dates: Vec<(i64, Option<String>)> = Entity::find()
+        .select_only()
+        .columns([Column::Id, Column::OccurredAt])
+        .filter(Column::OccurredAt.is_not_null())
+        .into_tuple()
+        .all(database)
+        .await?;
     let mut years: BTreeSet<i32> = std::iter::once(current_year).chain(frozen_years.iter().copied()).collect();
-    for row in &rows {
-        if !compensated_ids.contains(&row.id)
-            && let Some(timestamp) = row.occurred_at.as_deref().and_then(parse_utc_timestamp)
+    for (event_id, occurred_at) in &event_dates {
+        if !compensated_ids.contains(event_id)
+            && let Some(timestamp) = occurred_at.as_deref().and_then(parse_utc_timestamp)
         {
             years.insert(local_date(timestamp, offset).year());
         }
     }
-    Ok(EventHistoryIndex { compensated_ids, available_years: years.into_iter().rev().collect(), last_event_id })
+    Ok(years.into_iter().rev().collect())
+}
+
+async fn load_last_event_id<C: ConnectionTrait>(database: &C) -> Result<i64, DbErr> {
+    use consumption_events::{Column, Entity};
+    Ok(Entity::find()
+        .select_only()
+        .column(Column::Id)
+        .order_by_desc(Column::Id)
+        .into_tuple::<i64>()
+        .one(database)
+        .await?
+        .unwrap_or(0))
 }
 
 async fn load_year_events<C: ConnectionTrait>(
     database: &C,
     year: i32,
+    watched_only: bool,
 ) -> Result<Vec<consumption_events::Model>, DbErr> {
     use consumption_events::{Column, Entity};
     let (start_bound, end_bound) = year_query_bounds(year);
-    Entity::find()
-        .filter(Column::OccurredAt.gte(start_bound))
-        .filter(Column::OccurredAt.lt(end_bound))
-        .order_by_asc(Column::Id)
-        .all(database)
-        .await
+    let mut query = Entity::find().filter(Column::OccurredAt.gte(start_bound)).filter(Column::OccurredAt.lt(end_bound));
+    if watched_only {
+        query = query.filter(Column::EventType.eq(EventType::ItemWatched));
+    }
+    query.order_by_asc(Column::Id).all(database).await
 }
 
 #[derive(FromQueryResult)]
@@ -211,13 +254,47 @@ async fn project_year_from_database<C: ConnectionTrait>(
     year: i32,
     offset: FixedOffset,
     origin: WrappedOrigin,
+    scope: WrappedLoadScope,
 ) -> Result<WrappedReport, DbErr> {
-    let (events, intake_works, completed_parents) = tokio::try_join!(
-        load_year_events(database, year),
-        load_year_intake(database, year),
-        load_completed_parents(database),
-    )?;
+    let watched_only = scope == WrappedLoadScope::WallChunk;
+    let load_intake =
+        async { if scope == WrappedLoadScope::Full { load_year_intake(database, year).await } else { Ok(Vec::new()) } };
+    let load_parents = async {
+        if scope == WrappedLoadScope::WallChunk { Ok(HashSet::new()) } else { load_completed_parents(database).await }
+    };
+    let (events, intake_works, completed_parents) =
+        tokio::try_join!(load_year_events(database, year, watched_only), load_intake, load_parents)?;
     Ok(project_year_with_compensated(&events, compensated_ids, &intake_works, &completed_parents, year, offset, origin))
+}
+
+pub(crate) async fn load_wrapped_year_for_scope(
+    database: &DatabaseConnection,
+    year: i32,
+    offset: FixedOffset,
+    scope: WrappedLoadScope,
+) -> Result<LoadedWrapped, DbErr> {
+    let current_year = current_local_year(offset);
+    if year < current_year
+        && let Some(report) = load_frozen_snapshot(database, year, offset).await?
+    {
+        let available_years =
+            if scope == WrappedLoadScope::Full { load_available_years(database, offset).await? } else { Vec::new() };
+        return Ok(LoadedWrapped { report, available_years, can_freeze: false });
+    }
+    let compensated_ids = load_compensated_event_ids(database).await?;
+    let load_years = async {
+        if scope == WrappedLoadScope::Full {
+            let frozen_years = load_frozen_years(database).await?;
+            load_available_years_with_compensated(database, &frozen_years, &compensated_ids, current_year, offset).await
+        } else {
+            Ok(Vec::new())
+        }
+    };
+    let (available_years, report) = tokio::try_join!(
+        load_years,
+        project_year_from_database(database, &compensated_ids, year, offset, WrappedOrigin::Live, scope),
+    )?;
+    Ok(LoadedWrapped { report, available_years, can_freeze: year < current_year })
 }
 
 pub async fn load_wrapped_year(
@@ -225,20 +302,7 @@ pub async fn load_wrapped_year(
     year: i32,
     offset: FixedOffset,
 ) -> Result<LoadedWrapped, DbErr> {
-    let current_year = current_local_year(offset);
-    let frozen_years = load_frozen_years(database).await?;
-    let history = load_event_history_index(database, &frozen_years, current_year, offset).await?;
-    if year < current_year
-        && let Some(snapshot) = annual_wrapped_snapshots::Entity::find_by_id(year).one(database).await?
-        && snapshot.timezone_offset_seconds == offset.local_minus_utc()
-        && let Ok(mut report) = serde_json::from_str::<WrappedReport>(&snapshot.payload_json)
-    {
-        report.origin = WrappedOrigin::Frozen { frozen_at: snapshot.frozen_at };
-        return Ok(LoadedWrapped { report, available_years: history.available_years, can_freeze: false });
-    }
-    let report =
-        project_year_from_database(database, &history.compensated_ids, year, offset, WrappedOrigin::Live).await?;
-    Ok(LoadedWrapped { report, available_years: history.available_years, can_freeze: year < current_year })
+    load_wrapped_year_for_scope(database, year, offset, WrappedLoadScope::Full).await
 }
 
 pub async fn freeze_wrapped_year(
@@ -248,14 +312,16 @@ pub async fn freeze_wrapped_year(
 ) -> Result<WrappedReport, DbErr> {
     use annual_wrapped_snapshots::{ActiveModel, Column, Entity};
     let transaction = database.begin_with_options(immediate()).await?;
-    let history = load_event_history_index(&transaction, &[], year, offset).await?;
+    let compensated_ids = load_compensated_event_ids(&transaction).await?;
+    let last_event_id = load_last_event_id(&transaction).await?;
     let frozen_at = now_rfc3339();
     let report = project_year_from_database(
         &transaction,
-        &history.compensated_ids,
+        &compensated_ids,
         year,
         offset,
         WrappedOrigin::Frozen { frozen_at: frozen_at.clone() },
+        WrappedLoadScope::Full,
     )
     .await?;
     let payload_json =
@@ -263,7 +329,7 @@ pub async fn freeze_wrapped_year(
     let snapshot_model = ActiveModel {
         year: Set(year),
         timezone_offset_seconds: Set(offset.local_minus_utc()),
-        last_event_id: Set(history.last_event_id),
+        last_event_id: Set(last_event_id),
         frozen_at: Set(frozen_at),
         payload_json: Set(payload_json),
     };
@@ -277,9 +343,10 @@ pub async fn freeze_wrapped_year(
 }
 
 pub async fn load_available_years(database: &DatabaseConnection, offset: FixedOffset) -> Result<Vec<i32>, DbErr> {
-    let frozen_years = load_frozen_years(database).await?;
-    let history = load_event_history_index(database, &frozen_years, current_local_year(offset), offset).await?;
-    Ok(history.available_years)
+    let (frozen_years, compensated_ids) =
+        tokio::try_join!(load_frozen_years(database), load_compensated_event_ids(database))?;
+    load_available_years_with_compensated(database, &frozen_years, &compensated_ids, current_local_year(offset), offset)
+        .await
 }
 
 pub async fn load_all_events<C: ConnectionTrait>(database: &C) -> Result<Vec<consumption_events::Model>, DbErr> {

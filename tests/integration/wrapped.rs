@@ -270,7 +270,7 @@ async fn legacy_database_upgrade_backfills_current_and_prior_year_activity() {
 }
 
 #[tokio::test]
-async fn wrapped_cache_etag_revalidates_and_invalidates_on_write_and_filters_shows() {
+async fn wrapped_etag_revalidates_and_updates_on_write_and_filters_shows() {
     let db = empty_memory_db().await;
     db.execute_unprepared("INSERT INTO watchlists (id, name, item_order_mode) VALUES (1, 'Shows', 'release');
         INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, release_date, runtime, is_watched, added_at)
