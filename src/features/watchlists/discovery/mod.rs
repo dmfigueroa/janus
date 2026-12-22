@@ -176,7 +176,7 @@ pub(super) fn positive_id(value: Option<i64>, key: &str) -> Result<Option<i64>, 
 }
 
 pub(crate) fn folded(value: &str) -> String {
-    value.nfc().collect::<String>().to_lowercase()
+    if value.is_ascii() { value.to_ascii_lowercase() } else { value.nfc().collect::<String>().to_lowercase() }
 }
 
 impl Watchlists {

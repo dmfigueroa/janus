@@ -189,6 +189,25 @@ pub mod watchlist_revisions {
     leaf_relation!();
 }
 
+pub mod watchlist_stats {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "watchlist_stats")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub watchlist_id: i64,
+        pub total_items: i64,
+        pub watched_items: i64,
+        pub next_item_id: Option<i64>,
+        pub next_media_type: Option<super::media_type::MediaType>,
+        pub cover_item_id: Option<i64>,
+        pub next_dirty: bool,
+    }
+
+    leaf_relation!();
+}
+
 pub mod lineups {
     use sea_orm::entity::prelude::*;
 

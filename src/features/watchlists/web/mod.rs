@@ -5,7 +5,7 @@ use super::dialog::WatchlistForm;
 use super::reorder::{Reorder, ReorderFailure, ReorderOutcome, ReorderPosition};
 use super::storage::ItemCounts;
 use super::timeline::{TimelineFilters, TimelineMode, TimelineView};
-use super::{ConditionalSnapshot, RemovalLabels, WatchlistRecord, WatchlistSurface, Watchlists, item_web};
+use super::{ConditionalWindow, RemovalLabels, WatchlistRecord, WatchlistSurface, Watchlists, item_web};
 use crate::http::{FormOrJson, Representation, ResponseFormat, not_modified_with_vary, tpl, with_html_etag};
 use askama::Template;
 use axum::{
@@ -30,7 +30,7 @@ tpl!(BrowseFragment<'a>, "watchlist-browse.html", view: &'a BrowseView);
 
 tpl!(BrowseChunkFragment<'a>, "watchlist-browse-chunk.html", view: &'a BrowseView, loaded_count: usize);
 
-tpl!(SectionCardsTemplate, "watchlist-section-cards.html", cards: Vec<BrowseCard>);
+tpl!(SectionCardsTemplate, "watchlist-section-cards.html", section: String, cards: Vec<BrowseCard>, next_cursor: Option<String>);
 
 tpl!(CardMenuTemplate, "watchlist-card-menu.html", card: CardMenuView);
 
@@ -77,16 +77,12 @@ pub(super) async fn load_timeline(
 
     expanded: &[i64],
 ) -> Result<TimelineView, Failure> {
-    let use_initial =
-        !filters.mode.is_reel() && filters.query.trim().is_empty() && filters.focus.is_none() && expanded.is_empty();
-    let snapshot = if use_initial {
-        lists.initial_snapshot(id, super::timeline::INITIAL_ROWS as u64).await
-    } else {
-        lists.snapshot(id).await
-    }
-    .map_err(failure)?
-    .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    Ok(TimelineView::with_expanded(&snapshot, &filters, expanded))
+    let window = lists
+        .load_timeline_window(id, &filters, expanded, None)
+        .await
+        .map_err(failure)?
+        .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
+    Ok(TimelineView::from_window(&window, &filters))
 }
 
 pub(crate) fn parse_loaded(raw: Option<&str>) -> Option<usize> {
@@ -234,34 +230,32 @@ pub async fn detail(
     let (expand, after) = (filters.expand, filters.after);
     let timeline_filters = filters.timeline(&headers);
     if let Some(after) = after {
-        let slice = lists
-            .timeline_chunk_slice(id, &timeline_filters, after)
+        let window = lists
+            .load_timeline_window(id, &timeline_filters, &[], Some(after))
             .await
             .map_err(failure)?
             .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-        let html = TimelineView::render_chunk_slice(&slice, &timeline_filters)
+        let html = TimelineView::render_window_chunk(&window, &timeline_filters)
             .map_err(failure)?
             .ok_or((StatusCode::CONFLICT, "The timeline changed. Refresh the watchlist."))?;
         return Ok(cookie_vary_html(html));
     }
-    let initial_rows = (!timeline_filters.mode.is_reel()
-        && timeline_filters.query.trim().is_empty()
-        && timeline_filters.focus.is_none()
-        && expand.is_none())
-    .then_some(super::timeline::INITIAL_ROWS as u64);
+    let expanded: Vec<i64> = expand.into_iter().collect();
     let outcome = lists
-        .detail_if_modified(id, headers.get(header::IF_NONE_MATCH), initial_rows, |record, counts, rev| {
-            detail_etag(crate::RENDER_VERSION, record, counts, rev, &timeline_filters, expand)
-        })
+        .detail_window_if_modified(
+            id,
+            headers.get(header::IF_NONE_MATCH),
+            &timeline_filters,
+            &expanded,
+            |record, counts, rev| detail_etag(crate::RENDER_VERSION, record, counts, rev, &timeline_filters, expand),
+        )
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     match outcome {
-        ConditionalSnapshot::NotModified { etag } => Ok(not_modified_with_vary(&etag, "Cookie")),
-        ConditionalSnapshot::Snapshot { snapshot, etag } => {
-            let expanded: Vec<i64> = expand.into_iter().collect();
-            let html =
-                TimelineView::with_expanded(&snapshot, &timeline_filters, &expanded).render_page().map_err(failure)?;
+        ConditionalWindow::NotModified { etag } => Ok(not_modified_with_vary(&etag, "Cookie")),
+        ConditionalWindow::Window { window, etag } => {
+            let html = TimelineView::from_window(&window, &timeline_filters).render_page().map_err(failure)?;
             Ok(with_html_etag(cookie_vary_html(html), &etag))
         }
     }
@@ -318,16 +312,27 @@ pub async fn set_view(
     Ok(([(header::SET_COOKIE, cookie), (header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response())
 }
 
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct SectionCardsQuery {
+    cursor: Option<String>,
+}
+
 pub async fn section_cards(
     State(lists): State<Watchlists>,
 
     Path(section): Path<String>,
+
+    Query(query): Query<SectionCardsQuery>,
 ) -> Result<Html<String>, Failure> {
-    let cards = BrowseView::load_section(&lists, &section)
+    let (cards, next_cursor) = BrowseView::load_section(&lists, &section, query.cursor.as_deref())
         .await
-        .map_err(failure)?
+        .map_err(|error| match error {
+            BrowseLoadError::InvalidCursor => (StatusCode::BAD_REQUEST, "Invalid watchlist cursor."),
+            BrowseLoadError::Database(database_error) => failure(database_error),
+        })?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist section not found"))?;
-    SectionCardsTemplate { cards }.render().map(Html).map_err(failure)
+    SectionCardsTemplate { section, cards, next_cursor }.render().map(Html).map_err(failure)
 }
 
 #[derive(Deserialize, Default)]

@@ -1,10 +1,9 @@
-use super::super::dialog::WatchlistForm;
 use super::super::format::{display_year_str, format_count};
-use super::super::snapshot::{TimelineChunkSlice, WatchedRunSlice};
+use super::super::snapshot::WatchedRunSlice;
 use super::super::{
     FocusSnapshot, ItemOrderMode, PatchEdit, SurgicalWatchedSnapshot, WatchedRunItems, WatchlistDetail, WatchlistItem,
 };
-use super::runs::{self, *};
+use super::runs::*;
 use super::*;
 use askama::Template;
 
@@ -170,36 +169,11 @@ crate::http::tpl!(WatchedPatchTemplate<'a>, "timeline-watched-patch.html", view:
 crate::http::tpl!(FullReloadFragment<'a>, "timeline-watched-full-reload.html", view: &'a TimelineView, message: &'a str);
 
 impl TimelineView {
-    pub(crate) fn render_chunk_slice(
-        slice: &TimelineChunkSlice,
+    pub(crate) fn render_window_chunk(
+        window: &super::super::window::TimelineWindow,
         filters: &TimelineFilters,
     ) -> Result<Option<String>, askama::Error> {
-        let list = &slice.watchlist;
-        let custom = list.item_order_mode == ItemOrderMode::Custom;
-        let item_refs: Vec<&WatchlistItem> = slice.items.iter().collect();
-        let focus = slice.focus_exists.then_some(filters.focus).flatten();
-        let eager_ids: Vec<i64> = focus.into_iter().collect();
-        let view = Self {
-            id: list.id,
-            name: list.name.clone(),
-            description: String::new(),
-            description_expandable: false,
-            custom,
-            progress: 0,
-            watched: 0,
-            total: 0,
-            query: filters.query.clone(),
-            unwatched: filters.unwatched,
-            mode: filters.mode,
-            default_focus: slice.default_focused.as_ref().map(|item| Row::from_item(item, custom, false)),
-            next_after: slice.next_after,
-            continues_year: slice.continues_year,
-            sections: runs::build_sections(&item_refs, custom, filters.unwatched, &eager_ids),
-            shared_episode_parent: None,
-            focus,
-            paused: list.paused_at.is_some(),
-            form: WatchlistForm::edit(list),
-        };
+        let view = Self::from_window(window, filters);
         if view.is_empty() {
             return Ok(None);
         }
@@ -301,6 +275,7 @@ impl TimelineView {
         let to_run = |items: &WatchedRunItems| {
             Run::Watched(WatchedRun {
                 first_id: items.first_id,
+                total_count: items.total_count,
                 item_ids: items.item_ids.clone(),
                 span: None,
                 rows: items.eager_items.as_ref().map(|list| list.iter().map(to_row).collect()),

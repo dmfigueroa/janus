@@ -156,67 +156,177 @@ struct RotationQueue {
     watchlist_ids: Vec<i64>,
 }
 
+fn system_media_types(system_key: SystemLineupKey) -> Vec<&'static str> {
+    MediaType::ALL
+        .into_iter()
+        .filter(|&media_type| SystemLineupKey::for_media_type(media_type) == system_key)
+        .map(MediaType::as_str)
+        .collect()
+}
+
+fn eligible_watchlists_query(cutoff: &CooldownCutoff) -> SelectStatement {
+    use crate::database::entities::watchlist_stats;
+    Query::select()
+        .column((watchlists::Entity, watchlists::Column::Id))
+        .from(watchlists::Entity)
+        .inner_join(
+            watchlist_stats::Entity,
+            Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchlistId))
+                .equals((watchlists::Entity, watchlists::Column::Id)),
+        )
+        .and_where(Expr::col((watchlists::Entity, watchlists::Column::PausedAt)).is_null())
+        .and_where(Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType)).is_not_null())
+        .cond_where(cutoff.admits())
+        .to_owned()
+}
+
+async fn load_single_lineup_ids<C: ConnectionTrait>(
+    database: &C,
+    entry: &StoredLineup,
+    cutoff: &CooldownCutoff,
+    limit: usize,
+) -> Result<Vec<i64>, DbErr> {
+    use crate::database::entities::watchlist_stats;
+    let mut query = eligible_watchlists_query(cutoff);
+    match entry {
+        StoredLineup::System { system_key, .. } => {
+            query.and_where(
+                Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType))
+                    .is_in(system_media_types(*system_key)),
+            );
+        }
+        StoredLineup::Custom { identity } => {
+            query
+                .inner_join(
+                    lineup_watchlists::Entity,
+                    Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::WatchlistId))
+                        .equals((watchlists::Entity, watchlists::Column::Id)),
+                )
+                .and_where(Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::LineupId)).eq(identity.id));
+        }
+    }
+    query
+        .order_by((watchlists::Entity, watchlists::Column::LastWatchedAt), Order::Asc)
+        .order_by((watchlists::Entity, watchlists::Column::CreatedAt), Order::Asc)
+        .order_by((watchlists::Entity, watchlists::Column::Id), Order::Asc)
+        .limit(limit as u64);
+    database.query_all(&query).await?.into_iter().map(|row| row.try_get_by_index::<i64>(0)).collect()
+}
+
+async fn has_other_visible_lineup<C: ConnectionTrait>(
+    database: &C,
+    enabled: &[StoredLineup],
+    selected_index: usize,
+    cutoff: &CooldownCutoff,
+) -> Result<bool, DbErr> {
+    use crate::database::entities::watchlist_stats;
+    if enabled.len() <= 1 {
+        return Ok(false);
+    }
+    let mut other_media = Vec::new();
+    let mut other_custom_ids = Vec::new();
+    for (index, entry) in enabled.iter().enumerate() {
+        if index == selected_index {
+            continue;
+        }
+        match entry {
+            StoredLineup::System { system_key, .. } => other_media.extend(system_media_types(*system_key)),
+            StoredLineup::Custom { identity } => other_custom_ids.push(identity.id),
+        }
+    }
+    if !other_media.is_empty() {
+        let mut query = eligible_watchlists_query(cutoff);
+        query
+            .and_where(Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType)).is_in(other_media))
+            .limit(1);
+        if database.query_one(&query).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    if !other_custom_ids.is_empty() {
+        let mut query = eligible_watchlists_query(cutoff);
+        query
+            .inner_join(
+                lineup_watchlists::Entity,
+                Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::WatchlistId))
+                    .equals((watchlists::Entity, watchlists::Column::Id)),
+            )
+            .and_where(
+                Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::LineupId)).is_in(other_custom_ids),
+            )
+            .limit(1);
+        if database.query_one(&query).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 impl RotationQueue {
     async fn load_all<C: ConnectionTrait>(
         database: &C,
+        enabled: &[StoredLineup],
         cutoff: &CooldownCutoff,
         limit: usize,
     ) -> Result<HashMap<i64, Self>, DbErr> {
-        let rotating = Alias::new("rotating");
-        let lineup_id = (lineups::Entity, lineups::Column::Id);
-        let watchlist_id = (rotating.clone(), watchlists::Column::Id);
-        let next_media = Expr::col((rotating.clone(), Alias::new(NEXT_MEDIA_TYPE)));
-        let sys_case = MediaType::ALL.into_iter().fold(CaseStatement::new(), |case, media_type| {
-            case.case(next_media.clone().eq(media_type.as_str()), SystemLineupKey::for_media_type(media_type).as_str())
-        });
-        let custom_exists = Query::select()
-            .expr(Expr::val(1))
-            .from(lineup_watchlists::Entity)
-            .and_where(Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::LineupId)).equals(lineup_id))
-            .and_where(
-                Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::WatchlistId))
-                    .equals(watchlist_id.clone()),
-            )
-            .to_owned();
-        let sys_key = Expr::col((lineups::Entity, lineups::Column::SystemKey));
-        let join = Condition::all().add(next_media.is_not_null()).add(
-            Condition::any().add(sys_key.clone().eq(sys_case)).add(sys_key.is_null().and(Expr::exists(custom_exists))),
-        );
-        let mut order_window = WindowStatement::partition_by(lineup_id);
-        for column in [watchlists::Column::LastWatchedAt, watchlists::Column::CreatedAt, watchlists::Column::Id] {
-            order_window.order_by((rotating.clone(), column), Order::Asc);
+        let rotating_rows = database.query_all(&select_rotating_watchlists(cutoff)).await?;
+        if rotating_rows.is_empty() {
+            return Ok(HashMap::new());
         }
-        let queued = Query::select()
-            .expr_as(Expr::col(lineup_id), Alias::new("lineup_id"))
-            .expr_as(Expr::col(watchlist_id), Alias::new("watchlist_id"))
-            .expr_window_as(
-                Func::count(Expr::col(Asterisk)),
-                WindowStatement::partition_by(lineup_id),
-                Alias::new("eligible_count"),
-            )
-            .expr_window_as(Func::cust("row_number"), order_window, Alias::new("position"))
-            .from(lineups::Entity)
-            .inner_join(rotating.clone(), join)
-            .and_where(Expr::col((lineups::Entity, lineups::Column::Enabled)).eq(true))
-            .to_owned();
-        let cte = CommonTableExpression::new()
-            .table_name(rotating)
-            .query(select_rotating_watchlists(cutoff))
-            .materialized(true)
-            .to_owned();
-        let query = Query::select()
-            .columns([Alias::new("lineup_id"), Alias::new("watchlist_id"), Alias::new("eligible_count")])
-            .from_subquery(queued, Alias::new("queued"))
-            .and_where(Expr::col(Alias::new("position")).lte(limit as i64))
-            .order_by(Alias::new("lineup_id"), Order::Asc)
-            .order_by(Alias::new("position"), Order::Asc)
-            .to_owned()
-            .with(Query::with().cte(cte).to_owned());
-        let mut queues = HashMap::<i64, Self>::new();
-        for row in database.query_all(&query).await? {
-            let queue = queues.entry(row.try_get("", "lineup_id")?).or_default();
-            queue.eligible_count = row.try_get::<i64>("", "eligible_count")? as usize;
-            queue.watchlist_ids.push(row.try_get("", "watchlist_id")?);
+        let mut system_lineup_by_key: HashMap<SystemLineupKey, i64> = HashMap::new();
+        let mut enabled_custom_ids = Vec::new();
+        for entry in enabled {
+            match entry {
+                StoredLineup::System { identity, system_key } => {
+                    system_lineup_by_key.insert(*system_key, identity.id);
+                }
+                StoredLineup::Custom { identity } => enabled_custom_ids.push(identity.id),
+            }
+        }
+        let mut queues: HashMap<i64, Self> = HashMap::with_capacity(enabled.len());
+        let mut rank_by_watchlist: HashMap<i64, usize> = HashMap::with_capacity(rotating_rows.len());
+        for (rank_index, row) in rotating_rows.into_iter().enumerate() {
+            let watchlist_id: i64 = row.try_get_by_index(0)?;
+            let next_media: Option<MediaType> = row.try_get("", NEXT_MEDIA_TYPE)?;
+            let Some(media_type) = next_media else {
+                continue;
+            };
+            rank_by_watchlist.insert(watchlist_id, rank_index);
+            let key = SystemLineupKey::for_media_type(media_type);
+            if let Some(&lineup_id) = system_lineup_by_key.get(&key) {
+                let queue = queues.entry(lineup_id).or_default();
+                queue.eligible_count += 1;
+                if queue.watchlist_ids.len() < limit {
+                    queue.watchlist_ids.push(watchlist_id);
+                }
+            }
+        }
+        if !enabled_custom_ids.is_empty() {
+            let memberships_query = Query::select()
+                .columns([lineup_watchlists::Column::LineupId, lineup_watchlists::Column::WatchlistId])
+                .from(lineup_watchlists::Entity)
+                .and_where(Expr::col(lineup_watchlists::Column::LineupId).is_in(enabled_custom_ids))
+                .to_owned();
+            let mut custom_ranked: HashMap<i64, Vec<(usize, i64)>> = HashMap::new();
+            for row in database.query_all(&memberships_query).await? {
+                let lineup_id: i64 = row.try_get_by_index(0)?;
+                let watchlist_id: i64 = row.try_get_by_index(1)?;
+                if let Some(&rank_index) = rank_by_watchlist.get(&watchlist_id) {
+                    custom_ranked.entry(lineup_id).or_default().push((rank_index, watchlist_id));
+                }
+            }
+            for (lineup_id, mut ranked) in custom_ranked {
+                let eligible_count = ranked.len();
+                if ranked.len() > limit {
+                    ranked.select_nth_unstable_by_key(limit, |&(rank_index, _)| rank_index);
+                    ranked.truncate(limit);
+                }
+                ranked.sort_unstable_by_key(|&(rank_index, _)| rank_index);
+                queues.insert(
+                    lineup_id,
+                    Self { eligible_count, watchlist_ids: ranked.into_iter().map(|(_, id)| id).collect() },
+                );
+            }
         }
         Ok(queues)
     }
@@ -224,29 +334,48 @@ impl RotationQueue {
 
 impl WatchNow {
     pub async fn load(lists: &Watchlists, selected_key: Option<&str>) -> Result<Self, DbErr> {
+        sync_dirty_stats(&lists.0).await?;
         let (transaction, configured) = begin_seeded_read(&lists.0).await?;
         let cutoff = CooldownCutoff::current();
-        let mut queues = RotationQueue::load_all(&transaction, &cutoff, UPCOMING_LIMIT).await?;
-        let mut visible: Vec<_> = configured
+        let enabled: Vec<_> = configured.into_iter().filter(|entry| entry.identity().enabled).collect();
+        if let Some(trimmed_key) = selected_key.map(str::trim).filter(|key| !key.is_empty())
+            && let Some(selected_index) =
+                enabled.iter().position(|entry| watch_now_key(entry.reference()) == trimmed_key)
+        {
+            let mut ids =
+                load_single_lineup_ids(&transaction, &enabled[selected_index], &cutoff, UPCOMING_LIMIT + 1).await?;
+            if !ids.is_empty() {
+                let has_more = ids.len() > UPCOMING_LIMIT;
+                ids.truncate(UPCOMING_LIMIT);
+                let other_lineups_visible =
+                    has_other_visible_lineup(&transaction, &enabled, selected_index, &cutoff).await?;
+                let next_up = summaries_by_ids(&transaction, &ids).await?;
+                transaction.commit().await?;
+                let entry = &enabled[selected_index];
+                return Ok(Self::Stage(StagedLineup {
+                    identity: entry.identity().clone(),
+                    reference: entry.reference(),
+                    next_up,
+                    has_more,
+                    other_lineups_visible,
+                }));
+            }
+        }
+        let mut queues = RotationQueue::load_all(&transaction, &enabled, &cutoff, UPCOMING_LIMIT).await?;
+        let mut visible: Vec<_> = enabled
             .into_iter()
-            .filter(|entry| entry.identity().enabled)
             .filter_map(|entry| queues.remove(&entry.identity().id).map(|queue| (entry, queue)))
             .collect();
-        let stage_index = selected_key
-            .map(str::trim)
-            .and_then(|key| visible.iter().position(|(entry, _)| watch_now_key(entry.reference()) == key))
-            .or_else(|| (visible.len() == 1).then_some(0));
         let watch_now = if visible.is_empty() {
             Self::Empty
-        } else if let Some(index) = stage_index {
-            let other_lineups_visible = visible.len() > 1;
-            let (entry, queue) = visible.swap_remove(index);
+        } else if visible.len() == 1 {
+            let (entry, queue) = visible.swap_remove(0);
             Self::Stage(StagedLineup {
                 identity: entry.identity().clone(),
                 reference: entry.reference(),
                 next_up: summaries_by_ids(&transaction, &queue.watchlist_ids).await?,
                 has_more: queue.eligible_count > UPCOMING_LIMIT,
-                other_lineups_visible,
+                other_lineups_visible: false,
             })
         } else {
             for (_, queue) in &mut visible {

@@ -6,6 +6,9 @@
       {% for card in view.cards %}
         {% include "watchlist-card.html" %}
       {% endfor %}
+      {% if let Some(offset) = view.next_offset %}
+        {% include "lineup-detail-more.html" %}
+      {% endif %}
     </div>
   {% endif %}
 </div>

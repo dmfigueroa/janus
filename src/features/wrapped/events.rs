@@ -7,7 +7,7 @@ use crate::database::entities::{
 use chrono::{DateTime, Utc};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
-    sea_query::{Expr, ExprTrait, Func, Query},
+    sea_query::{Expr, ExprTrait, Query},
 };
 use std::time::SystemTime;
 
@@ -144,13 +144,10 @@ pub(crate) async fn record_watchlist<C: ConnectionTrait>(
 }
 
 pub(crate) async fn completed_item_count<C: ConnectionTrait>(tx: &C, watchlist_id: i64) -> Result<Option<i64>, DbErr> {
-    use crate::database::entities::watchlist_items::{Column, Entity};
-    let watched = Expr::case(Expr::col(Column::IsWatched), 1).finally(0);
-    let row: Option<(i64, i64)> = Entity::find()
+    use crate::database::entities::watchlist_stats::{Column, Entity};
+    let row: Option<(i64, i64)> = Entity::find_by_id(watchlist_id)
         .select_only()
-        .column_as(Column::Id.count(), "total")
-        .expr_as(Func::coalesce([Expr::from(Func::sum(watched)), Expr::val(0)]), "watched")
-        .filter(Column::WatchlistId.eq(watchlist_id))
+        .columns([Column::TotalItems, Column::WatchedItems])
         .into_tuple()
         .one(tx)
         .await?;
@@ -164,16 +161,17 @@ async fn latest_open<C: ConnectionTrait>(
     key: Option<&str>,
 ) -> Result<Option<(i64, Option<String>)>, DbErr> {
     use consumption_events::{Column as C, Entity as E};
+    let compensating = sea_orm::sea_query::Alias::new("compensating_event");
     let used = Query::select()
-        .column(C::CompensatesEventId)
-        .from(E)
-        .and_where(Expr::col(C::CompensatesEventId).is_not_null())
+        .expr(Expr::val(1))
+        .from_as(E, compensating.clone())
+        .and_where(Expr::col((compensating, C::CompensatesEventId)).equals((E, C::Id)))
         .to_owned();
     let mut q = E::find()
         .select_only()
         .columns([C::Id, C::OccurredAt])
         .filter(C::EventType.eq(kind))
-        .filter(Expr::col(C::Id).not_in_subquery(used))
+        .filter(Expr::exists(used).not())
         .order_by_desc(C::Id);
     if let Some((wid, iid)) = wl {
         q = q.filter(C::WatchlistId.eq(wid));

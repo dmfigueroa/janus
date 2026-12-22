@@ -115,6 +115,13 @@ pub(crate) struct WatchNowQuery {
     lineup: Option<String>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct CustomLineupQuery {
+    offset: Option<usize>,
+    append: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct MoveLineupFields {
     reference: String,
@@ -130,6 +137,8 @@ tpl!(CustomLineupPage<'a>, "lineup-detail.html", view: &'a CustomLineupView, nav
 tpl!(CustomLineupShell<'a>, "lineup-detail-shell.html", view: &'a CustomLineupView);
 
 tpl!(CustomLineupFragment<'a>, "lineup-detail-list.html", view: &'a CustomLineupView);
+
+tpl!(CustomLineupChunk<'a>, "lineup-detail-chunk.html", view: &'a CustomLineupView);
 
 tpl!(LineupDeleteFormFragment<'a>, "lineup-delete-form.html", form: &'a LineupDeleteView);
 
@@ -173,18 +182,27 @@ pub(crate) async fn custom_lineup_page(
 
     Path(raw_id): Path<String>,
 
+    Query(query): Query<CustomLineupQuery>,
+
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
     let msg = "Unable to load lineup. Please try again.";
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
-    let custom = read_custom_lineup_eligible(&lists, id)
+    let offset = query.offset.unwrap_or(0);
+    let append = query.append.as_deref() == Some("1");
+    let (custom, has_more) = read_custom_lineup_eligible_page(&lists, id, offset, CUSTOM_LINEUP_PAGE_SIZE)
         .await
         .map_err(|error| WebFailure::internal("Lineup read", error, msg))?
         .ok_or_else(WebFailure::not_found)?;
-    let view = CustomLineupView::from_lineup(&custom);
-    let html = if is_htmx_request(&headers) {
+    let next_offset = has_more.then_some(offset + custom.eligible_watchlists.len());
+    let html = if is_htmx_request(&headers) && append {
+        let view = CustomLineupView::from_lineup_chunk(&custom, next_offset);
+        render_html(&CustomLineupChunk { view: &view }, "Lineup chunk", msg)?
+    } else if is_htmx_request(&headers) {
+        let view = CustomLineupView::from_lineup(&custom, next_offset);
         render_html(&CustomLineupShell { view: &view }, "Lineup shell", msg)?
     } else {
+        let view = CustomLineupView::from_lineup(&custom, next_offset);
         render_html(&CustomLineupPage { view: &view, nav: PrimaryNav::none() }, "Lineup page", msg)?
     };
     Ok(with_api_vary(html.into_response()))
@@ -487,8 +505,11 @@ pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, 
     WatchNowFragment { view: &WatchNowView::new(watch_now) }.render()
 }
 
-pub(crate) fn render_custom_lineup_fragment(lineup: &CustomLineup) -> Result<String, askama::Error> {
-    CustomLineupFragment { view: &CustomLineupView::from_lineup(lineup) }.render()
+pub(crate) fn render_custom_lineup_fragment(
+    lineup: &CustomLineup,
+    next_offset: Option<usize>,
+) -> Result<String, askama::Error> {
+    CustomLineupFragment { view: &CustomLineupView::from_lineup(lineup, next_offset) }.render()
 }
 
 pub(crate) fn current_url_lineup(headers: &HeaderMap) -> Option<String> {

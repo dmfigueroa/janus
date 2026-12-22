@@ -1,15 +1,13 @@
 mod plan;
+mod query;
 
 use super::format::{format_count, format_paused_date};
-use super::snapshot::hydrate_with_counts;
-use super::storage::{self, ItemCounts};
 use super::{
     MediaType, WatchlistItem, WatchlistLifecycle, WatchlistRecord, WatchlistSummary, Watchlists, compare_recency,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
+use sea_orm::DbErr;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 pub(super) const PAGE_SIZE: usize = 50;
 pub(super) const MAX_LOADED_WATERMARK: usize = 2_000;
@@ -228,43 +226,16 @@ impl BrowseView {
     }
 
     pub(crate) async fn load(lists: &Watchlists, filters: &BrowseFilters) -> Result<Self, BrowseLoadError> {
-        let transaction = lists.0.begin().await?;
-        let (headers, counts) = headers_with_counts(&transaction).await?;
-        let planned = plan::from_records(&headers, &counts, filters)?;
-        let summaries = hydrate_with_counts(&transaction, headers, &counts, &planned.card_ids).await?;
-        transaction.commit().await?;
-        Ok(planned.finish(&summaries))
+        query::load(lists, filters).await
     }
 
-    pub(crate) async fn load_section(lists: &Watchlists, section_key: &str) -> Result<Option<Vec<BrowseCard>>, DbErr> {
-        let Some(lifecycle) = WatchlistLifecycle::from_section_key(section_key) else {
-            return Ok(None);
-        };
-        let transaction = lists.0.begin().await?;
-        let (headers, counts) = headers_with_counts(&transaction).await?;
-        let mut matched: Vec<_> = headers
-            .into_iter()
-            .filter(|header| {
-                let item_counts = counts.get(&header.id).copied().unwrap_or_default();
-                WatchlistLifecycle::classify(item_counts.total_items, item_counts.watched_items, header.is_paused())
-                    == lifecycle
-            })
-            .collect();
-        matched.sort_by(WatchlistRecord::compare_recency);
-        let matched_ids: Vec<i64> = matched.iter().map(|header| header.id).collect();
-        let summaries = hydrate_with_counts(&transaction, matched, &counts, &matched_ids).await?;
-        transaction.commit().await?;
-        Ok(Some(summaries.iter().map(|summary| browse_card(summary, "", "")).collect()))
+    pub(crate) async fn load_section(
+        lists: &Watchlists,
+        section_key: &str,
+        cursor: Option<&str>,
+    ) -> Result<Option<(Vec<BrowseCard>, Option<String>)>, BrowseLoadError> {
+        query::load_section(lists, section_key, cursor).await
     }
-}
-
-async fn headers_with_counts(
-    database: &impl ConnectionTrait,
-) -> Result<(Vec<WatchlistRecord>, HashMap<i64, ItemCounts>), DbErr> {
-    let headers = storage::all_watchlists(database).await?;
-    let header_ids: Vec<i64> = headers.iter().map(|header| header.id).collect();
-    let counts = storage::counts_for(database, &header_ids).await?;
-    Ok((headers, counts))
 }
 
 pub(crate) fn mark_priority_covers(cards: &mut [BrowseCard]) {

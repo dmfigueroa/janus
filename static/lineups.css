@@ -95,6 +95,10 @@
 
 .lineup-choices-list {
   max-height: 12rem;
+  .lineup-choice:nth-child(n + 15) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 3rem;
+  }
 }
 
 .lineup-choice:has(input:checked) {
@@ -296,6 +300,11 @@ lineup-picker {
   align-items: start;
   .watchlist-card {
     max-width: none;
+  }
+
+  .watchlist-card:nth-child(n + 13) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 22.5rem;
   }
 
   .card-title {

@@ -224,17 +224,65 @@ impl BreakdownFilter {
     }
     pub fn filter_items<'a>(&self, items: &'a [ConsumedEntry]) -> Vec<&'a ConsumedEntry> {
         let q = self.query.trim().to_ascii_lowercase();
-        items
-            .iter()
-            .filter(|e| {
-                self.medium.is_none_or(|m| e.media_type == m)
-                    && self.month.is_none_or(|m| e.occurred_month == m)
-                    && (q.is_empty()
-                        || e.title.to_ascii_lowercase().contains(&q)
-                        || e.parent_title.as_deref().is_some_and(|p| p.to_ascii_lowercase().contains(&q))
-                        || e.watchlist_name.to_ascii_lowercase().contains(&q))
-            })
-            .collect()
+        items.iter().filter(|e| self.matches_item(e, &q)).collect()
+    }
+    pub fn paginate_items<'a>(
+        &self,
+        items: &'a [ConsumedEntry],
+        requested_page: usize,
+        page_size: usize,
+    ) -> (Vec<&'a ConsumedEntry>, WallPagination) {
+        let page_size = page_size.max(1);
+        if !self.is_active() {
+            let (slice, pagination) = WallPagination::paginate(items, requested_page, page_size);
+            return (slice.iter().collect(), pagination);
+        }
+        let lowercase_query = self.query.trim().to_ascii_lowercase();
+        let target_page = requested_page.max(1);
+        let start = (target_page - 1) * page_size;
+        let end = start + page_size;
+        let mut total_items = 0_usize;
+        let mut slice = Vec::with_capacity(page_size);
+        for entry in items {
+            if self.matches_item(entry, &lowercase_query) {
+                if total_items >= start && total_items < end {
+                    slice.push(entry);
+                }
+                total_items += 1;
+            }
+        }
+        let total_pages = total_items.div_ceil(page_size).max(1);
+        let page = target_page.min(total_pages);
+        if page != target_page && total_items > 0 {
+            let clamped_start = (page - 1) * page_size;
+            let clamped_end = clamped_start + page_size;
+            slice.clear();
+            let mut matched = 0_usize;
+            for entry in items {
+                if self.matches_item(entry, &lowercase_query) {
+                    if matched >= clamped_start && matched < clamped_end {
+                        slice.push(entry);
+                    }
+                    matched += 1;
+                    if matched >= clamped_end {
+                        break;
+                    }
+                }
+            }
+        }
+        let next_page = (page * page_size < total_items).then_some(page + 1);
+        (slice, WallPagination { page, page_size, total_items, total_pages, has_more: next_page.is_some(), next_page })
+    }
+    fn matches_item(&self, entry: &ConsumedEntry, lowercase_query: &str) -> bool {
+        self.medium.is_none_or(|m| entry.media_type == m)
+            && self.month.is_none_or(|m| entry.occurred_month == m)
+            && (lowercase_query.is_empty()
+                || crate::features::watchlists::contains_case_insensitive(&entry.title, lowercase_query)
+                || entry
+                    .parent_title
+                    .as_deref()
+                    .is_some_and(|p| crate::features::watchlists::contains_case_insensitive(p, lowercase_query))
+                || crate::features::watchlists::contains_case_insensitive(&entry.watchlist_name, lowercase_query))
     }
     pub fn filter_completed_watchlists<'a>(&self, list: &'a [CompletedWatchlist]) -> Vec<&'a CompletedWatchlist> {
         let q = self.query.trim().to_ascii_lowercase();

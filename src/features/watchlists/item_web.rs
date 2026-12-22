@@ -2,7 +2,7 @@ use super::addition::{InsertionIntent, InsertionPosition};
 use super::format::format_count;
 use super::movement::MoveSource;
 use super::write::*;
-use super::{ItemOrderMode, MediaType, WatchlistItem, Watchlists, poster_url};
+use super::{MediaType, WatchlistItem, Watchlists, poster_url};
 use crate::http::{render_api_template as render_template, *};
 use askama::Template;
 use axum::{
@@ -113,17 +113,26 @@ pub(crate) async fn move_form<const PARENT: bool>(
             "Parent movement is unavailable for this item.",
         );
     }
-    let summaries = match lists.counted_records_for_move(watchlist_id, &query.q.trim().to_lowercase()).await {
+    let destination_limit = (format.representation() != Representation::Json).then_some(100);
+    let summaries = match lists
+        .counted_records_for_move(
+            watchlist_id,
+            &query.q.trim().to_lowercase(),
+            destination_limit,
+            query.destination_watchlist_id,
+        )
+        .await
+    {
         Ok(summaries) => summaries,
         Err(failure) => return move_internal(format, &failure),
     };
     let destinations: Vec<_> = summaries
         .into_iter()
         .map(|summary| Destination {
-            id: summary.watchlist.id,
-            name: summary.watchlist.name,
+            id: summary.id,
+            name: summary.name,
             total_items: summary.total_items,
-            custom: summary.watchlist.item_order_mode == ItemOrderMode::Custom,
+            custom: summary.custom,
         })
         .collect();
     if headers.get("hx-target").is_some_and(|value| value == "item-move-options-wrap") {

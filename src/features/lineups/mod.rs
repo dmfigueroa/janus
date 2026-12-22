@@ -4,10 +4,11 @@ mod rules;
 pub mod view;
 pub(crate) mod web;
 
-use crate::database::entities::{lineup_kind::LineupKind, lineup_watchlists, lineups, watchlists};
-use crate::features::watchlists::storage::{has_unwatched_subquery, immediate};
+use crate::database::entities::{lineup_kind::LineupKind, lineup_watchlists, lineups, watchlist_stats, watchlists};
+use crate::features::watchlists::storage::immediate;
 use crate::features::watchlists::{
     CooldownCutoff, WatchlistRank, WatchlistRecord, Watchlists, all_summaries_in, compare_recency, hydrate,
+    sync_dirty_stats,
 };
 use model::RankedLineup;
 pub use model::{
@@ -17,8 +18,8 @@ pub use model::{
 pub use rules::{LineupError, LineupErrorField, LineupRejection, LineupRejectionCode};
 use rules::{find_target, resolve_complete_order, valid_watchlists, validate_custom_name};
 use sea_orm::{
-    ActiveModelTrait, DatabaseTransaction, PaginatorTrait, QueryOrder, QuerySelect, Set, TransactionTrait, prelude::*,
-    sea_query::*,
+    ActiveModelTrait, DatabaseTransaction, FromQueryResult, PaginatorTrait, QueryOrder, QuerySelect, Set,
+    TransactionTrait, prelude::*, sea_query::*,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -67,6 +68,7 @@ impl StoredLineup {
 }
 
 pub async fn read_lineup_management(lists: &Watchlists) -> Result<LineupManagementData, DbErr> {
+    sync_dirty_stats(&lists.0).await?;
     let (transaction, configured) = begin_seeded_read(&lists.0).await?;
     let mut summaries = all_summaries_in(&transaction).await?;
     let mut memberships: HashMap<i64, HashSet<i64>> = HashMap::new();
@@ -90,6 +92,7 @@ pub async fn read_lineups(lists: &Watchlists) -> Result<Vec<Lineup>, DbErr> {
 }
 
 pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverview>, DbErr> {
+    sync_dirty_stats(&lists.0).await?;
     let (transaction, configured) = begin_seeded_read(&lists.0).await?;
     let custom_counts = custom_lineup_overview_counts(&transaction, &CooldownCutoff::current()).await?;
     transaction.commit().await?;
@@ -107,8 +110,9 @@ pub async fn read_lineup_overviews(lists: &Watchlists) -> Result<Vec<LineupOverv
 
 pub async fn read_lineup(lists: &Watchlists, reference: LineupReference) -> Result<Option<Lineup>, DbErr> {
     if let LineupReference::Custom(id) = reference {
-        return read_custom_lineup(lists, id, false).await.map(|lineup| lineup.map(Lineup::Custom));
+        return read_custom_lineup(lists, id, false, None).await.map(|lineup| lineup.map(Lineup::Custom));
     }
+    sync_dirty_stats(&lists.0).await?;
     let (transaction, configured) = begin_seeded_read(&lists.0).await?;
     let Some(entry) = configured.into_iter().find(|entry| entry.reference() == reference) else {
         transaction.commit().await?;
@@ -126,8 +130,22 @@ pub async fn read_lineup(lists: &Watchlists, reference: LineupReference) -> Resu
     Ok(Some(ranked.into_lineup(&by_id)))
 }
 
-pub(crate) async fn read_custom_lineup_eligible(lists: &Watchlists, id: i64) -> Result<Option<CustomLineup>, DbErr> {
-    read_custom_lineup(lists, id, true).await
+pub(crate) const CUSTOM_LINEUP_PAGE_SIZE: usize = 48;
+
+pub(crate) async fn read_custom_lineup_eligible_page(
+    lists: &Watchlists,
+    id: i64,
+    offset: usize,
+    limit: usize,
+) -> Result<Option<(CustomLineup, bool)>, DbErr> {
+    let Some(mut lineup) = read_custom_lineup(lists, id, true, Some((offset, limit + 1))).await? else {
+        return Ok(None);
+    };
+    let has_more = lineup.eligible_watchlists.len() > limit;
+    if has_more {
+        lineup.eligible_watchlists.truncate(limit);
+    }
+    Ok(Some((lineup, has_more)))
 }
 
 pub(crate) async fn read_custom_lineup_identity(lists: &Watchlists, id: i64) -> Result<Option<lineups::Model>, DbErr> {
@@ -155,28 +173,53 @@ pub(crate) async fn read_custom_lineup_edit_state(
     Ok(Some((identity, member_ids)))
 }
 
-async fn read_custom_lineup(lists: &Watchlists, id: i64, eligible_only: bool) -> Result<Option<CustomLineup>, DbErr> {
+async fn read_custom_lineup(
+    lists: &Watchlists,
+    id: i64,
+    eligible_only: bool,
+    page: Option<(usize, usize)>,
+) -> Result<Option<CustomLineup>, DbErr> {
     if id <= 0 {
         return Ok(None);
     }
+    sync_dirty_stats(&lists.0).await?;
     let transaction = lists.0.begin().await?;
     let Some(identity) = custom_lineup_by_id(&transaction, id).await? else {
         transaction.commit().await?;
         return Ok(None);
     };
     let cutoff = CooldownCutoff::current();
-    let members = Query::select()
-        .column(lineup_watchlists::Column::WatchlistId)
-        .from(lineup_watchlists::Entity)
-        .and_where(lineup_watchlists::Column::LineupId.eq(id))
-        .to_owned();
-    let mut query =
-        watchlists::Entity::find().filter(Expr::col((watchlists::Entity, watchlists::Column::Id)).in_subquery(members));
+    let mut query = Query::select();
+    query
+        .expr(Expr::col((watchlists::Entity, Asterisk)))
+        .from(watchlists::Entity)
+        .inner_join(
+            lineup_watchlists::Entity,
+            Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::WatchlistId))
+                .equals((watchlists::Entity, watchlists::Column::Id)),
+        )
+        .and_where(Expr::col((lineup_watchlists::Entity, lineup_watchlists::Column::LineupId)).eq(id))
+        .order_by((watchlists::Entity, watchlists::Column::LastWatchedAt), Order::Asc)
+        .order_by((watchlists::Entity, watchlists::Column::CreatedAt), Order::Asc)
+        .order_by((watchlists::Entity, watchlists::Column::Id), Order::Asc);
     if eligible_only {
-        query = query.filter(eligible_watchlist_condition(&cutoff));
+        query
+            .inner_join(
+                watchlist_stats::Entity,
+                Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchlistId))
+                    .equals((watchlists::Entity, watchlists::Column::Id)),
+            )
+            .cond_where(eligible_watchlist_condition(&cutoff));
     }
-    let mut headers: Vec<WatchlistRecord> = query.all(&transaction).await?;
-    headers.sort_by(WatchlistRecord::compare_recency);
+    if let Some((offset, limit)) = page {
+        query.limit(limit as u64).offset(offset as u64);
+    }
+    let headers: Vec<WatchlistRecord> = transaction
+        .query_all(&query)
+        .await?
+        .iter()
+        .map(|row| WatchlistRecord::from_query_result(row, ""))
+        .collect::<Result<_, _>>()?;
     let ids: Vec<_> = headers.iter().map(|header| header.id).collect();
     let summaries = hydrate(&transaction, headers, &ids).await?;
     transaction.commit().await?;
@@ -476,7 +519,10 @@ fn eligible_watchlist_condition(cutoff: &CooldownCutoff) -> Condition {
     Condition::all()
         .add(Expr::col((watchlists::Entity, watchlists::Column::PausedAt)).is_null())
         .add(cutoff.admits())
-        .add(Expr::exists(has_unwatched_subquery()))
+        .add(
+            Expr::col((watchlist_stats::Entity, watchlist_stats::Column::TotalItems))
+                .gt(Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchedItems))),
+        )
 }
 
 async fn custom_lineup_overview_counts<C: ConnectionTrait>(
@@ -494,6 +540,11 @@ async fn custom_lineup_overview_counts<C: ConnectionTrait>(
         .inner_join(
             watchlists::Entity,
             Expr::col((watchlists::Entity, watchlists::Column::Id)).equals((Entity, Column::WatchlistId)),
+        )
+        .left_join(
+            watchlist_stats::Entity,
+            Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchlistId))
+                .equals((watchlists::Entity, watchlists::Column::Id)),
         )
         .group_by_col((Entity, Column::LineupId))
         .to_owned();

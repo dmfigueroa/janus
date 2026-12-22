@@ -221,14 +221,19 @@ async fn render_surface(
         }
         WatchlistSurface::Lineup => {
             let lineup_id = parse_positive_id(&body.lineup_id).ok_or(Rejection::BadRequest("Invalid lineupId."))?;
-            let custom = lineups::read_custom_lineup_eligible(lists, lineup_id)
-                .await
-                .map_err(|error| {
-                    eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {error}");
-                    Rejection::Internal
-                })?
-                .ok_or(Rejection::NotFound)?;
-            (lineups::web::render_custom_lineup_fragment(&custom).map_err(|_| Rejection::Internal)?, "#lineup-detail")
+            let (custom, has_more) =
+                lineups::read_custom_lineup_eligible_page(lists, lineup_id, 0, lineups::CUSTOM_LINEUP_PAGE_SIZE)
+                    .await
+                    .map_err(|error| {
+                        eprintln!("Lineup lifecycle refresh failed for {lineup_id}: {error}");
+                        Rejection::Internal
+                    })?
+                    .ok_or(Rejection::NotFound)?;
+            let next_offset = has_more.then_some(custom.eligible_watchlists.len());
+            (
+                lineups::web::render_custom_lineup_fragment(&custom, next_offset).map_err(|_| Rejection::Internal)?,
+                "#lineup-detail",
+            )
         }
         _ => {
             let browse_filters = BrowseFilters {

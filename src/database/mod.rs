@@ -87,7 +87,9 @@ async fn connect(path: Option<PathBuf>) -> Result<DatabaseConnection, DbErr> {
                     .read_only(false)
                     .pragma("synchronous", "NORMAL")
                     .pragma("temp_store", "MEMORY")
-                    .pragma("cache_size", "-16000"),
+                    .pragma("cache_size", "-64000")
+                    .pragma("mmap_size", "268435456")
+                    .pragma("wal_autocheckpoint", "4000"),
                 None => sqlite.in_memory(true),
             }
         });
@@ -244,6 +246,101 @@ impl MigratorTrait for Migrator {
                     "CREATE INDEX IF NOT EXISTS idx_watchlist_items_parent_watched ON watchlist_items (media_type, watchlist_id, is_watched, parent_id, parent_title) WHERE parent_title IS NOT NULL",
                     "CREATE INDEX IF NOT EXISTS idx_consumption_events_compensating ON consumption_events (event_type, compensates_event_id) WHERE event_type IN ('item_unwatched', 'watchlist_skip_undone', 'watchlist_uncompleted')",
                     "CREATE INDEX IF NOT EXISTS idx_consumption_events_type_occurred ON consumption_events (event_type, occurred_at, id)",
+                ],
+            )),
+            Box::new(Step::Sql(
+                "m20261224_scale_performance",
+                Some(true),
+                &[
+                    "CREATE TABLE IF NOT EXISTS watchlist_stats (\
+                        watchlist_id INTEGER NOT NULL PRIMARY KEY REFERENCES watchlists(id) ON DELETE CASCADE, \
+                        total_items INTEGER NOT NULL DEFAULT 0, \
+                        watched_items INTEGER NOT NULL DEFAULT 0, \
+                        next_item_id INTEGER, \
+                        next_media_type TEXT, \
+                        cover_item_id INTEGER, \
+                        next_dirty INTEGER NOT NULL DEFAULT 1\
+                    )",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_stats_dirty ON watchlist_stats (watchlist_id) WHERE next_dirty = 1",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_stats_eligible ON watchlist_stats (watchlist_id, next_media_type) WHERE total_items > watched_items",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlists_recency ON watchlists (last_watched_at, created_at, id)",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlists_created_desc ON watchlists (created_at DESC, id DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_occurred_desc ON consumption_events (occurred_at DESC, id DESC) WHERE occurred_at IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_watched_occurred_desc ON consumption_events (occurred_at DESC, canonical_work_key DESC, id DESC) WHERE event_type = 'item_watched' AND occurred_at IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_watched_media_occurred ON consumption_events (media_type, occurred_at DESC, id DESC) WHERE event_type = 'item_watched' AND occurred_at IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_compensates ON consumption_events (compensates_event_id) WHERE compensates_event_id IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_open_item ON consumption_events (watchlist_id, item_id, event_type, id DESC)",
+                    "INSERT OR REPLACE INTO watchlist_stats (watchlist_id, total_items, watched_items, next_dirty) \
+                     SELECT w.id, COALESCE(c.total_items, 0), COALESCE(c.watched_items, 0), CASE WHEN COALESCE(c.total_items, 0) > 0 THEN 1 ELSE 0 END \
+                     FROM watchlists w \
+                     LEFT JOIN (\
+                         SELECT watchlist_id, COUNT(id) AS total_items, SUM(CASE WHEN is_watched != 0 THEN 1 ELSE 0 END) AS watched_items \
+                         FROM watchlist_items GROUP BY watchlist_id\
+                     ) c ON c.watchlist_id = w.id",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_watchlists_insert AFTER INSERT ON watchlists BEGIN \
+                        INSERT OR IGNORE INTO watchlist_stats (watchlist_id, total_items, watched_items, next_dirty) VALUES (NEW.id, 0, 0, 0); \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_watchlists_mode AFTER UPDATE OF item_order_mode ON watchlists \
+                     WHEN OLD.item_order_mode != NEW.item_order_mode BEGIN \
+                        UPDATE watchlist_stats SET next_dirty = 1 WHERE watchlist_id = NEW.id; \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_items_insert AFTER INSERT ON watchlist_items BEGIN \
+                        INSERT INTO watchlist_stats (watchlist_id, total_items, watched_items, next_dirty) \
+                        VALUES (NEW.watchlist_id, 1, CASE WHEN NEW.is_watched != 0 THEN 1 ELSE 0 END, 1) \
+                        ON CONFLICT(watchlist_id) DO UPDATE SET \
+                            total_items = total_items + 1, \
+                            watched_items = watched_items + CASE WHEN NEW.is_watched != 0 THEN 1 ELSE 0 END, \
+                            next_dirty = 1; \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_items_delete AFTER DELETE ON watchlist_items BEGIN \
+                        UPDATE watchlist_stats \
+                        SET total_items = MAX(0, total_items - 1), \
+                            watched_items = MAX(0, watched_items - CASE WHEN OLD.is_watched != 0 THEN 1 ELSE 0 END), \
+                            next_dirty = 1 \
+                        WHERE watchlist_id = OLD.watchlist_id; \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_items_update_same \
+                     AFTER UPDATE OF is_watched, release_date, custom_rank, media_type, poster_path ON watchlist_items \
+                     WHEN OLD.watchlist_id = NEW.watchlist_id BEGIN \
+                        UPDATE watchlist_stats \
+                        SET watched_items = MAX(0, watched_items + (CASE WHEN NEW.is_watched != 0 THEN 1 ELSE 0 END) - (CASE WHEN OLD.is_watched != 0 THEN 1 ELSE 0 END)), \
+                            next_dirty = 1 \
+                        WHERE watchlist_id = NEW.watchlist_id; \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_stats_items_update_move \
+                     AFTER UPDATE OF watchlist_id ON watchlist_items \
+                     WHEN OLD.watchlist_id != NEW.watchlist_id BEGIN \
+                        UPDATE watchlist_stats \
+                        SET total_items = MAX(0, total_items - 1), \
+                            watched_items = MAX(0, watched_items - CASE WHEN OLD.is_watched != 0 THEN 1 ELSE 0 END), \
+                            next_dirty = 1 \
+                        WHERE watchlist_id = OLD.watchlist_id; \
+                        INSERT INTO watchlist_stats (watchlist_id, total_items, watched_items, next_dirty) \
+                        VALUES (NEW.watchlist_id, 1, CASE WHEN NEW.is_watched != 0 THEN 1 ELSE 0 END, 1) \
+                        ON CONFLICT(watchlist_id) DO UPDATE SET \
+                            total_items = total_items + 1, \
+                            watched_items = watched_items + CASE WHEN NEW.is_watched != 0 THEN 1 ELSE 0 END, \
+                            next_dirty = 1; \
+                     END",
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS watchlist_items_fts USING fts5(\
+                        title, parent_title, episode, \
+                        tokenize='trigram'\
+                    )",
+                    "INSERT OR REPLACE INTO watchlist_items_fts(rowid, title, parent_title, episode) \
+                     SELECT id, title, parent_title, episode FROM watchlist_items",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_items_fts_insert AFTER INSERT ON watchlist_items BEGIN \
+                        INSERT OR REPLACE INTO watchlist_items_fts(rowid, title, parent_title, episode) VALUES (NEW.id, NEW.title, NEW.parent_title, NEW.episode); \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_items_fts_delete AFTER DELETE ON watchlist_items BEGIN \
+                        DELETE FROM watchlist_items_fts WHERE rowid = OLD.id; \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_items_fts_update AFTER UPDATE OF title, parent_title, episode ON watchlist_items BEGIN \
+                        DELETE FROM watchlist_items_fts WHERE rowid = OLD.id; \
+                        INSERT OR REPLACE INTO watchlist_items_fts(rowid, title, parent_title, episode) VALUES (NEW.id, NEW.title, NEW.parent_title, NEW.episode); \
+                     END",
+                    "CREATE TRIGGER IF NOT EXISTS watchlist_items_fts_wl_delete BEFORE DELETE ON watchlists BEGIN \
+                        DELETE FROM watchlist_items_fts WHERE rowid IN (SELECT id FROM watchlist_items WHERE watchlist_id = OLD.id); \
+                     END",
                 ],
             )),
         ]
@@ -404,7 +501,7 @@ mod tests {
         let database = raw_connect(&path).await;
         migrate(&database).await.unwrap();
         assert_eq!(application_table_count(&database).await.unwrap(), TABLES.len());
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 9);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -415,7 +512,7 @@ mod tests {
         database.execute_unprepared(include_str!("baseline.sql")).await.unwrap();
         migrate(&database).await.unwrap();
         migrate(&database).await.unwrap();
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 9);
         let _ = std::fs::remove_file(&path);
     }
 }

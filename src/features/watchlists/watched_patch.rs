@@ -1,8 +1,10 @@
 use super::format::display_year_str;
-use super::storage::{self, ItemStub};
+use super::storage;
+use super::timeline::MAX_INLINE_WATCHED_RUN_IDS;
+use super::window::{self, SortKey};
 use super::{ItemOrderMode, TimelineFilters, WatchlistItem, Watchlists, summary};
-use sea_orm::{DbErr, TransactionTrait};
-use std::collections::{HashMap, HashSet};
+use crate::database::entities::watchlist_items::Column;
+use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, QueryFilter, QuerySelect, TransactionTrait};
 
 pub(crate) enum WatchedPatchSnapshot {
     FullReload,
@@ -26,6 +28,7 @@ pub(crate) struct SurgicalWatchedSnapshot {
 
 pub(crate) struct WatchedRunItems {
     pub first_id: i64,
+    pub total_count: usize,
     pub item_ids: Vec<i64>,
     pub eager_items: Option<Vec<WatchlistItem>>,
 }
@@ -71,6 +74,134 @@ impl<I, R> PatchEdit<I, R> {
     }
 }
 
+struct SideRun {
+    first_id: i64,
+    last_id: i64,
+    total_count: usize,
+    item_ids: Vec<i64>,
+    eager_items: Option<Vec<WatchlistItem>>,
+}
+
+impl SideRun {
+    fn into_run(self) -> WatchedRunItems {
+        WatchedRunItems {
+            first_id: self.first_id,
+            total_count: self.total_count,
+            item_ids: self.item_ids,
+            eager_items: self.eager_items,
+        }
+    }
+}
+
+async fn load_side_run<C: ConnectionTrait>(
+    database: &C,
+    watchlist_id: i64,
+    mode: ItemOrderMode,
+    normalized_query: &str,
+    lower: Option<&SortKey>,
+    upper: Option<&SortKey>,
+    eager: bool,
+) -> Result<Option<SideRun>, DbErr> {
+    let total_count =
+        window::count_watched_in_range(database, watchlist_id, mode, normalized_query, lower, upper).await? as usize;
+    if total_count == 0 {
+        return Ok(None);
+    }
+    if eager {
+        let items = window::watched_range_ordered(
+            watchlist_id,
+            mode,
+            normalized_query,
+            lower,
+            upper,
+            sea_orm::sea_query::Order::Asc,
+        )
+        .all(database)
+        .await?;
+        let Some(first) = items.first() else {
+            return Ok(None);
+        };
+        let last = &items[items.len() - 1];
+        let item_ids = if items.len() <= MAX_INLINE_WATCHED_RUN_IDS {
+            items.iter().map(|item| item.id).collect()
+        } else if first.id == last.id {
+            vec![first.id]
+        } else {
+            vec![first.id, last.id]
+        };
+        return Ok(Some(SideRun {
+            first_id: first.id,
+            last_id: last.id,
+            total_count: items.len(),
+            item_ids,
+            eager_items: Some(items),
+        }));
+    }
+    if total_count <= MAX_INLINE_WATCHED_RUN_IDS {
+        let ids: Vec<i64> = window::watched_range_ordered(
+            watchlist_id,
+            mode,
+            normalized_query,
+            lower,
+            upper,
+            sea_orm::sea_query::Order::Asc,
+        )
+        .select_only()
+        .column(Column::Id)
+        .into_tuple()
+        .all(database)
+        .await?;
+        let (Some(&first_id), Some(&last_id)) = (ids.first(), ids.last()) else {
+            return Ok(None);
+        };
+        return Ok(Some(SideRun { first_id, last_id, total_count: ids.len(), item_ids: ids, eager_items: None }));
+    }
+    let first_id: Option<i64> = window::watched_range_ordered(
+        watchlist_id,
+        mode,
+        normalized_query,
+        lower,
+        upper,
+        sea_orm::sea_query::Order::Asc,
+    )
+    .select_only()
+    .column(Column::Id)
+    .limit(1)
+    .into_tuple()
+    .one(database)
+    .await?;
+    let last_id: Option<i64> = window::watched_range_ordered(
+        watchlist_id,
+        mode,
+        normalized_query,
+        lower,
+        upper,
+        sea_orm::sea_query::Order::Desc,
+    )
+    .select_only()
+    .column(Column::Id)
+    .limit(1)
+    .into_tuple()
+    .one(database)
+    .await?;
+    let (Some(first_id), Some(last_id)) = (first_id, last_id) else {
+        return Ok(None);
+    };
+    let item_ids = if first_id == last_id { vec![first_id] } else { vec![first_id, last_id] };
+    Ok(Some(SideRun { first_id, last_id, total_count, item_ids, eager_items: None }))
+}
+
+fn key_in_open_range(
+    key: Option<&SortKey>,
+    lower: Option<&SortKey>,
+    upper: Option<&SortKey>,
+    mode: ItemOrderMode,
+) -> bool {
+    key.is_some_and(|k| {
+        lower.is_none_or(|lo| lo.cmp_in_mode(k, mode).is_lt()) && upper.is_none_or(|hi| k.cmp_in_mode(hi, mode).is_lt())
+    })
+}
+
 impl Watchlists {
     pub(crate) async fn watched_patch_snapshot(
         &self,
@@ -89,26 +220,263 @@ impl Watchlists {
             return Ok(None);
         };
         let custom_order = mode == ItemOrderMode::Custom;
-        let stubs = storage::item_stubs(&transaction, watchlist_id, mode, &normalized_query).await?;
-        let counts = if normalized_query.is_empty() {
-            storage::ItemCounts {
-                total_items: stubs.len() as i64,
-                watched_items: stubs.iter().filter(|stub| stub.is_watched).count() as i64,
+        let counts =
+            storage::counts_for(&transaction, &[watchlist_id]).await?.remove(&watchlist_id).unwrap_or_default();
+        let target = storage::item_in_watchlist(&transaction, watchlist_id, item_id)
+            .await?
+            .filter(|item| item.matches_text(&normalized_query));
+        let target_key = target.as_ref().map(SortKey::from_item);
+
+        let new_up_next = mode
+            .apply_order(window::base_filtered(watchlist_id, &normalized_query).filter(Column::IsWatched.eq(false)))
+            .limit(1)
+            .one(&transaction)
+            .await?;
+        let new_up_next_id = new_up_next.as_ref().map(|item| item.id);
+
+        let unwatched_base =
+            || window::base_filtered(watchlist_id, &normalized_query).filter(Column::IsWatched.eq(false));
+        let next_unwatched_after_target = if let Some(ref target_sort_key) = target_key
+            && (filters.unwatched
+                || (changed && target.as_ref().is_some_and(|item| !item.is_watched) && new_up_next_id == Some(item_id)))
+        {
+            window::fetch_page_after(&transaction, unwatched_base, mode, Some(target_sort_key), 1)
+                .await?
+                .into_iter()
+                .next()
+        } else {
+            None
+        };
+
+        let old_up_next = if !changed || target.is_none() {
+            new_up_next.clone()
+        } else if let (Some(target_item), Some(t_key)) = (&target, &target_key) {
+            if target_item.is_watched {
+                if new_up_next.as_ref().is_none_or(|up| t_key.cmp_in_mode(&SortKey::from_item(up), mode).is_lt()) {
+                    Some(target_item.clone())
+                } else {
+                    new_up_next.clone()
+                }
+            } else if new_up_next_id == Some(item_id) {
+                next_unwatched_after_target.clone()
+            } else {
+                new_up_next.clone()
             }
         } else {
-            storage::counts_for(&transaction, &[watchlist_id]).await?.remove(&watchlist_id).unwrap_or_default()
+            new_up_next.clone()
         };
-        let Some(planned) = plan_watched_patch(&stubs, item_id, custom_order, filters, old_focus, changed) else {
-            transaction.commit().await?;
-            return Ok(Some(WatchedPatchSnapshot::FullReload));
+        let old_up_next_id = old_up_next.as_ref().map(|item| item.id);
+        let other_up_next = match (old_up_next_id, new_up_next_id) {
+            (old, new) if old == new => None,
+            (old, _) if old == Some(item_id) => new_up_next.clone(),
+            (_, new) if new == Some(item_id) => old_up_next.clone(),
+            _ => None,
         };
-        let fetched = storage::items_by_ids(&transaction, watchlist_id, &planned.needed_ids()).await?;
+
+        let old_focus_item = match old_focus {
+            Some(fid) if fid == item_id => target.clone(),
+            Some(fid) => storage::item_in_watchlist(&transaction, watchlist_id, fid)
+                .await?
+                .filter(|item| item.matches_text(&normalized_query)),
+            None => None,
+        };
+        let target_watched = target.as_ref().is_some_and(|item| item.is_watched);
+        let focus_item = if filters.unwatched && target_watched && old_focus == Some(item_id) {
+            None
+        } else {
+            old_focus_item.clone()
+        };
+        let focus_param = focus_item.as_ref().map(|item| item.id);
+        let focus_key = focus_item.as_ref().map(SortKey::from_item);
+
+        let first_item = if !filters.unwatched {
+            mode.apply_order(window::base_filtered(watchlist_id, &normalized_query)).limit(1).one(&transaction).await?
+        } else {
+            None
+        };
+        let default_focused_item = new_up_next.clone().or_else(|| first_item.clone());
+        let old_active_focus = old_focus_item.as_ref().or(old_up_next.as_ref()).or(first_item.as_ref());
+        let new_active_focus = focus_item.as_ref().or(default_focused_item.as_ref());
+
+        let mut rendered_article_ids = std::collections::HashSet::new();
+        let edit = match (&target, &target_key) {
+            (None, _) => PatchEdit::None,
+            (Some(target_item), _) if !filters.unwatched => {
+                rendered_article_ids.insert(target_item.id);
+                PatchEdit::ReplaceRow(target_item.clone())
+            }
+            (Some(target_item), Some(t_key)) => {
+                let prev_unwatched = window::find_prev_before(&transaction, unwatched_base, mode, t_key).await?;
+                let lower = prev_unwatched.as_ref().map(SortKey::from_item);
+                let upper = next_unwatched_after_target.as_ref().map(SortKey::from_item);
+
+                if !custom_order {
+                    let target_year = display_year_str(target_item.release_date.as_deref().unwrap_or(""));
+                    let neighbor_same_year = prev_unwatched.as_ref().is_some_and(|item| {
+                        display_year_str(item.release_date.as_deref().unwrap_or("")) == target_year
+                    }) || next_unwatched_after_target.as_ref().is_some_and(|item| {
+                        display_year_str(item.release_date.as_deref().unwrap_or("")) == target_year
+                    });
+                    if !neighbor_same_year {
+                        transaction.commit().await?;
+                        return Ok(Some(WatchedPatchSnapshot::FullReload));
+                    }
+                    let left_first_date: Option<Option<String>> = window::watched_range_ordered(
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        lower.as_ref(),
+                        Some(t_key),
+                        sea_orm::sea_query::Order::Asc,
+                    )
+                    .select_only()
+                    .column(Column::ReleaseDate)
+                    .limit(1)
+                    .into_tuple()
+                    .one(&transaction)
+                    .await?;
+                    let right_last_date: Option<Option<String>> = window::watched_range_ordered(
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        Some(t_key),
+                        upper.as_ref(),
+                        sea_orm::sea_query::Order::Desc,
+                    )
+                    .select_only()
+                    .column(Column::ReleaseDate)
+                    .limit(1)
+                    .into_tuple()
+                    .one(&transaction)
+                    .await?;
+                    let crosses = left_first_date
+                        .is_some_and(|date| display_year_str(date.as_deref().unwrap_or("")) != target_year)
+                        || right_last_date
+                            .is_some_and(|date| display_year_str(date.as_deref().unwrap_or("")) != target_year);
+                    if crosses {
+                        transaction.commit().await?;
+                        return Ok(Some(WatchedPatchSnapshot::FullReload));
+                    }
+                }
+
+                let left_has_focus = key_in_open_range(focus_key.as_ref(), lower.as_ref(), Some(t_key), mode);
+                let right_has_focus = key_in_open_range(focus_key.as_ref(), Some(t_key), upper.as_ref(), mode);
+                if target_item.is_watched {
+                    let eager = focus_param == Some(item_id) || left_has_focus || right_has_focus;
+                    let left = load_side_run(
+                        &transaction,
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        lower.as_ref(),
+                        Some(t_key),
+                        eager,
+                    )
+                    .await?;
+                    let right = load_side_run(
+                        &transaction,
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        Some(t_key),
+                        upper.as_ref(),
+                        eager,
+                    )
+                    .await?;
+                    let total_count =
+                        left.as_ref().map_or(0, |s| s.total_count) + 1 + right.as_ref().map_or(0, |s| s.total_count);
+                    let first_id = left.as_ref().map_or(item_id, |s| s.first_id);
+                    let last_id = right.as_ref().map_or(item_id, |s| s.last_id);
+                    let item_ids = if total_count <= MAX_INLINE_WATCHED_RUN_IDS {
+                        left.as_ref()
+                            .into_iter()
+                            .flat_map(|s| s.item_ids.iter().copied())
+                            .chain(std::iter::once(item_id))
+                            .chain(right.as_ref().into_iter().flat_map(|s| s.item_ids.iter().copied()))
+                            .collect()
+                    } else if first_id == last_id {
+                        vec![first_id]
+                    } else {
+                        vec![first_id, last_id]
+                    };
+                    let eager_items = if eager {
+                        let mut combined = Vec::with_capacity(total_count);
+                        if let Some(left_side) = left.as_ref().and_then(|s| s.eager_items.as_ref()) {
+                            combined.extend(left_side.iter().cloned());
+                        }
+                        combined.push(target_item.clone());
+                        if let Some(right_side) = right.as_ref().and_then(|s| s.eager_items.as_ref()) {
+                            combined.extend(right_side.iter().cloned());
+                        }
+                        for item in &combined {
+                            rendered_article_ids.insert(item.id);
+                        }
+                        Some(combined)
+                    } else {
+                        None
+                    };
+                    let run = WatchedRunItems { first_id, total_count, item_ids, eager_items };
+                    match (left.as_ref().map(|s| s.first_id), right.as_ref().map(|s| s.first_id)) {
+                        (None, None) => PatchEdit::CollapseItemIntoRun { item_id, run },
+                        (Some(_), None) => PatchEdit::MergeIntoPreviousRun { item_id, run },
+                        (None, Some(next_first_id)) => PatchEdit::MergeIntoNextRun { item_id, next_first_id, run },
+                        (Some(_), Some(next_first_id)) => PatchEdit::BridgeRuns { item_id, next_first_id, run },
+                    }
+                } else {
+                    rendered_article_ids.insert(item_id);
+                    let left = load_side_run(
+                        &transaction,
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        lower.as_ref(),
+                        Some(t_key),
+                        left_has_focus,
+                    )
+                    .await?;
+                    let right = load_side_run(
+                        &transaction,
+                        watchlist_id,
+                        mode,
+                        &normalized_query,
+                        Some(t_key),
+                        upper.as_ref(),
+                        right_has_focus,
+                    )
+                    .await?;
+                    for side in [&left, &right] {
+                        if let Some(items) = side.as_ref().and_then(|s| s.eager_items.as_ref()) {
+                            for item in items {
+                                rendered_article_ids.insert(item.id);
+                            }
+                        }
+                    }
+                    let old_first_id = left.as_ref().map_or(item_id, |s| s.first_id);
+                    PatchEdit::SplitRun {
+                        old_first_id,
+                        left: left.map(SideRun::into_run),
+                        item: Box::new(target_item.clone()),
+                        right: right.map(SideRun::into_run),
+                    }
+                }
+            }
+            (Some(_), None) => PatchEdit::None,
+        };
+
+        let other_up_next_id = other_up_next.as_ref().map(|item| item.id);
+        let mut focus_pick_items = Vec::new();
+        if filters.mode.is_reel() && old_active_focus.map(|i| i.id) != new_active_focus.map(|i| i.id) {
+            for candidate in [old_active_focus, new_active_focus].into_iter().flatten() {
+                if !rendered_article_ids.contains(&candidate.id)
+                    && other_up_next_id != Some(candidate.id)
+                    && (!filters.unwatched || !candidate.is_watched)
+                    && focus_pick_items.iter().all(|item: &WatchlistItem| item.id != candidate.id)
+                {
+                    focus_pick_items.push(candidate.clone());
+                }
+            }
+        }
         transaction.commit().await?;
-        let items: HashMap<i64, WatchlistItem> = fetched.into_iter().map(|item| (item.id, item)).collect();
-        let Some(edit) = build_edit(&planned, &items) else {
-            return Ok(Some(WatchedPatchSnapshot::FullReload));
-        };
-        let get = |id: Option<i64>| id.and_then(|item_id| items.get(&item_id).cloned());
         Ok(Some(WatchedPatchSnapshot::Surgical(Box::new(SurgicalWatchedSnapshot {
             watchlist_id,
             custom_order,
@@ -116,298 +484,28 @@ impl Watchlists {
             watched_items: counts.watched_items,
             progress: summary::progress(counts.total_items, counts.watched_items),
             edit,
-            other_up_next: get(planned.other_up_next_id),
-            new_up_next_id: planned.new_up_next_id,
-            focus_param: planned.focus_param,
-            focused_item: get(planned.focus_param),
-            default_focused_item: get(planned.default_focused_id),
-            focus_pick_items: planned.focus_pick_ids.into_iter().filter_map(|id| items.get(&id).cloned()).collect(),
+            other_up_next,
+            new_up_next_id,
+            focus_param,
+            focused_item: focus_item,
+            default_focused_item,
+            focus_pick_items,
         }))))
     }
-}
-
-struct WatchedNeighbors {
-    target_watched: bool,
-    left_ids: Vec<i64>,
-    right_ids: Vec<i64>,
-}
-
-struct PatchPlan {
-    item_id: i64,
-    unwatched: bool,
-    matched: bool,
-    neighbors: Option<WatchedNeighbors>,
-    other_up_next_id: Option<i64>,
-    new_up_next_id: Option<i64>,
-    focus_param: Option<i64>,
-    default_focused_id: Option<i64>,
-    focus_pick_ids: Vec<i64>,
-    rendered_article_ids: HashSet<i64>,
-}
-
-impl PatchPlan {
-    fn needed_ids(&self) -> Vec<i64> {
-        let mut seen = self.rendered_article_ids.clone();
-        seen.extend([self.other_up_next_id, self.focus_param, self.default_focused_id].into_iter().flatten());
-        seen.extend(self.focus_pick_ids.iter().copied());
-        seen.into_iter().collect()
-    }
-}
-
-fn release_toggle_alters_year_groups(stubs: &[ItemStub], index: usize) -> bool {
-    let target_year = stub_year(&stubs[index]);
-    let left = (0..index).rev().take_while(|&cursor| stubs[cursor].is_watched).last().unwrap_or(index);
-    let right = (index + 1..stubs.len())
-        .take_while(|&cursor| stubs[cursor].is_watched)
-        .last()
-        .map_or(index + 1, |cursor| cursor + 1);
-    let crosses_year =
-        stubs[left..index].iter().chain(&stubs[index + 1..right]).any(|stub| stub_year(stub) != target_year);
-    crosses_year
-        || !(left > 0 && stub_year(&stubs[left - 1]) == target_year
-            || right < stubs.len() && stub_year(&stubs[right]) == target_year)
-}
-
-fn plan_watched_patch(
-    stubs: &[ItemStub],
-
-    item_id: i64,
-
-    custom_order: bool,
-
-    filters: &TimelineFilters,
-
-    old_focus: Option<i64>,
-
-    changed: bool,
-) -> Option<PatchPlan> {
-    let position = stubs.iter().position(|stub| stub.id == item_id);
-    if !custom_order
-        && filters.unwatched
-        && position.is_some_and(|index| release_toggle_alters_year_groups(stubs, index))
-    {
-        return None;
-    }
-    let old_up_next_id =
-        stubs.iter().find(|stub| !((changed && stub.id == item_id) ^ stub.is_watched)).map(|stub| stub.id);
-    let new_up_next_id = stubs.iter().find(|stub| !stub.is_watched).map(|stub| stub.id);
-    let other_up_next_id = match (old_up_next_id, new_up_next_id) {
-        (old, new) if old == new => None,
-        (old, new) if old == Some(item_id) => new,
-        (old, new) if new == Some(item_id) => old,
-        _ => None,
-    };
-    let has_id = |target_id: i64| stubs.iter().any(|stub| stub.id == target_id);
-    let target_watched = position.is_some_and(|index| stubs[index].is_watched);
-    let focus_param = (!(filters.unwatched && target_watched && old_focus == Some(item_id)))
-        .then_some(old_focus)
-        .flatten()
-        .filter(|&id| has_id(id));
-    let first_id = (!filters.unwatched).then(|| stubs.first().map(|stub| stub.id)).flatten();
-    let old_active_focus = old_focus.filter(|&id| has_id(id)).or(old_up_next_id).or(first_id);
-    let default_focused_id = new_up_next_id.or(first_id);
-    let new_active_focus = focus_param.or(default_focused_id);
-    let neighbors = position.filter(|_| filters.unwatched).map(|index| find_neighbors(stubs, index, custom_order));
-    let rendered_article_ids = rendered_ids(position.is_some(), item_id, neighbors.as_ref(), focus_param);
-    let focus_pick_ids = if filters.mode.is_reel() && old_active_focus != new_active_focus {
-        [old_active_focus, new_active_focus]
-            .into_iter()
-            .flatten()
-            .filter(|id| {
-                !rendered_article_ids.contains(id)
-                    && other_up_next_id != Some(*id)
-                    && (!filters.unwatched
-                        || stubs.iter().find(|stub| stub.id == *id).is_some_and(|stub| !stub.is_watched))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    Some(PatchPlan {
-        item_id,
-        unwatched: filters.unwatched,
-        matched: position.is_some(),
-        neighbors,
-        other_up_next_id,
-        new_up_next_id,
-        focus_param,
-        default_focused_id,
-        focus_pick_ids,
-        rendered_article_ids,
-    })
-}
-
-fn build_edit(
-    plan: &PatchPlan,
-
-    items: &HashMap<i64, WatchlistItem>,
-) -> Option<PatchEdit<WatchlistItem, WatchedRunItems>> {
-    if !plan.matched {
-        return Some(PatchEdit::None);
-    }
-    if !plan.unwatched {
-        return Some(PatchEdit::ReplaceRow(items.get(&plan.item_id)?.clone()));
-    }
-    let neighbors = plan.neighbors.as_ref()?;
-    if neighbors.target_watched {
-        let combined: Vec<i64> = neighbors
-            .left_ids
-            .iter()
-            .copied()
-            .chain(std::iter::once(plan.item_id))
-            .chain(neighbors.right_ids.iter().copied())
-            .collect();
-        let run = build_run(combined, plan.focus_param, items)?;
-        return Some(match (neighbors.left_ids.first().copied(), neighbors.right_ids.first().copied()) {
-            (None, None) => PatchEdit::CollapseItemIntoRun { item_id: plan.item_id, run },
-            (Some(_), None) => PatchEdit::MergeIntoPreviousRun { item_id: plan.item_id, run },
-            (None, Some(next_first_id)) => PatchEdit::MergeIntoNextRun { item_id: plan.item_id, next_first_id, run },
-            (Some(_), Some(next_first_id)) => PatchEdit::BridgeRuns { item_id: plan.item_id, next_first_id, run },
-        });
-    }
-    let side_run = |ids: &Vec<i64>| {
-        if ids.is_empty() { Some(None) } else { build_run(ids.clone(), plan.focus_param, items).map(Some) }
-    };
-    Some(PatchEdit::SplitRun {
-        old_first_id: neighbors.left_ids.first().copied().unwrap_or(plan.item_id),
-        left: side_run(&neighbors.left_ids)?,
-        item: Box::new(items.get(&plan.item_id)?.clone()),
-        right: side_run(&neighbors.right_ids)?,
-    })
-}
-
-fn find_neighbors(stubs: &[ItemStub], index: usize, custom_order: bool) -> WatchedNeighbors {
-    let target = &stubs[index];
-    let matches = |cursor: usize| stubs[cursor].is_watched && same_container(&stubs[cursor], target, custom_order);
-    let left_start = (0..index).rev().take_while(|&cursor| matches(cursor)).last().unwrap_or(index);
-    let right_end =
-        (index + 1..stubs.len()).take_while(|&cursor| matches(cursor)).last().map_or(index + 1, |cursor| cursor + 1);
-    WatchedNeighbors {
-        target_watched: target.is_watched,
-        left_ids: stubs[left_start..index].iter().map(|stub| stub.id).collect(),
-        right_ids: stubs[index + 1..right_end].iter().map(|stub| stub.id).collect(),
-    }
-}
-
-fn rendered_ids(
-    matched: bool,
-
-    item_id: i64,
-
-    neighbors: Option<&WatchedNeighbors>,
-
-    focus_param: Option<i64>,
-) -> HashSet<i64> {
-    let mut ids = HashSet::new();
-    if !matched {
-        return ids;
-    }
-    let Some(neighbors) = neighbors else {
-        ids.insert(item_id);
-        return ids;
-    };
-    let focused = |list: &[i64]| focus_param.is_some_and(|id| list.contains(&id));
-    if neighbors.target_watched {
-        if focus_param == Some(item_id) || focused(&neighbors.left_ids) || focused(&neighbors.right_ids) {
-            ids.extend(
-                neighbors
-                    .left_ids
-                    .iter()
-                    .copied()
-                    .chain(std::iter::once(item_id))
-                    .chain(neighbors.right_ids.iter().copied()),
-            );
-        }
-    } else {
-        ids.insert(item_id);
-        for side in [&neighbors.left_ids, &neighbors.right_ids] {
-            if focused(side) {
-                ids.extend(side.iter().copied());
-            }
-        }
-    }
-    ids
-}
-
-fn build_run(
-    item_ids: Vec<i64>,
-
-    focus_param: Option<i64>,
-
-    items: &HashMap<i64, WatchlistItem>,
-) -> Option<WatchedRunItems> {
-    let first_id = item_ids.first().copied().unwrap_or(0);
-    let eager_items = if focus_param.is_some_and(|id| item_ids.contains(&id)) {
-        Some(item_ids.iter().map(|id| items.get(id).cloned()).collect::<Option<Vec<_>>>()?)
-    } else {
-        None
-    };
-    Some(WatchedRunItems { first_id, item_ids, eager_items })
-}
-
-fn stub_year(stub: &ItemStub) -> &str {
-    display_year_str(stub.release_date.as_deref().unwrap_or(""))
-}
-
-fn same_container(left: &ItemStub, right: &ItemStub, custom_order: bool) -> bool {
-    custom_order || stub_year(left) == stub_year(right)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::watchlists::{TimelineFilters, test_item};
-    use proptest::prelude::*;
 
-    fn specs_strategy() -> impl Strategy<Value = Vec<(bool, Option<String>)>> {
-        let dates = prop_oneof![
-            Just(None),
-            Just(Some("2020-01-01".to_owned())),
-            Just(Some("2020-08-01".to_owned())),
-            Just(Some("2021-01-01".to_owned())),
-        ];
-        prop::collection::vec((any::<bool>(), dates), 1..25)
-    }
-
-    proptest! {
-        #[test]
-        fn watched_patch_plan_matches_adjacent_run_topology_and_fetches_all_required_items(
-            specs in specs_strategy(), target_raw in any::<usize>(), custom_order in any::<bool>(),
-            unwatched in any::<bool>(), focus_raw in prop::option::of(0_usize..25),
-        ) {
-            let items: Vec<WatchlistItem> = specs.into_iter().enumerate()
-                .map(|(index, (watched, date))| test_item(i64::try_from(index + 1).unwrap(), watched, date)).collect();
-            let stubs: Vec<ItemStub> = items.iter().map(|item| ItemStub {
-                id: item.id, title: item.title.clone(), is_watched: item.is_watched, release_date: item.release_date.clone(),
-            }).collect();
-            let target_index = target_raw % items.len();
-            let target_id = items[target_index].id;
-            let old_focus = focus_raw.map(|raw| items[raw % items.len()].id);
-            let maybe_plan = plan_watched_patch(&stubs, target_id, custom_order, &TimelineFilters::new("", unwatched), old_focus, true);
-            if !custom_order && unwatched && release_toggle_alters_year_groups(&stubs, target_index) {
-                prop_assert!(maybe_plan.is_none());
-                return Ok(());
-            }
-            let plan = maybe_plan.expect("expected surgical patch plan");
-            let needed: HashSet<i64> = plan.needed_ids().into_iter().collect();
-            let subset: HashMap<i64, WatchlistItem> = items.iter().filter(|item| needed.contains(&item.id)).map(|item| (item.id, item.clone())).collect();
-            let edit = build_edit(&plan, &subset).expect("needed_ids must supply every item build_edit requires");
-            prop_assert_eq!(plan.new_up_next_id, stubs.iter().find(|stub| !stub.is_watched).map(|stub| stub.id));
-            let ok = if !unwatched {
-                matches!(edit, PatchEdit::ReplaceRow(row) if row.id == target_id)
-            } else if stubs[target_index].is_watched {
-                let has_left = target_index > 0 && stubs[target_index - 1].is_watched && same_container(&stubs[target_index - 1], &stubs[target_index], custom_order);
-                let has_right = target_index + 1 < stubs.len() && stubs[target_index + 1].is_watched && same_container(&stubs[target_index + 1], &stubs[target_index], custom_order);
-                match (has_left, has_right) {
-                    (false, false) => matches!(edit, PatchEdit::CollapseItemIntoRun { item_id, .. } if item_id == target_id),
-                    (true, false) => matches!(edit, PatchEdit::MergeIntoPreviousRun { item_id, .. } if item_id == target_id),
-                    (false, true) => matches!(edit, PatchEdit::MergeIntoNextRun { item_id, .. } if item_id == target_id),
-                    (true, true) => matches!(edit, PatchEdit::BridgeRuns { item_id, .. } if item_id == target_id),
-                }
-            } else {
-                matches!(edit, PatchEdit::SplitRun { ref item, .. } if item.id == target_id)
-            };
-            prop_assert!(ok, "unexpected patch edit for {target_id}");
-        }
+    #[test]
+    fn key_in_open_range_respects_release_and_custom_order() {
+        let low = SortKey { id: 1, release_date: Some("2020-01-01".into()), custom_rank: Some(1) };
+        let mid = SortKey { id: 2, release_date: Some("2020-06-01".into()), custom_rank: Some(2) };
+        let high = SortKey { id: 3, release_date: Some("2021-01-01".into()), custom_rank: Some(3) };
+        assert!(key_in_open_range(Some(&mid), Some(&low), Some(&high), ItemOrderMode::Release));
+        assert!(!key_in_open_range(Some(&low), Some(&low), Some(&high), ItemOrderMode::Release));
+        assert!(key_in_open_range(Some(&mid), Some(&low), Some(&high), ItemOrderMode::Custom));
+        assert!(!key_in_open_range(Some(&high), Some(&low), Some(&high), ItemOrderMode::Custom));
     }
 }

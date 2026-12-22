@@ -18,8 +18,84 @@ pub(crate) fn parent_key(parent_id: Option<&str>, parent_title: Option<&str>) ->
     [parent_id, parent_title].into_iter().flatten().map(str::trim).find(|v| !v.is_empty()).map(str::to_ascii_lowercase)
 }
 
+const SHORT_MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+fn format_short_date(date: NaiveDate) -> String {
+    format!("{} {}, {}", SHORT_MONTHS[date.month0() as usize], date.day(), date.year())
+}
+
+fn format_long_date(date: NaiveDate) -> String {
+    format!("{} {}, {}", LONG_MONTHS[date.month0() as usize], date.day(), date.year())
+}
+
+fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
+    let mut value = 0_u32;
+    for &byte in bytes {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value * 10 + u32::from(byte - b'0');
+    }
+    Some(value)
+}
+
+fn parse_fast_utc(raw: &str) -> Option<DateTime<Utc>> {
+    let bytes = raw.as_bytes();
+    if bytes.len() < 19
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b' ')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return None;
+    }
+    let rest = &bytes[19..];
+    let nanos = if rest.is_empty() || rest == b"Z" {
+        0
+    } else if rest[0] == b'.' {
+        let frac = rest.strip_suffix(b"Z").unwrap_or(rest);
+        let digits = &frac[1..];
+        if digits.is_empty() || digits.len() > 9 {
+            return None;
+        }
+        let mut parsed = parse_ascii_digits(digits)?;
+        for _ in digits.len()..9 {
+            parsed *= 10;
+        }
+        parsed
+    } else {
+        return None;
+    };
+    let year = parse_ascii_digits(&bytes[0..4])? as i32;
+    let month = parse_ascii_digits(&bytes[5..7])?;
+    let day = parse_ascii_digits(&bytes[8..10])?;
+    let hour = parse_ascii_digits(&bytes[11..13])?;
+    let minute = parse_ascii_digits(&bytes[14..16])?;
+    let second = parse_ascii_digits(&bytes[17..19])?;
+    let naive = NaiveDate::from_ymd_opt(year, month, day)?.and_hms_nano_opt(hour, minute, second, nanos)?;
+    Some(DateTime::from_naive_utc_and_offset(naive, Utc))
+}
+
 pub fn parse_utc_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     let s = raw.trim();
+    if let Some(dt) = parse_fast_utc(s) {
+        return Some(dt);
+    }
     if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
         return Some(dt.with_timezone(&Utc));
     }
@@ -71,7 +147,7 @@ pub(crate) fn project_year_with_compensated(
             watchlist_id: e.watchlist_id,
             watchlist_name: e.watchlist_name.clone(),
             total_items: e.watchlist_total_items,
-            completed_on: local.format("%B %-d, %Y").to_string(),
+            completed_on: format_long_date(local),
             completed_month: local.month() as u8,
         };
         done_lists.insert(e.watchlist_id, (e.occurred_at.clone().unwrap_or_default(), w));
@@ -156,7 +232,7 @@ pub(crate) fn project_year_with_compensated(
             release_year,
             runtime_minutes,
             occurred_at: e.occurred_at.clone().unwrap_or_default(),
-            occurred_date_label: local.format("%b %-d, %Y").to_string(),
+            occurred_date_label: format_short_date(local),
             occurred_month: local.month() as u8,
             cycle_days,
         };
@@ -169,7 +245,7 @@ pub(crate) fn project_year_with_compensated(
             })
         {
             longest_cycle_time = Some(CycleTimeHighlight {
-                added_on: local_date(added_ts, offset).format("%b %-d, %Y").to_string(),
+                added_on: format_short_date(local_date(added_ts, offset)),
                 item: entry.clone(),
                 cycle_days: days,
             });
@@ -198,7 +274,7 @@ pub(crate) fn project_year_with_compensated(
                 parent_title,
                 media_type,
                 episodes_watched: works.len(),
-                completed_on: last.format("%b %-d, %Y").to_string(),
+                completed_on: format_short_date(last),
             })
         })
         .collect();
