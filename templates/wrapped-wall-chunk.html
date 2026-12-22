@@ -1,8 +1,7 @@
-{%- let chunk = view.wall_page() -%}
-{%- for item in chunk.0 -%}{%- let rt = self::fmt_rt(item.runtime_minutes) -%}{%- let short_date = item.occurred_date_label.split(',').next().unwrap_or(&item.occurred_date_label) -%}
+{%- for entry in view.wall_entries -%}{%- let item = entry.item -%}{%- let rt = self::fmt_rt(item.runtime_minutes) -%}{%- let short_date = item.occurred_date_label.split(',').next().unwrap_or(&item.occurred_date_label) -%}
 <li class="ui-stack ui-g1 wrapped-poster-tile">
   <a class="ui-rel ui-b ui-bg-sub ui-oh wrapped-poster-art" href="/watchlists/{{ item.watchlist_id }}" title="{{ item.title }} · {{ item.watchlist_name }}">
-    {% if !item.poster_url().is_empty() %}<img src="{{ item.poster_url() }}" alt="{{ item.title }}" width="160" height="240" loading="lazy" />{% else %}<span class="ui-center ui-fw-b ui-muted wrapped-poster-fallback">{{ self::fmt_media(item.media_type) }}</span>{% endif %}
+    {% if !entry.poster_url.is_empty() %}<img src="{{ entry.poster_url }}" alt="{{ item.title }}" width="160" height="240" loading="lazy" decoding="async" />{% else %}<span class="ui-center ui-fw-b ui-muted wrapped-poster-fallback">{{ self::fmt_media(item.media_type) }}</span>{% endif %}
     <time class="ui-tn ui-fw-s wrapped-poster-date">{{ short_date }}</time>
   </a>
   <strong class="ui-sm wrapped-poster-title">{{ item.title }}</strong>
@@ -11,8 +10,8 @@
   </span>
 </li>
 {%- endfor -%}
-{%- if let Some(next_page) = chunk.1.next_page -%}
+{%- if let Some(next_page) = view.wall_pagination.next_page -%}
 <li id="wrapped-wall-more" class="ui-center wrapped-wall-more" hx-get="{{ view.page_href(next_page, true) }}" hx-trigger="intersect" hx-target="this" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">
-  <a class="ui-nd ui-btn wrapped-more-btn" href="{{ view.page_href(next_page, false) }}" hx-get="{{ view.page_href(next_page, true) }}" hx-target="#wrapped-wall-more" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">Load more <span class="ui-muted ui-tn">({{ self::format_count(chunk.1.remaining()) }} left)</span></a>
+  <a class="ui-nd ui-btn wrapped-more-btn" href="{{ view.page_href(next_page, false) }}" hx-get="{{ view.page_href(next_page, true) }}" hx-target="#wrapped-wall-more" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">Load more <span class="ui-muted ui-tn">({{ self::format_count(view.wall_pagination.remaining()) }} left)</span></a>
 </li>
 {%- endif -%}

@@ -30,7 +30,7 @@ pub fn parse_utc_timestamp(raw: &str) -> Option<DateTime<Utc>> {
         .map(|n| DateTime::from_naive_utc_and_offset(n, Utc))
 }
 
-fn local_date(ts: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
+pub(crate) fn local_date(ts: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
     ts.with_timezone(&offset).date_naive()
 }
 
@@ -42,10 +42,22 @@ pub fn project_year(
     offset: FixedOffset,
     origin: WrappedOrigin,
 ) -> WrappedReport {
-    let comp = compensated_ids(events);
+    let compensated = compensated_ids(events);
+    project_year_with_compensated(events, &compensated, intake_works, completed_parents, year, offset, origin)
+}
+
+pub(crate) fn project_year_with_compensated(
+    events: &[Event],
+    compensated: &HashSet<i64>,
+    intake_works: &[(String, String)],
+    completed_parents: &HashSet<(String, MediaType)>,
+    year: i32,
+    offset: FixedOffset,
+    origin: WrappedOrigin,
+) -> WrappedReport {
     let active: Vec<Active<'_>> = events
         .iter()
-        .filter(|e| !comp.contains(&e.id))
+        .filter(|e| !compensated.contains(&e.id))
         .filter_map(|e| {
             let utc = e.occurred_at.as_deref().and_then(parse_utc_timestamp)?;
             let local = local_date(utc, offset);
@@ -69,7 +81,8 @@ pub fn project_year(
     done_vec.sort_by(|l, r| r.0.cmp(&l.0).then_with(|| l.1.watchlist_name.cmp(&r.1.watchlist_name)));
     let completed_watchlists: Vec<_> = done_vec.into_iter().map(|(_, w)| w).collect();
 
-    let (mut seen, mut watched_lists, mut items) = (HashSet::new(), HashSet::new(), Vec::new());
+    let (mut seen, mut watched_lists, mut items) =
+        (HashSet::with_capacity(active.len()), HashSet::new(), Vec::with_capacity(active.len()));
     let mut intake_keys: HashSet<String> = intake_works
         .iter()
         .filter(|(_, a)| parse_utc_timestamp(a).is_some_and(|ts| local_date(ts, offset).year() == year))
@@ -189,8 +202,12 @@ pub fn project_year(
             })
         })
         .collect();
-    completed_shows
-        .sort_by(|l, r| r.episodes_watched.cmp(&l.episodes_watched).then_with(|| l.parent_title.cmp(&r.parent_title)));
+    completed_shows.sort_by(|l, r| {
+        r.episodes_watched
+            .cmp(&l.episodes_watched)
+            .then_with(|| l.parent_title.cmp(&r.parent_title))
+            .then_with(|| l.media_type.as_str().cmp(r.media_type.as_str()))
+    });
 
     let (total_items, intake_count, eras) = (items.len(), intake_keys.len(), compute_eras(&items));
     let flow = FlowMetrics {
@@ -246,37 +263,104 @@ pub fn available_years(events: &[Event], frozen: &[i32], current_year: i32, offs
     years.into_keys().rev().collect()
 }
 
-fn compensated_ids(events: &[Event]) -> HashSet<i64> {
-    let mut comp = HashSet::new();
-    for (idx, e) in events.iter().enumerate() {
-        let orig = match e.event_type {
-            EventType::ItemUnwatched => EventType::ItemWatched,
-            EventType::WatchlistSkipUndone => EventType::WatchlistSkipped,
-            EventType::WatchlistUncompleted => EventType::WatchlistCompleted,
-            _ => continue,
-        };
-        let target = e.compensates_event_id.or_else(|| {
-            events[..idx]
-                .iter()
-                .rev()
-                .find(|c| {
-                    c.event_type == orig
-                        && !comp.contains(&c.id)
-                        && match orig {
-                            EventType::ItemWatched => {
-                                (c.watchlist_id == e.watchlist_id && c.item_id == e.item_id)
-                                    || (c.canonical_work_key.is_some() && c.canonical_work_key == e.canonical_work_key)
-                            }
-                            _ => c.watchlist_id == e.watchlist_id,
-                        }
-                })
-                .map(|c| c.id)
-        });
-        if let Some(id) = target {
-            comp.insert(id);
+pub(crate) struct CompensationEvent<'a> {
+    pub(crate) id: i64,
+    pub(crate) event_type: EventType,
+    pub(crate) compensates_event_id: Option<i64>,
+    pub(crate) watchlist_id: i64,
+    pub(crate) item_id: Option<i64>,
+    pub(crate) canonical_work_key: Option<&'a str>,
+}
+
+type OpenEventStack = Vec<(usize, i64)>;
+
+fn latest_uncompensated_event(
+    stack: Option<&mut OpenEventStack>,
+    compensated_ids: &HashSet<i64>,
+) -> Option<(usize, i64)> {
+    let entries = stack?;
+    while let Some(&(_, event_id)) = entries.last() {
+        if !compensated_ids.contains(&event_id) {
+            return Some(entries[entries.len() - 1]);
+        }
+        entries.pop();
+    }
+    None
+}
+
+pub(crate) fn resolve_compensated_event_ids<'a>(
+    events: impl IntoIterator<Item = CompensationEvent<'a>>,
+) -> HashSet<i64> {
+    let mut compensated_ids = HashSet::new();
+    let mut watched_by_item: HashMap<(i64, Option<i64>), OpenEventStack> = HashMap::new();
+    let mut watched_by_work_key: HashMap<&'a str, OpenEventStack> = HashMap::new();
+    let mut events_by_watchlist: HashMap<(EventType, i64), OpenEventStack> = HashMap::new();
+
+    for (position, event) in events.into_iter().enumerate() {
+        match event.event_type {
+            EventType::ItemWatched => {
+                watched_by_item.entry((event.watchlist_id, event.item_id)).or_default().push((position, event.id));
+                if let Some(work_key) = event.canonical_work_key {
+                    watched_by_work_key.entry(work_key).or_default().push((position, event.id));
+                }
+            }
+            EventType::WatchlistSkipped | EventType::WatchlistCompleted => {
+                events_by_watchlist
+                    .entry((event.event_type, event.watchlist_id))
+                    .or_default()
+                    .push((position, event.id));
+            }
+            EventType::ItemUnwatched => {
+                let target_id = event.compensates_event_id.or_else(|| {
+                    let latest_by_item = latest_uncompensated_event(
+                        watched_by_item.get_mut(&(event.watchlist_id, event.item_id)),
+                        &compensated_ids,
+                    );
+                    let latest_by_work_key = event.canonical_work_key.and_then(|work_key| {
+                        latest_uncompensated_event(watched_by_work_key.get_mut(work_key), &compensated_ids)
+                    });
+                    latest_by_item
+                        .into_iter()
+                        .chain(latest_by_work_key)
+                        .max_by_key(|&(entry_position, _)| entry_position)
+                        .map(|(_, event_id)| event_id)
+                });
+                if let Some(event_id) = target_id {
+                    compensated_ids.insert(event_id);
+                }
+            }
+            EventType::WatchlistSkipUndone | EventType::WatchlistUncompleted => {
+                let original_type = if event.event_type == EventType::WatchlistSkipUndone {
+                    EventType::WatchlistSkipped
+                } else {
+                    EventType::WatchlistCompleted
+                };
+                let target_id = event.compensates_event_id.or_else(|| {
+                    latest_uncompensated_event(
+                        events_by_watchlist.get_mut(&(original_type, event.watchlist_id)),
+                        &compensated_ids,
+                    )
+                    .map(|(_, event_id)| event_id)
+                });
+                if let Some(event_id) = target_id {
+                    compensated_ids.insert(event_id);
+                }
+            }
+            _ => {}
         }
     }
-    comp
+    compensated_ids
+}
+
+pub(crate) fn compensated_ids(events: &[Event]) -> HashSet<i64> {
+    resolve_compensated_event_ids(events.iter().map(|event| CompensationEvent {
+        id: event.id,
+        event_type: event.event_type,
+        compensates_event_id: event.compensates_event_id,
+        watchlist_id: event.watchlist_id,
+        item_id: event.item_id,
+        canonical_work_key: event.canonical_work_key.as_deref(),
+    }))
 }
 
 fn compute_eras(items: &[ConsumedEntry]) -> Option<EraHighlight> {

@@ -2,8 +2,8 @@
 
 use super::model::*;
 use super::storage::{
-    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, load_wrapped_year,
-    local_timezone_offset,
+    LoadedWrapped, WrappedLoadScope, current_local_year, current_seasonal_review_year, freeze_wrapped_year,
+    load_available_years, load_wrapped_year_for_scope, local_timezone_offset,
 };
 use crate::database::entities::media_type::MediaType;
 use crate::features::{
@@ -43,8 +43,8 @@ impl WrappedQuery {
     }
     fn offset(&self) -> FixedOffset {
         self.tz
-            .filter(|&m| (-720..=840).contains(&m))
-            .and_then(|m| FixedOffset::east_opt(m * 60))
+            .filter(|&minutes| (-720..=840).contains(&minutes))
+            .and_then(|minutes| FixedOffset::east_opt(minutes * 60))
             .unwrap_or_else(local_timezone_offset)
     }
     fn year_url(&self, year: i32) -> String {
@@ -52,31 +52,35 @@ impl WrappedQuery {
     }
 }
 
-fn fail(client: WebClient, status: StatusCode, code: &'static str, msg: &'static str) -> Response {
+fn fail(client: WebClient, status: StatusCode, code: &'static str, message: &'static str) -> Response {
     if client.is_json() {
-        json_error(status, code, msg)
+        json_error(status, code, message)
     } else {
-        vary_response(client.format, (status, msg).into_response())
+        vary_response(client.format, (status, message).into_response())
     }
 }
 
 fn parse_year(raw: &str, client: WebClient) -> Result<i32, Response> {
-    (raw.len() == 4 && raw.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| raw.parse::<i32>().ok().filter(|&y| (1970..=9999).contains(&y)))
+    (raw.len() == 4 && raw.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| raw.parse::<i32>().ok().filter(|&year| (1970..=9999).contains(&year)))
         .flatten()
         .ok_or_else(|| fail(client, StatusCode::BAD_REQUEST, "invalid_year", "Year must be between 1970 and 9999."))
 }
 
-pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery>, format: ResponseFormat) -> Response {
-    let offset = q.offset();
-    let current = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
+pub async fn index(
+    State(lists): State<Watchlists>,
+    Query(query): Query<WrappedQuery>,
+    format: ResponseFormat,
+) -> Response {
+    let offset = query.offset();
+    let current_year = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
     if format.representation() != Representation::Json {
-        return see_other_owned(q.year_url(current));
+        return see_other_owned(query.year_url(current_year));
     }
     match load_available_years(&lists.0, offset).await {
-        Ok(years) => json_response(StatusCode::OK, json!({ "currentYear": current, "years": years })),
-        Err(err) => {
-            eprintln!("Janus End index failed: {err}");
+        Ok(years) => json_response(StatusCode::OK, json!({ "currentYear": current_year, "years": years })),
+        Err(error) => {
+            eprintln!("Janus End index failed: {error}");
             json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load Janus End years.")
         }
     }
@@ -85,120 +89,170 @@ pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery
 pub async fn year_page(
     State(lists): State<Watchlists>,
     Path(raw_year): Path<String>,
-    Query(q): Query<WrappedQuery>,
+    Query(query): Query<WrappedQuery>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
     let year = match parse_year(&raw_year, client) {
-        Ok(y) => y,
-        Err(res) => return res,
+        Ok(year) => year,
+        Err(response) => return response,
     };
-    let loaded = match load_wrapped_year(&lists.0, year, q.offset()).await {
+    let scope = if client.htmx && query.is_append() {
+        WrappedLoadScope::WallChunk
+    } else if client.htmx {
+        WrappedLoadScope::Breakdown
+    } else {
+        WrappedLoadScope::Full
+    };
+    let loaded = match load_wrapped_year_for_scope(&lists.0, year, query.offset(), scope).await {
         Ok(loaded) => loaded,
-        Err(err) => {
-            eprintln!("Wrapped load failed for {year}: {err}");
+        Err(error) => {
+            eprintln!("Wrapped load failed for {year}: {error}");
             return fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load year in review.");
         }
     };
     let filter = BreakdownFilter {
-        medium: MediaType::parse(q.medium.trim()),
-        month: q.month.trim().parse::<u8>().ok().filter(|&m| (1..=12).contains(&m)),
-        query: q.q.trim().to_owned(),
+        medium: MediaType::parse(query.medium.trim()),
+        month: query.month.trim().parse::<u8>().ok().filter(|&month| (1..=12).contains(&month)),
+        query: query.q.trim().to_owned(),
     };
-    let page = q.page.unwrap_or(1);
+    let page = query.page.unwrap_or(1);
     if client.is_json() {
         let filtered = filter.filter_items(&loaded.report.items);
         let (page_items, pagination) = WallPagination::paginate(&filtered, page, POSTER_WALL_PAGE_SIZE);
         return json_response(
             StatusCode::OK,
             json!({
-                "report": loaded.report, "availableYears": loaded.available_years, "canFreeze": loaded.can_freeze,
+                "report": loaded.report,
+                "availableYears": loaded.available_years,
+                "canFreeze": loaded.can_freeze,
                 "filteredItems": page_items,
                 "pagination": pagination,
                 "filteredCompletedWatchlists": filter.filter_completed_watchlists(&loaded.report.completed_watchlists),
             }),
         );
     }
-    let origin_label = match &loaded.report.origin {
-        WrappedOrigin::Live => "Live".into(),
-        WrappedOrigin::Frozen { frozen_at } => {
-            format_timestamp_date(frozen_at).map_or_else(|| "Frozen snapshot".into(), |d| format!("Frozen {d}"))
-        }
-    };
-    let view = WrappedView {
-        origin_label,
-        available_years: loaded.available_years,
-        can_freeze: loaded.can_freeze,
-        report: loaded.report,
-        filter,
-        page,
-        tz_param: q.tz,
-    };
-    if client.htmx {
-        if q.is_append() {
-            return render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.");
-        }
-        return render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.");
+
+    let view = WrappedView::from_loaded(&loaded, filter, page, query.tz, scope);
+    if client.htmx && query.is_append() {
+        render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.")
+    } else if client.htmx {
+        render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.")
+    } else {
+        vary_response(
+            format,
+            render_template(StatusCode::OK, &WrappedPage { view: &view, nav: PrimaryNav::none() }, "Unable to render."),
+        )
     }
-    vary_response(
-        format,
-        render_template(StatusCode::OK, &WrappedPage { view: &view, nav: PrimaryNav::none() }, "Unable to render."),
-    )
 }
 
 pub async fn freeze_year(
     State(lists): State<Watchlists>,
     Path(raw_year): Path<String>,
-    Query(q): Query<WrappedQuery>,
+    Query(query): Query<WrappedQuery>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
     let year = match parse_year(&raw_year, client) {
-        Ok(y) => y,
-        Err(res) => return res,
+        Ok(year) => year,
+        Err(response) => return response,
     };
-    match freeze_wrapped_year(&lists.0, year, q.offset()).await {
+    match freeze_wrapped_year(&lists.0, year, query.offset()).await {
         Ok(report) if client.is_json() => {
             json_response(StatusCode::OK, json!({ "success": true, "code": "frozen", "report": report }))
         }
-        Ok(_) => see_other_owned(q.year_url(year)),
-        Err(err) => {
-            eprintln!("Wrapped freeze failed for {year}: {err}");
+        Ok(_) => see_other_owned(query.year_url(year)),
+        Err(error) => {
+            eprintln!("Wrapped freeze failed for {year}: {error}");
             fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to freeze snapshot.")
         }
     }
 }
 
-pub(crate) struct WrappedView {
-    pub(crate) available_years: Vec<i32>,
-    pub(crate) can_freeze: bool,
-    pub(crate) origin_label: String,
-    pub(crate) report: WrappedReport,
-    pub(crate) filter: BreakdownFilter,
-    pub(crate) page: usize,
-    pub(crate) tz_param: Option<i32>,
+pub(crate) struct PosterWallEntry<'a> {
+    pub(crate) item: &'a ConsumedEntry,
+    pub(crate) poster_url: String,
 }
 
-impl WrappedView {
-    pub(crate) fn show_completed_shows(&self) -> bool {
-        !self.report.completed_shows.is_empty() && self.filter.medium.is_none_or(media_has_parents)
+pub(crate) struct WrappedView<'a> {
+    pub(crate) available_years: &'a [i32],
+    pub(crate) can_freeze: bool,
+    pub(crate) origin_label: String,
+    pub(crate) report: &'a WrappedReport,
+    pub(crate) filter: BreakdownFilter,
+    pub(crate) tz_param: Option<i32>,
+    pub(crate) hero_posters: Vec<(&'a str, String)>,
+    pub(crate) wall_entries: Vec<PosterWallEntry<'a>>,
+    pub(crate) wall_pagination: WallPagination,
+    pub(crate) completed_watchlists: Vec<&'a CompletedWatchlist>,
+    pub(crate) completed_shows: Vec<&'a CompletedShow>,
+}
+
+impl<'a> WrappedView<'a> {
+    fn from_loaded(
+        loaded: &'a LoadedWrapped,
+        filter: BreakdownFilter,
+        page: usize,
+        timezone_param: Option<i32>,
+        scope: WrappedLoadScope,
+    ) -> Self {
+        let report = &loaded.report;
+        let origin_label = match &report.origin {
+            WrappedOrigin::Live => "Live".into(),
+            WrappedOrigin::Frozen { frozen_at } => format_timestamp_date(frozen_at)
+                .map_or_else(|| "Frozen snapshot".into(), |date| format!("Frozen {date}")),
+        };
+        let hero_posters = if scope == WrappedLoadScope::Full {
+            report
+                .items
+                .iter()
+                .filter_map(|item| {
+                    let poster_url = item.poster_url();
+                    (!poster_url.is_empty()).then_some((item.title.as_str(), poster_url))
+                })
+                .take(4)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let filtered_items = filter.filter_items(&report.items);
+        let (page_items, wall_pagination) = WallPagination::paginate(&filtered_items, page, POSTER_WALL_PAGE_SIZE);
+        let wall_entries =
+            page_items.iter().map(|&item| PosterWallEntry { item, poster_url: item.poster_url() }).collect();
+        let (completed_watchlists, completed_shows) = if scope == WrappedLoadScope::WallChunk {
+            (Vec::new(), Vec::new())
+        } else {
+            (
+                filter.filter_completed_watchlists(&report.completed_watchlists),
+                filter.filter_completed_shows(&report.completed_shows),
+            )
+        };
+        Self {
+            available_years: &loaded.available_years,
+            can_freeze: loaded.can_freeze,
+            origin_label,
+            report,
+            filter,
+            tz_param: timezone_param,
+            hero_posters,
+            wall_entries,
+            wall_pagination,
+            completed_watchlists,
+            completed_shows,
+        }
     }
-    pub(crate) fn hero_posters(&self) -> Vec<(&str, String)> {
-        self.report
-            .items
-            .iter()
-            .filter_map(|i| {
-                let url = i.poster_url();
-                (!url.is_empty()).then_some((i.title.as_str(), url))
-            })
-            .take(4)
-            .collect()
+
+    pub(crate) fn hero_posters(&self) -> &[(&'a str, String)] {
+        &self.hero_posters
     }
-    pub(crate) fn slide_poster(&self, idx: impl std::borrow::Borrow<usize>) -> String {
-        let posters = self.hero_posters();
-        if posters.is_empty() { String::new() } else { posters[*idx.borrow() % posters.len()].1.clone() }
+    pub(crate) fn slide_poster(&self, idx: impl std::borrow::Borrow<usize>) -> &str {
+        if self.hero_posters.is_empty() {
+            ""
+        } else {
+            self.hero_posters[*idx.borrow() % self.hero_posters.len()].1.as_str()
+        }
     }
     pub(crate) fn verb(&self) -> &'static str {
         if self.report.mediums.iter().all(|m| media_carries_screen_runtime(m.media_type)) {
@@ -223,11 +277,6 @@ impl WrappedView {
     }
     pub(crate) fn href(&self, year: &i32, suffix: &str) -> String {
         self.tz_param.map_or_else(|| format!("/wrapped/{year}{suffix}"), |m| format!("/wrapped/{year}{suffix}?tz={m}"))
-    }
-    pub(crate) fn wall_page(&self) -> (Vec<&ConsumedEntry>, WallPagination) {
-        let filtered = self.filter.filter_items(&self.report.items);
-        let (slice, pagination) = WallPagination::paginate(&filtered, self.page, POSTER_WALL_PAGE_SIZE);
-        (slice.to_vec(), pagination)
     }
     fn breakdown_href(&self, medium: Option<&MediaType>, page: Option<usize>, append: bool) -> String {
         let mut s = form_urlencoded::Serializer::new(String::new());
@@ -273,6 +322,6 @@ fn fmt_pct(a: &usize, b: &usize) -> u8 {
     pct(*a, *b)
 }
 
-crate::http::tpl!(WrappedPage<'a>, "wrapped.html", view: &'a WrappedView, nav: PrimaryNav);
-crate::http::tpl!(BreakdownFragment<'a>, "wrapped-breakdown.html", view: &'a WrappedView);
-crate::http::tpl!(WallChunkFragment<'a>, "wrapped-wall-chunk.html", view: &'a WrappedView);
+crate::http::tpl!(WrappedPage<'a>, "wrapped.html", view: &'a WrappedView<'a>, nav: PrimaryNav);
+crate::http::tpl!(BreakdownFragment<'a>, "wrapped-breakdown.html", view: &'a WrappedView<'a>);
+crate::http::tpl!(WallChunkFragment<'a>, "wrapped-wall-chunk.html", view: &'a WrappedView<'a>);

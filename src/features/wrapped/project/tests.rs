@@ -213,3 +213,18 @@ proptest! {
         prop_assert_eq!(r.screen_runtime_minutes, (movies as i64) * 100);
     }
 }
+
+#[test]
+fn legacy_compensation_fallback_matches_most_recent_open_event() {
+    let utc = FixedOffset::east_opt(0).unwrap();
+    let mut w1 = watch(1, MediaType::Movie, "tmdb:movie:1", "First Watch", None, Some(100));
+    let mut w2 = watch(2, MediaType::Movie, "tmdb:movie:1", "Second Watch", None, Some(100));
+    let mut unwatch = event(3, EventType::ItemUnwatched);
+    (w1.item_id, w2.item_id, unwatch.item_id) = (Some(10), Some(10), Some(10));
+    unwatch.canonical_work_key = Some("tmdb:movie:1".into());
+    unwatch.compensates_event_id = None;
+
+    let report = project(&[w1, w2, unwatch], &[], 2026, utc);
+    assert_eq!(report.total_items, 1);
+    assert_eq!(report.items[0].title, "First Watch");
+}

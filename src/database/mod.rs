@@ -236,6 +236,16 @@ impl MigratorTrait for Migrator {
                     )",
                 ],
             )),
+            Box::new(Step::Sql(
+                "m20261223_wrapped_performance",
+                Some(true),
+                &[
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_items_added_at ON watchlist_items (added_at)",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_items_parent_watched ON watchlist_items (media_type, watchlist_id, is_watched, parent_id, parent_title) WHERE parent_title IS NOT NULL",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_compensating ON consumption_events (event_type, compensates_event_id) WHERE event_type IN ('item_unwatched', 'watchlist_skip_undone', 'watchlist_uncompleted')",
+                    "CREATE INDEX IF NOT EXISTS idx_consumption_events_type_occurred ON consumption_events (event_type, occurred_at, id)",
+                ],
+            )),
         ]
     }
 }
@@ -394,7 +404,7 @@ mod tests {
         let database = raw_connect(&path).await;
         migrate(&database).await.unwrap();
         assert_eq!(application_table_count(&database).await.unwrap(), TABLES.len());
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -405,7 +415,7 @@ mod tests {
         database.execute_unprepared(include_str!("baseline.sql")).await.unwrap();
         migrate(&database).await.unwrap();
         migrate(&database).await.unwrap();
-        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 7);
+        assert_eq!(Migrator::get_applied_migrations(&database).await.unwrap().len(), 8);
         let _ = std::fs::remove_file(&path);
     }
 }

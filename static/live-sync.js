@@ -79,7 +79,7 @@ function revalidate() {
   queueMicrotask(() => {
     revalidateQueued = false;
     dispatchInvalidation({ full: true });
-    if (!source || source.readyState === EventSource.CLOSED) openSync();
+    if (hasLiveRefreshTarget() && (!source || source.readyState === EventSource.CLOSED)) openSync();
   });
 }
 
@@ -88,6 +88,8 @@ function reopen() {
   closeSync();
   revalidate();
 }
+
+const hasLiveRefreshTarget = () => [...LIVE_REFRESH_IDS].some((id) => document.getElementById(id) !== null);
 
 document.body.addEventListener("htmx:beforeRequest", ({ detail }) => isPost(detail) && armQuiet(), { signal });
 
@@ -111,4 +113,4 @@ document.addEventListener("resume", reopen, { signal });
 
 signal.addEventListener("abort", closeSync, { once: true });
 
-openSync();
+if (hasLiveRefreshTarget()) openSync();

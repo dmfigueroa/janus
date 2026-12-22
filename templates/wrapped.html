@@ -1,8 +1,8 @@
 {% extends "layout.html" %}
 {% block title %}Janus End {{ view.report.year }}{% endblock %}
 {% block description %}Janus End {{ view.report.year }} year in review.{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />{% endblock %}
-{% block scripts %}<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>{% endblock %}
+{% block styles %}<link rel="preconnect" href="https://image.tmdb.org" crossorigin /><link rel="dns-prefetch" href="https://image.tmdb.org" /><link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />{% endblock %}
+{% block scripts %}<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>{% if view.available_years.len() > 1 %}<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/wrapped/*"},"eagerness":"moderate"}]}</script>{% endif %}{% endblock %}
 {% block content %}
 <main class="ui-page ui-stack wrapped-page">
   <header class="ui-between ui-wrap-f wrapped-header">
@@ -48,7 +48,7 @@
             {% if !screen_rt.is_empty() %}<p class="ui-sm ui-tn wrapped-sub"><strong class="wrapped-strong">{{ screen_rt }}</strong> screen time {{ view.screen_days() }}</p>{% endif %}
           </div>
           {% if !posters.is_empty() %}
-          <div class="ui-grid wrapped-mosaic" aria-hidden="true">{% for p in posters.iter() %}<img src="{{ p.1 }}" alt="" width="88" height="132" loading="eager" />{% endfor %}</div>
+          <div class="ui-grid wrapped-mosaic" aria-hidden="true">{% for p in posters.iter() %}<img src="{{ p.1 }}" alt="" width="88" height="132" loading="eager" decoding="async" fetchpriority="high" />{% endfor %}</div>
           {% endif %}
         </div>
 
@@ -95,7 +95,7 @@
 
         {% when crate::features::wrapped::HighlightDeckCard::LongestCycleTime %}{% if let Some(c) = view.report.flow.longest_cycle_time %}
         <div class="ui-f1 wrapped-spotlight">
-          {% if !c.item.poster_url().is_empty() %}<img class="ui-rm wrapped-spotlight-poster" src="{{ c.item.poster_url() }}" alt="" width="112" height="168" loading="lazy" />{% endif %}
+          {% if !c.item.poster_url().is_empty() %}<img class="ui-rm wrapped-spotlight-poster" src="{{ c.item.poster_url() }}" alt="" width="112" height="168" loading="lazy" decoding="async" />{% endif %}
           <div class="ui-stack ui-g2">
             <p class="ui-tn ui-fw-b ui-tight wrapped-big wrapped-pink">{{ c.cycle_days }}d</p>
             <h2 class="ui-fw-b ui-tight wrapped-title">{{ c.item.title }}</h2>

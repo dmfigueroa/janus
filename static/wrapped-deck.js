@@ -1,7 +1,6 @@
 import { createPageController } from "@janus/page-events";
 
 const { signal } = createPageController();
-const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const nearestIndex = (track, slides) => {
   const center = track.scrollLeft + track.clientWidth / 2;
   let [best, bestDist] = [0, Infinity];
@@ -21,6 +20,14 @@ function syncNav(prev, next, idx, total) {
   if (movePrev) prev?.focus();
 }
 
+function targetSlideIndexForKey(key, active, total) {
+  if (key === "ArrowRight") return active + 1;
+  if (key === "ArrowLeft") return active - 1;
+  if (key === "Home") return 0;
+  if (key === "End") return total - 1;
+  return null;
+}
+
 function bindDeck(deck) {
   const [track, status] = [deck.querySelector("[data-deck-track]"), deck.querySelector("[data-deck-status]")];
   const [prev, next] = [
@@ -30,14 +37,13 @@ function bindDeck(deck) {
   const [slides, markers] = [[...(track?.children ?? [])], [...deck.querySelectorAll("[data-slide-index]")]];
   if (!track || slides.length === 0) return;
 
-  let [active, settled, pending, rafId, timer] = [0, 0, null, 0, 0];
+  let [active, settled, rafId, timer] = [0, 0, 0, 0];
   const setMarker = (idx) => {
     if (idx === active) return;
     active = idx;
     markers.forEach((m, i) => (i === idx ? m.setAttribute("aria-current", "true") : m.removeAttribute("aria-current")));
   };
   const settle = (idx, announce) => {
-    pending = null;
     setMarker(idx);
     syncNav(prev, next, idx, slides.length);
     if (announce && idx !== settled && status) {
@@ -48,25 +54,30 @@ function bindDeck(deck) {
   };
   const goTo = (idx) => {
     const target = Math.max(0, Math.min(slides.length - 1, idx));
-    pending = target;
-    setMarker(target);
     const s = slides[target];
-    track.scrollTo({
-      left: s.offsetLeft + s.offsetWidth / 2 - track.clientWidth / 2,
-      behavior: reduceMotion() ? "auto" : "smooth",
-    });
+    track.scrollTo({ left: s.offsetLeft + s.offsetWidth / 2 - track.clientWidth / 2, behavior: "instant" });
+    settle(target, true);
   };
 
-  prev?.addEventListener("click", () => goTo((pending ?? active) - 1), { signal });
-  next?.addEventListener("click", () => goTo((pending ?? active) + 1), { signal });
+  prev?.addEventListener("click", () => goTo(active - 1), { signal });
+  next?.addEventListener("click", () => goTo(active + 1), { signal });
   for (const m of markers) m.addEventListener("click", () => goTo(Number(m.dataset.slideIndex)), { signal });
+  track.addEventListener(
+    "keydown",
+    (event) => {
+      const target = targetSlideIndexForKey(event.key, active, slides.length);
+      if (target === null) return;
+      event.preventDefault();
+      goTo(target);
+    },
+    { signal },
+  );
 
   const [hasSnap, hasEnd] = ["onscrollsnapchange" in HTMLElement.prototype, "onscrollend" in window];
   track.addEventListener(
     "scroll",
     () => {
-      if (pending === null && !rafId)
-        rafId = requestAnimationFrame(() => ((rafId = 0), setMarker(nearestIndex(track, slides))));
+      if (!rafId) rafId = requestAnimationFrame(() => ((rafId = 0), setMarker(nearestIndex(track, slides))));
       if (!hasSnap && !hasEnd) {
         clearTimeout(timer);
         timer = window.setTimeout(() => settle(nearestIndex(track, slides), true), 140);

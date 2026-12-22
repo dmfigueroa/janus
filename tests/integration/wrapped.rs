@@ -268,3 +268,75 @@ async fn legacy_database_upgrade_backfills_current_and_prior_year_activity() {
     let after = load_wrapped_year(&db, 2026, utc).await.unwrap().report;
     assert_eq!((after.total_items, after.completed_watchlists.len()), (2, 0));
 }
+
+#[tokio::test]
+async fn wrapped_etag_revalidates_and_updates_on_write_and_filters_shows() {
+    let db = empty_memory_db().await;
+    db.execute_unprepared("INSERT INTO watchlists (id, name, item_order_mode) VALUES (1, 'Shows', 'release');
+        INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, release_date, runtime, is_watched, added_at)
+        VALUES (1, 1, 'ep-1', 'tmdb', 'episode', 'Pilot', 's-1', 'Severance', '2022-02-18', 55, 0, '2026-01-01 00:00:00'),
+               (2, 1, 'ep-2', 'tmdb', 'episode', 'Finale', 's-2', 'Andor', '2022-09-21', 50, 0, '2026-01-01 00:00:00');")
+        .await
+        .unwrap();
+    let lists = Watchlists(db.clone());
+    watch_at(&lists, 1, 1, false, "2026-03-10T20:00:00Z").await;
+
+    let app = janus_v2::database_router(db.clone());
+    let first =
+        app.clone().oneshot(Request::builder().uri("/wrapped/2026?tz=0").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let etag1 = first.headers()[header::ETAG].to_str().unwrap().to_owned();
+    let html1 = body(first).await;
+    assert!(html1.contains("Severance") && !html1.contains("Andor"));
+
+    let cached_304 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wrapped/2026?tz=0")
+                .header(header::IF_NONE_MATCH, &etag1)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cached_304.status(), StatusCode::NOT_MODIFIED);
+
+    watch_at(&lists, 1, 2, false, "2026-04-10T20:00:00Z").await;
+    let after_write = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/wrapped/2026?tz=0")
+                .header(header::IF_NONE_MATCH, &etag1)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_write.status(), StatusCode::OK);
+    let etag2 = after_write.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert_ne!(etag1, etag2);
+    let html2 = body(after_write).await;
+    assert!(html2.contains("Severance") && html2.contains("Andor"));
+
+    let (_, filtered) = get_body(&app, "/wrapped/2026?tz=0&q=nonexistent", Some(("hx-request", "true"))).await;
+    assert!(filtered.contains("No matches.") && !filtered.contains("Severance") && !filtered.contains("Andor"));
+}
+
+#[tokio::test]
+async fn stored_non_utc_offset_crosses_year_boundary_accurately() {
+    let db = empty_memory_db().await;
+    db.execute_unprepared("INSERT INTO watchlists (id, name, item_order_mode) VALUES (1, 'TZ List', 'release');
+        INSERT INTO watchlist_items (id, watchlist_id, tmdb_id, source, media_type, title, release_date, runtime, is_watched, added_at)
+        VALUES (1, 1, 'm-1', 'tmdb', 'movie', 'Boundary Film', '2024-01-01', 100, 0, '2025-12-01 00:00:00');")
+        .await
+        .unwrap();
+    watch_at(&Watchlists(db.clone()), 1, 1, false, "2026-01-02T00:30:00+14:00").await;
+
+    let viewer = FixedOffset::west_opt(11 * 3600).unwrap();
+    let loaded = load_wrapped_year(&db, 2025, viewer).await.unwrap();
+    assert_eq!(loaded.report.total_items, 1);
+    assert_eq!(loaded.report.items[0].title, "Boundary Film");
+    assert!(loaded.available_years.contains(&2025));
+}
