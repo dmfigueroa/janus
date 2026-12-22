@@ -18,37 +18,8 @@ pub(crate) fn parent_key(parent_id: Option<&str>, parent_title: Option<&str>) ->
     [parent_id, parent_title].into_iter().flatten().map(str::trim).find(|v| !v.is_empty()).map(str::to_ascii_lowercase)
 }
 
-fn ascii_u32(bytes: &[u8]) -> Option<u32> {
-    bytes.iter().try_fold(0_u32, |acc, &b| b.is_ascii_digit().then(|| acc * 10 + u32::from(b - b'0')))
-}
-
-fn parse_fast_utc(raw: &str) -> Option<DateTime<Utc>> {
-    let b = raw.as_bytes();
-    let sep =
-        b.len() >= 19 && b[4] == b'-' && b[7] == b'-' && matches!(b[10], b'T' | b' ') && b[13] == b':' && b[16] == b':';
-    let tail = sep.then(|| &b[19..])?;
-    let (mut rest, mut nanos) = (tail, 0_u32);
-    if let Some(frac) = rest.strip_prefix(b".") {
-        let count = frac.iter().take_while(|c| c.is_ascii_digit()).count();
-        if count == 0 {
-            return None;
-        }
-        nanos = ascii_u32(&frac[..count.min(9)])? * 10_u32.pow(9 - count.min(9) as u32);
-        rest = &frac[count..];
-    }
-    if !rest.is_empty() && !rest.eq_ignore_ascii_case(b"z") {
-        return None;
-    }
-    let date = NaiveDate::from_ymd_opt(ascii_u32(&b[0..4])? as i32, ascii_u32(&b[5..7])?, ascii_u32(&b[8..10])?)?;
-    let dt = date.and_hms_nano_opt(ascii_u32(&b[11..13])?, ascii_u32(&b[14..16])?, ascii_u32(&b[17..19])?, nanos)?;
-    Some(DateTime::from_naive_utc_and_offset(dt, Utc))
-}
-
 pub fn parse_utc_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     let s = raw.trim();
-    if let Some(parsed) = parse_fast_utc(s) {
-        return Some(parsed);
-    }
     if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
         return Some(dt.with_timezone(&Utc));
     }
@@ -57,11 +28,6 @@ pub fn parse_utc_timestamp(raw: &str) -> Option<DateTime<Utc>> {
         .find_map(|f| NaiveDateTime::parse_from_str(s, f).ok())
         .or_else(|| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))
         .map(|n| DateTime::from_naive_utc_and_offset(n, Utc))
-}
-
-fn format_date(date: NaiveDate, short: bool) -> String {
-    let month = MONTHS[(date.month() - 1) as usize];
-    format!("{} {}, {}", if short { &month[..3] } else { month }, date.day(), date.year())
 }
 
 pub(crate) fn local_date(ts: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
@@ -105,7 +71,7 @@ pub(crate) fn project_year_with_compensated(
             watchlist_id: e.watchlist_id,
             watchlist_name: e.watchlist_name.clone(),
             total_items: e.watchlist_total_items,
-            completed_on: format_date(local, false),
+            completed_on: local.format("%B %-d, %Y").to_string(),
             completed_month: local.month() as u8,
         };
         done_lists.insert(e.watchlist_id, (e.occurred_at.clone().unwrap_or_default(), w));
@@ -190,7 +156,7 @@ pub(crate) fn project_year_with_compensated(
             release_year,
             runtime_minutes,
             occurred_at: e.occurred_at.clone().unwrap_or_default(),
-            occurred_date_label: format_date(local, true),
+            occurred_date_label: local.format("%b %-d, %Y").to_string(),
             occurred_month: local.month() as u8,
             cycle_days,
         };
@@ -203,7 +169,7 @@ pub(crate) fn project_year_with_compensated(
             })
         {
             longest_cycle_time = Some(CycleTimeHighlight {
-                added_on: format_date(local_date(added_ts, offset), true),
+                added_on: local_date(added_ts, offset).format("%b %-d, %Y").to_string(),
                 item: entry.clone(),
                 cycle_days: days,
             });
@@ -232,7 +198,7 @@ pub(crate) fn project_year_with_compensated(
                 parent_title,
                 media_type,
                 episodes_watched: works.len(),
-                completed_on: format_date(last, true),
+                completed_on: last.format("%b %-d, %Y").to_string(),
             })
         })
         .collect();

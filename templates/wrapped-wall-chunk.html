@@ -11,7 +11,7 @@
 </li>
 {%- endfor -%}
 {%- if let Some(next_page) = view.wall_pagination.next_page -%}
-<li id="wrapped-wall-more" class="ui-center wrapped-wall-more" hx-get="{{ view.page_href(next_page, true) }}" hx-trigger="intersect, wrapped-prefetch" hx-target="this" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">
+<li id="wrapped-wall-more" class="ui-center wrapped-wall-more" hx-get="{{ view.page_href(next_page, true) }}" hx-trigger="intersect" hx-target="this" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">
   <a class="ui-nd ui-btn wrapped-more-btn" href="{{ view.page_href(next_page, false) }}" hx-get="{{ view.page_href(next_page, true) }}" hx-target="#wrapped-wall-more" hx-swap="outerHTML" hx-sync="#wrapped-controls:queue all" hx-indicator="#wrapped-wall-more">Load more <span class="ui-muted ui-tn">({{ self::format_count(view.wall_pagination.remaining()) }} left)</span></a>
 </li>
 {%- endif -%}

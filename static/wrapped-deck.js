@@ -98,30 +98,4 @@ function bindDeck(deck) {
   settle(nearestIndex(track, slides), false);
 }
 
-function bindWallPrefetch() {
-  if (typeof IntersectionObserver !== "function") return;
-  let observed = null;
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        entry.target.dispatchEvent(new CustomEvent("wrapped-prefetch"));
-      }
-    },
-    { rootMargin: "800px 0px" },
-  );
-  const attach = () => {
-    const sentinel = document.getElementById("wrapped-wall-more");
-    if (sentinel === observed) return;
-    if (observed) observer.unobserve(observed);
-    observed = sentinel;
-    if (sentinel) observer.observe(sentinel);
-  };
-  document.addEventListener("htmx:afterSettle", attach, { signal });
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
-  attach();
-}
-
 for (const deck of document.querySelectorAll("[data-wrapped-deck]")) bindDeck(deck);
-bindWallPrefetch();

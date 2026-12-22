@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 pub const POSTER_WALL_PAGE_SIZE: usize = 48;
 
 const POSTER_BASE: &str = "https://image.tmdb.org/t/p/w200/";
-pub(crate) const MONTHS: [&str; 12] = [
+const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",

@@ -215,24 +215,6 @@ proptest! {
 }
 
 #[test]
-fn fast_timestamp_parser_handles_rfc3339_sqlite_offsets_and_dates() {
-    let cases = [
-        ("2026-06-15T18:30:45Z", 2026, 6, 15),
-        ("2026-06-15T18:30:45.123Z", 2026, 6, 15),
-        ("2026-06-15 18:30:45", 2026, 6, 15),
-        ("2026-06-15 18:30:45.987654", 2026, 6, 15),
-        ("2026-01-01T01:00:00+02:00", 2025, 12, 31),
-        ("2026-03-04", 2026, 3, 4),
-    ];
-    for (raw, y, m, d) in cases {
-        let parsed = parse_utc_timestamp(raw).expect(raw);
-        assert_eq!((parsed.year(), parsed.month(), parsed.day()), (y, m, d), "case {raw}");
-    }
-    assert!(parse_utc_timestamp("not-a-date").is_none());
-    assert!(parse_utc_timestamp("2026-06-15T18:30:45.Z").is_none());
-}
-
-#[test]
 fn legacy_compensation_fallback_matches_most_recent_open_event() {
     let utc = FixedOffset::east_opt(0).unwrap();
     let mut w1 = watch(1, MediaType::Movie, "tmdb:movie:1", "First Watch", None, Some(100));
