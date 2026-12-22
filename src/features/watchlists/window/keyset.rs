@@ -425,42 +425,14 @@ pub(super) async fn count_distinct_years_skip_scan<C: ConnectionTrait>(
     lower: Option<&SortKey>,
     upper: Option<&SortKey>,
 ) -> Result<usize, DbErr> {
-    let mut distinct_years = 0_usize;
-    let mut min_date_inclusive: Option<String> = None;
-    let mut min_date_exclusive: Option<String> = None;
-    let mut last_year = String::new();
     let lower_is_tba = lower.is_some_and(|key| key.release_date.as_deref().is_none_or(str::is_empty));
-    if !lower_is_tba {
-        loop {
-            let mut query = apply_partition_order(
-                ItemOrderMode::Release,
-                watched_dated_range_filter(watchlist_id, normalized_query, lower, upper),
-                Order::Asc,
-            );
-            if let Some(ref floor) = min_date_inclusive {
-                query = query.filter(Column::ReleaseDate.gte(floor.as_str()));
-            }
-            if let Some(ref floor) = min_date_exclusive {
-                query = query.filter(Column::ReleaseDate.gt(floor.as_str()));
-            }
-            let next_date: Option<Option<String>> =
-                query.select_only().column(Column::ReleaseDate).limit(1).into_tuple().one(database).await?;
-            let Some(Some(date)) = next_date else {
-                break;
-            };
-            let year = display_year_str(&date);
-            if year != last_year {
-                distinct_years += 1;
-                last_year = year.to_owned();
-                // ASCII '.' (46) immediately follows '-' (45), skipping both "{year}" and "{year}-*".
-                min_date_inclusive = Some(format!("{year}."));
-                min_date_exclusive = None;
-            } else {
-                min_date_inclusive = None;
-                min_date_exclusive = Some(date);
-            }
-        }
-    }
+    let mut distinct_years = if !lower_is_tba && normalized_query.is_empty() {
+        count_distinct_dated_years_cte(database, watchlist_id, lower, upper).await?
+    } else if !lower_is_tba {
+        count_distinct_dated_years_loop(database, watchlist_id, normalized_query, lower, upper).await?
+    } else {
+        0_usize
+    };
     let upper_allows_tba = upper.is_none_or(|key| key.release_date.as_deref().is_none_or(str::is_empty));
     if upper_allows_tba {
         let mut tba_query = base_filtered(watchlist_id, normalized_query)
@@ -479,4 +451,97 @@ pub(super) async fn count_distinct_years_skip_scan<C: ConnectionTrait>(
         }
     }
     Ok(distinct_years.max(1))
+}
+
+async fn count_distinct_dated_years_cte<C: ConnectionTrait>(
+    database: &C,
+    watchlist_id: i64,
+    lower: Option<&SortKey>,
+    upper: Option<&SortKey>,
+) -> Result<usize, DbErr> {
+    use sea_orm::{DbBackend, Statement, Value};
+    let lower_dated =
+        lower.and_then(|key| key.release_date.as_deref().filter(|value| !value.is_empty()).map(|date| (date, key.id)));
+    let upper_dated =
+        upper.and_then(|key| key.release_date.as_deref().filter(|value| !value.is_empty()).map(|date| (date, key.id)));
+    let mut where_clause = String::from(
+        "watchlist_id = ?1 AND is_watched = 1 \
+         AND CASE WHEN release_date IS NULL OR release_date = '' THEN 1 ELSE 0 END = 0",
+    );
+    let mut values: Vec<Value> = vec![watchlist_id.into()];
+    if let Some((lower_date, lower_id)) = lower_dated {
+        let date_param = values.len() + 1;
+        let id_param = values.len() + 2;
+        values.push(lower_date.to_owned().into());
+        values.push(lower_id.into());
+        where_clause.push_str(&format!(
+            " AND release_date >= ?{date_param} AND (release_date > ?{date_param} OR id > ?{id_param})"
+        ));
+    }
+    if let Some((upper_date, upper_id)) = upper_dated {
+        let date_param = values.len() + 1;
+        let id_param = values.len() + 2;
+        values.push(upper_date.to_owned().into());
+        values.push(upper_id.into());
+        where_clause.push_str(&format!(
+            " AND release_date <= ?{date_param} AND (release_date < ?{date_param} OR id < ?{id_param})"
+        ));
+    }
+    // ASCII '.' (46) immediately follows '-' (45), skipping both "{year}" and "{year}-*" in one B-tree seek.
+    let sql = format!(
+        "WITH RECURSIVE years(d) AS (\
+            SELECT (SELECT release_date FROM watchlist_items WHERE {where_clause} ORDER BY release_date ASC, id ASC LIMIT 1)\
+            UNION ALL \
+            SELECT (SELECT release_date FROM watchlist_items WHERE {where_clause} \
+                AND release_date >= (CASE WHEN instr(years.d, '-') > 0 THEN substr(years.d, 1, instr(years.d, '-') - 1) ELSE years.d END) || '.' \
+                AND release_date > years.d \
+                ORDER BY release_date ASC, id ASC LIMIT 1) \
+            FROM years WHERE years.d IS NOT NULL\
+        ) SELECT COUNT(*) FROM years WHERE d IS NOT NULL"
+    );
+    let statement = Statement::from_sql_and_values(DbBackend::Sqlite, sql, values);
+    let row = database.query_one_raw(statement).await?;
+    Ok(row.and_then(|record| record.try_get_by_index::<i64>(0).ok()).unwrap_or(0) as usize)
+}
+
+async fn count_distinct_dated_years_loop<C: ConnectionTrait>(
+    database: &C,
+    watchlist_id: i64,
+    normalized_query: &str,
+    lower: Option<&SortKey>,
+    upper: Option<&SortKey>,
+) -> Result<usize, DbErr> {
+    let mut distinct_years = 0_usize;
+    let mut min_date_inclusive: Option<String> = None;
+    let mut min_date_exclusive: Option<String> = None;
+    let mut last_year = String::new();
+    loop {
+        let mut query = apply_partition_order(
+            ItemOrderMode::Release,
+            watched_dated_range_filter(watchlist_id, normalized_query, lower, upper),
+            Order::Asc,
+        );
+        if let Some(ref floor) = min_date_inclusive {
+            query = query.filter(Column::ReleaseDate.gte(floor.as_str()));
+        }
+        if let Some(ref floor) = min_date_exclusive {
+            query = query.filter(Column::ReleaseDate.gt(floor.as_str()));
+        }
+        let next_date: Option<Option<String>> =
+            query.select_only().column(Column::ReleaseDate).limit(1).into_tuple().one(database).await?;
+        let Some(Some(date)) = next_date else {
+            break;
+        };
+        let year = display_year_str(&date);
+        if year != last_year {
+            distinct_years += 1;
+            last_year = year.to_owned();
+            min_date_inclusive = Some(format!("{year}."));
+            min_date_exclusive = None;
+        } else {
+            min_date_inclusive = None;
+            min_date_exclusive = Some(date);
+        }
+    }
+    Ok(distinct_years)
 }

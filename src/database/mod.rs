@@ -270,6 +270,12 @@ impl MigratorTrait for Migrator {
                     "CREATE INDEX IF NOT EXISTS idx_consumption_events_watched_media_occurred ON consumption_events (media_type, occurred_at DESC, id DESC) WHERE event_type = 'item_watched' AND occurred_at IS NOT NULL",
                     "CREATE INDEX IF NOT EXISTS idx_consumption_events_compensates ON consumption_events (compensates_event_id) WHERE compensates_event_id IS NOT NULL",
                     "CREATE INDEX IF NOT EXISTS idx_consumption_events_open_item ON consumption_events (watchlist_id, item_id, event_type, id DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_watchlist_items_added_year_canonical ON watchlist_items (\
+                        substr(added_at, 1, 4), \
+                        (CASE WHEN trim(tmdb_id) != '' \
+                            THEN lower(trim(source)) || ':' || media_type || ':' || trim(tmdb_id) \
+                            ELSE lower(trim(source)) || ':' || media_type || ':' || lower(trim(COALESCE(parent_title, ''))) || ':' || lower(trim(title)) END)\
+                    )",
                     "INSERT OR REPLACE INTO watchlist_stats (watchlist_id, total_items, watched_items, next_dirty) \
                      SELECT w.id, COALESCE(c.total_items, 0), COALESCE(c.watched_items, 0), CASE WHEN COALESCE(c.total_items, 0) > 0 THEN 1 ELSE 0 END \
                      FROM watchlists w \

@@ -2,7 +2,6 @@ mod forms;
 
 use super::*;
 use crate::AppState;
-use crate::features::watchlists::WatchlistRecord;
 use crate::features::watchlists::addition::{WatchlistWriteResult, add_custom_item, add_provider_media, new_custom_id};
 use crate::http::*;
 use askama::Template;
@@ -186,12 +185,12 @@ pub(super) struct DetailView<'a> {
 }
 
 impl<'a> DetailView<'a> {
-    pub(super) fn new(query: &'a DetailQuery, records: &[WatchlistRecord]) -> Self {
+    pub(super) fn new(query: &'a DetailQuery, choices: Vec<ListChoice>) -> Self {
         let rating = query.rating.parse::<f64>().ok().filter(|rating| *rating > 0.0);
         Self {
             query,
             rating_label: rating.map_or_else(|| "N/A".into(), |value| format!("{value:.1}")),
-            destinations: Destinations::from_choices(last_added_choices(records), query.watchlist),
+            destinations: Destinations::from_choices(choices, query.watchlist),
         }
     }
 
@@ -254,9 +253,10 @@ pub(crate) async fn search(
     }
     let is_screen = rep == Representation::Page
         || headers.get("hx-target").and_then(|value| value.to_str().ok()) == Some("search-screen");
+    let preferred: Vec<i64> = query.watchlist.into_iter().collect();
     let (outcome, watchlists) = tokio::join!(search_media(&state.providers, &query.query, media_type, page), async {
         if is_screen {
-            state.lists.records().await.map(|records| last_added_choices(&records)).unwrap_or_default()
+            load_destination_choices(&state.lists, "", &preferred, MAX_DESTINATION_CHOICES).await.unwrap_or_default()
         } else if let Some(id) = query.watchlist {
             state
                 .lists
@@ -298,10 +298,11 @@ pub(crate) async fn detail(
     }
     let rep = format.representation();
     if rep == Representation::Json {
-        return vary_response(format, Json(detail_json(&DetailView::new(&query, &[]))).into_response());
+        return vary_response(format, Json(detail_json(&DetailView::new(&query, Vec::new()))).into_response());
     }
-    let records = match state.lists.records().await {
-        Ok(records) => records,
+    let preferred: Vec<i64> = query.watchlist.into_iter().collect();
+    let choices = match load_destination_choices(&state.lists, "", &preferred, MAX_DESTINATION_CHOICES).await {
+        Ok(choices) => choices,
         Err(error) => {
             eprintln!("Search watchlist load failed: {error}");
             return vary_response(
@@ -310,7 +311,7 @@ pub(crate) async fn detail(
             );
         }
     };
-    let mut response = render(format, &SearchDetail { view: &DetailView::new(&query, &records) });
+    let mut response = render(format, &SearchDetail { view: &DetailView::new(&query, choices) });
     if rep == Representation::Html && response.status() == StatusCode::OK {
         set_header(
             &mut response,
@@ -357,8 +358,9 @@ pub(crate) async fn watchlists(
 
     Query(query): Query<WatchlistFilterQuery>,
 ) -> Response {
-    let records = match state.lists.records().await {
-        Ok(records) => records,
+    let preferred: Vec<i64> = query.watchlist_id.into_iter().chain(query.anticipated_id).collect();
+    let filtered = match load_destination_choices(&state.lists, &query.q, &preferred, MAX_DESTINATION_CHOICES).await {
+        Ok(filtered) => filtered,
         Err(error) => {
             eprintln!("Search watchlist filter failed: {error}");
             return vary_response(
@@ -367,11 +369,6 @@ pub(crate) async fn watchlists(
             );
         }
     };
-    let needle = query.q.trim().to_lowercase();
-    let filtered: Vec<_> = last_added_choices(&records)
-        .into_iter()
-        .filter(|choice| needle.is_empty() || choice.name.to_lowercase().contains(&needle))
-        .collect();
     let (options_id, label_id) = if query.scope == "custom" {
         ("custom-watchlist-options", "custom-watchlist-field-label")
     } else {

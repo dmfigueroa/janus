@@ -129,6 +129,7 @@ pub(super) async fn load_window_in<C: ConnectionTrait>(
         load_all_entries(database, watchlist_id, mode, normalized_query, after_sort.as_ref(), max_eager_key, page_limit)
             .await?
     } else {
+        let known_total_watched = (after_id.is_none() && normalized_query.is_empty()).then_some(counts.watched_items);
         load_unwatched_entries(
             database,
             watchlist_id,
@@ -138,6 +139,7 @@ pub(super) async fn load_window_in<C: ConnectionTrait>(
             &eager_keys,
             max_eager_key,
             page_limit,
+            known_total_watched,
         )
         .await?
     };
@@ -233,6 +235,7 @@ async fn load_unwatched_entries<C: ConnectionTrait>(
     eager_keys: &[SortKey],
     max_eager: Option<&SortKey>,
     page_limit: usize,
+    known_total_watched: Option<i64>,
 ) -> Result<(Vec<WindowEntry>, Option<i64>), DbErr> {
     let unwatched_base = || base_filtered(watchlist_id, normalized_query).filter(Column::IsWatched.eq(false));
     let mut unwatched = fetch_page_after(database, unwatched_base, mode, after, page_limit + 1).await?;
@@ -253,8 +256,28 @@ async fn load_unwatched_entries<C: ConnectionTrait>(
     };
 
     let upper_bound = next_unwatched.as_ref().map(SortKey::from_item);
-    let watched_total =
-        count_watched_in_range(database, watchlist_id, mode, normalized_query, after, upper_bound.as_ref()).await?;
+    let mut all_before_first = false;
+    let watched_total = if let Some(total_watched) = known_total_watched {
+        if total_watched == 0 || total_watched <= SMALL_WATCHED_WINDOW_LIMIT || upper_bound.is_none() {
+            total_watched
+        } else if let Some(first_unwatched) = unwatched.first() {
+            let first_key = SortKey::from_item(first_unwatched);
+            let watched_base = || base_filtered(watchlist_id, normalized_query).filter(Column::IsWatched.eq(true));
+            let any_after_first =
+                fetch_page_after(database, watched_base, mode, Some(&first_key), 1).await?.into_iter().next();
+            if any_after_first.is_none() {
+                all_before_first = true;
+                total_watched
+            } else {
+                count_watched_in_range(database, watchlist_id, mode, normalized_query, after, upper_bound.as_ref())
+                    .await?
+            }
+        } else {
+            total_watched
+        }
+    } else {
+        count_watched_in_range(database, watchlist_id, mode, normalized_query, after, upper_bound.as_ref()).await?
+    };
 
     let mut entries = Vec::with_capacity(unwatched.len() * 2 + 1);
     if watched_total == 0 {
@@ -282,6 +305,8 @@ async fn load_unwatched_entries<C: ConnectionTrait>(
             normalized_query,
             after,
             upper_bound.as_ref(),
+            watched_total,
+            all_before_first,
             unwatched,
             eager_keys,
             &mut entries,

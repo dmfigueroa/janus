@@ -1,5 +1,6 @@
 //! Year-in-review personal informatics backed by an append-only consumption event log.
 
+mod cache;
 pub mod events;
 pub mod model;
 pub mod project;

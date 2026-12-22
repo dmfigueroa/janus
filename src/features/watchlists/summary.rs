@@ -153,10 +153,6 @@ pub(crate) struct LightCountedWatchlist {
 }
 
 impl Watchlists {
-    pub(crate) async fn records(&self) -> Result<Vec<WatchlistRecord>, DbErr> {
-        storage::all_watchlists(&self.0).await
-    }
-
     pub(crate) async fn counted_records_by_ids(&self, ids: &[i64]) -> Result<Vec<CountedWatchlist>, DbErr> {
         if ids.is_empty() {
             return Ok(Vec::new());

@@ -7,7 +7,7 @@ use crate::database::entities::watchlist_items::Column;
 use sea_orm::{ConnectionTrait, DbErr, QuerySelect, sea_query::Order};
 use std::collections::{HashMap, HashSet};
 
-pub(super) const SMALL_WATCHED_WINDOW_LIMIT: i64 = 2_048;
+pub(super) const SMALL_WATCHED_WINDOW_LIMIT: i64 = 4_096;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn fill_small_watched_window<C: ConnectionTrait>(
@@ -82,20 +82,34 @@ pub(super) async fn fill_large_watched_window<C: ConnectionTrait>(
     normalized_query: &str,
     after: Option<&SortKey>,
     upper: Option<&SortKey>,
+    watched_total: i64,
+    all_before_first: bool,
     unwatched: Vec<WatchlistItem>,
     eager_keys: &[SortKey],
     entries: &mut Vec<WindowEntry>,
 ) -> Result<(), DbErr> {
     if let Some(first_unwatched) = unwatched.first() {
         let first_key = SortKey::from_item(first_unwatched);
-        if let Some(run) =
-            summarize_watched_gap(database, watchlist_id, mode, normalized_query, after, Some(&first_key), eager_keys)
-                .await?
+        let trailing_watched = if all_before_first {
+            0
+        } else {
+            count_watched_in_range(database, watchlist_id, mode, normalized_query, Some(&first_key), upper).await?
+        };
+        let known_gap0 = (watched_total - trailing_watched).max(0) as usize;
+        if let Some(run) = summarize_watched_gap(
+            database,
+            watchlist_id,
+            mode,
+            normalized_query,
+            after,
+            Some(&first_key),
+            eager_keys,
+            Some(known_gap0),
+        )
+        .await?
         {
             entries.push(WindowEntry::CollapsedRun(run));
         }
-        let trailing_watched =
-            count_watched_in_range(database, watchlist_id, mode, normalized_query, Some(&first_key), upper).await?;
         let mut iter = unwatched.into_iter();
         if let Some(first_item) = iter.next() {
             entries.push(WindowEntry::Item(first_item));
@@ -126,7 +140,8 @@ pub(super) async fn fill_large_watched_window<C: ConnectionTrait>(
             let lower = if index == 0 { Some(&first_key) } else { Some(&keys[index - 1]) };
             let hi = if index < keys.len() { Some(&keys[index]) } else { upper };
             if let Some(run) =
-                summarize_watched_gap(database, watchlist_id, mode, normalized_query, lower, hi, eager_keys).await?
+                summarize_watched_gap(database, watchlist_id, mode, normalized_query, lower, hi, eager_keys, None)
+                    .await?
             {
                 entries.push(WindowEntry::CollapsedRun(run));
             }
@@ -136,14 +151,24 @@ pub(super) async fn fill_large_watched_window<C: ConnectionTrait>(
         }
         return Ok(());
     }
-    if let Some(run) =
-        summarize_watched_gap(database, watchlist_id, mode, normalized_query, after, upper, eager_keys).await?
+    if let Some(run) = summarize_watched_gap(
+        database,
+        watchlist_id,
+        mode,
+        normalized_query,
+        after,
+        upper,
+        eager_keys,
+        Some(watched_total.max(0) as usize),
+    )
+    .await?
     {
         entries.push(WindowEntry::CollapsedRun(run));
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn summarize_watched_gap<C: ConnectionTrait>(
     database: &C,
     watchlist_id: i64,
@@ -152,6 +177,7 @@ async fn summarize_watched_gap<C: ConnectionTrait>(
     lower: Option<&SortKey>,
     upper: Option<&SortKey>,
     eager_keys: &[SortKey],
+    known_total: Option<usize>,
 ) -> Result<Option<CollapsedRunSummary>, DbErr> {
     if mode == ItemOrderMode::Custom
         && let (Some(lower_key), Some(upper_key)) = (lower, upper)
@@ -160,8 +186,10 @@ async fn summarize_watched_gap<C: ConnectionTrait>(
     {
         return Ok(None);
     }
-    let total_count =
-        count_watched_in_range(database, watchlist_id, mode, normalized_query, lower, upper).await? as usize;
+    let total_count = match known_total {
+        Some(count) => count,
+        None => count_watched_in_range(database, watchlist_id, mode, normalized_query, lower, upper).await? as usize,
+    };
     if total_count == 0 {
         return Ok(None);
     }

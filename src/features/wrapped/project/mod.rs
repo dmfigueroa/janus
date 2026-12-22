@@ -1,5 +1,6 @@
 //! Pure-Rust projection from append-only consumption events into a year-in-review report.
 
+mod helpers;
 #[cfg(test)]
 mod tests;
 
@@ -9,10 +10,57 @@ use crate::database::entities::{
     media_type::MediaType,
 };
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, Utc};
+pub(crate) use helpers::{CompensationEvent, compensated_ids, resolve_compensated_event_ids};
+use helpers::{compute_eras, compute_rotation};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-type Active<'a> = (&'a Event, DateTime<Utc>, NaiveDate);
 type ShowAcc = (String, HashSet<String>, NaiveDate, bool);
+
+pub(crate) struct ProjectedEvent {
+    pub(crate) id: i64,
+    pub(crate) event_type: EventType,
+    pub(crate) occurred_at: Option<String>,
+    pub(crate) watchlist_id: i64,
+    pub(crate) watchlist_name: String,
+    pub(crate) canonical_work_key: Option<String>,
+    pub(crate) media_type: Option<MediaType>,
+    pub(crate) title: Option<String>,
+    pub(crate) parent_id: Option<String>,
+    pub(crate) parent_title: Option<String>,
+    pub(crate) season: Option<i64>,
+    pub(crate) episode: Option<String>,
+    pub(crate) poster_path: Option<String>,
+    pub(crate) release_date: Option<String>,
+    pub(crate) runtime: Option<i64>,
+    pub(crate) item_added_at: Option<String>,
+    pub(crate) watchlist_total_items: Option<i64>,
+    pub(crate) is_orphan_intake: bool,
+}
+
+impl From<&Event> for ProjectedEvent {
+    fn from(event: &Event) -> Self {
+        Self {
+            id: event.id,
+            event_type: event.event_type,
+            occurred_at: event.occurred_at.clone(),
+            watchlist_id: event.watchlist_id,
+            watchlist_name: event.watchlist_name.clone(),
+            canonical_work_key: event.canonical_work_key.clone(),
+            media_type: event.media_type,
+            title: event.title.clone(),
+            parent_id: event.parent_id.clone(),
+            parent_title: event.parent_title.clone(),
+            season: event.season,
+            episode: event.episode.clone(),
+            poster_path: event.poster_path.clone(),
+            release_date: event.release_date.clone(),
+            runtime: event.runtime,
+            item_added_at: event.item_added_at.clone(),
+            watchlist_total_items: event.watchlist_total_items,
+            is_orphan_intake: false,
+        }
+    }
+}
 
 pub(crate) fn parent_key(parent_id: Option<&str>, parent_title: Option<&str>) -> Option<String> {
     [parent_id, parent_title].into_iter().flatten().map(str::trim).find(|v| !v.is_empty()).map(str::to_ascii_lowercase)
@@ -40,6 +88,14 @@ fn format_short_date(date: NaiveDate) -> String {
 
 fn format_long_date(date: NaiveDate) -> String {
     format!("{} {}, {}", LONG_MONTHS[date.month0() as usize], date.day(), date.year())
+}
+
+fn cached_short_date(cache: &mut [Option<String>], date: NaiveDate) -> String {
+    let slot = date.ordinal0() as usize;
+    if let Some(entry) = cache.get_mut(slot) {
+        return entry.get_or_insert_with(|| format_short_date(date)).clone();
+    }
+    format_short_date(date)
 }
 
 fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
@@ -110,6 +166,47 @@ pub(crate) fn local_date(ts: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
     ts.with_timezone(&offset).date_naive()
 }
 
+pub(crate) fn collect_watched_parent_keys(
+    events: &[ProjectedEvent],
+    compensated: &HashSet<i64>,
+    year: i32,
+    offset: FixedOffset,
+) -> (HashSet<(String, MediaType)>, HashSet<String>) {
+    let mut watched_parents = HashSet::new();
+    let mut orphan_intake = HashSet::new();
+    for event in events {
+        if compensated.contains(&event.id) || event.event_type != EventType::ItemWatched {
+            continue;
+        }
+        let Some(media) = event.media_type else {
+            continue;
+        };
+        let Some(utc) = event.occurred_at.as_deref().and_then(parse_utc_timestamp) else {
+            continue;
+        };
+        if local_date(utc, offset).year() != year {
+            continue;
+        }
+        if media_has_parents(media)
+            && event.parent_title.as_deref().map(str::trim).is_some_and(|title| !title.is_empty())
+            && let Some(key) = parent_key(event.parent_id.as_deref(), event.parent_title.as_deref())
+        {
+            watched_parents.insert((key, media));
+        }
+        if event.is_orphan_intake
+            && event
+                .item_added_at
+                .as_deref()
+                .and_then(parse_utc_timestamp)
+                .is_some_and(|added_ts| local_date(added_ts, offset).year() == year)
+        {
+            let key = event.canonical_work_key.clone().unwrap_or_else(|| format!("event:{}", event.id));
+            orphan_intake.insert(key);
+        }
+    }
+    (watched_parents, orphan_intake)
+}
+
 pub fn project_year(
     events: &[Event],
     intake_works: &[(String, String)],
@@ -119,70 +216,107 @@ pub fn project_year(
     origin: WrappedOrigin,
 ) -> WrappedReport {
     let compensated = compensated_ids(events);
-    project_year_with_compensated(events, &compensated, intake_works, completed_parents, year, offset, origin)
+    let projected: Vec<ProjectedEvent> = events.iter().map(ProjectedEvent::from).collect();
+    let mut intake_keys: HashSet<String> = intake_works
+        .iter()
+        .filter(|(_, added_at)| parse_utc_timestamp(added_at).is_some_and(|ts| local_date(ts, offset).year() == year))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for event in &projected {
+        if compensated.contains(&event.id) || event.event_type != EventType::ItemWatched || event.media_type.is_none() {
+            continue;
+        }
+        if event
+            .occurred_at
+            .as_deref()
+            .and_then(parse_utc_timestamp)
+            .is_none_or(|utc| local_date(utc, offset).year() != year)
+        {
+            continue;
+        }
+        if event
+            .item_added_at
+            .as_deref()
+            .and_then(parse_utc_timestamp)
+            .is_some_and(|ts| local_date(ts, offset).year() == year)
+        {
+            let key = event.canonical_work_key.clone().unwrap_or_else(|| format!("event:{}", event.id));
+            intake_keys.insert(key);
+        }
+    }
+    project_year_from_projected(projected, &compensated, intake_keys.len(), completed_parents, year, offset, origin)
 }
 
-pub(crate) fn project_year_with_compensated(
-    events: &[Event],
+pub(crate) fn project_year_from_projected(
+    events: Vec<ProjectedEvent>,
     compensated: &HashSet<i64>,
-    intake_works: &[(String, String)],
+    intake_count: usize,
     completed_parents: &HashSet<(String, MediaType)>,
     year: i32,
     offset: FixedOffset,
     origin: WrappedOrigin,
 ) -> WrappedReport {
-    let active: Vec<Active<'_>> = events
-        .iter()
-        .filter(|e| !compensated.contains(&e.id))
-        .filter_map(|e| {
-            let utc = e.occurred_at.as_deref().and_then(parse_utc_timestamp)?;
-            let local = local_date(utc, offset);
-            (local.year() == year).then_some((e, utc, local))
-        })
-        .collect();
+    let mut active: Vec<(ProjectedEvent, DateTime<Utc>, NaiveDate)> = Vec::with_capacity(events.len());
+    for event in events {
+        if compensated.contains(&event.id) {
+            continue;
+        }
+        let Some(utc) = event.occurred_at.as_deref().and_then(parse_utc_timestamp) else {
+            continue;
+        };
+        let local = local_date(utc, offset);
+        if local.year() == year {
+            active.push((event, utc, local));
+        }
+    }
 
     let mut done_lists = HashMap::new();
-    for &(e, _, local) in active.iter().filter(|(e, _, _)| e.event_type == EventType::WatchlistCompleted) {
-        let w = CompletedWatchlist {
-            watchlist_id: e.watchlist_id,
-            watchlist_name: e.watchlist_name.clone(),
-            total_items: e.watchlist_total_items,
-            completed_on: format_long_date(local),
-            completed_month: local.month() as u8,
-        };
-        done_lists.insert(e.watchlist_id, (e.occurred_at.clone().unwrap_or_default(), w));
+    let mut rotation_events: Vec<(EventType, i64, String, DateTime<Utc>)> = Vec::new();
+    for (event, utc, local) in &active {
+        match event.event_type {
+            EventType::WatchlistCompleted => {
+                let completed = CompletedWatchlist {
+                    watchlist_id: event.watchlist_id,
+                    watchlist_name: event.watchlist_name.clone(),
+                    total_items: event.watchlist_total_items,
+                    completed_on: format_long_date(*local),
+                    completed_month: local.month() as u8,
+                };
+                done_lists.insert(event.watchlist_id, (event.occurred_at.clone().unwrap_or_default(), completed));
+            }
+            EventType::WatchlistSkipped | EventType::WatchlistPaused | EventType::WatchlistResumed => {
+                rotation_events.push((event.event_type, event.watchlist_id, event.watchlist_name.clone(), *utc));
+            }
+            _ => {}
+        }
     }
     let completed_ids: HashSet<i64> = done_lists.keys().copied().collect();
     let mut done_vec: Vec<_> = done_lists.into_values().collect();
-    done_vec.sort_by(|l, r| r.0.cmp(&l.0).then_with(|| l.1.watchlist_name.cmp(&r.1.watchlist_name)));
-    let completed_watchlists: Vec<_> = done_vec.into_iter().map(|(_, w)| w).collect();
+    done_vec.sort_unstable_by(|left, right| {
+        right.0.cmp(&left.0).then_with(|| left.1.watchlist_name.cmp(&right.1.watchlist_name))
+    });
+    let completed_watchlists: Vec<_> = done_vec.into_iter().map(|(_, watchlist)| watchlist).collect();
 
     let (mut seen, mut watched_lists, mut items) =
         (HashSet::with_capacity(active.len()), HashSet::new(), Vec::with_capacity(active.len()));
-    let mut intake_keys: HashSet<String> = intake_works
-        .iter()
-        .filter(|(_, a)| parse_utc_timestamp(a).is_some_and(|ts| local_date(ts, offset).year() == year))
-        .map(|(k, _)| k.clone())
-        .collect();
     let mut grouped: HashMap<MediaType, (usize, HashSet<String>, i64)> = HashMap::new();
     let mut shows_acc: HashMap<(String, MediaType), ShowAcc> = HashMap::new();
     let (mut screen_runtime_minutes, mut monthly_counts, mut longest_cycle_time) =
         (0_i64, [0_usize; 12], None::<CycleTimeHighlight>);
+    let mut short_date_cache: Vec<Option<String>> = vec![None; 367];
 
-    for &(e, utc, local) in &active {
-        let (EventType::ItemWatched, Some(media)) = (e.event_type, e.media_type) else { continue };
-        let key = e.canonical_work_key.clone().unwrap_or_else(|| format!("event:{}", e.id));
-        let added_utc = e.item_added_at.as_deref().and_then(parse_utc_timestamp);
-        if added_utc.is_some_and(|ts| local_date(ts, offset).year() == year) {
-            intake_keys.insert(key.clone());
-        }
-        watched_lists.insert(e.watchlist_id);
-        let pkey =
-            media_has_parents(media).then(|| parent_key(e.parent_id.as_deref(), e.parent_title.as_deref())).flatten();
+    for (event, utc, local) in active {
+        let (EventType::ItemWatched, Some(media)) = (event.event_type, event.media_type) else { continue };
+        let key = event.canonical_work_key.unwrap_or_else(|| format!("event:{}", event.id));
+        let added_utc = event.item_added_at.as_deref().and_then(parse_utc_timestamp);
+        watched_lists.insert(event.watchlist_id);
+        let pkey = media_has_parents(media)
+            .then(|| parent_key(event.parent_id.as_deref(), event.parent_title.as_deref()))
+            .flatten();
         if let (Some(pk), Some(pt)) =
-            (pkey.as_ref(), e.parent_title.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+            (pkey.as_ref(), event.parent_title.as_deref().map(str::trim).filter(|v| !v.is_empty()))
         {
-            let done = completed_ids.contains(&e.watchlist_id);
+            let done = completed_ids.contains(&event.watchlist_id);
             let acc =
                 shows_acc.entry((pk.clone(), media)).or_insert_with(|| (pt.to_owned(), HashSet::new(), local, done));
             acc.1.insert(key.clone());
@@ -191,56 +325,56 @@ pub(crate) fn project_year_with_compensated(
         if !seen.insert(key.clone()) {
             continue;
         }
-        let runtime_minutes = media_carries_screen_runtime(media).then(|| e.runtime.filter(|&m| m > 0)).flatten();
+        let runtime_minutes = media_carries_screen_runtime(media).then(|| event.runtime.filter(|&m| m > 0)).flatten();
         let stat = grouped.entry(media).or_default();
         stat.0 += 1;
         if media_has_parents(media) {
             stat.1.insert(pkey.unwrap_or_else(|| key.clone()));
         }
-        if let Some(m) = runtime_minutes {
-            stat.2 += m;
-            screen_runtime_minutes += m;
+        if let Some(minutes) = runtime_minutes {
+            stat.2 += minutes;
+            screen_runtime_minutes += minutes;
         }
         monthly_counts[(local.month() - 1) as usize] += 1;
-        let ep = e.episode.as_deref().map(str::trim).unwrap_or("");
+        let ep = event.episode.as_deref().map(str::trim).unwrap_or("");
         let sequence_label = match media {
             _ if ep.is_empty() || media == MediaType::Movie => String::new(),
             MediaType::Comic => format!("Issue #{ep}"),
             MediaType::Manga => format!("Ch. {ep}"),
             MediaType::Episode | MediaType::Anime => {
-                e.season.map_or_else(|| format!("Ep. {ep}"), |s| format!("S{s} E{ep}"))
+                event.season.map_or_else(|| format!("Ep. {ep}"), |season| format!("S{season} E{ep}"))
             }
             _ => String::new(),
         };
-        let release_year = e
+        let release_year = event
             .release_date
             .as_deref()
-            .and_then(|r| r.trim().split('-').next())
-            .filter(|p| p.len() == 4)
-            .and_then(|p| p.parse::<i32>().ok())
-            .filter(|&y| (1880..=2100).contains(&y));
-        let cycle_days = added_utc.filter(|a| utc >= *a).map(|a| (utc - a).num_days());
+            .and_then(|raw| raw.trim().split('-').next())
+            .filter(|part| part.len() == 4)
+            .and_then(|part| part.parse::<i32>().ok())
+            .filter(|&yr| (1880..=2100).contains(&yr));
+        let cycle_days = added_utc.filter(|added| utc >= *added).map(|added| (utc - added).num_days());
         let entry = ConsumedEntry {
             canonical_work_key: key,
             media_type: media,
-            title: e.title.clone().unwrap_or_else(|| "Untitled".into()),
-            parent_title: e.parent_title.clone().filter(|v| !v.trim().is_empty()),
+            title: event.title.unwrap_or_else(|| "Untitled".into()),
+            parent_title: event.parent_title.filter(|value| !value.trim().is_empty()),
             sequence_label,
-            watchlist_id: e.watchlist_id,
-            watchlist_name: e.watchlist_name.clone(),
-            poster_path: e.poster_path.clone().filter(|v| !v.trim().is_empty()),
+            watchlist_id: event.watchlist_id,
+            watchlist_name: event.watchlist_name,
+            poster_path: event.poster_path.filter(|value| !value.trim().is_empty()),
             release_year,
             runtime_minutes,
-            occurred_at: e.occurred_at.clone().unwrap_or_default(),
-            occurred_date_label: format_short_date(local),
+            occurred_at: event.occurred_at.unwrap_or_default(),
+            occurred_date_label: cached_short_date(&mut short_date_cache, local),
             occurred_month: local.month() as u8,
             cycle_days,
         };
         if let (Some(days), Some(added_ts)) = (cycle_days.filter(|&d| d >= 1), added_utc)
-            && longest_cycle_time.as_ref().is_none_or(|b| {
-                days.cmp(&b.cycle_days)
-                    .then_with(|| entry.occurred_at.cmp(&b.item.occurred_at))
-                    .then_with(|| b.item.title.cmp(&entry.title))
+            && longest_cycle_time.as_ref().is_none_or(|best| {
+                days.cmp(&best.cycle_days)
+                    .then_with(|| entry.occurred_at.cmp(&best.item.occurred_at))
+                    .then_with(|| best.item.title.cmp(&entry.title))
                     .is_gt()
             })
         {
@@ -252,8 +386,8 @@ pub(crate) fn project_year_with_compensated(
         }
         items.push(entry);
     }
-    items.sort_by(|l, r| {
-        r.occurred_at.cmp(&l.occurred_at).then_with(|| r.canonical_work_key.cmp(&l.canonical_work_key))
+    items.sort_unstable_by(|left, right| {
+        right.occurred_at.cmp(&left.occurred_at).then_with(|| right.canonical_work_key.cmp(&left.canonical_work_key))
     });
     let mut mediums: Vec<_> = grouped
         .into_iter()
@@ -264,13 +398,16 @@ pub(crate) fn project_year_with_compensated(
             runtime_minutes: (media_carries_screen_runtime(media_type) && rt > 0).then_some(rt),
         })
         .collect();
-    mediums.sort_by(|l, r| {
-        r.units.cmp(&l.units).then_with(|| media_display_label(l.media_type).cmp(media_display_label(r.media_type)))
+    mediums.sort_unstable_by(|left, right| {
+        right
+            .units
+            .cmp(&left.units)
+            .then_with(|| media_display_label(left.media_type).cmp(media_display_label(right.media_type)))
     });
     let mut completed_shows: Vec<_> = shows_acc
         .into_iter()
-        .filter_map(|((k, media_type), (parent_title, works, last, done))| {
-            (done || completed_parents.contains(&(k, media_type))).then(|| CompletedShow {
+        .filter_map(|((key, media_type), (parent_title, works, last, done))| {
+            (done || completed_parents.contains(&(key, media_type))).then(|| CompletedShow {
                 parent_title,
                 media_type,
                 episodes_watched: works.len(),
@@ -278,20 +415,21 @@ pub(crate) fn project_year_with_compensated(
             })
         })
         .collect();
-    completed_shows.sort_by(|l, r| {
-        r.episodes_watched
-            .cmp(&l.episodes_watched)
-            .then_with(|| l.parent_title.cmp(&r.parent_title))
-            .then_with(|| l.media_type.as_str().cmp(r.media_type.as_str()))
+    completed_shows.sort_unstable_by(|left, right| {
+        right
+            .episodes_watched
+            .cmp(&left.episodes_watched)
+            .then_with(|| left.parent_title.cmp(&right.parent_title))
+            .then_with(|| left.media_type.as_str().cmp(right.media_type.as_str()))
     });
 
-    let (total_items, intake_count, eras) = (items.len(), intake_keys.len(), compute_eras(&items));
+    let (total_items, eras) = (items.len(), compute_eras(&items));
     let flow = FlowMetrics {
         intake_count,
         throughput_count: total_items,
         net_backlog_delta: intake_count as i64 - total_items as i64,
         longest_cycle_time,
-        rotation: compute_rotation(&active, &watched_lists, &completed_ids),
+        rotation: compute_rotation(&rotation_events, &watched_lists, &completed_ids),
     };
     use HighlightDeckCard::*;
     let deck_cards = [
@@ -305,7 +443,7 @@ pub(crate) fn project_year_with_compensated(
         (flow.rotation.is_some(), RotationPulse),
     ]
     .into_iter()
-    .filter_map(|(keep, c)| keep.then_some(c))
+    .filter_map(|(keep, card)| keep.then_some(card))
     .collect();
 
     WrappedReport {
@@ -337,183 +475,4 @@ pub fn available_years(events: &[Event], frozen: &[i32], current_year: i32, offs
         years.insert(local_date(ts, offset).year(), ());
     }
     years.into_keys().rev().collect()
-}
-
-pub(crate) struct CompensationEvent<'a> {
-    pub(crate) id: i64,
-    pub(crate) event_type: EventType,
-    pub(crate) compensates_event_id: Option<i64>,
-    pub(crate) watchlist_id: i64,
-    pub(crate) item_id: Option<i64>,
-    pub(crate) canonical_work_key: Option<&'a str>,
-}
-
-type OpenEventStack = Vec<(usize, i64)>;
-
-fn latest_uncompensated_event(
-    stack: Option<&mut OpenEventStack>,
-    compensated_ids: &HashSet<i64>,
-) -> Option<(usize, i64)> {
-    let entries = stack?;
-    while let Some(&(_, event_id)) = entries.last() {
-        if !compensated_ids.contains(&event_id) {
-            return Some(entries[entries.len() - 1]);
-        }
-        entries.pop();
-    }
-    None
-}
-
-pub(crate) fn resolve_compensated_event_ids<'a>(
-    events: impl IntoIterator<Item = CompensationEvent<'a>>,
-) -> HashSet<i64> {
-    let mut compensated_ids = HashSet::new();
-    let mut watched_by_item: HashMap<(i64, Option<i64>), OpenEventStack> = HashMap::new();
-    let mut watched_by_work_key: HashMap<&'a str, OpenEventStack> = HashMap::new();
-    let mut events_by_watchlist: HashMap<(EventType, i64), OpenEventStack> = HashMap::new();
-
-    for (position, event) in events.into_iter().enumerate() {
-        match event.event_type {
-            EventType::ItemWatched => {
-                watched_by_item.entry((event.watchlist_id, event.item_id)).or_default().push((position, event.id));
-                if let Some(work_key) = event.canonical_work_key {
-                    watched_by_work_key.entry(work_key).or_default().push((position, event.id));
-                }
-            }
-            EventType::WatchlistSkipped | EventType::WatchlistCompleted => {
-                events_by_watchlist
-                    .entry((event.event_type, event.watchlist_id))
-                    .or_default()
-                    .push((position, event.id));
-            }
-            EventType::ItemUnwatched => {
-                let target_id = event.compensates_event_id.or_else(|| {
-                    let latest_by_item = latest_uncompensated_event(
-                        watched_by_item.get_mut(&(event.watchlist_id, event.item_id)),
-                        &compensated_ids,
-                    );
-                    let latest_by_work_key = event.canonical_work_key.and_then(|work_key| {
-                        latest_uncompensated_event(watched_by_work_key.get_mut(work_key), &compensated_ids)
-                    });
-                    latest_by_item
-                        .into_iter()
-                        .chain(latest_by_work_key)
-                        .max_by_key(|&(entry_position, _)| entry_position)
-                        .map(|(_, event_id)| event_id)
-                });
-                if let Some(event_id) = target_id {
-                    compensated_ids.insert(event_id);
-                }
-            }
-            EventType::WatchlistSkipUndone | EventType::WatchlistUncompleted => {
-                let original_type = if event.event_type == EventType::WatchlistSkipUndone {
-                    EventType::WatchlistSkipped
-                } else {
-                    EventType::WatchlistCompleted
-                };
-                let target_id = event.compensates_event_id.or_else(|| {
-                    latest_uncompensated_event(
-                        events_by_watchlist.get_mut(&(original_type, event.watchlist_id)),
-                        &compensated_ids,
-                    )
-                    .map(|(_, event_id)| event_id)
-                });
-                if let Some(event_id) = target_id {
-                    compensated_ids.insert(event_id);
-                }
-            }
-            _ => {}
-        }
-    }
-    compensated_ids
-}
-
-pub(crate) fn compensated_ids(events: &[Event]) -> HashSet<i64> {
-    resolve_compensated_event_ids(events.iter().map(|event| CompensationEvent {
-        id: event.id,
-        event_type: event.event_type,
-        compensates_event_id: event.compensates_event_id,
-        watchlist_id: event.watchlist_id,
-        item_id: event.item_id,
-        canonical_work_key: event.canonical_work_key.as_deref(),
-    }))
-}
-
-fn compute_eras(items: &[ConsumedEntry]) -> Option<EraHighlight> {
-    let dated: Vec<_> = items.iter().filter_map(|e| Some((e, e.release_year?))).collect();
-    if dated.len() < 3 {
-        return None;
-    }
-    let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
-    for &(_, y) in &dated {
-        *counts.entry(if y < 1970 { 1960 } else { (y / 10) * 10 }).or_default() += 1;
-    }
-    let buckets: Vec<_> =
-        counts.into_iter().map(|(k, c)| (if k < 1970 { "Pre-1970s".into() } else { format!("{k}s") }, c)).collect();
-    let dominant_decade = buckets.iter().max_by(|l, r| l.1.cmp(&r.1).then_with(|| l.0.cmp(&r.0)))?.0.clone();
-    let (old, oy) = dated.iter().min_by(|(le, ly), (re, ry)| ly.cmp(ry).then_with(|| le.title.cmp(&re.title)))?;
-    let (new, ny) = dated.iter().max_by(|(le, ly), (re, ry)| ly.cmp(ry).then_with(|| re.title.cmp(&le.title)))?;
-    Some(EraHighlight {
-        dominant_decade,
-        dated_items: dated.len(),
-        buckets,
-        oldest: (old.title.clone(), *oy),
-        newest: (new.title.clone(), *ny),
-    })
-}
-
-fn bump_count(map: &mut HashMap<i64, (String, usize)>, e: &Event) {
-    let entry = map.entry(e.watchlist_id).or_insert_with(|| (e.watchlist_name.clone(), 0));
-    entry.0.clone_from(&e.watchlist_name);
-    entry.1 += 1;
-}
-
-fn compute_rotation(
-    active: &[Active<'_>],
-    watched: &HashSet<i64>,
-    completed: &HashSet<i64>,
-) -> Option<RotationHighlights> {
-    let (mut skips, mut pauses, mut pause_start, mut resumed) =
-        (HashMap::new(), HashMap::new(), HashMap::new(), Vec::new());
-    let (mut total_skips, mut total_pauses, mut total_resumes, mut longest_pause) = (0, 0, 0, None::<(String, i64)>);
-    for &(e, utc, _) in active {
-        match e.event_type {
-            EventType::WatchlistSkipped => {
-                total_skips += 1;
-                bump_count(&mut skips, e);
-            }
-            EventType::WatchlistPaused => {
-                total_pauses += 1;
-                bump_count(&mut pauses, e);
-                pause_start.insert(e.watchlist_id, (e.watchlist_name.clone(), utc));
-            }
-            EventType::WatchlistResumed => {
-                total_resumes += 1;
-                resumed.push((e.watchlist_id, e.watchlist_name.clone()));
-                if let Some((name, start)) = pause_start.remove(&e.watchlist_id) {
-                    let d = (utc - start).num_days();
-                    if d >= 1 && longest_pause.as_ref().is_none_or(|(_, best)| d > *best) {
-                        longest_pause = Some((name, d));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    let top = |m: HashMap<i64, (String, usize)>| {
-        m.into_values().max_by(|(ln, lc), (rn, rc)| lc.cmp(rc).then_with(|| rn.cmp(ln)))
-    };
-    let (most_skipped, most_paused) =
-        ((total_skips >= 2).then(|| top(skips)).flatten(), (total_pauses > 0).then(|| top(pauses)).flatten());
-    let comeback_watchlist =
-        resumed.into_iter().find(|(id, _)| completed.contains(id) || watched.contains(id)).map(|(_, n)| n);
-    (most_skipped.is_some() || total_pauses > 0 || total_resumes > 0).then_some(RotationHighlights {
-        total_skips,
-        most_skipped,
-        total_pauses,
-        total_resumes,
-        most_paused,
-        longest_pause,
-        comeback_watchlist,
-    })
 }
