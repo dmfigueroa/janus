@@ -24,9 +24,13 @@ const armQuiet = () => (quietUntil = performance.now() + 2000);
 const emit = (detail) => document.body.dispatchEvent(new CustomEvent("live-invalidate", { bubbles: true, detail }));
 
 function dispatchInvalidation(detail) {
-  if (performance.now() < quietUntil) return;
   if (pageIsEditing()) return void (refreshDelivery = REFRESH_DELIVERY.held);
   emit(detail);
+}
+
+function dispatchRemoteInvalidation(detail) {
+  if (performance.now() < quietUntil) return;
+  dispatchInvalidation(detail);
 }
 
 function onBeforeSwap({ detail }) {
@@ -48,13 +52,17 @@ function onInvalidate({ lastEventId: eventId, data }) {
   try {
     payload = JSON.parse(data);
   } catch {}
-  dispatchInvalidation(payload);
+  dispatchRemoteInvalidation(payload);
 }
 
 function closeSync() {
   source?.close();
   streamController?.abort();
   source = streamController = null;
+}
+
+function ensureSync() {
+  if (hasLiveRefreshTarget() && (!source || source.readyState === EventSource.CLOSED)) openSync();
 }
 
 function openSync() {
@@ -67,7 +75,7 @@ function openSync() {
     "refresh",
     ({ lastEventId: eventId }) => {
       if (eventId) lastEventId = eventId;
-      dispatchInvalidation({ full: true });
+      dispatchRemoteInvalidation({ full: true });
     },
     { signal: streamSignal },
   );
@@ -79,13 +87,19 @@ function revalidate() {
   queueMicrotask(() => {
     revalidateQueued = false;
     dispatchInvalidation({ full: true });
-    if (hasLiveRefreshTarget() && (!source || source.readyState === EventSource.CLOSED)) openSync();
+    ensureSync();
   });
 }
 
 function reopen() {
   quietUntil = 0;
   closeSync();
+  revalidate();
+}
+
+function onHistoryRestore({ detail } = {}) {
+  quietUntil = 0;
+  if (detail?.cacheMiss) return void ensureSync();
   revalidate();
 }
 
@@ -100,6 +114,8 @@ document.body.addEventListener(
 );
 
 document.body.addEventListener("htmx:beforeSwap", onBeforeSwap, { signal });
+
+document.body.addEventListener("htmx:historyRestore", onHistoryRestore, { signal });
 
 document.addEventListener("close", onDialogClose, { signal, capture: true });
 

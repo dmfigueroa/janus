@@ -11,4 +11,5 @@
 mod gestures;
 mod harness;
 mod layout;
+mod live_sync;
 mod pwa;
