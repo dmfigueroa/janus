@@ -7,6 +7,8 @@ description: Launch, drive, and verify Janus (Rust/HTMX web UI, SQLite state, an
 
 Use this skill to prove user-facing behavior against a live, isolated Rust application with a disposable SQLite database instead of relying on unit tests or source inspection alone.
 
+> **Performance & Benchmarks:** Do not use the 4-watchlist `SEED_ON_STARTUP=true` preview seed for benchmarks or performance testing. Always use the default **1M+ item stress dataset** via `cargo xtask bench seed` and `cargo xtask bench run` (2,500 watchlists, ~1,006,720 items, 65 lineups, 500,000 consumption events).
+
 ## Surfaces and isolation
 
 Janus exposes a Rust web application backed by SQLite, plus content-negotiated JSON and MCP endpoints:
