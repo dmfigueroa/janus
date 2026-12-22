@@ -146,3 +146,92 @@ async fn next_event(body: &mut Body) -> String {
     }
     collected
 }
+
+#[tokio::test]
+async fn history_restore_requests_return_full_pages_with_live_refresh_hooks() {
+    let database = empty_memory_db().await;
+    let lists = janus_v2::Watchlists(database.clone());
+    let lineup_id = janus_v2::create_custom_lineup(&lists, "Weekend Queue").await.unwrap();
+    let app = janus_v2::database_router(database);
+
+    for (uri, refresh_id) in [
+        ("/", r#"id="watch-now-refresh""#),
+        (&format!("/?lineup=custom-{lineup_id}"), r#"id="watch-now-refresh""#),
+        ("/rotations", r#"id="lineups-refresh""#),
+        (&format!("/rotations/custom/{lineup_id}"), r#"id="lineup-detail-refresh""#),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .header("hx-request", "true")
+                    .header("hx-history-restore-request", "true")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "uri={uri}");
+        let vary = response.headers()[header::VARY].to_str().unwrap().to_owned();
+        assert!(vary.contains("HX-History-Restore-Request"), "uri={uri} vary={vary}");
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert!(body.contains("<!doctype html>"), "uri={uri} must return full document");
+        assert!(body.contains(refresh_id), "uri={uri} must retain {refresh_id} for live sync");
+    }
+}
+
+#[tokio::test]
+async fn watching_and_rotating_items_publish_watch_now_invalidations() {
+    use sea_orm::ConnectionTrait;
+    let database = empty_memory_db().await;
+    database
+        .execute_unprepared(
+            "INSERT INTO watchlists(id, name, description, item_order_mode, last_watched_at) \
+             VALUES(41, 'Rotation List', '', 'release', '2024-01-01 00:00:00.000'); \
+             INSERT INTO watchlist_items(id, watchlist_id, tmdb_id, source, media_type, title, release_date, is_watched) \
+             VALUES (101, 41, 'm-1', 'custom', 'movie', 'First Movie', '2020-01-01', 0), \
+                    (102, 41, 'm-2', 'custom', 'movie', 'Second Movie', '2021-01-01', 0);",
+        )
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(database);
+
+    let stream = app.clone().oneshot(sync_request(None, "/sync")).await.unwrap();
+    assert_eq!(stream.status(), StatusCode::OK);
+    let mut body = stream.into_body();
+
+    let rotated = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/rotate")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"surface":"watch-now","itemId":101,"action":"watched"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rotated.status(), StatusCode::OK);
+    let rotate_event = next_event(&mut body).await;
+    assert!(rotate_event.contains("event: invalidate\n"), "{rotate_event}");
+    assert!(rotate_event.contains(r#""kind":"watch-now""#), "{rotate_event}");
+
+    let watched = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/items/102/watched")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"isWatched":true,"updateWatchlistRecency":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(watched.status(), StatusCode::OK);
+    let watched_event = next_event(&mut body).await;
+    assert!(watched_event.contains("event: invalidate\n"), "{watched_event}");
+    assert!(watched_event.contains(r#""kind":"watch-now""#), "{watched_event}");
+}

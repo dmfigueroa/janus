@@ -7,9 +7,11 @@ pub(super) const INITIAL_ROWS: usize = 25;
 
 use super::dialog::WatchlistForm;
 use super::format::*;
-use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSnapshot, WatchlistSummary};
+use super::window::TimelineWindow;
+use super::{ItemOrderMode, MediaType, WatchlistDetail, WatchlistItem, WatchlistSummary, summary};
 use askama::Template;
-pub(super) use fragments::slice_window;
+pub(super) use fragments::CHUNK_SIZE;
+pub(super) use runs::{CollapsedRunSummary, MAX_INLINE_WATCHED_RUN_IDS, WindowEntry};
 use runs::{ReleaseSection, Run, TimelineSections};
 use serde::Deserialize;
 
@@ -207,14 +209,33 @@ impl TimelineView {
         Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
 
-    pub(crate) fn with_expanded(
-        snapshot: &WatchlistSnapshot,
-
-        filters: &TimelineFilters,
-
-        expanded_item_ids: &[i64],
-    ) -> Self {
-        Self::from_parts(&snapshot.watchlist, &snapshot.items, filters, expanded_item_ids, None)
+    pub(crate) fn from_window(window: &TimelineWindow, filters: &TimelineFilters) -> Self {
+        let list = &window.watchlist;
+        let custom = list.item_order_mode == ItemOrderMode::Custom;
+        let description = list.description.clone().unwrap_or_default();
+        let description_expandable = description.chars().count() > 220 || description.lines().count() > 3;
+        let focus = window.focus_exists.then_some(filters.focus).flatten();
+        Self {
+            id: list.id,
+            name: list.name.clone(),
+            description,
+            description_expandable,
+            custom,
+            progress: summary::progress(window.counts.total_items, window.counts.watched_items),
+            watched: window.counts.watched_items,
+            total: window.counts.total_items,
+            query: filters.query.clone(),
+            unwatched: filters.unwatched,
+            mode: filters.mode,
+            default_focus: window.default_focused.as_ref().map(|item| Row::from_item(item, custom, false)),
+            next_after: window.next_after,
+            continues_year: window.continues_year,
+            sections: runs::build_sections_from_window(&window.entries, custom),
+            shared_episode_parent: window.shared_episode_parent.clone(),
+            focus,
+            paused: list.paused_at.is_some(),
+            form: WatchlistForm::edit(list),
+        }
     }
 
     fn from_parts(

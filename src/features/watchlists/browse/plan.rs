@@ -1,5 +1,6 @@
 use super::super::discovery::folded;
 use super::super::format::format_count;
+#[cfg(test)]
 use super::super::storage::ItemCounts;
 use super::super::{WatchlistLifecycle, WatchlistRecord, WatchlistSummary};
 use super::*;
@@ -60,6 +61,7 @@ pub(super) fn from_summaries(
     Ok(plan(&rows, filters)?.finish(summaries))
 }
 
+#[cfg(test)]
 pub(super) fn from_records(
     headers: &[WatchlistRecord],
 

@@ -1,3 +1,8 @@
 {% for card in cards %}
   {% include "watchlist-card.html" %}
 {% endfor %}
+{% if let Some(cursor) = next_cursor %}
+  <div id="section-more-{{section}}" class="ui-fcol ui-pe0 browse-more" hx-get="/watchlists/sections/{{section}}?cursor={{cursor}}" hx-trigger="intersect" hx-target="this" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-indicator="#section-more-{{section}}">
+    <button type="button" class="ui-bg-t ui-btn browse-more-link" hx-get="/watchlists/sections/{{section}}?cursor={{cursor}}" hx-target="#section-more-{{section}}" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-indicator="#section-more-{{section}}">Load more watchlists</button>
+  </div>
+{% endif %}

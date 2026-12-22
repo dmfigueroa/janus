@@ -198,9 +198,9 @@ pub(crate) use lifecycle::CooldownCutoff;
 pub use lifecycle::{
     CardAction, CardReceipt, LifecycleOutcome, RotateCard, RotateOutcome, RotatedCard, SkipOutcome, UndoOutcome,
 };
-pub(crate) use snapshot::{ConditionalSnapshot, FocusSnapshot, all_summaries_in, hydrate};
+pub(crate) use snapshot::{ConditionalWindow, FocusSnapshot, all_summaries_in, hydrate};
 pub use snapshot::{WatchlistDetail, WatchlistItem, WatchlistRecord, WatchlistSnapshot};
-pub(crate) use summary::{CountedWatchlist, summaries_by_ids};
+pub(crate) use summary::{CountedWatchlist, contains_case_insensitive, summaries_by_ids, sync_dirty_stats};
 pub use summary::{
     SummarySelection, WatchlistLifecycle, WatchlistStats, WatchlistSummary, build_stats, compare_recency, progress,
     stats_from_items,
@@ -232,6 +232,7 @@ mod summary;
 mod timeline;
 mod watched_patch;
 pub mod web;
+mod window;
 mod write;
 
 #[cfg(test)]

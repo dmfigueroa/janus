@@ -224,10 +224,5 @@ fn parse_editor_form(raw: &[u8], strict_ids: bool) -> Result<(LineupEditorDraft,
 }
 
 async fn load_entries(lists: &Watchlists) -> Result<Vec<(i64, String, i64)>, sea_orm::DbErr> {
-    Ok(lists
-        .counted_records()
-        .await?
-        .into_iter()
-        .map(|entry| (entry.watchlist.id, entry.watchlist.name, entry.total_items))
-        .collect())
+    lists.light_editor_entries().await
 }

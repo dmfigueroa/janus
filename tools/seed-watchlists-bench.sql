@@ -1,3 +1,7 @@
+-- Legacy lightweight SQL fixture (2,000 watchlists / 9,000 items).
+-- For all benchmarks and performance work, use the default 1M+ item stress dataset instead:
+--   cargo xtask bench seed /tmp/janus-bench-stress.sqlite
+--   cargo xtask bench run --database-path /tmp/janus-bench-stress.sqlite
 BEGIN;
 DELETE FROM watchlist_items;
 DELETE FROM watchlists;

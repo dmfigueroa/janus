@@ -131,6 +131,9 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
     if mode != ItemOrderMode::Custom {
         return Ok(ReorderOutcome::Rejected(ReorderFailure::NotCustomMode));
     }
+    if let Some(outcome) = try_dense_reorder_in(transaction, id, &input).await? {
+        return Ok(outcome);
+    }
     let items: Vec<(i64, Option<i64>)> = mode
         .apply_order(
             Entity::find().select_only().columns([Column::Id, Column::CustomRank]).filter(Column::WatchlistId.eq(id)),
@@ -148,6 +151,63 @@ pub(crate) async fn reorder_in<C: ConnectionTrait>(
         Ok(ReorderPlan::Renumber(changed)) => item_order::assign_chunked(transaction, id, &changed).await?,
     }
     Ok(ReorderOutcome::Reordered)
+}
+
+async fn try_dense_reorder_in<C: ConnectionTrait>(
+    transaction: &C,
+    watchlist_id: i64,
+    input: &Reorder,
+) -> Result<Option<ReorderOutcome>, DbErr> {
+    use sea_orm::sea_query::{Expr, ExprTrait, Func, Query};
+    let stats_query = Query::select()
+        .expr(Func::count(Expr::col(Column::Id)))
+        .expr(Func::count_distinct(Expr::col(Column::CustomRank)))
+        .expr(Func::min(Expr::col(Column::CustomRank)))
+        .expr(Func::max(Expr::col(Column::CustomRank)))
+        .from(Entity)
+        .and_where(Expr::col(Column::WatchlistId).eq(watchlist_id))
+        .to_owned();
+    let Some(row) = transaction.query_one(&stats_query).await? else {
+        return Ok(None);
+    };
+    let total: i64 = row.try_get_by_index(0)?;
+    let distinct_ranks: i64 = row.try_get_by_index(1)?;
+    let min_rank: Option<i64> = row.try_get_by_index(2)?;
+    let max_rank: Option<i64> = row.try_get_by_index(3)?;
+    if total <= 0 || distinct_ranks != total || min_rank != Some(1) || max_rank != Some(total) {
+        return Ok(None);
+    }
+    let endpoints: Vec<(i64, Option<i64>)> = Entity::find()
+        .select_only()
+        .columns([Column::Id, Column::CustomRank])
+        .filter(Column::WatchlistId.eq(watchlist_id))
+        .filter(Column::Id.is_in([input.moved_item_id, input.reference_item_id]))
+        .into_tuple()
+        .all(transaction)
+        .await?;
+    let Some(moved_rank) =
+        endpoints.iter().find_map(|&(item_id, rank)| (item_id == input.moved_item_id).then_some(rank).flatten())
+    else {
+        return Ok(Some(ReorderOutcome::Rejected(ReorderFailure::InvalidItem)));
+    };
+    let Some(reference_rank) =
+        endpoints.iter().find_map(|&(item_id, rank)| (item_id == input.reference_item_id).then_some(rank).flatten())
+    else {
+        return Ok(Some(ReorderOutcome::Rejected(ReorderFailure::InvalidReference)));
+    };
+    let source_index = moved_rank - 1;
+    let reference_index = if reference_rank > moved_rank { reference_rank - 2 } else { reference_rank - 1 };
+    let destination_index = reference_index + i64::from(input.position == ReorderPosition::After);
+    if source_index != destination_index {
+        let (low, high, delta) = if source_index < destination_index {
+            (source_index + 2, destination_index + 1, -1_i64)
+        } else {
+            (destination_index + 1, source_index, 1_i64)
+        };
+        item_order::shift(transaction, watchlist_id, low, Some(high), delta).await?;
+        item_order::set_single(transaction, watchlist_id, input.moved_item_id, destination_index + 1).await?;
+    }
+    Ok(Some(ReorderOutcome::Reordered))
 }
 
 #[cfg(test)]
@@ -249,8 +309,8 @@ mod tests {
 pub(crate) mod item_order {
     use super::super::{CooldownCutoff, MediaType, WatchlistRecord, WatchlistSummary};
     pub use crate::database::entities::item_order_mode::ItemOrderMode;
-    use crate::database::entities::{watchlist_items, watchlists};
-    use sea_orm::{FromQueryResult, QueryOrder, QuerySelect, QueryTrait, Select, prelude::*, sea_query::*};
+    use crate::database::entities::{watchlist_items, watchlist_stats, watchlists};
+    use sea_orm::{FromQueryResult, QueryOrder, Select, prelude::*, sea_query::*};
 
     pub(crate) const NEXT_MEDIA_TYPE: &str = "next_media_type";
     const RANK_UPDATE_CHUNK_SIZE: usize = 400;
@@ -258,10 +318,7 @@ pub(crate) mod item_order {
     impl ItemOrderMode {
         pub(crate) fn order_exprs(self) -> Vec<SimpleExpr> {
             use watchlist_items::Column;
-            let missing =
-                Expr::case(Expr::col(Column::ReleaseDate).is_null().or(Expr::col(Column::ReleaseDate).eq("")), 1)
-                    .finally(0)
-                    .into();
+            let missing = Expr::cust("CASE WHEN release_date IS NULL OR release_date = '' THEN 1 ELSE 0 END");
             match self {
                 Self::Release => vec![missing, Expr::col(Column::ReleaseDate), Expr::col(Column::Id)],
                 Self::Custom => vec![
@@ -286,24 +343,6 @@ pub(crate) mod item_order {
                 window.order_by_expr(expr, Order::Asc);
             }
         }
-
-        pub(crate) fn next_unwatched_media_type(self) -> SimpleExpr {
-            use watchlist_items::Column;
-            let mut select = Query::select();
-            select
-                .column(Column::MediaType)
-                .from(watchlist_items::Entity)
-                .and_where(
-                    Expr::col((watchlist_items::Entity, Column::WatchlistId))
-                        .equals((watchlists::Entity, watchlists::Column::Id)),
-                )
-                .and_where(Expr::col(Column::IsWatched).eq(false))
-                .limit(1);
-            for expr in self.order_exprs() {
-                select.order_by_expr(expr, Order::Asc);
-            }
-            SimpleExpr::SubQuery(None, Box::new(SubQueryStatement::SelectStatement(select)))
-        }
     }
 
     #[derive(Clone, Debug)]
@@ -323,7 +362,22 @@ pub(crate) mod item_order {
 
     impl WatchlistRank {
         pub(crate) async fn load_all<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
-            let select = watchlists::Entity::find().expr_as(next_unwatched_media_type(), NEXT_MEDIA_TYPE).into_query();
+            let select = Query::select()
+                .expr(Expr::col((watchlists::Entity, Asterisk)))
+                .expr_as(
+                    Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType)),
+                    Alias::new(NEXT_MEDIA_TYPE),
+                )
+                .from(watchlists::Entity)
+                .left_join(
+                    watchlist_stats::Entity,
+                    Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchlistId))
+                        .equals((watchlists::Entity, watchlists::Column::Id)),
+                )
+                .order_by((watchlists::Entity, watchlists::Column::LastWatchedAt), Order::Asc)
+                .order_by((watchlists::Entity, watchlists::Column::CreatedAt), Order::Asc)
+                .order_by((watchlists::Entity, watchlists::Column::Id), Order::Asc)
+                .to_owned();
             database
                 .query_all(&select)
                 .await?
@@ -338,30 +392,31 @@ pub(crate) mod item_order {
         }
 
         pub(crate) async fn load_sorted<C: ConnectionTrait>(database: &C) -> Result<Vec<Self>, DbErr> {
-            let mut ranks = Self::load_all(database).await?;
-            ranks.sort_by(|l, r| l.watchlist.compare_recency(&r.watchlist));
-            Ok(ranks)
+            Self::load_all(database).await
         }
     }
 
     pub(crate) fn select_rotating_watchlists(cutoff: &CooldownCutoff) -> SelectStatement {
         use watchlists::Column;
         Query::select()
-            .columns([Column::Id, Column::LastWatchedAt, Column::CreatedAt])
-            .expr_as(next_unwatched_media_type(), Alias::new(NEXT_MEDIA_TYPE))
+            .column((watchlists::Entity, Column::Id))
+            .expr_as(
+                Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType)),
+                Alias::new(NEXT_MEDIA_TYPE),
+            )
             .from(watchlists::Entity)
-            .and_where(Column::PausedAt.is_null())
+            .inner_join(
+                watchlist_stats::Entity,
+                Expr::col((watchlist_stats::Entity, watchlist_stats::Column::WatchlistId))
+                    .equals((watchlists::Entity, Column::Id)),
+            )
+            .and_where(Expr::col((watchlists::Entity, Column::PausedAt)).is_null())
+            .and_where(Expr::col((watchlist_stats::Entity, watchlist_stats::Column::NextMediaType)).is_not_null())
             .cond_where(cutoff.admits())
+            .order_by((watchlists::Entity, Column::LastWatchedAt), Order::Asc)
+            .order_by((watchlists::Entity, Column::CreatedAt), Order::Asc)
+            .order_by((watchlists::Entity, Column::Id), Order::Asc)
             .to_owned()
-    }
-
-    pub(crate) fn next_unwatched_media_type() -> SimpleExpr {
-        Expr::case(
-            watchlists::Column::ItemOrderMode.eq(ItemOrderMode::Release),
-            ItemOrderMode::Release.next_unwatched_media_type(),
-        )
-        .finally(ItemOrderMode::Custom.next_unwatched_media_type())
-        .into()
     }
 
     pub(crate) fn is_dense(ranks: impl IntoIterator<Item = Option<i64>>) -> bool {
@@ -439,7 +494,7 @@ pub(crate) mod item_order {
     mod tests {
         use super::*;
         use proptest::prelude::*;
-        use sea_orm::DbBackend;
+        use sea_orm::{DbBackend, QueryTrait};
 
         #[test]
         fn custom_order_keeps_null_ranks_last_and_falls_back_to_release_date_and_id() {

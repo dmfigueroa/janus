@@ -115,6 +115,13 @@ pub(crate) struct WatchNowQuery {
     lineup: Option<String>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct CustomLineupQuery {
+    offset: Option<usize>,
+    append: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct MoveLineupFields {
     reference: String,
@@ -131,6 +138,8 @@ tpl!(CustomLineupShell<'a>, "lineup-detail-shell.html", view: &'a CustomLineupVi
 
 tpl!(CustomLineupFragment<'a>, "lineup-detail-list.html", view: &'a CustomLineupView);
 
+tpl!(CustomLineupChunk<'a>, "lineup-detail-chunk.html", view: &'a CustomLineupView);
+
 tpl!(LineupDeleteFormFragment<'a>, "lineup-delete-form.html", form: &'a LineupDeleteView);
 
 tpl!(ManageLineupsPage<'a>, "rotations.html", view: &'a ManageLineupsView, nav: PrimaryNav);
@@ -144,6 +153,8 @@ pub(crate) async fn watch_now_page(
 
     Query(query): Query<WatchNowQuery>,
 
+    format: ResponseFormat,
+
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
     let selected = query.lineup.or_else(|| {
@@ -155,7 +166,7 @@ pub(crate) async fn watch_now_page(
         .await
         .map_err(|error| WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now."))?;
     let view = WatchNowView::new(&watch_now);
-    let html = if is_htmx_request(&headers) {
+    let html = if format.representation() == Representation::Html {
         render_html(&WatchNowFragment { view: &view }, "Watch Now fragment", "Unable to load Watch Now.")?
     } else {
         let janus_end_year = current_seasonal_review_year(local_timezone_offset());
@@ -165,7 +176,7 @@ pub(crate) async fn watch_now_page(
             "Unable to load Watch Now.",
         )?
     };
-    Ok(with_api_vary(html.into_response()))
+    Ok(vary_response(format, html.into_response()))
 }
 
 pub(crate) async fn custom_lineup_page(
@@ -173,21 +184,31 @@ pub(crate) async fn custom_lineup_page(
 
     Path(raw_id): Path<String>,
 
-    headers: HeaderMap,
+    Query(query): Query<CustomLineupQuery>,
+
+    format: ResponseFormat,
 ) -> Result<Response, WebFailure> {
     let msg = "Unable to load lineup. Please try again.";
     let id = parse_positive_id(&raw_id).ok_or_else(WebFailure::not_found)?;
-    let custom = read_custom_lineup_eligible(&lists, id)
+    let offset = query.offset.unwrap_or(0);
+    let append = query.append.as_deref() == Some("1");
+    let (custom, has_more) = read_custom_lineup_eligible_page(&lists, id, offset, CUSTOM_LINEUP_PAGE_SIZE)
         .await
         .map_err(|error| WebFailure::internal("Lineup read", error, msg))?
         .ok_or_else(WebFailure::not_found)?;
-    let view = CustomLineupView::from_lineup(&custom);
-    let html = if is_htmx_request(&headers) {
+    let next_offset = has_more.then_some(offset + custom.eligible_watchlists.len());
+    let is_fragment = format.representation() == Representation::Html;
+    let html = if is_fragment && append {
+        let view = CustomLineupView::from_lineup_chunk(&custom, next_offset);
+        render_html(&CustomLineupChunk { view: &view }, "Lineup chunk", msg)?
+    } else if is_fragment {
+        let view = CustomLineupView::from_lineup(&custom, next_offset);
         render_html(&CustomLineupShell { view: &view }, "Lineup shell", msg)?
     } else {
+        let view = CustomLineupView::from_lineup(&custom, next_offset);
         render_html(&CustomLineupPage { view: &view, nav: PrimaryNav::none() }, "Lineup page", msg)?
     };
-    Ok(with_api_vary(html.into_response()))
+    Ok(vary_response(format, html.into_response()))
 }
 
 pub(crate) async fn delete_lineup_form(
@@ -288,14 +309,14 @@ pub(crate) async fn manage_lineups_page(
         Err(error) => return fail("Manage Lineups failed", &error),
     };
     let view = ManageLineupsView::from_lineups(&lineups);
-    let rendered = if client.htmx {
+    let rendered = if format.representation() == Representation::Html {
         ManageLineupsFragment { view: &view }.render()
     } else {
         ManageLineupsPage { view: &view, nav: PrimaryNav::none() }.render()
     };
     rendered.map_or_else(
         |error| fail("Manage Lineups render failed", &error),
-        |html| with_api_vary(Html(html).into_response()),
+        |html| vary_response(format, Html(html).into_response()),
     )
 }
 
@@ -487,8 +508,11 @@ pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, 
     WatchNowFragment { view: &WatchNowView::new(watch_now) }.render()
 }
 
-pub(crate) fn render_custom_lineup_fragment(lineup: &CustomLineup) -> Result<String, askama::Error> {
-    CustomLineupFragment { view: &CustomLineupView::from_lineup(lineup) }.render()
+pub(crate) fn render_custom_lineup_fragment(
+    lineup: &CustomLineup,
+    next_offset: Option<usize>,
+) -> Result<String, askama::Error> {
+    CustomLineupFragment { view: &CustomLineupView::from_lineup(lineup, next_offset) }.render()
 }
 
 pub(crate) fn current_url_lineup(headers: &HeaderMap) -> Option<String> {

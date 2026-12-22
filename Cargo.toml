@@ -48,7 +48,7 @@ debug = 0
 inherits = "dev"
 
 [profile.release]
-opt-level = "z"
+opt-level = 3
 panic = "abort"
 strip = "symbols"
 

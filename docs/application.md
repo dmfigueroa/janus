@@ -10,6 +10,8 @@ DATABASE_URL=/absolute/path/to/existing/sqlite.db cargo run --locked
 cargo xtask setup
 cargo xtask lint
 cargo xtask fmt --check
+cargo xtask bench seed /tmp/janus-bench-stress.sqlite
+cargo xtask bench run --database-path /tmp/janus-bench-stress.sqlite
 cargo check --locked
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
@@ -17,6 +19,8 @@ cargo test --locked
 cargo test -p xtask --locked
 cargo build --locked --release
 ```
+
+`cargo xtask bench seed` defaults to the **stress** dataset (2,500 watchlists, 1,006,720 items including 100k-item release and custom lists, 65 lineups, and 500,000 consumption events, ~580 MB SQLite DB). `cargo xtask bench run` measures real headless Chromium page loads and HTMX interactions against a `--release` binary using that dataset by default.
 
 `cargo test --locked` is 100% hermetic in Rust with no Node runtime or external fixture scripts.
 Tests follow Functional Core, Imperative Shell and strict Test Sizes:

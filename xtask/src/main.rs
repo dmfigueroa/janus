@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
+mod bench;
 mod checks;
 mod hooks;
 mod repo;
@@ -39,6 +40,11 @@ enum TaskCommand {
         #[command(subcommand)]
         command: verify::VerifyCommand,
     },
+    /// Seed the default 1M+ item stress dataset and run real-browser performance benchmarks.
+    Bench {
+        #[command(subcommand)]
+        command: bench::BenchCommand,
+    },
 }
 
 #[tokio::main]
@@ -52,6 +58,7 @@ async fn main() -> Result<()> {
         TaskCommand::Setup => hooks::setup(&repo_root).await,
         TaskCommand::Hook { hook } => hooks::run_hook(&repo_root, hook).await,
         TaskCommand::Verify { command } => verify::run(&repo_root, command).await,
+        TaskCommand::Bench { command } => bench::run_command(&repo_root, command).await,
     }
 }
 

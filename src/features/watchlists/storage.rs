@@ -2,9 +2,7 @@ use super::ItemOrderMode;
 use super::snapshot::{WatchlistItem, WatchlistRecord};
 pub(super) use super::summary::{counts_for, has_unwatched_item};
 use crate::database::entities::{watchlist_items, watchlist_revisions, watchlists};
-use sea_orm::{
-    FromQueryResult, QuerySelect, SqliteTransactionMode, TransactionOptions, UpdateMany, prelude::*, sea_query::*,
-};
+use sea_orm::{QuerySelect, SqliteTransactionMode, TransactionOptions, UpdateMany, prelude::*, sea_query::*};
 
 pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
 
@@ -12,14 +10,6 @@ pub(super) const ROTATION_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%f";
 pub(crate) struct ItemCounts {
     pub total_items: i64,
     pub watched_items: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
-pub(super) struct ItemStub {
-    pub id: i64,
-    pub title: String,
-    pub is_watched: bool,
-    pub release_date: Option<String>,
 }
 
 pub(crate) fn immediate() -> TransactionOptions {
@@ -43,6 +33,7 @@ pub(crate) async fn bump_revision<C: ConnectionTrait>(database: &C, watchlist_id
                 .to_owned(),
         );
     database.execute(&insert).await?;
+    super::summary::sync_dirty_stats_in(database, Some(&[watchlist_id])).await?;
     Ok(())
 }
 
@@ -166,40 +157,22 @@ pub(super) async fn default_focused_item<C: ConnectionTrait>(
     matching().one(database).await
 }
 
-pub(super) async fn item_stubs<C: ConnectionTrait>(
-    database: &C,
-
-    watchlist_id: i64,
-
-    mode: ItemOrderMode,
-
-    normalized_query: &str,
-) -> Result<Vec<ItemStub>, DbErr> {
-    use watchlist_items::Column;
-    apply_text_filter(watchlist_id, mode, normalized_query)
-        .select_only()
-        .columns([Column::Id, Column::Title, Column::IsWatched, Column::ReleaseDate])
-        .into_model::<ItemStub>()
-        .all(database)
-        .await
-}
-
-pub(crate) fn has_unwatched_subquery() -> SelectStatement {
-    use watchlist_items::{Column, Entity};
-    Query::select()
-        .expr(Expr::val(1))
-        .from(Entity)
-        .and_where(Expr::col((Entity, Column::WatchlistId)).equals((watchlists::Entity, watchlists::Column::Id)))
-        .and_where(Expr::col((Entity, Column::IsWatched)).eq(false))
-        .to_owned()
-}
-
 pub(super) fn text_match_expr(normalized_query: &str) -> SimpleExpr {
     use watchlist_items::Column;
     let has = |column: Column| {
         Expr::expr(Func::cust("instr").arg(Func::lower(Expr::col(column))).arg(normalized_query)).gt(0)
     };
-    has(Column::Title).or(has(Column::ParentTitle)).or(has(Column::Episode))
+    let substring = has(Column::Title).or(has(Column::ParentTitle)).or(has(Column::Episode));
+    if normalized_query.is_ascii() && normalized_query.len() >= 3 {
+        let escaped_phrase = format!("\"{}\"", normalized_query.replace('"', "\"\""));
+        let fts_match = Expr::cust_with_values(
+            "\"watchlist_items\".\"id\" IN (SELECT rowid FROM watchlist_items_fts WHERE watchlist_items_fts MATCH ?)",
+            [escaped_phrase],
+        );
+        fts_match.and(substring)
+    } else {
+        substring
+    }
 }
 
 pub(super) fn apply_text_filter(

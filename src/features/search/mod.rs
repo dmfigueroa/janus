@@ -215,13 +215,54 @@ impl ListChoice {
     }
 }
 
-pub(crate) fn last_added_choices<'a>(records: impl IntoIterator<Item = &'a WatchlistRecord>) -> Vec<ListChoice> {
-    let ts = |r: &'a WatchlistRecord| -> Cow<'a, str> {
-        let raw = r.last_item_added_at.as_deref().unwrap_or(&r.created_at).trim();
+pub(crate) const MAX_DESTINATION_CHOICES: usize = 100;
+
+pub(crate) async fn load_destination_choices(
+    lists: &crate::features::watchlists::Watchlists,
+    query: &str,
+    preferred_ids: &[i64],
+    limit: usize,
+) -> Result<Vec<ListChoice>, sea_orm::DbErr> {
+    use crate::database::entities::watchlists::{Column, Entity};
+    use sea_orm::{EntityTrait, QuerySelect};
+    let mut rows: Vec<(i64, String, ItemOrderMode, Option<String>, String)> = Entity::find()
+        .select_only()
+        .columns([Column::Id, Column::Name, Column::ItemOrderMode, Column::LastItemAddedAt, Column::CreatedAt])
+        .into_tuple()
+        .all(&lists.0)
+        .await?;
+    fn normalize_stamp<'a>(last_added: &'a Option<String>, created: &'a str) -> Cow<'a, str> {
+        let raw = last_added.as_deref().unwrap_or(created).trim();
         let trimmed = raw.strip_suffix('Z').unwrap_or(raw);
         if trimmed.contains('T') { Cow::Owned(trimmed.replace('T', " ")) } else { Cow::Borrowed(trimmed) }
-    };
-    let mut ordered: Vec<_> = records.into_iter().collect();
-    ordered.sort_by(|l, r| ts(r).cmp(&ts(l)).then(r.id.cmp(&l.id)));
-    ordered.into_iter().map(ListChoice::from_record).collect()
+    }
+    rows.sort_by(|left, right| {
+        normalize_stamp(&right.3, &right.4).cmp(&normalize_stamp(&left.3, &left.4)).then_with(|| right.0.cmp(&left.0))
+    });
+    let needle = query.trim().to_lowercase();
+    let mut choices = Vec::with_capacity(limit.min(rows.len()));
+    let mut deferred_preferred = Vec::new();
+    for (id, name, mode, _, _) in rows {
+        let matches_query = needle.is_empty() || crate::features::watchlists::contains_case_insensitive(&name, &needle);
+        if !matches_query {
+            continue;
+        }
+        let choice = ListChoice { id, name, custom: mode == ItemOrderMode::Custom };
+        if choices.len() < limit {
+            choices.push(choice);
+        } else if preferred_ids.contains(&id) {
+            deferred_preferred.push(choice);
+        }
+    }
+    if !deferred_preferred.is_empty() {
+        for choice in deferred_preferred {
+            if !choices.iter().any(|existing| existing.id == choice.id) {
+                if choices.len() >= limit && !choices.is_empty() {
+                    choices.pop();
+                }
+                choices.push(choice);
+            }
+        }
+    }
+    Ok(choices)
 }

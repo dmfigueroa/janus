@@ -80,19 +80,34 @@ pub struct CustomLineupView {
     pub name: String,
     pub cards: Vec<BrowseCard>,
     pub empty: bool,
+    pub next_offset: Option<usize>,
 }
 
 impl CustomLineupView {
-    pub fn from_lineup(lineup: &CustomLineup) -> Self {
+    pub fn from_lineup(lineup: &CustomLineup, next_offset: Option<usize>) -> Self {
+        let mut view = Self::from_lineup_chunk(lineup, next_offset);
+        mark_priority_covers(&mut view.cards);
+        view
+    }
+
+    pub fn from_lineup_chunk(lineup: &CustomLineup, next_offset: Option<usize>) -> Self {
         let scope = format!("lineup-{}", lineup.identity.id);
-        let mut cards: Vec<_> = lineup
+        let cards: Vec<_> = lineup
             .eligible_watchlists
             .iter()
             .map(|summary| lineup_card(summary, WatchlistSurface::Lineup, &scope, Some(lineup.identity.id)))
             .collect();
-        mark_priority_covers(&mut cards);
         let empty = cards.is_empty();
-        Self { id: lineup.identity.id, name: lineup.identity.name.clone(), cards, empty }
+        Self { id: lineup.identity.id, name: lineup.identity.name.clone(), cards, empty, next_offset }
+    }
+
+    pub fn more_url(&self, append: bool) -> String {
+        let offset = self.next_offset.unwrap_or(0);
+        if append {
+            format!("/rotations/custom/{}?offset={offset}&append=1", self.id)
+        } else {
+            format!("/rotations/custom/{}?offset={offset}", self.id)
+        }
     }
 }
 
@@ -275,9 +290,12 @@ pub struct LineupEditorView {
     pub has_watchlists: bool,
     pub has_visible_choices: bool,
     pub choices: Vec<LineupWatchlistChoice>,
+    pub hidden_selected_ids: Vec<i64>,
     pub name_error: Option<String>,
     pub general_error: Option<String>,
 }
+
+const MAX_VISIBLE_EDITOR_CHOICES: usize = 100;
 
 impl LineupEditorView {
     pub(crate) fn from_entries(
@@ -289,23 +307,32 @@ impl LineupEditorView {
     ) -> Self {
         let selected: HashSet<i64> = draft.selected_ids.iter().copied().collect();
         let needle = draft.search.to_lowercase();
-        let choices: Vec<_> = watchlists
-            .into_iter()
-            .map(|(id, name, total)| {
-                let checked = selected.contains(&id);
-                let visible =
-                    (needle.is_empty() || name.to_lowercase().contains(&needle)) && (!draft.selected_only || checked);
-                LineupWatchlistChoice {
+        let mut choices = Vec::new();
+        let mut hidden_selected_ids = Vec::new();
+        let mut has_watchlists = false;
+        let mut selected_count = 0_usize;
+        for (id, name, total) in watchlists {
+            has_watchlists = true;
+            let checked = selected.contains(&id);
+            if checked {
+                selected_count += 1;
+            }
+            let matches_filter = (needle.is_empty()
+                || crate::features::watchlists::contains_case_insensitive(&name, &needle))
+                && (!draft.selected_only || checked);
+            if matches_filter && choices.len() < MAX_VISIBLE_EDITOR_CHOICES {
+                choices.push(LineupWatchlistChoice {
                     id,
                     name,
                     item_count_label: format!("{} item{}", format_count(total), if total == 1 { "" } else { "s" }),
                     checked,
-                    visible,
-                }
-            })
-            .collect();
-        let selected_count = choices.iter().filter(|choice| choice.checked).count();
-        let has_visible_choices = choices.iter().any(|choice| choice.visible);
+                    visible: true,
+                });
+            } else if checked {
+                hidden_selected_ids.push(id);
+            }
+        }
+        let has_visible_choices = !choices.is_empty();
         let (title, submit_label, action) = match lineup_id {
             Some(id) => ("Edit lineup", "Save changes", format!("/rotations/custom/{id}")),
             None => ("Create lineup", "Create lineup", "/rotations".to_owned()),
@@ -320,9 +347,10 @@ impl LineupEditorView {
             search: draft.search,
             selected_only: draft.selected_only,
             selected_count,
-            has_watchlists: !choices.is_empty(),
+            has_watchlists,
             has_visible_choices,
             choices,
+            hidden_selected_ids,
             name_error,
             general_error,
         }

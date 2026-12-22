@@ -119,8 +119,7 @@ pub async fn year_page(
     };
     let page = query.page.unwrap_or(1);
     if client.is_json() {
-        let filtered = filter.filter_items(&loaded.report.items);
-        let (page_items, pagination) = WallPagination::paginate(&filtered, page, POSTER_WALL_PAGE_SIZE);
+        let (page_items, pagination) = filter.paginate_items(&loaded.report.items, page, POSTER_WALL_PAGE_SIZE);
         return json_response(
             StatusCode::OK,
             json!({
@@ -217,8 +216,7 @@ impl<'a> WrappedView<'a> {
         } else {
             Vec::new()
         };
-        let filtered_items = filter.filter_items(&report.items);
-        let (page_items, wall_pagination) = WallPagination::paginate(&filtered_items, page, POSTER_WALL_PAGE_SIZE);
+        let (page_items, wall_pagination) = filter.paginate_items(&report.items, page, POSTER_WALL_PAGE_SIZE);
         let wall_entries =
             page_items.iter().map(|&item| PosterWallEntry { item, poster_url: item.poster_url() }).collect();
         let (completed_watchlists, completed_shows) = if scope == WrappedLoadScope::WallChunk {

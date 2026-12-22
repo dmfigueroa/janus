@@ -1,6 +1,6 @@
 use super::*;
 use crate::AppState;
-use crate::features::search::{ListChoice, SearchableMediaType, last_added_choices};
+use crate::features::search::{ListChoice, MAX_DESTINATION_CHOICES, SearchableMediaType, load_destination_choices};
 use crate::features::watchlists::addition::*;
 use crate::features::watchlists::{ItemTitle, ReleaseDate};
 use crate::http::*;
@@ -210,7 +210,7 @@ pub(crate) async fn custom_form(
     let form = CustomFormView::for_context(
         &query.query,
         media_type,
-        load_choices(&state).await.unwrap_or_default(),
+        load_choices(&state, query.watchlist).await.unwrap_or_default(),
         query.watchlist,
     );
     render(format, &CustomItemFormTemplate { custom_form: &form })
@@ -277,7 +277,7 @@ pub(crate) async fn submit_custom_item(
                 overview: input.overview.trim().to_owned(),
                 ..DetailQuery::default()
             };
-            return vary_response(format, Json(detail_json(&DetailView::new(&query, &[]))).into_response());
+            return vary_response(format, Json(detail_json(&DetailView::new(&query, Vec::new()))).into_response());
         }
         return render_error(&state, format, input, media_type, ("", "", ""), None).await;
     };
@@ -331,7 +331,7 @@ async fn render_error(
     {
         return add_response(format, &validation(msg), false, 0, None);
     }
-    match load_choices(state).await {
+    match load_choices(state, input.watchlist_id).await {
         Ok(watchlists) => {
             if errors == ("", "", "") {
                 errors.2 = if watchlists.is_empty() {
@@ -378,11 +378,9 @@ fn error_view(
     }
 }
 
-async fn load_choices(state: &AppState) -> Result<Vec<ListChoice>, ()> {
-    state
-        .lists
-        .records()
+async fn load_choices(state: &AppState, preferred: Option<i64>) -> Result<Vec<ListChoice>, ()> {
+    let preferred_ids: Vec<i64> = preferred.into_iter().collect();
+    load_destination_choices(&state.lists, "", &preferred_ids, MAX_DESTINATION_CHOICES)
         .await
-        .map(|records| last_added_choices(&records))
         .map_err(|error| eprintln!("Custom item watchlist load failed: {error}"))
 }

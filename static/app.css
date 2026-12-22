@@ -1394,6 +1394,10 @@ button.watchlist-action-button {
     label:has(:checked) {
       background-color: var(--bg-subtle);
     }
+    label:nth-child(n + 15) {
+      content-visibility: auto;
+      contain-intrinsic-size: auto none auto 3rem;
+    }
   }
 
   .item-move-options label:not([hidden]),
