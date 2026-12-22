@@ -3,8 +3,8 @@
 use super::cache::{CachedWrapped, WrappedCache};
 use super::model::*;
 use super::storage::{
-    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years, local_timezone_offset,
-    wrapped_cache_version,
+    current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_available_years,
+    load_wrapped_cache_version, local_timezone_offset,
 };
 use crate::database::entities::media_type::MediaType;
 use crate::features::{
@@ -45,18 +45,25 @@ impl WrappedQuery {
     }
     fn offset(&self) -> FixedOffset {
         self.tz
-            .filter(|&m| (-720..=840).contains(&m))
-            .and_then(|m| FixedOffset::east_opt(m * 60))
+            .filter(|&minutes| (-720..=840).contains(&minutes))
+            .and_then(|minutes| FixedOffset::east_opt(minutes * 60))
             .unwrap_or_else(local_timezone_offset)
     }
     fn year_url(&self, year: i32) -> String {
         self.tz.map_or_else(|| format!("/wrapped/{year}"), |tz| format!("/wrapped/{year}?tz={tz}"))
     }
-    fn etag(&self, version: i64, year: i32, offset: FixedOffset, filter: &BreakdownFilter, htmx: bool) -> String {
+    fn compute_etag(
+        &self,
+        cache_version: i64,
+        year: i32,
+        offset: FixedOffset,
+        filter: &BreakdownFilter,
+        is_htmx: bool,
+    ) -> String {
         let mut hasher = Sha256::new();
         hasher.update(
             format!(
-                "{}|v{version}|y{year}|o{}|c{}|m{:?}|mo{:?}|q{}|p{}|a{}|h{htmx}|t{:?}",
+                "{}|v{cache_version}|y{year}|o{}|c{}|m{:?}|mo{:?}|q{}|p{}|a{}|h{is_htmx}|t{:?}",
                 crate::RENDER_VERSION,
                 offset.local_minus_utc(),
                 current_local_year(offset),
@@ -73,31 +80,35 @@ impl WrappedQuery {
     }
 }
 
-fn fail(client: WebClient, status: StatusCode, code: &'static str, msg: &'static str) -> Response {
+fn fail(client: WebClient, status: StatusCode, code: &'static str, message: &'static str) -> Response {
     if client.is_json() {
-        json_error(status, code, msg)
+        json_error(status, code, message)
     } else {
-        vary_response(client.format, (status, msg).into_response())
+        vary_response(client.format, (status, message).into_response())
     }
 }
 
 fn parse_year(raw: &str, client: WebClient) -> Result<i32, Response> {
-    (raw.len() == 4 && raw.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| raw.parse::<i32>().ok().filter(|&y| (1970..=9999).contains(&y)))
+    (raw.len() == 4 && raw.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| raw.parse::<i32>().ok().filter(|&year| (1970..=9999).contains(&year)))
         .flatten()
         .ok_or_else(|| fail(client, StatusCode::BAD_REQUEST, "invalid_year", "Year must be between 1970 and 9999."))
 }
 
-pub async fn index(State(lists): State<Watchlists>, Query(q): Query<WrappedQuery>, format: ResponseFormat) -> Response {
-    let offset = q.offset();
-    let current = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
+pub async fn index(
+    State(lists): State<Watchlists>,
+    Query(query): Query<WrappedQuery>,
+    format: ResponseFormat,
+) -> Response {
+    let offset = query.offset();
+    let current_year = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
     if format.representation() != Representation::Json {
-        return see_other_owned(q.year_url(current));
+        return see_other_owned(query.year_url(current_year));
     }
     match load_available_years(&lists.0, offset).await {
-        Ok(years) => json_response(StatusCode::OK, json!({ "currentYear": current, "years": years })),
-        Err(err) => {
-            eprintln!("Janus End index failed: {err}");
+        Ok(years) => json_response(StatusCode::OK, json!({ "currentYear": current_year, "years": years })),
+        Err(error) => {
+            eprintln!("Janus End index failed: {error}");
             json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load Janus End years.")
         }
     }
@@ -107,45 +118,46 @@ pub async fn year_page(
     State(lists): State<Watchlists>,
     State(cache): State<WrappedCache>,
     Path(raw_year): Path<String>,
-    Query(q): Query<WrappedQuery>,
+    Query(query): Query<WrappedQuery>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
     let year = match parse_year(&raw_year, client) {
-        Ok(y) => y,
-        Err(res) => return res,
+        Ok(year) => year,
+        Err(response) => return response,
     };
-    let offset = q.offset();
+    let offset = query.offset();
     let filter = BreakdownFilter {
-        medium: MediaType::parse(q.medium.trim()),
-        month: q.month.trim().parse::<u8>().ok().filter(|&m| (1..=12).contains(&m)),
-        query: q.q.trim().to_owned(),
+        medium: MediaType::parse(query.medium.trim()),
+        month: query.month.trim().parse::<u8>().ok().filter(|&month| (1..=12).contains(&month)),
+        query: query.q.trim().to_owned(),
     };
-    let page = q.page.unwrap_or(1);
+    let page = query.page.unwrap_or(1);
 
     if !client.is_json()
         && let Some(if_none_match) = headers.get(header::IF_NONE_MATCH)
-        && let Ok(version) = wrapped_cache_version(&lists.0).await
+        && let Ok(cache_version) = load_wrapped_cache_version(&lists.0).await
     {
-        let etag = q.etag(version, year, offset, &filter, client.htmx);
+        let etag = query.compute_etag(cache_version, year, offset, &filter, client.htmx);
         if if_none_match_matches(Some(if_none_match), &etag) {
             return not_modified_with_vary(&etag, if client.htmx { API_VARY } else { format.vary() });
         }
     }
 
-    let (version, cached) = match cache.load_year(&lists.0, year, offset).await {
+    let (cache_version, cached) = match cache.load_year(&lists.0, year, offset).await {
         Ok(loaded) => loaded,
-        Err(err) => {
-            eprintln!("Wrapped load failed for {year}: {err}");
+        Err(error) => {
+            eprintln!("Wrapped load failed for {year}: {error}");
             return fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to load year in review.");
         }
     };
 
     if client.is_json() {
-        let matched = cached.matching_indices(&filter);
-        let (page_idx, pagination) = WallPagination::paginate(&matched, page, POSTER_WALL_PAGE_SIZE);
-        let page_items: Vec<_> = page_idx.iter().map(|&i| &cached.loaded.report.items[i]).collect();
+        let matched_indices = cached.matching_item_indices(&filter);
+        let (page_indices, pagination) = WallPagination::paginate(&matched_indices, page, POSTER_WALL_PAGE_SIZE);
+        let page_items: Vec<_> =
+            page_indices.iter().map(|&item_index| &cached.loaded.report.items[item_index]).collect();
         return json_response(
             StatusCode::OK,
             json!({
@@ -159,9 +171,9 @@ pub async fn year_page(
         );
     }
 
-    let etag = q.etag(version, year, offset, &filter, client.htmx);
-    let view = WrappedView::build(&cached, filter, page, q.tz, client.htmx && q.is_append());
-    let response = if client.htmx && q.is_append() {
+    let etag = query.compute_etag(cache_version, year, offset, &filter, client.htmx);
+    let view = WrappedView::from_cached(&cached, filter, page, query.tz, client.htmx && query.is_append());
+    let response = if client.htmx && query.is_append() {
         render_api_template(StatusCode::OK, WallChunkFragment { view: &view }, "Unable to render items.")
     } else if client.htmx {
         render_api_template(StatusCode::OK, BreakdownFragment { view: &view }, "Unable to render breakdown.")
@@ -177,28 +189,28 @@ pub async fn year_page(
 pub async fn freeze_year(
     State(lists): State<Watchlists>,
     Path(raw_year): Path<String>,
-    Query(q): Query<WrappedQuery>,
+    Query(query): Query<WrappedQuery>,
     format: ResponseFormat,
     headers: HeaderMap,
 ) -> Response {
     let client = WebClient::from(&headers, format);
     let year = match parse_year(&raw_year, client) {
-        Ok(y) => y,
-        Err(res) => return res,
+        Ok(year) => year,
+        Err(response) => return response,
     };
-    match freeze_wrapped_year(&lists.0, year, q.offset()).await {
+    match freeze_wrapped_year(&lists.0, year, query.offset()).await {
         Ok(report) if client.is_json() => {
             json_response(StatusCode::OK, json!({ "success": true, "code": "frozen", "report": report }))
         }
-        Ok(_) => see_other_owned(q.year_url(year)),
-        Err(err) => {
-            eprintln!("Wrapped freeze failed for {year}: {err}");
+        Ok(_) => see_other_owned(query.year_url(year)),
+        Err(error) => {
+            eprintln!("Wrapped freeze failed for {year}: {error}");
             fail(client, StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Unable to freeze snapshot.")
         }
     }
 }
 
-pub(crate) struct WallEntry<'a> {
+pub(crate) struct PosterWallEntry<'a> {
     pub(crate) item: &'a ConsumedEntry,
     pub(crate) poster_url: &'a str,
 }
@@ -211,28 +223,31 @@ pub(crate) struct WrappedView<'a> {
     pub(crate) report: &'a WrappedReport,
     pub(crate) filter: BreakdownFilter,
     pub(crate) tz_param: Option<i32>,
-    pub(crate) wall_entries: Vec<WallEntry<'a>>,
+    pub(crate) wall_entries: Vec<PosterWallEntry<'a>>,
     pub(crate) wall_pagination: WallPagination,
     pub(crate) completed_watchlists: Vec<&'a CompletedWatchlist>,
     pub(crate) completed_shows: Vec<&'a CompletedShow>,
 }
 
 impl<'a> WrappedView<'a> {
-    fn build(
+    fn from_cached(
         cached: &'a CachedWrapped,
         filter: BreakdownFilter,
         page: usize,
-        tz_param: Option<i32>,
-        chunk_only: bool,
+        timezone_param: Option<i32>,
+        append_only: bool,
     ) -> Self {
         let report = &cached.loaded.report;
-        let matched = cached.matching_indices(&filter);
-        let (page_idx, wall_pagination) = WallPagination::paginate(&matched, page, POSTER_WALL_PAGE_SIZE);
-        let wall_entries = page_idx
+        let matched_indices = cached.matching_item_indices(&filter);
+        let (page_indices, wall_pagination) = WallPagination::paginate(&matched_indices, page, POSTER_WALL_PAGE_SIZE);
+        let wall_entries = page_indices
             .iter()
-            .map(|&i| WallEntry { item: &report.items[i], poster_url: &cached.poster_urls[i] })
+            .map(|&item_index| PosterWallEntry {
+                item: &report.items[item_index],
+                poster_url: &cached.poster_urls[item_index],
+            })
             .collect();
-        let (completed_watchlists, completed_shows) = if chunk_only {
+        let (completed_watchlists, completed_shows) = if append_only {
             (Vec::new(), Vec::new())
         } else {
             (
@@ -247,7 +262,7 @@ impl<'a> WrappedView<'a> {
             origin_label: &cached.origin_label,
             report,
             filter,
-            tz_param,
+            tz_param: timezone_param,
             wall_entries,
             wall_pagination,
             completed_watchlists,

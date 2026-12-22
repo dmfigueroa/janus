@@ -113,8 +113,8 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
         return Ok(SeedOutcome::Skipped { existing_watchlists });
     }
     let mut seeded = Vec::with_capacity(DEMO_WATCHLISTS.len());
-    let mut wl_pairs = Vec::with_capacity(DEMO_WATCHLISTS.len());
-    let mut watched_rows = Vec::new();
+    let mut seeded_watchlists = Vec::with_capacity(DEMO_WATCHLISTS.len());
+    let mut watched_items = Vec::new();
     for &(name, description, mode, rows) in DEMO_WATCHLISTS {
         let position = read_next_rotation_position(&transaction).await?;
         let inserted = watchlists::ActiveModel {
@@ -128,26 +128,26 @@ pub async fn seed_preview(database: &DatabaseConnection) -> Result<SeedOutcome, 
         }
         .insert(&transaction)
         .await?;
-        wl_pairs.push((inserted.id, name));
+        seeded_watchlists.push((inserted.id, name));
         let mut item_count = 0;
         for (index, line) in rows.lines().enumerate() {
             let Some(model) = parse_row(inserted.id, mode, index, line) else { continue };
             let saved = model.insert(&transaction).await?;
             item_count += 1;
             if saved.is_watched {
-                watched_rows.push((saved, name));
+                watched_items.push((saved, name));
             }
         }
         seeded.push(SeededWatchlist { id: inserted.id, name, item_count });
     }
-    seed_wrapped_history(&transaction, &wl_pairs, &watched_rows).await?;
+    seed_wrapped_history(&transaction, &seeded_watchlists, &watched_items).await?;
     transaction.commit().await?;
     Ok(SeedOutcome::Seeded(seeded))
 }
 
 fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -> Option<watchlist_items::ActiveModel> {
-    let cols: Vec<_> = line.split('|').collect();
-    let media_type = MediaType::parse(cols.get(4)?)?;
+    let columns: Vec<_> = line.split('|').collect();
+    let media_type = MediaType::parse(columns.get(4)?)?;
     let source = match media_type {
         MediaType::Manga => "anilist",
         MediaType::Book => "google_books",
@@ -155,25 +155,28 @@ fn parse_row(watchlist_id: i64, mode: ItemOrderMode, index: usize, line: &str) -
     };
     Some(watchlist_items::ActiveModel {
         watchlist_id: Set(watchlist_id),
-        tmdb_id: Set((*cols.first()?).to_owned()),
+        tmdb_id: Set((*columns.first()?).to_owned()),
         source: Set(source.to_owned()),
         media_type: Set(media_type),
-        title: Set((*cols.get(1)?).to_owned()),
-        release_date: Set(Some((*cols.get(2)?).to_owned())),
-        vote_average: Set(cols.get(3)?.parse().ok()),
-        runtime: Set(cols.get(5)?.parse().ok()),
+        title: Set((*columns.get(1)?).to_owned()),
+        release_date: Set(Some((*columns.get(2)?).to_owned())),
+        vote_average: Set(columns.get(3)?.parse().ok()),
+        runtime: Set(columns.get(5)?.parse().ok()),
         custom_rank: Set((mode == ItemOrderMode::Custom).then_some((index + 1) as i64)),
-        is_watched: Set(cols.get(7).is_some_and(|flag| *flag == "1")),
-        authors: Set(cols.get(6).filter(|author| !author.is_empty()).map(|author| Authors(vec![(*author).to_owned()]))),
+        is_watched: Set(columns.get(7).is_some_and(|flag| *flag == "1")),
+        authors: Set(columns
+            .get(6)
+            .filter(|author| !author.is_empty())
+            .map(|author| Authors(vec![(*author).to_owned()]))),
         ..Default::default()
     })
 }
 
-fn stamp(year: i32, month: u32, day: u32) -> String {
+fn utc_timestamp(year: i32, month: u32, day: u32) -> String {
     format!("{year:04}-{month:02}-{day:02}T20:00:00.000Z")
 }
 
-fn watchlist_event(
+fn build_watchlist_event(
     event_type: EventType,
     timestamp: String,
     watchlist: (i64, &str),
@@ -193,15 +196,15 @@ fn watchlist_event(
 async fn seed_wrapped_history<C: ConnectionTrait>(
     transaction: &C,
     watchlists: &[(i64, &str)],
-    watched: &[(watchlist_items::Model, &str)],
+    watched_items: &[(watchlist_items::Model, &str)],
 ) -> Result<(), DbErr> {
     let offset = local_timezone_offset();
     let year = current_seasonal_review_year(offset).unwrap_or_else(|| current_local_year(offset));
     let mut events = Vec::with_capacity(80);
 
-    for (index, (item, watchlist_name)) in watched.iter().enumerate() {
-        let occurred = stamp(year, ((index % 11) + 1) as u32, ((index * 3) % 24 + 2) as u32);
-        let added = stamp(year - if index == 6 { 2 } else { 1 }, ((index % 10) + 1) as u32, 10);
+    for (index, (item, watchlist_name)) in watched_items.iter().enumerate() {
+        let occurred = utc_timestamp(year, ((index % 11) + 1) as u32, ((index * 3) % 24 + 2) as u32);
+        let added = utc_timestamp(year - if index == 6 { 2 } else { 1 }, ((index % 10) + 1) as u32, 10);
         let work_key = canonical_work_key(&item.source, item.media_type, &item.tmdb_id, &item.title, None);
         events.push(consumption_events::ActiveModel {
             event_type: Set(EventType::ItemWatched),
@@ -236,8 +239,8 @@ async fn seed_wrapped_history<C: ConnectionTrait>(
             continue;
         };
         let Some(&(watchlist_id, watchlist_name)) = watchlists.get(watchlist_index) else { continue };
-        let timestamp = stamp(year + year_offset, month, day);
-        let added = stamp(year + year_offset, month.saturating_sub(1).max(1), 2);
+        let timestamp = utc_timestamp(year + year_offset, month, day);
+        let added = utc_timestamp(year + year_offset, month.saturating_sub(1).max(1), 2);
         let work_key = canonical_work_key(columns[5], media_type, columns[6], columns[7], None);
         events.push(consumption_events::ActiveModel {
             event_type: Set(EventType::ItemWatched),
@@ -271,7 +274,7 @@ async fn seed_wrapped_history<C: ConnectionTrait>(
         let Some(&(watchlist_id, watchlist_name)) = watchlists.get(watchlist_index) else { continue };
         let season = matches!(media_type, MediaType::Episode | MediaType::Anime).then_some(1);
         for episode in 1..=count {
-            let timestamp = stamp(year, month, (episode * 2).min(28));
+            let timestamp = utc_timestamp(year, month, (episode * 2).min(28));
             let external_id = format!("{}-e{episode}", columns[3]);
             let title = format!("{} #{episode}", columns[4]);
             let work_key = canonical_work_key(columns[2], media_type, &external_id, &title, Some(columns[4]));
@@ -293,7 +296,7 @@ async fn seed_wrapped_history<C: ConnectionTrait>(
                 poster_path: Set((!columns[7].is_empty()).then(|| columns[7].to_owned())),
                 release_date: Set(Some(format!("{}-01-{episode:02}", columns[5]))),
                 runtime: Set(columns[6].parse().ok()),
-                item_added_at: Set(Some(stamp(year, month.saturating_sub(1).max(1), 1))),
+                item_added_at: Set(Some(utc_timestamp(year, month.saturating_sub(1).max(1), 1))),
                 ..Default::default()
             });
         }
@@ -301,13 +304,13 @@ async fn seed_wrapped_history<C: ConnectionTrait>(
 
     if let [mcu, star_wars, anime, ..] = watchlists {
         events.extend([
-            watchlist_event(EventType::WatchlistCompleted, stamp(year, 9, 25), *star_wars, Some(18)),
-            watchlist_event(EventType::WatchlistCompleted, stamp(year, 11, 22), *anime, Some(20)),
-            watchlist_event(EventType::WatchlistSkipped, stamp(year, 2, 18), *star_wars, None),
-            watchlist_event(EventType::WatchlistSkipped, stamp(year, 5, 9), *star_wars, None),
-            watchlist_event(EventType::WatchlistPaused, stamp(year, 3, 5), *anime, None),
-            watchlist_event(EventType::WatchlistResumed, stamp(year, 4, 18), *anime, None),
-            watchlist_event(EventType::WatchlistCompleted, stamp(year - 1, 11, 15), *mcu, Some(5)),
+            build_watchlist_event(EventType::WatchlistCompleted, utc_timestamp(year, 9, 25), *star_wars, Some(18)),
+            build_watchlist_event(EventType::WatchlistCompleted, utc_timestamp(year, 11, 22), *anime, Some(20)),
+            build_watchlist_event(EventType::WatchlistSkipped, utc_timestamp(year, 2, 18), *star_wars, None),
+            build_watchlist_event(EventType::WatchlistSkipped, utc_timestamp(year, 5, 9), *star_wars, None),
+            build_watchlist_event(EventType::WatchlistPaused, utc_timestamp(year, 3, 5), *anime, None),
+            build_watchlist_event(EventType::WatchlistResumed, utc_timestamp(year, 4, 18), *anime, None),
+            build_watchlist_event(EventType::WatchlistCompleted, utc_timestamp(year - 1, 11, 15), *mcu, Some(5)),
         ]);
     }
     consumption_events::Entity::insert_many(events).exec_without_returning(transaction).await?;

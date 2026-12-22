@@ -259,13 +259,24 @@ pub fn available_years(events: &[Event], frozen: &[i32], current_year: i32, offs
     years.into_keys().rev().collect()
 }
 
-pub(crate) type EventComp<'a> = (i64, EventType, Option<i64>, i64, Option<i64>, Option<&'a str>);
-type OpenStack = Vec<(usize, i64)>;
+pub(crate) struct CompensationEvent<'a> {
+    pub(crate) id: i64,
+    pub(crate) event_type: EventType,
+    pub(crate) compensates_event_id: Option<i64>,
+    pub(crate) watchlist_id: i64,
+    pub(crate) item_id: Option<i64>,
+    pub(crate) canonical_work_key: Option<&'a str>,
+}
 
-fn latest_open(stack: Option<&mut OpenStack>, comp: &HashSet<i64>) -> Option<(usize, i64)> {
+type OpenEventStack = Vec<(usize, i64)>;
+
+fn latest_uncompensated_event(
+    stack: Option<&mut OpenEventStack>,
+    compensated_ids: &HashSet<i64>,
+) -> Option<(usize, i64)> {
     let entries = stack?;
-    while let Some(&(_, id)) = entries.last() {
-        if !comp.contains(&id) {
+    while let Some(&(_, event_id)) = entries.last() {
+        if !compensated_ids.contains(&event_id) {
             return Some(entries[entries.len() - 1]);
         }
         entries.pop();
@@ -273,51 +284,78 @@ fn latest_open(stack: Option<&mut OpenStack>, comp: &HashSet<i64>) -> Option<(us
     None
 }
 
-pub(crate) fn compensated_ids_from<'a>(rows: impl IntoIterator<Item = EventComp<'a>>) -> HashSet<i64> {
-    let (mut comp, mut by_slot) = (HashSet::new(), HashMap::<(i64, Option<i64>), OpenStack>::new());
-    let (mut by_key, mut by_wl) = (HashMap::<&'a str, OpenStack>::new(), HashMap::<(EventType, i64), OpenStack>::new());
-    for (idx, (id, kind, target_id, wl_id, item_id, key)) in rows.into_iter().enumerate() {
-        match kind {
+pub(crate) fn resolve_compensated_event_ids<'a>(
+    events: impl IntoIterator<Item = CompensationEvent<'a>>,
+) -> HashSet<i64> {
+    let mut compensated_ids = HashSet::new();
+    let mut watched_by_item: HashMap<(i64, Option<i64>), OpenEventStack> = HashMap::new();
+    let mut watched_by_work_key: HashMap<&'a str, OpenEventStack> = HashMap::new();
+    let mut events_by_watchlist: HashMap<(EventType, i64), OpenEventStack> = HashMap::new();
+
+    for (position, event) in events.into_iter().enumerate() {
+        match event.event_type {
             EventType::ItemWatched => {
-                by_slot.entry((wl_id, item_id)).or_default().push((idx, id));
-                if let Some(k) = key {
-                    by_key.entry(k).or_default().push((idx, id));
+                watched_by_item.entry((event.watchlist_id, event.item_id)).or_default().push((position, event.id));
+                if let Some(work_key) = event.canonical_work_key {
+                    watched_by_work_key.entry(work_key).or_default().push((position, event.id));
                 }
             }
             EventType::WatchlistSkipped | EventType::WatchlistCompleted => {
-                by_wl.entry((kind, wl_id)).or_default().push((idx, id));
+                events_by_watchlist
+                    .entry((event.event_type, event.watchlist_id))
+                    .or_default()
+                    .push((position, event.id));
             }
             EventType::ItemUnwatched => {
-                let found = target_id.or_else(|| {
-                    let s = latest_open(by_slot.get_mut(&(wl_id, item_id)), &comp);
-                    let k = key.and_then(|k| latest_open(by_key.get_mut(k), &comp));
-                    s.into_iter().chain(k).max_by_key(|&(pos, _)| pos).map(|(_, id)| id)
+                let target_id = event.compensates_event_id.or_else(|| {
+                    let latest_by_item = latest_uncompensated_event(
+                        watched_by_item.get_mut(&(event.watchlist_id, event.item_id)),
+                        &compensated_ids,
+                    );
+                    let latest_by_work_key = event.canonical_work_key.and_then(|work_key| {
+                        latest_uncompensated_event(watched_by_work_key.get_mut(work_key), &compensated_ids)
+                    });
+                    latest_by_item
+                        .into_iter()
+                        .chain(latest_by_work_key)
+                        .max_by_key(|&(entry_position, _)| entry_position)
+                        .map(|(_, event_id)| event_id)
                 });
-                if let Some(id) = found {
-                    comp.insert(id);
+                if let Some(event_id) = target_id {
+                    compensated_ids.insert(event_id);
                 }
             }
             EventType::WatchlistSkipUndone | EventType::WatchlistUncompleted => {
-                let orig = if kind == EventType::WatchlistSkipUndone {
+                let original_type = if event.event_type == EventType::WatchlistSkipUndone {
                     EventType::WatchlistSkipped
                 } else {
                     EventType::WatchlistCompleted
                 };
-                if let Some(id) =
-                    target_id.or_else(|| latest_open(by_wl.get_mut(&(orig, wl_id)), &comp).map(|(_, id)| id))
-                {
-                    comp.insert(id);
+                let target_id = event.compensates_event_id.or_else(|| {
+                    latest_uncompensated_event(
+                        events_by_watchlist.get_mut(&(original_type, event.watchlist_id)),
+                        &compensated_ids,
+                    )
+                    .map(|(_, event_id)| event_id)
+                });
+                if let Some(event_id) = target_id {
+                    compensated_ids.insert(event_id);
                 }
             }
             _ => {}
         }
     }
-    comp
+    compensated_ids
 }
 
 pub(crate) fn compensated_ids(events: &[Event]) -> HashSet<i64> {
-    compensated_ids_from(events.iter().map(|e| {
-        (e.id, e.event_type, e.compensates_event_id, e.watchlist_id, e.item_id, e.canonical_work_key.as_deref())
+    resolve_compensated_event_ids(events.iter().map(|event| CompensationEvent {
+        id: event.id,
+        event_type: event.event_type,
+        compensates_event_id: event.compensates_event_id,
+        watchlist_id: event.watchlist_id,
+        item_id: event.item_id,
+        canonical_work_key: event.canonical_work_key.as_deref(),
     }))
 }
 

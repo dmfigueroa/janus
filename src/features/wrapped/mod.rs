@@ -14,5 +14,5 @@ pub use model::*;
 pub use project::{available_years, project_year};
 pub use storage::{
     LoadedWrapped, current_local_year, current_seasonal_review_year, freeze_wrapped_year, load_all_events,
-    load_available_years, load_wrapped_year, local_timezone_offset, seasonal_review_year, wrapped_cache_version,
+    load_available_years, load_wrapped_cache_version, load_wrapped_year, local_timezone_offset, seasonal_review_year,
 };

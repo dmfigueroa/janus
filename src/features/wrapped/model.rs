@@ -245,15 +245,16 @@ impl BreakdownFilter {
             })
             .collect()
     }
-    pub fn filter_completed_shows<'a>(&self, list: &'a [CompletedShow]) -> Vec<&'a CompletedShow> {
-        if self.medium.is_some_and(|media| !media_has_parents(media)) {
+    pub fn filter_completed_shows<'a>(&self, shows: &'a [CompletedShow]) -> Vec<&'a CompletedShow> {
+        if self.medium.is_some_and(|medium| !media_has_parents(medium)) {
             return Vec::new();
         }
-        let q = self.query.trim().to_ascii_lowercase();
-        list.iter()
-            .filter(|s| {
-                self.medium.is_none_or(|m| s.media_type == m)
-                    && (q.is_empty() || s.parent_title.to_ascii_lowercase().contains(&q))
+        let query = self.query.trim().to_ascii_lowercase();
+        shows
+            .iter()
+            .filter(|show| {
+                self.medium.is_none_or(|medium| show.media_type == medium)
+                    && (query.is_empty() || show.parent_title.to_ascii_lowercase().contains(&query))
             })
             .collect()
     }

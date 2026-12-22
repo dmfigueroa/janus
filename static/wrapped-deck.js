@@ -20,7 +20,7 @@ function syncNav(prev, next, idx, total) {
   if (movePrev) prev?.focus();
 }
 
-function slideKeyTarget(key, active, total) {
+function targetSlideIndexForKey(key, active, total) {
   if (key === "ArrowRight") return active + 1;
   if (key === "ArrowLeft") return active - 1;
   if (key === "Home") return 0;
@@ -65,7 +65,7 @@ function bindDeck(deck) {
   track.addEventListener(
     "keydown",
     (event) => {
-      const target = slideKeyTarget(event.key, active, slides.length);
+      const target = targetSlideIndexForKey(event.key, active, slides.length);
       if (target === null) return;
       event.preventDefault();
       goTo(target);
