@@ -40,12 +40,31 @@ jobs:
               - tools/ci-sync-mtimes.py
               - .github/workflows/v2.yml
 
-      - if: steps.filter.outputs.rust == 'true'
+      - name: Cache Rust 1.94.0 clippy toolchain
+        id: rustup-cache
+        if: steps.filter.outputs.rust == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.rustup/toolchains/1.94.0-*
+          key: rustup-1.94.0-clippy-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - if: steps.filter.outputs.rust == 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@1.94.0
         with:
           components: clippy
 
-      - if: steps.filter.outputs.rust == 'true'
+      - name: Activate cached Rust toolchain
+        if: steps.filter.outputs.rust == 'true' && steps.rustup-cache.outputs.cache-hit == 'true'
+        run: |
+          rustup default 1.94.0
+          {
+            echo "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_TERM_COLOR=always"
+          } >> "$GITHUB_ENV"
+
+      - id: rust-cache
+        if: steps.filter.outputs.rust == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
@@ -71,7 +90,7 @@ jobs:
       - if: steps.filter.outputs.rust == 'true'
         env:
           CARGO_INCREMENTAL: 1
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo clippy --locked --all-targets -- -D warnings
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo clippy --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --all-targets -- -D warnings
 
   test:
     name: Rust Tests
@@ -99,10 +118,29 @@ jobs:
               - tools/ci-sync-mtimes.py
               - .github/workflows/v2.yml
 
-      - if: steps.filter.outputs.rust == 'true'
+      - name: Cache Rust 1.94.0 minimal toolchain
+        id: rustup-cache
+        if: steps.filter.outputs.rust == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.rustup/toolchains/1.94.0-*
+          key: rustup-1.94.0-minimal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - if: steps.filter.outputs.rust == 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@1.94.0
 
-      - if: steps.filter.outputs.rust == 'true'
+      - name: Activate cached Rust toolchain
+        if: steps.filter.outputs.rust == 'true' && steps.rustup-cache.outputs.cache-hit == 'true'
+        run: |
+          rustup default 1.94.0
+          {
+            echo "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_TERM_COLOR=always"
+          } >> "$GITHUB_ENV"
+
+      - id: rust-cache
+        if: steps.filter.outputs.rust == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
@@ -128,7 +166,7 @@ jobs:
       - if: steps.filter.outputs.rust == 'true'
         env:
           CARGO_INCREMENTAL: 1
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked --lib --test integration
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --lib --test integration
 
   browser:
     name: Browser Smoke Tests
@@ -156,10 +194,29 @@ jobs:
               - tools/ci-sync-mtimes.py
               - .github/workflows/v2.yml
 
-      - if: steps.filter.outputs.browser == 'true'
+      - name: Cache Rust 1.94.0 minimal toolchain
+        id: rustup-cache
+        if: steps.filter.outputs.browser == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.rustup/toolchains/1.94.0-*
+          key: rustup-1.94.0-minimal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - if: steps.filter.outputs.browser == 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@1.94.0
 
-      - if: steps.filter.outputs.browser == 'true'
+      - name: Activate cached Rust toolchain
+        if: steps.filter.outputs.browser == 'true' && steps.rustup-cache.outputs.cache-hit == 'true'
+        run: |
+          rustup default 1.94.0
+          {
+            echo "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_TERM_COLOR=always"
+          } >> "$GITHUB_ENV"
+
+      - id: rust-cache
+        if: steps.filter.outputs.browser == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
@@ -215,7 +272,7 @@ jobs:
         env:
           CARGO_INCREMENTAL: 1
           CHROME_BINARY: ${{ steps.chrome.outputs.chrome-path || steps.setup-chrome.outputs.chrome-path }}
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked --test browser -- --ignored --test-threads=4
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --test browser -- --ignored --test-threads=4
 
   image:
     name: Rust Docker Image
@@ -246,13 +303,46 @@ jobs:
               - tools/ci-sync-mtimes.py
               - .github/workflows/v2.yml
 
+      - name: Cache Rust 1.94.0 musl toolchain
+        id: rustup-cache
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.rustup/toolchains/1.94.0-*
+          key: rustup-1.94.0-musl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Setup Rust for musl build
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@1.94.0
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Activate cached Rust toolchain
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true' && steps.rustup-cache.outputs.cache-hit == 'true'
+        run: |
+          rustup default 1.94.0
+          {
+            echo "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_TERM_COLOR=always"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache Cargo build for musl CI
+        id: rust-cache
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          prefix-key: v1-rust
+          shared-key: v2-musl-ci
+
       - name: Identify runner image
         id: runner
-        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true' && steps.rust-cache.outputs.cache-hit != 'true'
         run: echo "image=${ImageOS:-linux}-${ImageVersion:-default}" >> "$GITHUB_OUTPUT"
 
       - name: Cache musl-tools packages
-        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/musl-debs
@@ -261,7 +351,7 @@ jobs:
             musl-tools-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install musl build tools
-        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
+        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true' && steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           if [ -d ~/.cache/musl-debs ] && ls ~/.cache/musl-debs/*.deb >/dev/null 2>&1; then
             if sudo dpkg -i ~/.cache/musl-debs/*.deb; then
@@ -277,25 +367,14 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" ~/.cache/musl-debs
           rm -rf ~/.cache/musl-debs/partial ~/.cache/musl-debs/lock
 
-      - name: Setup Rust for musl build
-        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
-        uses: dtolnay/rust-toolchain@1.94.0
-        with:
-          targets: x86_64-unknown-linux-musl
-
-      - name: Cache Cargo build for musl CI
-        if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target"
-          prefix-key: v1-rust
-          shared-key: v2-musl-ci
-
       - name: Cache incremental musl CI workspace
         if: steps.filter.outputs.app == 'true' && steps.filter.outputs.dockerfile != 'true'
         uses: actions/cache@v4
         with:
           path: |
+            target/ci/.fingerprint/janus-v2-*
+            target/ci/build/janus-v2-*
+            target/ci/deps/*build_script*
             target/x86_64-unknown-linux-musl/ci/.fingerprint/janus-v2-*
             target/x86_64-unknown-linux-musl/ci/build/janus-v2-*
             target/x86_64-unknown-linux-musl/ci/deps/*janus_v2*
@@ -312,7 +391,7 @@ jobs:
           CARGO_INCREMENTAL: 1
           CC_x86_64_unknown_linux_musl: musl-gcc
         run: |
-          python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo build --locked --profile ci --target x86_64-unknown-linux-musl
+          python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo build --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --profile ci --target x86_64-unknown-linux-musl
           binary="target/x86_64-unknown-linux-musl/ci/janus-v2"
           file_output="$(file "$binary")"
           echo "$file_output"
@@ -328,7 +407,8 @@ jobs:
           mkdir -p docker-stage/rootfs/app/storage docker-stage/rootfs/tmp
           chmod 1777 docker-stage/rootfs/tmp
           cp "$binary" docker-stage/janus-v2
-          docker build -f deploy/Dockerfile.prebuilt -t janus:ci docker-stage
+          strip --strip-all docker-stage/janus-v2
+          docker build --provenance=false -f deploy/Dockerfile.prebuilt -t janus:ci docker-stage
 
       - if: steps.filter.outputs.dockerfile == 'true'
         uses: docker/setup-buildx-action@v3
