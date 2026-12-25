@@ -17,15 +17,20 @@ expression: html
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/static/vendor/open-props.min.css?v=[hash]" />
     <link rel="stylesheet" href="/static/app.css?v=[hash]" />
+    <link rel="stylesheet" href="/static/view-transitions.css?v=[hash]" />
 
 <link rel="stylesheet" href="/static/watchlist-detail.css?v=[hash]" />
 <link rel="stylesheet" href="/static/watchlist-queue.css?v=[hash]" />
 
-<script defer src="/static/vendor/htmx.min.js?v=[hash]"></script>
-    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
+
+<link rel="expect" href="#primary-nav" blocking="render" />
+    <script defer src="/static/vendor/htmx.min.js?v=[hash]"></script>
+    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/view-transition-targets": "/static/view-transition-targets.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
+    <script type="module" async blocking="render" src="/static/view-transitions.js?v=[hash]"></script>
     <script type="module" src="/static/app.js?v=[hash]"></script>
     <script type="module" src="/static/pwa.js?v=[hash]"></script>
     <script type="module" src="/static/live-sync.js?v=[hash]"></script>
+    <script type="speculationrules">{"prefetch":[{"where":{"and":[{"or":[{"href_matches":"/"},{"href_matches":"/watchlists"},{"href_matches":"/watchlists/*"},{"href_matches":"/rotations"},{"href_matches":"/rotations/custom/*"},{"href_matches":"/search"}]},{"not":{"href_matches":"/search?*"}},{"not":{"href_matches":"/watchlists/*/items/*"}},{"not":{"href_matches":"/watchlists/*/delete*"}},{"not":{"href_matches":"/watchlists/*/menu*"}},{"not":{"href_matches":"/watchlists/*/edit*"}},{"not":{"href_matches":"/watchlists/*/remove*"}},{"not":{"href_matches":"/watchlists/*/move*"}},{"not":{"href_matches":"/watchlists/*/focus/*"}},{"not":{"href_matches":"/watchlists/*/watched-run*"}},{"not":{"href_matches":"/watchlists/merge*"}},{"not":{"href_matches":"/watchlists/sections/*"}},{"not":{"href_matches":"/rotations/custom/*/edit*"}},{"not":{"href_matches":"/rotations/custom/*/delete*"}},{"not":{"selector_matches":"[hx-get],[hx-post],[hx-delete],[download]"}}]},"eagerness":"moderate"}]}</script>
 
 </head>
 
@@ -86,7 +91,7 @@ expression: html
       </symbol>
     </svg>
 
-<main class="ui-page watchlist">
+<main class="ui-page watchlist" data-watchlist-id="41">
   <header class="watchlist-header">
     <div class="ui-ai0 ui-min0 ui-row watchlist-title">
       <h1 dir="auto" tabindex="-1">Café 東京 &#60;collection&#62;</h1>
@@ -128,7 +133,7 @@ expression: html
         <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="false" class="visually-hidden" checked /> <span>All</span></label>
         <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="true" class="visually-hidden"  /> <span>Unwatched</span></label>
       </fieldset>
-<watchlist-view id="watchlist-view" class="ui-as0 ui-b ui-irow filter-toggle" role="group" aria-label="Timeline view"><button id="watchlist-view-index" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="index" aria-pressed="true" hx-post="/watchlists/41/view" hx-vals='{"view":"index"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Index</button><button id="watchlist-view-reel" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="reel" aria-pressed="false" hx-post="/watchlists/41/view" hx-vals='{"view":"reel"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Reel</button></watchlist-view>
+<watchlist-view id="watchlist-view" class="ui-as0 ui-b ui-irow filter-toggle" role="group" aria-label="Timeline view"><button id="watchlist-view-index" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="index" aria-pressed="true" hx-post="/watchlists/41/view" hx-vals='{"view":"index"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Index</button><button id="watchlist-view-reel" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="reel" aria-pressed="false" hx-post="/watchlists/41/view" hx-vals='{"view":"reel"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Reel</button></watchlist-view>
 </div>
   </form>
   <span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-select-oob="#watchlist-progress, #queue-focus" hx-swap="innerHTML" hx-sync=".timeline:queue"></span>
@@ -159,8 +164,9 @@ expression: html
 <article data-item-id="101" id="timeline-item-101" class="is-up-next">
 
 
-<details class="index-accordion" hx-get="/watchlists/41/items/101/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-101" hx-swap="outerHTML" hx-sync="this:replace">
-      <summary class="index-pick">
+
+<details class="index-accordion" data-index-transition-target>
+        <summary class="index-pick">
 
 
 
@@ -175,13 +181,57 @@ expression: html
 <h3 dir="auto">Opening &#60;script&#62;</h3>
 
 
-<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span>January 2</span> </p>
+<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span class="item-meta-date">January 2</span> </p>
 
 </div>
 <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-      </summary>
-      <p id="index-details-101" class="index-panel-body index-details-loading" role="status">Loading…</p>
-    </details>
+        </summary>
+<div class="index-panel-body">
+  <div class="timeline-art episode">
+
+<span>episode</span>
+  </div>
+  <dl class="index-details">
+
+<div class="index-detail is-wide">
+        <dt>Series</dt>
+        <dd dir="auto">A Show</dd>
+      </div>
+
+<div class="index-detail is-wide">
+        <dt>Authors</dt>
+        <dd dir="auto">Écrivain, 著者</dd>
+      </div>
+
+<div class="index-detail">
+        <dt>Type</dt>
+        <dd dir="auto">Episode</dd>
+      </div>
+
+<div class="index-detail">
+        <dt>Episode</dt>
+        <dd dir="auto">Episode 1</dd>
+      </div>
+
+<div class="index-detail">
+        <dt>Aired</dt>
+        <dd dir="auto">January 2, 2020</dd>
+      </div>
+
+<div class="index-detail">
+        <dt>Source</dt>
+        <dd dir="auto">TMDB</dd>
+      </div>
+
+<div class="index-detail">
+        <dt>Added</dt>
+        <dd dir="auto">[date]</dd>
+      </div>
+
+</dl>
+</div>
+</details>
+
 
 <div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="101">
@@ -196,8 +246,9 @@ expression: html
 <article data-item-id="102" id="timeline-item-102" class="is-watched">
 
 
+
 <details class="index-accordion" hx-get="/watchlists/41/items/102/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-102" hx-swap="outerHTML" hx-sync="this:replace">
-      <summary class="index-pick">
+        <summary class="index-pick">
 
 
 
@@ -210,13 +261,14 @@ expression: html
 <h3 dir="auto">Second</h3>
 
 
-<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span>February 2</span> </p>
+<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span class="item-meta-date">February 2</span> </p>
 
 </div>
 <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-      </summary>
-      <p id="index-details-102" class="index-panel-body index-details-loading" role="status">Loading…</p>
-    </details>
+        </summary>
+        <p id="index-details-102" class="index-panel-body index-details-loading" role="status">Loading…</p>
+      </details>
+
 
 <div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="102">
@@ -247,8 +299,9 @@ expression: html
 <article data-item-id="103" id="timeline-item-103">
 
 
+
 <details class="index-accordion" hx-get="/watchlists/41/items/103/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-103" hx-swap="outerHTML" hx-sync="this:replace">
-      <summary class="index-pick">
+        <summary class="index-pick">
 
 
 
@@ -261,9 +314,10 @@ expression: html
 
 </div>
 <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-      </summary>
-      <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
-    </details>
+        </summary>
+        <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
+      </details>
+
 
 <div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="103">
@@ -323,7 +377,7 @@ expression: html
 <h3 dir="auto">Opening &#60;script&#62;</h3>
 
 
-<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span>January 2</span> </p>
+<p class="ui-wrap-f ui-row ui-xs ui-muted item-meta"> <span class="item-meta-date">January 2</span> </p>
 
 </div>
 </div>
@@ -391,7 +445,7 @@ expression: html
   <form id="watchlist-delete-form" class="dialog-form watchlist-delete-form"></form>
 </dialog>
 
-<nav class="bottom-nav" aria-label="Primary navigation">
+<nav id="primary-nav" class="bottom-nav" aria-label="Primary navigation">
   <a class="ui-hl ui-tc ui-nd ui-muted nav-item" href="/" aria-current="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg> <span>Watch Now</span></a>
   <a class="ui-hl ui-tc ui-nd ui-muted nav-item" href="/watchlists" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg> <span>My Lists</span></a>
   <a class="ui-hl ui-tc ui-nd ui-muted nav-item" href="/search" aria-current="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg> <span>Search</span></a>

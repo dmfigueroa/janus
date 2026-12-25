@@ -7,7 +7,13 @@
     {% let focus_oob = false %}
     {% include "watchlist-queue-pick.html" %}
     <div class="timeline-art {{row.media}}">
-      {% if !row.poster.is_empty() %}
+      {% if row.is_up_next(&next_row) %}
+        {% if let Some(cover_poster) = view.cover_poster() %}
+          <img class="poster" fetchpriority="high" src="{{cover_poster}}" alt="" referrerpolicy="no-referrer" />
+        {% else if !row.poster.is_empty() %}
+          <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
+        {% endif %}
+      {% else if !row.poster.is_empty() %}
         <img class="poster" loading="lazy" decoding="async" src="{{row.poster}}" alt="" referrerpolicy="no-referrer" />
       {% endif %}
       <span>{{row.media}}</span>
@@ -15,14 +21,25 @@
     {% let show_reel_label = true %}
     {% include "watchlist-queue-item.html" %}
   {% else %}
-    <details class="index-accordion" hx-get="/watchlists/{{view.id}}/items/{{row.id}}/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-{{row.id}}" hx-swap="outerHTML" hx-sync="this:replace">
-      <summary class="index-pick">
-        {% let show_reel_label = false %}
-        {% include "watchlist-queue-item.html" %}
-        <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-      </summary>
-      <p id="index-details-{{row.id}}" class="index-panel-body index-details-loading" role="status">Loading…</p>
-    </details>
+    {% if let Some(item) = row.inline_details %}
+      <details class="index-accordion" data-index-transition-target>
+        <summary class="index-pick">
+          {% let show_reel_label = false %}
+          {% include "watchlist-queue-item.html" %}
+          <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
+        </summary>
+        {% include "timeline-item-details.html" %}
+      </details>
+    {% else %}
+      <details class="index-accordion" hx-get="/watchlists/{{view.id}}/items/{{row.id}}/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-{{row.id}}" hx-swap="outerHTML" hx-sync="this:replace">
+        <summary class="index-pick">
+          {% let show_reel_label = false %}
+          {% include "watchlist-queue-item.html" %}
+          <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
+        </summary>
+        <p id="index-details-{{row.id}}" class="index-panel-body index-details-loading" role="status">Loading…</p>
+      </details>
+    {% endif %}
   {% endif %}
   <div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="{{row.id}}">

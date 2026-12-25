@@ -9,14 +9,14 @@ expression: html
 
 <div class="ui-g3 ui-wrap-f ui-between watch-now-stage-title-row">
 
-<h2 id="watch-now-stage-system-television" class="lineup-heading">TV</h2>
+<h2 id="watch-now-stage-system-television" class="lineup-heading" tabindex="-1">TV</h2>
 
 
 </div>
       </div>
       <div class="ui-g3 ui-grid watch-now-choices">
 
-<article class="watchlist-card watch-now-choice">
+<article class="watchlist-card watch-now-choice" data-watchlist-id="41" data-next-item-id="101" data-featured-parent="true">
             <a class="ui-as0 ui-rel ui-oh ui-rc ui-nd ui-aspect-poster watch-now-choice-art" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
 
 <div class="cover-placeholder" aria-hidden="true"></div>
@@ -35,14 +35,14 @@ expression: html
 
 
 <div class="ui-mta ui-wrap-f ui-row watch-now-choice-actions">
-                  <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+                  <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML transition:true" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
                     <input type="hidden" name="surface" value="watch-now" />
                     <input type="hidden" name="lineupId" value="" />
                     <input type="hidden" name="itemId" value="101" />
                     <input type="hidden" name="action" value="watched" />
                     <button type="submit" class="ui-nowrap ui-fw-s ui-btn ui-btn-accent watch-now-btn-primary" aria-label="Mark Opening &#60;script&#62; watched"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-card-watch"></use></svg> <span>Watched</span></button>
                   </form>
-                  <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+                  <form method="post" action="/watchlists/41/rotate" hx-post="/watchlists/41/rotate" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML transition:true" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
                     <input type="hidden" name="surface" value="watch-now" />
                     <input type="hidden" name="lineupId" value="" />
                     <input type="hidden" name="itemId" value="101" />

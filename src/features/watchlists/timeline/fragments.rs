@@ -124,6 +124,10 @@ impl WatchedRunView<'_> {
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
     }
+
+    fn cover_poster(&self) -> Option<&str> {
+        None
+    }
 }
 
 struct WatchedPatchView<'a> {
@@ -151,6 +155,10 @@ impl WatchedPatchView<'_> {
 
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
+    }
+
+    fn cover_poster(&self) -> Option<&str> {
+        None
     }
 
     fn up_next_row(&self) -> Option<&Row> {

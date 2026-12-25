@@ -238,6 +238,25 @@ impl TimelineSections {
                 .find(|row| predicate(row)),
         }
     }
+
+    pub(super) fn find_row_mut(&mut self, item_id: i64) -> Option<&mut Row> {
+        let runs: Vec<&mut Run> = match self {
+            Self::Custom(runs) => runs.iter_mut().collect(),
+            Self::Release(sections) => sections
+                .iter_mut()
+                .flat_map(|section| match section {
+                    ReleaseSection::Year(group) => group.runs.iter_mut().collect::<Vec<_>>(),
+                    ReleaseSection::WatchedSpan(run) => vec![run],
+                })
+                .collect(),
+        };
+        runs.into_iter()
+            .flat_map(|run| match run {
+                Run::Visible(rows) => rows.as_mut_slice(),
+                Run::Watched(watched) => watched.rows.as_deref_mut().unwrap_or(&mut []),
+            })
+            .find(|row| row.id == item_id)
+    }
 }
 
 #[derive(Debug)]

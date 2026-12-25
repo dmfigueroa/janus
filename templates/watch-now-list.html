@@ -8,13 +8,13 @@
     <section class="ui-g4 ui-stack watch-now-stage" data-watch-now-stage="{{lineup.key}}" aria-labelledby="watch-now-stage-{{lineup.key}}">
       <div class="ui-stack watch-now-stage-head">
         {% if lineup.other_lineups_visible %}
-          <a class="ui-as0 ui-rr ui-fw-s ui-btn watch-now-back" href="/" hx-get="/" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML show:window:top" hx-push-url="true" hx-sync="#list-requests:queue all" data-watch-now-back><span class="watch-now-back-arrow" aria-hidden="true">←</span> <span>All lineups</span></a>
+          <a class="ui-as0 ui-rr ui-fw-s ui-btn watch-now-back" href="/" hx-get="/" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML show:window:top transition:true" hx-push-url="true" hx-sync="#list-requests:queue all" data-watch-now-back><span class="watch-now-back-arrow" aria-hidden="true">←</span> <span>All lineups</span></a>
         {% endif %}
         <div class="ui-g3 ui-wrap-f ui-between watch-now-stage-title-row">
           {% if let Some(href) = lineup.custom_href %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading"><a class="ui-min0 ui-hl ui-nd ui-irow lineup-heading-link" href="{{href}}"><span dir="auto">{{lineup.name}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></a></h2>
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1"><a class="ui-min0 ui-hl ui-nd ui-irow lineup-heading-link" href="{{href}}"><span dir="auto">{{lineup.name}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></a></h2>
           {% else %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading">{{lineup.name}}</h2>
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">{{lineup.name}}</h2>
           {% endif %}
           {% if lineup.show_view_all %}
             {% if let Some(href) = lineup.custom_href %}
@@ -25,7 +25,7 @@
       </div>
       <div class="ui-g3 ui-grid watch-now-choices">
         {% for card in lineup.featured %}
-          <article class="watchlist-card watch-now-choice">
+          <article class="watchlist-card watch-now-choice" data-watchlist-id="{{card.id}}" data-next-item-id="{{card.next_item_id.unwrap_or(0)}}" data-featured-parent="{% if card.featured_is_parent %}true{% else %}false{% endif %}">
             <a class="ui-as0 ui-rel ui-oh ui-rc ui-nd ui-aspect-poster watch-now-choice-art" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
               {% if card.cover.is_empty() %}
                 <div class="cover-placeholder" aria-hidden="true"></div>
@@ -51,14 +51,14 @@
               {% endif %}
               {% if card.can_rotate %}
                 <div class="ui-mta ui-wrap-f ui-row watch-now-choice-actions">
-                  <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+                  <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML transition:true" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
                     <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
                     <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
                     <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
                     <input type="hidden" name="action" value="watched" />
                     <button type="submit" class="ui-nowrap ui-fw-s ui-btn ui-btn-accent watch-now-btn-primary" aria-label="Mark {{card.next_title}} watched"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-card-watch"></use></svg> <span>Watched</span></button>
                   </form>
-                  <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
+                  <form method="post" action="/watchlists/{{card.id}}/rotate" hx-post="/watchlists/{{card.id}}/rotate" hx-target="{{card.target}}" hx-select="{{card.target}}" hx-swap="outerHTML transition:true" hx-sync="#list-requests:queue all" hx-disabled-elt="#list-requests button, #list-requests input" hx-indicator="closest .watchlist-card">
                     <input type="hidden" name="surface" value="{{card.surface.as_str()}}" />
                     <input type="hidden" name="lineupId" value="{{card.lineup_id}}" />
                     <input type="hidden" name="itemId" value="{{card.next_item_id.unwrap_or(0)}}" />
@@ -89,12 +89,12 @@
     <nav aria-label="Choose a lineup">
       <lineup-picker>
         <div class="ui-mb4 ui-between watch-now-finder">
-          <h2 class="lineup-heading">{{view.lineups().len()}} lineups</h2>
+          <h2 class="lineup-heading" tabindex="-1">{{view.lineups().len()}} lineups</h2>
           <input type="search" placeholder="Find a lineup" aria-label="Find a lineup" />
         </div>
         <div class="ui-grid watch-now-index-grid">
           {% for lineup in view.lineups() %}
-            <a class="ui-min0 ui-fg ui-tc ui-nd ui-wrap watch-now-picker" href="/?lineup={{lineup.key}}" hx-get="/?lineup={{lineup.key}}" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML show:window:top" hx-push-url="true" hx-sync="#list-requests:queue all" data-watch-now-pick="{{lineup.key}}"><span class="watch-now-collage" aria-hidden="true">{% for card in lineup.featured %}<span class="ui-rel ui-w100 ui-min0 ui-oh ui-rm ui-bg-sub ui-aspect-poster ui-center watch-now-thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M10 9l5 3-5 3z" /></svg>{% if !card.cover.is_empty() %}<img class="ui-cover cover-image" src="{{card.cover}}" alt="" width="160" height="240" loading="lazy" referrerpolicy="no-referrer" />{% endif %}</span>{% endfor %}</span> <span class="ui-stack watch-now-picker-meta"><span class="ui-sm ui-fw-b ui-wrap watch-now-picker-name" dir="auto">{{lineup.name}}</span> <span class="ui-wrap ui-xs ui-muted watch-now-picker-sub">{{lineup.eligible_label()}} ready{% if lineup.is_custom %} · Custom{% endif %}</span></span></a>
+            <a class="ui-min0 ui-fg ui-tc ui-nd ui-wrap watch-now-picker" href="/?lineup={{lineup.key}}" hx-get="/?lineup={{lineup.key}}" hx-target="#watch-now" hx-select="#watch-now" hx-swap="outerHTML show:window:top transition:true" hx-push-url="true" hx-sync="#list-requests:queue all" data-watch-now-pick="{{lineup.key}}"><span class="watch-now-collage" aria-hidden="true">{% for card in lineup.featured %}<span class="ui-rel ui-w100 ui-min0 ui-oh ui-rm ui-bg-sub ui-aspect-poster ui-center watch-now-thumb" data-watchlist-id="{{card.id}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M10 9l5 3-5 3z" /></svg>{% if !card.cover.is_empty() %}<img class="ui-cover cover-image" src="{{card.cover}}" alt="" width="160" height="240" loading="lazy" referrerpolicy="no-referrer" />{% endif %}</span>{% endfor %}</span> <span class="ui-stack watch-now-picker-meta"><span class="ui-sm ui-fw-b ui-wrap watch-now-picker-name" dir="auto">{{lineup.name}}</span> <span class="ui-wrap ui-xs ui-muted watch-now-picker-sub">{{lineup.eligible_label()}} ready{% if lineup.is_custom %} · Custom{% endif %}</span></span></a>
           {% endfor %}
         </div>
         <p role="status" class="ui-mb3 ui-muted lineup-empty" hidden>No matching lineups</p>

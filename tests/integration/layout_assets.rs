@@ -6,8 +6,11 @@ use tower::ServiceExt;
 
 const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.css",
+    "view-transitions.css",
     "app.js",
     "page-events.js",
+    "view-transition-targets.js",
+    "view-transitions.js",
     "watchlist-reorder-groups.js",
     "vendor/htmx.min.js",
     "vendor/open-props.min.css",
@@ -26,7 +29,13 @@ async fn shared_layout_references_every_versioned_entry_asset() {
 #[tokio::test]
 async fn shared_layout_uses_importmap_and_module_scripts() {
     let layout = page_html("/watchlists").await;
-    assert!(layout.contains("<script type=\"importmap\">"));
+    let transitions_url = janus_v2::asset_url("view-transitions.js").unwrap();
+    let importmap_pos = layout.find("<script type=\"importmap\">").expect("importmap missing");
+    let blocking_tag = format!(r#"<script type="module" async blocking="render" src="{transitions_url}"></script>"#);
+    let module_pos = layout.find(&blocking_tag).expect("blocking view-transitions.js module missing");
+    assert!(importmap_pos < module_pos, "importmap must precede view-transitions.js module");
+    assert!(layout.contains(r##"<link rel="expect" href="#primary-nav" blocking="render" />"##));
+    assert!(layout.contains("id=\"primary-nav\""));
     assert!(layout.contains("<script type=\"module\""));
 }
 

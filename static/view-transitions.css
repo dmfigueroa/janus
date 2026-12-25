@@ -1,0 +1,306 @@
+:root {
+  --vt-duration-morph: 240ms;
+  --vt-duration-enter: 220ms;
+  --vt-duration-exit: var(--motion-duration);
+  --vt-duration-tab: var(--motion-duration);
+  --vt-ease-morph: var(--ease-drawer);
+  --vt-ease-enter: var(--ease-out);
+  --vt-ease-exit: var(--ease-out);
+  --vt-slide-offset: var(--size-4);
+  --vt-drill-offset: var(--size-2);
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+.card-title,
+.card-next-title,
+.watch-now-choice-title,
+.watch-now-item-sub,
+.watch-now-picker-name,
+.watch-now-source a,
+.lineup-heading,
+.lineup-detail-header h1,
+.lineup-row-link,
+.wrapped-heading,
+.wrapped-heading-label,
+.wrapped-heading-year,
+.wrapped-poster-title,
+.wrapped-poster-year,
+.janus-end-banner-label,
+.janus-end-banner-year,
+.search-context-target a,
+.timeline .item-content h3,
+.timeline .item-parent,
+.timeline .item-meta-date {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.watch-now-picker-name {
+  margin-inline: auto;
+}
+
+:root:active-view-transition .index-accordion::details-content {
+  transition: none;
+}
+
+@keyframes vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vt-drill-out-forward {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--vt-drill-offset)));
+  }
+}
+
+@keyframes vt-drill-in-forward {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vt-drill-offset));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vt-drill-out-back {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--vt-drill-offset));
+  }
+}
+
+@keyframes vt-drill-in-back {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--vt-drill-offset)));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vt-slide-out-left {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--vt-slide-offset)));
+  }
+}
+
+@keyframes vt-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--vt-slide-offset));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-slide-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(var(--vt-slide-offset));
+  }
+}
+
+@keyframes vt-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--vt-slide-offset)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-card-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(var(--popover-scale));
+  }
+}
+
+@keyframes vt-card-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--popover-scale));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-nav {
+    view-transition-name: vt-bottom-nav;
+  }
+
+  ::view-transition-group(vt-bottom-nav) {
+    z-index: 100;
+    animation-duration: var(--motion-duration-fast);
+    animation-timing-function: var(--vt-ease-morph);
+  }
+
+  ::view-transition-old(root) {
+    animation: vt-fade-out var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: vt-fade-in var(--vt-duration-enter) var(--vt-ease-enter) both;
+  }
+
+  ::view-transition-group(.vt-art) {
+    z-index: 20;
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
+  }
+
+  ::view-transition-old(.vt-art),
+  ::view-transition-new(.vt-art) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    overflow: clip;
+    border-radius: var(--radius-md);
+  }
+
+  ::view-transition-group(.vt-text) {
+    z-index: 30;
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
+  }
+
+  ::view-transition-old(.vt-text),
+  ::view-transition-new(.vt-text) {
+    height: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  [dir="rtl"] ::view-transition-old(.vt-text),
+  [dir="rtl"] ::view-transition-new(.vt-text) {
+    object-position: right center;
+  }
+
+  ::view-transition-group(.vt-surface) {
+    z-index: 15;
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
+  }
+
+  ::view-transition-old(.vt-surface),
+  ::view-transition-new(.vt-surface) {
+    width: 100%;
+    height: 100%;
+  }
+
+  ::view-transition-group(.vt-card) {
+    z-index: 10;
+    animation-duration: var(--duration-motion);
+    animation-timing-function: var(--vt-ease-morph);
+  }
+
+  ::view-transition-old(.vt-card):only-child {
+    animation: vt-card-out var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  ::view-transition-new(.vt-card):only-child {
+    animation: vt-card-in var(--duration-motion) var(--vt-ease-enter) both;
+  }
+
+  :root:active-view-transition-type(tab)::view-transition-old(root) {
+    animation: vt-fade-out var(--vt-duration-tab) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(tab)::view-transition-new(root) {
+    animation: vt-fade-in var(--vt-duration-tab) var(--vt-ease-enter) both;
+  }
+
+  :root:active-view-transition-type(drill-in)::view-transition-old(root) {
+    animation: vt-drill-out-forward var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(drill-in)::view-transition-new(root) {
+    animation: vt-drill-in-forward var(--vt-duration-enter) var(--vt-ease-enter) both;
+  }
+
+  :root:active-view-transition-type(drill-out)::view-transition-old(root) {
+    animation: vt-drill-out-back var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(drill-out)::view-transition-new(root) {
+    animation: vt-drill-in-back var(--vt-duration-enter) var(--vt-ease-enter) both;
+  }
+
+  :root:active-view-transition-type(wrapped-next)::view-transition-old(root) {
+    animation: vt-slide-out-left var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(wrapped-next)::view-transition-new(root) {
+    animation: vt-slide-in-right var(--vt-duration-enter) var(--vt-ease-enter) both;
+  }
+
+  :root:active-view-transition-type(wrapped-prev)::view-transition-old(root) {
+    animation: vt-slide-out-right var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(wrapped-prev)::view-transition-new(root) {
+    animation: vt-slide-in-left var(--vt-duration-enter) var(--vt-ease-enter) both;
+  }
+}

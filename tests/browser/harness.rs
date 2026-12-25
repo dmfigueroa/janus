@@ -53,11 +53,15 @@ pub async fn base_url() -> &'static str {
 }
 
 pub async fn open_client() -> Client {
+    open_client_with_reduced_motion(false).await
+}
+
+pub async fn open_client_with_reduced_motion(reduced_motion: bool) -> Client {
     let driver_url = webdriver_url().await;
     let browser = std::env::var("WEBDRIVER_BROWSER").unwrap_or_else(|_| "chrome".to_owned());
     let capabilities = match browser.as_str() {
         "firefox" => firefox_capabilities(),
-        _ => chrome_capabilities(),
+        _ => chrome_capabilities(reduced_motion),
     };
     ClientBuilder::new(hyper_util::client::legacy::connect::HttpConnector::new())
         .capabilities(capabilities)
@@ -157,12 +161,14 @@ fn reserve_port() -> u16 {
     listener.local_addr().expect("webdriver port").port()
 }
 
-fn chrome_capabilities() -> Map<String, Value> {
+fn chrome_capabilities(reduced_motion: bool) -> Map<String, Value> {
+    let mut args =
+        vec!["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--window-size=1280,900"];
+    if reduced_motion {
+        args.push("--force-prefers-reduced-motion");
+    }
     let mut chrome_options = Map::new();
-    chrome_options.insert(
-        "args".to_owned(),
-        json!(["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--window-size=1280,900"]),
-    );
+    chrome_options.insert("args".to_owned(), json!(args));
     if let Some(binary) = detect_chrome_binary() {
         chrome_options.insert("binary".to_owned(), json!(binary.to_string_lossy()));
     }

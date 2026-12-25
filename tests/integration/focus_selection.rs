@@ -105,8 +105,11 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     let index_html = body(index_response).await;
     assert!(index_html.contains("data-view=\"index\""), "{index_html}");
     assert!(!index_html.contains("class=\"queue-pick\""), "{index_html}");
-    assert!(!index_html.contains("class=\"index-details\""), "{index_html}");
-    assert!(index_html.contains("hx-get=\"/watchlists/41/items/101/details\""), "{index_html}");
+    assert!(index_html.contains("class=\"index-accordion\" data-index-transition-target>"), "{index_html}");
+    assert!(!index_html.contains("data-index-transition-target open"), "{index_html}");
+    assert!(index_html.contains("class=\"index-details\""), "{index_html}");
+    assert!(!index_html.contains("hx-get=\"/watchlists/41/items/101/details\""), "{index_html}");
+    assert!(index_html.contains("hx-get=\"/watchlists/41/items/103/details\""), "{index_html}");
 
     let switched = app
         .clone()
@@ -387,4 +390,29 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
         .await
         .unwrap();
     assert_eq!(after_delete.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn watchlist_detail_preloads_w500_cover_poster_for_up_next_item() {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+    let database = seeded_memory_db().await;
+    database
+        .execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "UPDATE watchlist_items SET poster_path = '/hero.jpg' WHERE id = 101".to_owned(),
+        ))
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(database);
+    let response = app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), 200);
+    let html = body(response).await;
+    assert!(
+        html.contains(
+            r#"<link rel="preload" as="image" href="https://image.tmdb.org/t/p/w500/hero.jpg" fetchpriority="high" />"#
+        ),
+        "{html}"
+    );
+    assert!(html.contains(r#"src="https://image.tmdb.org/t/p/w500/hero.jpg""#), "{html}");
 }

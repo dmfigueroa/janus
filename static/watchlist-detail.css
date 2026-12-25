@@ -2,7 +2,8 @@
   max-inline-size: 64rem;
   padding-block: calc(1.5rem + var(--safe-t)) calc(8rem + var(--safe-b));
   h1 {
-    flex: 1;
+    flex: 0 1 auto;
+    width: fit-content;
     min-width: 0;
     font-size: var(--font-size-3);
     font-weight: var(--font-weight-semibold);

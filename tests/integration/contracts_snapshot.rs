@@ -18,6 +18,7 @@ fn html_filters() -> Vec<(&'static str, &'static str)> {
         (r"/static/[a-zA-Z0-9._-]+?\.[0-9a-f]{8,}\.(css|js|svg|png|ico)", "/static/[hashed-asset].$1"),
         (r"(/static/[a-zA-Z0-9._/-]+)\?v=[0-9a-f]{16,}", "$1?v=[hash]"),
         (r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?", "[timestamp]"),
+        (r#"(<dt>Added</dt>\s*<dd dir="auto">)[^<]+(</dd>)"#, "$1[date]$2"),
         (r"custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "custom-[uuid]"),
     ]
 }

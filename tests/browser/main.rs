@@ -13,3 +13,4 @@ mod harness;
 mod layout;
 mod live_sync;
 mod pwa;
+mod transitions;

@@ -134,6 +134,8 @@ pub struct BrowseCard {
     pub paused: bool,
     pub up_next: bool,
     pub featured_title: String,
+    #[serde(skip_serializing)]
+    pub featured_is_parent: bool,
     pub featured_subtitle: Option<String>,
 }
 
@@ -291,11 +293,11 @@ fn build_card(
 ) -> BrowseCard {
     let stats = &summary.stats;
     let next_item = stats.next_unwatched.as_ref();
-    let (featured_title, featured_subtitle) = match next_item {
-        None => (summary.watchlist.name.clone(), None),
+    let (featured_title, featured_is_parent, featured_subtitle) = match next_item {
+        None => (summary.watchlist.name.clone(), false, None),
         Some(item) => match item.parent_title.as_deref().filter(|title| !title.is_empty()) {
-            Some(parent) => (parent.to_owned(), Some(next_item_label(item))),
-            None => (item.title.clone(), None),
+            Some(parent) => (parent.to_owned(), true, Some(next_item_label(item))),
+            None => (item.title.clone(), false, None),
         },
     };
     BrowseCard {
@@ -325,6 +327,7 @@ fn build_card(
         paused: summary.is_paused(),
         up_next,
         featured_title,
+        featured_is_parent,
         featured_subtitle,
     }
 }

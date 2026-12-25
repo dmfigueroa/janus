@@ -15,6 +15,6 @@
     <p class="ui-clamp2 ui-xs ui-muted item-authors" title="{{row.authors_full}}">{{row.authors}}</p>
   {% endif %}
   {% if !row.sequence.is_empty() || !row.date.is_empty() || !row.runtime.is_empty() %}
-    <p class="ui-wrap-f ui-row ui-xs ui-muted item-meta">{% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if !row.date.is_empty() %}<span>{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty() %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}</p>
+    <p class="ui-wrap-f ui-row ui-xs ui-muted item-meta">{% if !row.sequence.is_empty() %}<span>{{row.sequence}}</span>{% endif %} {% if !row.date.is_empty() %}<span class="item-meta-date">{{row.date}}</span>{% endif %} {% if !row.runtime.is_empty() %}<span class="item-meta-runtime">{{row.runtime}}</span>{% endif %}</p>
   {% endif %}
 </div>
