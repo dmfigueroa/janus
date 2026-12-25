@@ -90,7 +90,7 @@ jobs:
       - if: steps.filter.outputs.rust == 'true'
         env:
           CARGO_INCREMENTAL: 1
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo clippy --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --all-targets -- -D warnings
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo clippy --locked --all-targets -- -D warnings
 
   test:
     name: Rust Tests
@@ -166,7 +166,7 @@ jobs:
       - if: steps.filter.outputs.rust == 'true'
         env:
           CARGO_INCREMENTAL: 1
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --lib --test integration
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked --lib --test integration
 
   browser:
     name: Browser Smoke Tests
@@ -272,7 +272,7 @@ jobs:
         env:
           CARGO_INCREMENTAL: 1
           CHROME_BINARY: ${{ steps.chrome.outputs.chrome-path || steps.setup-chrome.outputs.chrome-path }}
-        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --test browser -- --ignored --test-threads=4
+        run: python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo test --locked --test browser -- --ignored --test-threads=4
 
   image:
     name: Rust Docker Image
@@ -391,7 +391,7 @@ jobs:
           CARGO_INCREMENTAL: 1
           CC_x86_64_unknown_linux_musl: musl-gcc
         run: |
-          python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo build --locked ${{ steps.rust-cache.outputs.cache-hit == 'true' && '--offline' || '' }} --profile ci --target x86_64-unknown-linux-musl
+          python3 tools/ci-sync-mtimes.py target/.ci-mtimes.json -- cargo build --locked --profile ci --target x86_64-unknown-linux-musl
           binary="target/x86_64-unknown-linux-musl/ci/janus-v2"
           file_output="$(file "$binary")"
           echo "$file_output"
