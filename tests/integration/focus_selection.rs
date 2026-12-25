@@ -101,12 +101,13 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
     let index_response =
         app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(index_response.status(), 200);
-    assert_eq!(index_response.headers()["vary"], "Cookie");
+    assert_eq!(index_response.headers()["vary"], "Cookie, Referer");
     let index_html = body(index_response).await;
     assert!(index_html.contains("data-view=\"index\""), "{index_html}");
     assert!(!index_html.contains("class=\"queue-pick\""), "{index_html}");
-    assert!(index_html.contains("class=\"index-accordion\" data-index-transition-target>"), "{index_html}");
-    assert!(!index_html.contains("data-index-transition-target open"), "{index_html}");
+    assert!(index_html.contains("data-cover-row"), "{index_html}");
+    assert!(index_html.contains(r#"<details class="index-accordion">"#), "{index_html}");
+    assert!(!index_html.contains(r#"class="index-accordion" open"#), "{index_html}");
     assert!(index_html.contains("class=\"index-details\""), "{index_html}");
     assert!(!index_html.contains("hx-get=\"/watchlists/41/items/101/details\""), "{index_html}");
     assert!(index_html.contains("hx-get=\"/watchlists/41/items/103/details\""), "{index_html}");
@@ -144,7 +145,7 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         .await
         .unwrap();
     assert_eq!(reel_page.status(), 200);
-    assert_eq!(reel_page.headers()["vary"], "Cookie");
+    assert_eq!(reel_page.headers()["vary"], "Cookie, Referer");
     let reel_html = body(reel_page).await;
     assert!(reel_html.contains("data-view=\"reel\""), "{reel_html}");
     assert!(reel_html.contains("class=\"queue-pick\""), "{reel_html}");
@@ -274,7 +275,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     assert_eq!(first.status(), StatusCode::OK);
     assert_eq!(first.headers()[header::CONTENT_ENCODING], "br");
     assert_eq!(first.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(first.headers()[header::VARY], "Cookie");
+    assert_eq!(first.headers()[header::VARY], "Cookie, Referer");
     let etag = first.headers()[header::ETAG].to_str().unwrap().to_owned();
     let compressed = first.into_body().collect().await.unwrap().to_bytes();
     let mut decoded = String::new();
@@ -297,7 +298,7 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(cached.headers()[header::ETAG].to_str().unwrap(), etag);
     assert_eq!(cached.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(cached.headers()[header::VARY], "Cookie");
+    assert_eq!(cached.headers()[header::VARY], "Cookie, Referer");
     assert!(cached.headers().get(header::CONTENT_ENCODING).is_none());
     assert!(cached.into_body().collect().await.unwrap().to_bytes().is_empty());
 
@@ -415,4 +416,102 @@ async fn watchlist_detail_preloads_w500_cover_poster_for_up_next_item() {
         "{html}"
     );
     assert!(html.contains(r#"src="https://image.tmdb.org/t/p/w500/hero.jpg""#), "{html}");
+}
+
+#[tokio::test]
+async fn watchlist_detail_opens_first_index_accordion_from_thumbnail_referer_and_view_switch() {
+    use axum::http::header;
+
+    let app = janus_v2::database_router(seeded_memory_db().await);
+
+    let direct =
+        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
+    let direct_etag = direct.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert_eq!(direct.headers()[header::VARY], "Cookie, Referer");
+    let direct_html = body(direct).await;
+    assert!(!direct_html.contains(r#"<details class="index-accordion" open>"#), "{direct_html}");
+
+    let search = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::HOST, "localhost")
+                .header(header::REFERER, "http://localhost/search?watchlist=41")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let search_html = body(search).await;
+    assert!(!search_html.contains(r#"<details class="index-accordion" open>"#), "{search_html}");
+
+    for referer in [
+        "http://localhost/",
+        "http://localhost/watchlists",
+        "http://localhost/rotations/custom/6",
+        "http://localhost/wrapped/2026",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists/41")
+                    .header(header::HOST, "localhost")
+                    .header(header::REFERER, referer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+        assert_ne!(etag, direct_etag, "open and closed responses must have distinct ETags for {referer}");
+        let html = body(response).await;
+        assert!(html.contains(r#"<details class="index-accordion" open>"#), "expected open for {referer}: {html}");
+    }
+
+    let reload = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::HOST, "localhost")
+                .header(header::REFERER, "http://localhost/watchlists")
+                .header(header::CACHE_CONTROL, "max-age=0")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(!body(reload).await.contains(r#"<details class="index-accordion" open>"#));
+
+    let htmx_refresh = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/watchlists/41")
+                .header(header::HOST, "localhost")
+                .header(header::REFERER, "http://localhost/watchlists")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(!body(htmx_refresh).await.contains(r#"<details class="index-accordion" open>"#));
+
+    let switch_index = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/view")
+                .header("hx-request", "true")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("view=index&query=&unwatched=true"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(switch_index.status(), 200);
+    assert!(body(switch_index).await.contains(r#"<details class="index-accordion" open>"#));
 }

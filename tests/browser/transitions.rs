@@ -25,7 +25,8 @@ async fn has_no_stale_transition_names(client: &fantoccini::Client) -> bool {
         .execute(
             r#"
             return [...document.querySelectorAll('*')].every((el) => {
-              return !el.style.viewTransitionName && !el.style.viewTransitionClass;
+              const staticChoice = el.matches('.watch-now-choice') && /^vt-choice-\d+$/.test(el.style.viewTransitionName);
+              return (staticChoice || !el.style.viewTransitionName) && !el.style.viewTransitionClass;
             });
             "#,
             vec![],
@@ -91,7 +92,7 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
     let direct_open = client
         .execute(
             r#"
-            const details = document.querySelector('details[data-index-transition-target]');
+            const details = document.querySelector('article[data-cover-row] details.index-accordion');
             return { exists: Boolean(details), open: Boolean(details?.open) };
             "#,
             vec![],
@@ -106,7 +107,10 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
     click_selector(&client, ".search-context-target a").await;
     wait_for_navigation(&client, "/watchlists/41", "navigated to watchlist 41 from search").await;
     let from_search_open = client
-        .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
+        .execute(
+            "return Boolean(document.querySelector('article[data-cover-row] details.index-accordion')?.open);",
+            vec![],
+        )
         .await
         .unwrap();
     assert_eq!(from_search_open.as_bool(), Some(false));
@@ -118,7 +122,7 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
     let from_card = client
         .execute(
             r#"
-            const details = document.querySelector('details[data-index-transition-target]');
+            const details = document.querySelector('article[data-cover-row] details.index-accordion');
             const art = details?.querySelector('.timeline-art');
             const rect = art?.getBoundingClientRect();
             return {
@@ -134,6 +138,18 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
     assert_eq!(from_card["open"].as_bool(), Some(true), "{from_card}");
     assert_eq!(from_card["hasLoading"].as_bool(), Some(false), "{from_card}");
     assert_eq!(from_card["artVisible"].as_bool(), Some(true), "{from_card}");
+
+    // 4. Reload leaves the accordion closed.
+    client.refresh().await.unwrap();
+    wait_for_navigation(&client, "/watchlists/41", "reloaded watchlist 41").await;
+    let reload_open = client
+        .execute(
+            "return Boolean(document.querySelector('article[data-cover-row] details.index-accordion')?.open);",
+            vec![],
+        )
+        .await
+        .unwrap();
+    assert_eq!(reload_open.as_bool(), Some(false), "reload should leave first Index item closed");
 
     client.close().await.unwrap();
 }
@@ -186,7 +202,10 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         let expected_path = format!("/watchlists/{id}");
         wait_for_navigation(&client, &expected_path, "navigated to watchlist from Watch Now").await;
         let opened = client
-            .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
+            .execute(
+                "return Boolean(document.querySelector('article[data-cover-row] details.index-accordion')?.open);",
+                vec![],
+            )
             .await
             .unwrap();
         assert_eq!(opened.as_bool(), Some(true), "Watch Now thumbnail click should open first Index item");
@@ -222,7 +241,10 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         .await;
         wait_for_transitions_idle(&client).await;
         let reopened = client
-            .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
+            .execute(
+                "return Boolean(document.querySelector('article[data-cover-row] details.index-accordion')?.open);",
+                vec![],
+            )
             .await
             .unwrap();
         assert_eq!(reopened.as_bool(), Some(true), "Reel -> Index transition should open target accordion");
@@ -288,7 +310,10 @@ async fn reduced_motion_navigation_and_toggle_skip_transitions_cleanly() {
     wait_for_navigation(&client, "/watchlists/41", "navigated to watchlist 41").await;
 
     let open = client
-        .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
+        .execute(
+            "return Boolean(document.querySelector('article[data-cover-row] details.index-accordion')?.open);",
+            vec![],
+        )
         .await
         .unwrap();
     assert_eq!(open.as_bool(), Some(true));

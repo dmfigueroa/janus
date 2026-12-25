@@ -26,6 +26,10 @@
   ::view-transition-new(*) {
     animation: none !important;
   }
+
+  .watch-now-choice {
+    view-transition-name: none !important;
+  }
 }
 
 .card-title,
@@ -191,6 +195,73 @@
 @media (prefers-reduced-motion: no-preference) {
   .bottom-nav {
     view-transition-name: vt-bottom-nav;
+  }
+
+  .watchlist-header h1,
+  .search-context-target a {
+    view-transition-name: vt-wl-title;
+    view-transition-class: vt-text;
+  }
+
+  #watchlist-progress .progress-track {
+    view-transition-name: vt-wl-progress;
+    view-transition-class: vt-surface;
+  }
+
+  .watchlist article[data-cover-row] details[open] .timeline-art,
+  .timeline[data-view="reel"] article[data-cover-row] .timeline-art {
+    view-transition-name: vt-item-art;
+    view-transition-class: vt-art;
+  }
+
+  .watchlist article[data-cover-row] h3 {
+    view-transition-name: vt-item-title;
+    view-transition-class: vt-text;
+  }
+
+  .watchlist article[data-cover-row] .item-parent {
+    view-transition-name: vt-item-parent;
+    view-transition-class: vt-text;
+  }
+
+  .watchlist article[data-cover-row] .item-meta-date {
+    view-transition-name: vt-item-year;
+    view-transition-class: vt-text;
+  }
+
+  .janus-end-banner-label,
+  .wrapped-heading-label {
+    view-transition-name: vt-wrapped-label;
+    view-transition-class: vt-text;
+  }
+
+  .janus-end-banner-year,
+  .wrapped-heading-year {
+    view-transition-name: vt-wrapped-year;
+    view-transition-class: vt-text;
+  }
+
+  .lineup-detail-header h1,
+  .watch-now-stage .lineup-heading-link span,
+  .watch-now-stage .lineup-heading:not(:has(.lineup-heading-link)) {
+    view-transition-name: vt-lineup-title;
+    view-transition-class: vt-text;
+  }
+
+  .watch-now-choice {
+    view-transition-class: vt-card;
+  }
+
+  ::view-transition-old(.vt-art):only-child,
+  ::view-transition-old(.vt-text):only-child,
+  ::view-transition-old(.vt-surface):only-child {
+    animation: vt-fade-out var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  ::view-transition-new(.vt-art):only-child,
+  ::view-transition-new(.vt-text):only-child,
+  ::view-transition-new(.vt-surface):only-child {
+    animation: vt-fade-in var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
   ::view-transition-group(vt-bottom-nav) {

@@ -218,14 +218,15 @@ impl TimelineView {
         Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
 
-    pub(crate) fn from_window(window: &TimelineWindow, filters: &TimelineFilters) -> Self {
+    pub(crate) fn from_window(window: &TimelineWindow, filters: &TimelineFilters, open_first: bool) -> Self {
         let list = &window.watchlist;
         let custom = list.item_order_mode == ItemOrderMode::Custom;
         let description = list.description.clone().unwrap_or_default();
         let description_expandable = description.chars().count() > 220 || description.lines().count() > 3;
         let focus = window.focus_exists.then_some(filters.focus).flatten();
         let mut sections = runs::build_sections_from_window(&window.entries, custom);
-        let cover_poster = attach_inline_cover(&mut sections, window.default_focused.as_ref(), filters.mode);
+        let cover_poster =
+            attach_inline_cover(&mut sections, window.default_focused.as_ref(), filters.mode, open_first);
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -248,6 +249,10 @@ impl TimelineView {
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
         }
+    }
+
+    pub(super) fn is_cover_row(&self, row: &Row) -> bool {
+        self.default_focus.as_ref().is_some_and(|focus| focus.id == row.id)
     }
 
     fn from_parts(
@@ -277,7 +282,7 @@ impl TimelineView {
         let chunk = fragments::window(&filtered, filters.unwatched, &eager_ids, after);
         let mut sections = runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids);
         let cover_poster = if after.is_none() {
-            attach_inline_cover(&mut sections, default_item.copied(), filters.mode)
+            attach_inline_cover(&mut sections, default_item.copied(), filters.mode, false)
         } else {
             None
         };
@@ -373,7 +378,7 @@ impl TimelineView {
     }
 
     pub fn render_item_details(item: &WatchlistItem) -> Result<String, askama::Error> {
-        ItemDetailsTemplate { item: ItemDetailsView::from_item(item, false) }.render()
+        ItemDetailsTemplate { item: ItemDetailsView::from_item(item, false, false) }.render()
     }
 }
 
@@ -381,12 +386,13 @@ fn attach_inline_cover(
     sections: &mut TimelineSections,
     default_item: Option<&WatchlistItem>,
     mode: TimelineMode,
+    open_first: bool,
 ) -> Option<String> {
     let item = default_item?;
     if !mode.is_reel()
         && let Some(row) = sections.find_row_mut(item.id)
     {
-        row.inline_details = Some(Box::new(ItemDetailsView::from_item(item, true)));
+        row.inline_details = Some(Box::new(ItemDetailsView::from_item(item, true, open_first)));
     }
     let url = cover_poster(item.poster_path.as_deref().unwrap_or(""));
     (!url.is_empty()).then_some(url)
@@ -422,16 +428,18 @@ pub(super) struct ItemDetailsView {
     pub(super) media: &'static str,
     pub(super) poster: String,
     pub(super) priority: bool,
+    pub(super) open: bool,
     pub(super) details: Vec<DetailField>,
 }
 
 impl ItemDetailsView {
-    fn from_item(item: &WatchlistItem, priority: bool) -> Self {
+    fn from_item(item: &WatchlistItem, priority: bool, open: bool) -> Self {
         let raw_poster = item.poster_path.as_deref().unwrap_or("");
         Self {
             media: item.media_type.as_str(),
             poster: if priority { cover_poster(raw_poster) } else { poster(raw_poster) },
             priority,
+            open,
             details: fields_for_item(item),
         }
     }

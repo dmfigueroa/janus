@@ -25,12 +25,12 @@ expression: html
 
 <link rel="expect" href="#primary-nav" blocking="render" />
     <script defer src="/static/vendor/htmx.min.js?v=[hash]"></script>
-    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/view-transition-targets": "/static/view-transition-targets.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
+    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
     <script type="module" async blocking="render" src="/static/view-transitions.js?v=[hash]"></script>
     <script type="module" src="/static/app.js?v=[hash]"></script>
     <script type="module" src="/static/pwa.js?v=[hash]"></script>
     <script type="module" src="/static/live-sync.js?v=[hash]"></script>
-    <script type="speculationrules">{"prefetch":[{"where":{"and":[{"or":[{"href_matches":"/"},{"href_matches":"/watchlists"},{"href_matches":"/watchlists/*"},{"href_matches":"/rotations"},{"href_matches":"/rotations/custom/*"},{"href_matches":"/search"}]},{"not":{"href_matches":"/search?*"}},{"not":{"href_matches":"/watchlists/*/items/*"}},{"not":{"href_matches":"/watchlists/*/delete*"}},{"not":{"href_matches":"/watchlists/*/menu*"}},{"not":{"href_matches":"/watchlists/*/edit*"}},{"not":{"href_matches":"/watchlists/*/remove*"}},{"not":{"href_matches":"/watchlists/*/move*"}},{"not":{"href_matches":"/watchlists/*/focus/*"}},{"not":{"href_matches":"/watchlists/*/watched-run*"}},{"not":{"href_matches":"/watchlists/merge*"}},{"not":{"href_matches":"/watchlists/sections/*"}},{"not":{"href_matches":"/rotations/custom/*/edit*"}},{"not":{"href_matches":"/rotations/custom/*/delete*"}},{"not":{"selector_matches":"[hx-get],[hx-post],[hx-delete],[download]"}}]},"eagerness":"moderate"}]}</script>
+    <script type="speculationrules">{"prefetch":[{"where":{"and":[{"or":[{"href_matches":"/"},{"href_matches":"/watchlists"},{"href_matches":"/watchlists/*"},{"href_matches":"/rotations"},{"href_matches":"/rotations/custom/*"},{"href_matches":"/search"}]},{"not":{"href_matches":"/search?*"}},{"not":{"href_matches":"/watchlists/*/items/*"}},{"not":{"href_matches":"/watchlists/*/delete*"}},{"not":{"href_matches":"/watchlists/*/menu*"}},{"not":{"href_matches":"/watchlists/*/edit*"}},{"not":{"href_matches":"/watchlists/*/remove*"}},{"not":{"href_matches":"/watchlists/*/move*"}},{"not":{"href_matches":"/watchlists/*/focus/*"}},{"not":{"href_matches":"/watchlists/*/watched-run*"}},{"not":{"href_matches":"/watchlists/merge*"}},{"not":{"href_matches":"/watchlists/sections/*"}},{"not":{"href_matches":"/rotations/custom/*/edit*"}},{"not":{"href_matches":"/rotations/custom/*/delete*"}},{"not":{"selector_matches":"[hx-get],[hx-post],[hx-delete],[download],[referrerpolicy='no-referrer'],.wrapped-poster-art"}}]},"eagerness":"moderate"}]}</script>
 
 </head>
 
@@ -167,13 +167,13 @@ expression: html
 
 
 
-<article data-item-id="101" id="timeline-item-101" class="is-up-next">
+<article data-item-id="101" id="timeline-item-101" data-cover-row class="is-up-next">
 
 <button type="button" class="ui-none ui-icon reorder-handle" aria-label="Move Opening &#60;script&#62;. Use Alt and arrow keys to reorder"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-grip"></use></svg></button>
 
 
 
-<details class="index-accordion" data-index-transition-target>
+<details class="index-accordion">
         <summary class="index-pick">
 
 

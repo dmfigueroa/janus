@@ -479,7 +479,7 @@ pub async fn set_item_watched(
                         .into_response()
                 }
                 WatchedPatchSnapshot::FullReload => {
-                    let html = load_timeline(&lists, watchlist_id, timeline_filters, &[])
+                    let html = load_timeline(&lists, watchlist_id, timeline_filters, &[], false)
                         .await?
                         .render_watched_full_reload("")
                         .map_err(failure)?;

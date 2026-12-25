@@ -128,6 +128,10 @@ impl WatchedRunView<'_> {
     fn cover_poster(&self) -> Option<&str> {
         None
     }
+
+    fn is_cover_row(&self, _row: &Row) -> bool {
+        false
+    }
 }
 
 struct WatchedPatchView<'a> {
@@ -161,6 +165,10 @@ impl WatchedPatchView<'_> {
         None
     }
 
+    fn is_cover_row(&self, _row: &Row) -> bool {
+        false
+    }
+
     fn up_next_row(&self) -> Option<&Row> {
         self.default_focused.as_ref().filter(|row| Some(row.id) == self.up_next_id)
     }
@@ -181,7 +189,7 @@ impl TimelineView {
         window: &super::super::window::TimelineWindow,
         filters: &TimelineFilters,
     ) -> Result<Option<String>, askama::Error> {
-        let view = Self::from_window(window, filters);
+        let view = Self::from_window(window, filters, false);
         if view.is_empty() {
             return Ok(None);
         }

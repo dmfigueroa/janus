@@ -1,5 +1,5 @@
 {% let classes = row.article_classes(view.is_reel(), &next_row) %}
-<article data-item-id="{{row.id}}" id="timeline-item-{{row.id}}" {%- if !classes.is_empty() %} class="{{classes}}"{% endif %} {%- if !row_oob.is_empty() %} hx-swap-oob="{{row_oob}}"{% endif -%}>
+<article data-item-id="{{row.id}}" id="timeline-item-{{row.id}}" {%- if view.is_cover_row(row) %} data-cover-row{% endif %} {%- if !classes.is_empty() %} class="{{classes}}"{% endif %} {%- if !row_oob.is_empty() %} hx-swap-oob="{{row_oob}}"{% endif -%}>
   {% if view.custom %}
     <button type="button" class="ui-none ui-icon reorder-handle" aria-label="Move {{row.title}}. Use Alt and arrow keys to reorder"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-grip"></use></svg></button>
   {% endif %}
@@ -22,7 +22,7 @@
     {% include "watchlist-queue-item.html" %}
   {% else %}
     {% if let Some(item) = row.inline_details %}
-      <details class="index-accordion" data-index-transition-target>
+      <details class="index-accordion"{% if item.open %} open{% endif %}>
         <summary class="index-pick">
           {% let show_reel_label = false %}
           {% include "watchlist-queue-item.html" %}

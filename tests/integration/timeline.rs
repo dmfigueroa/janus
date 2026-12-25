@@ -327,7 +327,8 @@ fn timeline_items_share_one_detail_dialog_and_split_index_and_reel_markup() {
     assert_eq!(index_page.matches("class=\"index-details\"").count(), 1);
     assert_eq!(index_page.matches("class=\"index-accordion\"").count(), 2);
     assert_eq!(index_page.matches("id=\"reel-detail\"").count(), 1);
-    assert!(index_page.contains("data-index-transition-target>"), "{index_page}");
+    assert!(index_page.contains("data-cover-row"), "{index_page}");
+    assert!(index_page.contains(r#"<details class="index-accordion">"#), "{index_page}");
     assert!(index_page.contains("hx-get=\"/watchlists/1/items/3/details\""), "{index_page}");
 
     let mut reel_filters = TimelineFilters { mode: TimelineMode::Reel, ..TimelineFilters::default() };
@@ -476,7 +477,8 @@ fn movie_accordion_renders_lazy_trigger_and_details_panel() {
     let second = item(2, "Interstellar", Some("2014-11-07"), false);
     let row_html = fragment(&view(ItemOrderMode::Release, vec![second, movie.clone()], &TimelineFilters::default()));
     assert!(row_html.contains("class=\"index-accordion\""), "{row_html}");
-    assert!(row_html.contains("data-index-transition-target>"), "{row_html}");
+    assert!(row_html.contains("data-cover-row"), "{row_html}");
+    assert!(row_html.contains(r#"<details class="index-accordion">"#), "{row_html}");
     assert!(row_html.contains("hx-get=\"/watchlists/1/items/1/details\""), "{row_html}");
     assert!(
         row_html.contains("hx-trigger=\"toggle[this.open && !!this.querySelector('.index-details-loading')]\""),

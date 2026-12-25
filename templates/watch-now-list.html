@@ -12,9 +12,9 @@
         {% endif %}
         <div class="ui-g3 ui-wrap-f ui-between watch-now-stage-title-row">
           {% if let Some(href) = lineup.custom_href %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1"><a class="ui-min0 ui-hl ui-nd ui-irow lineup-heading-link" href="{{href}}"><span dir="auto">{{lineup.name}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></a></h2>
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1"{% if focus_heading %} autofocus{% endif %}><a class="ui-min0 ui-hl ui-nd ui-irow lineup-heading-link" href="{{href}}"><span dir="auto">{{lineup.name}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></a></h2>
           {% else %}
-            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1">{{lineup.name}}</h2>
+            <h2 id="watch-now-stage-{{lineup.key}}" class="lineup-heading" tabindex="-1"{% if focus_heading %} autofocus{% endif %}>{{lineup.name}}</h2>
           {% endif %}
           {% if lineup.show_view_all %}
             {% if let Some(href) = lineup.custom_href %}
@@ -25,7 +25,7 @@
       </div>
       <div class="ui-g3 ui-grid watch-now-choices">
         {% for card in lineup.featured %}
-          <article class="watchlist-card watch-now-choice" data-watchlist-id="{{card.id}}" data-next-item-id="{{card.next_item_id.unwrap_or(0)}}" data-featured-parent="{% if card.featured_is_parent %}true{% else %}false{% endif %}">
+          <article class="watchlist-card watch-now-choice" data-watchlist-id="{{card.id}}" data-featured-parent="{% if card.featured_is_parent %}true{% else %}false{% endif %}" style="view-transition-name: vt-choice-{{card.id}}">
             <a class="ui-as0 ui-rel ui-oh ui-rc ui-nd ui-aspect-poster watch-now-choice-art" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
               {% if card.cover.is_empty() %}
                 <div class="cover-placeholder" aria-hidden="true"></div>
@@ -78,7 +78,7 @@
           <div class="watch-now-queue-body">
             <div class="ui-wrap-f ui-row lineup-chips">
               {% for chip in lineup.upcoming %}
-                <a class="ui-b ui-rr ui-bg-surf ui-nd ui-irow ui-sm ui-muted ui-fw-m lineup-chip" href="/watchlists/{{chip.watchlist_id}}" title="{{chip.label}}"><span class="ui-trunc lineup-chip-label" dir="auto">{{chip.label}}</span></a>
+                <a class="ui-b ui-rr ui-bg-surf ui-nd ui-irow ui-sm ui-muted ui-fw-m lineup-chip" href="/watchlists/{{chip.watchlist_id}}" referrerpolicy="no-referrer" title="{{chip.label}}"><span class="ui-trunc lineup-chip-label" dir="auto">{{chip.label}}</span></a>
               {% endfor %}
             </div>
           </div>
@@ -89,7 +89,7 @@
     <nav aria-label="Choose a lineup">
       <lineup-picker>
         <div class="ui-mb4 ui-between watch-now-finder">
-          <h2 class="lineup-heading" tabindex="-1">{{view.lineups().len()}} lineups</h2>
+          <h2 class="lineup-heading" tabindex="-1"{% if focus_heading %} autofocus{% endif %}>{{view.lineups().len()}} lineups</h2>
           <input type="search" placeholder="Find a lineup" aria-label="Find a lineup" />
         </div>
         <div class="ui-grid watch-now-index-grid">
