@@ -1,8 +1,6 @@
-# syntax=docker/dockerfile:1
-
 FROM scratch
-COPY --link rootfs /
-COPY --link janus-v2 /usr/local/bin/janus-v2
+COPY rootfs /
+COPY janus-v2 /usr/local/bin/janus-v2
 WORKDIR /app
 ENV JANUS_V2_BIND=0.0.0.0:3001
 EXPOSE 3001
