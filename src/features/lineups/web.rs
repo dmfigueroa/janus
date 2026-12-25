@@ -128,9 +128,9 @@ pub(crate) struct MoveLineupFields {
     direction: LineupMoveDirection,
 }
 
-tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav, janus_end_year: Option<i32>);
+tpl!(WatchNowPage<'a>, "watch-now.html", view: &'a WatchNowView, nav: PrimaryNav, janus_end_year: Option<i32>, focus_heading: bool);
 
-tpl!(WatchNowFragment<'a>, "watch-now-list.html", view: &'a WatchNowView);
+tpl!(WatchNowFragment<'a>, "watch-now-list.html", view: &'a WatchNowView, focus_heading: bool);
 
 tpl!(CustomLineupPage<'a>, "lineup-detail.html", view: &'a CustomLineupView, nav: PrimaryNav);
 
@@ -157,21 +157,22 @@ pub(crate) async fn watch_now_page(
 
     headers: HeaderMap,
 ) -> Result<Response, WebFailure> {
-    let selected = query.lineup.or_else(|| {
-        (headers.get("hx-trigger").and_then(|value| value.to_str().ok()) == Some("watch-now-refresh"))
-            .then(|| current_url_lineup(&headers))
-            .flatten()
-    });
+    let is_refresh = headers.get("hx-trigger").and_then(|value| value.to_str().ok()) == Some("watch-now-refresh");
+    let selected = query.lineup.or_else(|| is_refresh.then(|| current_url_lineup(&headers)).flatten());
     let watch_now = WatchNow::load(&lists, selected.as_deref())
         .await
         .map_err(|error| WebFailure::internal("Watch Now failed", error, "Unable to load Watch Now."))?;
     let view = WatchNowView::new(&watch_now);
     let html = if format.representation() == Representation::Html {
-        render_html(&WatchNowFragment { view: &view }, "Watch Now fragment", "Unable to load Watch Now.")?
+        render_html(
+            &WatchNowFragment { view: &view, focus_heading: !is_refresh },
+            "Watch Now fragment",
+            "Unable to load Watch Now.",
+        )?
     } else {
         let janus_end_year = current_seasonal_review_year(local_timezone_offset());
         render_html(
-            &WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year },
+            &WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year, focus_heading: false },
             "Watch Now",
             "Unable to load Watch Now.",
         )?
@@ -505,7 +506,7 @@ fn parse_reorder(headers: &HeaderMap, body: &Bytes) -> Result<(Vec<LineupReferen
 }
 
 pub(crate) fn render_watch_now_fragment(watch_now: &WatchNow) -> Result<String, askama::Error> {
-    WatchNowFragment { view: &WatchNowView::new(watch_now) }.render()
+    WatchNowFragment { view: &WatchNowView::new(watch_now), focus_heading: false }.render()
 }
 
 pub(crate) fn render_custom_lineup_fragment(
@@ -527,9 +528,10 @@ mod tests {
     #[test]
     fn watch_now_page_shows_janus_end_only_when_seasonal_year_present() {
         let view = WatchNowView::Empty;
-        let visible = WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: Some(2026) }
-            .render()
-            .expect("render visible Watch Now");
+        let visible =
+            WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: Some(2026), focus_heading: false }
+                .render()
+                .expect("render visible Watch Now");
         assert!(
             visible.contains("janus-end-banner")
                 && visible.contains(r#"href="/wrapped/2026""#)
@@ -537,7 +539,7 @@ mod tests {
         );
         assert!(!visible.contains("Wrapped"));
 
-        let hidden = WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: None }
+        let hidden = WatchNowPage { view: &view, nav: PrimaryNav::watch(), janus_end_year: None, focus_heading: false }
             .render()
             .expect("render hidden Watch Now");
         assert!(!hidden.contains("janus-end-banner") && !hidden.contains("Janus End") && !hidden.contains("/wrapped"));

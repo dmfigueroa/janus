@@ -6,8 +6,10 @@
 <link rel="stylesheet" href="{{ crate::assets::WATCHLIST_QUEUE_CSS_URL }}" />
 {% endblock %}
 
+{% block head_extra %}{% if let Some(poster) = view.cover_poster() %}<link rel="preload" as="image" href="{{ poster }}" fetchpriority="high" />{% endif %}{% endblock %}
+
 {% block content %}
-<main class="ui-page watchlist">
+<main class="ui-page watchlist" data-watchlist-id="{{view.id}}">
   <header class="watchlist-header">
     <div class="ui-ai0 ui-min0 ui-row watchlist-title">
       <h1 dir="auto" tabindex="-1">{{view.name}}</h1>

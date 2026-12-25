@@ -7,18 +7,23 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
-    <meta name="htmx-config" content='{"disableInheritance":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}' />
+    <meta name="htmx-config" content='{"disableInheritance":true,"defaultSettleDelay":0,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}' />
     <title>{% block title %}Janus{% endblock %}</title>
     <link rel="icon" type="image/png" sizes="48x48" href="{{ crate::assets::FAVICON_PNG_URL }}" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="{{ crate::assets::VENDOR_OPEN_PROPS_MIN_CSS_URL }}" />
     <link rel="stylesheet" href="{{ crate::assets::APP_CSS_URL }}" />
+    <link rel="stylesheet" href="{{ crate::assets::VIEW_TRANSITIONS_CSS_URL }}" />
     {% block styles %}{% endblock %}
+    {% block head_extra %}{% endblock %}
+    <link rel="expect" href="#primary-nav" blocking="render" />
     <script defer src="{{ crate::assets::VENDOR_HTMX_MIN_JS_URL }}"></script>
     <script type="importmap"> { "imports": { "@janus/page-events": "{{ crate::assets::PAGE_EVENTS_JS_URL|safe }}", "@janus/watchlist-reorder-groups": "{{ crate::assets::WATCHLIST_REORDER_GROUPS_JS_URL|safe }}" } } </script>
+    <script type="module" async blocking="render" src="{{ crate::assets::VIEW_TRANSITIONS_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::APP_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::PWA_JS_URL }}"></script>
     <script type="module" src="{{ crate::assets::LIVE_SYNC_JS_URL }}"></script>
+    <script type="speculationrules">{"prefetch":[{"where":{"and":[{"or":[{"href_matches":"/"},{"href_matches":"/watchlists"},{"href_matches":"/watchlists/*"},{"href_matches":"/rotations"},{"href_matches":"/rotations/custom/*"},{"href_matches":"/search"}]},{"not":{"href_matches":"/search?*"}},{"not":{"href_matches":"/watchlists/*/items/*"}},{"not":{"href_matches":"/watchlists/*/delete*"}},{"not":{"href_matches":"/watchlists/*/menu*"}},{"not":{"href_matches":"/watchlists/*/edit*"}},{"not":{"href_matches":"/watchlists/*/remove*"}},{"not":{"href_matches":"/watchlists/*/move*"}},{"not":{"href_matches":"/watchlists/*/focus/*"}},{"not":{"href_matches":"/watchlists/*/watched-run*"}},{"not":{"href_matches":"/watchlists/merge*"}},{"not":{"href_matches":"/watchlists/sections/*"}},{"not":{"href_matches":"/rotations/custom/*/edit*"}},{"not":{"href_matches":"/rotations/custom/*/delete*"}},{"not":{"selector_matches":"[hx-get],[hx-post],[hx-delete],[download],[referrerpolicy='no-referrer'],.wrapped-poster-art"}}]},"eagerness":"moderate"}]}</script>
     {% block scripts %}{% endblock %}
   </head>
 

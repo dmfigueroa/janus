@@ -27,7 +27,7 @@ expression: html
 
 <div id="watchlist-grid" class="ui-grid watchlist-grid">
 
-<div class="watchlist-card" data-watchlist-id="41" role="group">
+<div class="watchlist-card" data-watchlist-id="41" data-surface="browse" data-featured-parent="true" role="group">
   <label class="merge-toggle"><input class="ui-ptr ui-fill merge-toggle-input" type="checkbox" value="41" /> <span class="visually-hidden">Select Café 東京 &#60;collection&#62;</span></label>
   <div class="ui-rel card-art">
     <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
@@ -74,7 +74,7 @@ expression: html
         </div>
 
 
-<p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: E1 • Opening &#60;script&#62;">Next: E1 • Opening &#60;script&#62;</p>
+<p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: E1 • Opening &#60;script&#62;">Next: <span class="card-next-title">E1 • Opening &#60;script&#62;</span></p>
 
 
 

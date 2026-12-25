@@ -89,7 +89,7 @@ fn release_order_formats_dated_item_as_month_day() {
         view(ItemOrderMode::Release, vec![item(1, "First", Some("2020-01-02"), false)], &TimelineFilters::default())
             .render_page()
             .unwrap();
-    assert!(html.contains("<span>January 2</span>"), "{html}");
+    assert!(html.contains(r#"<span class="item-meta-date">January 2</span>"#), "{html}");
 }
 
 #[test]
@@ -322,12 +322,14 @@ fn timeline_items_share_one_detail_dialog_and_split_index_and_reel_markup() {
     let index_page = view(ItemOrderMode::Custom, items.clone(), &TimelineFilters::default()).render_page().unwrap();
     assert!(index_page.contains("data-view=\"index\""), "{index_page}");
     assert_eq!(index_page.matches("class=\"poster-slot\"").count(), 1);
-    assert_eq!(index_page.matches("class=\"timeline-art ").count(), 0);
+    assert_eq!(index_page.matches("class=\"timeline-art ").count(), 1);
     assert_eq!(index_page.matches("class=\"queue-pick\"").count(), 0);
-    assert_eq!(index_page.matches("class=\"index-details\"").count(), 0);
+    assert_eq!(index_page.matches("class=\"index-details\"").count(), 1);
     assert_eq!(index_page.matches("class=\"index-accordion\"").count(), 2);
     assert_eq!(index_page.matches("id=\"reel-detail\"").count(), 1);
-    assert!(index_page.contains("hx-get=\"/watchlists/1/items/2/details\""), "{index_page}");
+    assert!(index_page.contains("data-cover-row"), "{index_page}");
+    assert!(index_page.contains(r#"<details class="index-accordion">"#), "{index_page}");
+    assert!(index_page.contains("hx-get=\"/watchlists/1/items/3/details\""), "{index_page}");
 
     let mut reel_filters = TimelineFilters { mode: TimelineMode::Reel, ..TimelineFilters::default() };
     let reel_page = view(ItemOrderMode::Custom, items.clone(), &reel_filters).render_page().unwrap();
@@ -406,7 +408,7 @@ fn episode_row_renders_parent_sequence_and_release_date() {
     assert!(index_html.contains("<p class=\"item-parent\">Parent</p>"), "{index_html}");
     assert!(index_html.contains("<span>S1 E2</span>"), "{index_html}");
     assert!(!index_html.contains("class=\"reel-label\""), "{index_html}");
-    assert!(index_html.contains("<span>January 2, 2020</span>"), "{index_html}");
+    assert!(index_html.contains(r#"<span class="item-meta-date">January 2, 2020</span>"#), "{index_html}");
     let reel_html = fragment(&view(
         ItemOrderMode::Custom,
         vec![first],
@@ -472,15 +474,18 @@ fn movie_accordion_renders_lazy_trigger_and_details_panel() {
     movie.vote_average = Some(7.64);
     movie.source = "tmdb".into();
     movie.added_at = "2024-03-05 14:22:00".into();
-    let row_html = fragment(&view(ItemOrderMode::Release, vec![movie.clone()], &TimelineFilters::default()));
+    let second = item(2, "Interstellar", Some("2014-11-07"), false);
+    let row_html = fragment(&view(ItemOrderMode::Release, vec![second, movie.clone()], &TimelineFilters::default()));
     assert!(row_html.contains("class=\"index-accordion\""), "{row_html}");
+    assert!(row_html.contains("data-cover-row"), "{row_html}");
+    assert!(row_html.contains(r#"<details class="index-accordion">"#), "{row_html}");
     assert!(row_html.contains("hx-get=\"/watchlists/1/items/1/details\""), "{row_html}");
     assert!(
         row_html.contains("hx-trigger=\"toggle[this.open && !!this.querySelector('.index-details-loading')]\""),
         "{row_html}"
     );
     assert!(row_html.contains(r#"<summary class="index-pick">"#), "{row_html}");
-    assert!(!row_html.contains("class=\"index-details\""), "{row_html}");
+    assert_eq!(row_html.matches("class=\"index-details\"").count(), 1, "{row_html}");
     assert!(!row_html.contains("class=\"queue-pick\""), "{row_html}");
 
     let html = TimelineView::render_item_details(&movie).unwrap();

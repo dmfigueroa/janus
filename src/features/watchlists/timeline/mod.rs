@@ -100,6 +100,7 @@ pub(super) struct Row {
     pub(super) media: String,
     pub(super) media_label: &'static str,
     pub(super) deferred: bool,
+    pub(super) inline_details: Option<Box<ItemDetailsView>>,
 }
 
 impl Row {
@@ -171,12 +172,19 @@ impl Row {
             media_label,
             media: item.media_type.as_str().to_owned(),
             deferred,
+            inline_details: None,
         }
     }
 }
 
+const COVER_POSTER_BASE: &str = "https://image.tmdb.org/t/p/w500/";
+
 fn poster(path: &str) -> String {
     super::poster_url(path, "https://image.tmdb.org/t/p/w200/")
+}
+
+fn cover_poster(path: &str) -> String {
+    super::poster_url(path, COVER_POSTER_BASE)
 }
 
 #[derive(Debug)]
@@ -194,6 +202,7 @@ pub struct TimelineView {
     mode: TimelineMode,
     sections: TimelineSections,
     default_focus: Option<Row>,
+    cover_poster: Option<String>,
     next_after: Option<i64>,
     continues_year: bool,
     shared_episode_parent: Option<String>,
@@ -209,12 +218,15 @@ impl TimelineView {
         Self::from_parts(&detail.watchlist, &detail.items, filters, &[], None)
     }
 
-    pub(crate) fn from_window(window: &TimelineWindow, filters: &TimelineFilters) -> Self {
+    pub(crate) fn from_window(window: &TimelineWindow, filters: &TimelineFilters, open_first: bool) -> Self {
         let list = &window.watchlist;
         let custom = list.item_order_mode == ItemOrderMode::Custom;
         let description = list.description.clone().unwrap_or_default();
         let description_expandable = description.chars().count() > 220 || description.lines().count() > 3;
         let focus = window.focus_exists.then_some(filters.focus).flatten();
+        let mut sections = runs::build_sections_from_window(&window.entries, custom);
+        let cover_poster =
+            attach_inline_cover(&mut sections, window.default_focused.as_ref(), filters.mode, open_first);
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -228,14 +240,19 @@ impl TimelineView {
             unwatched: filters.unwatched,
             mode: filters.mode,
             default_focus: window.default_focused.as_ref().map(|item| Row::from_item(item, custom, false)),
+            cover_poster,
             next_after: window.next_after,
             continues_year: window.continues_year,
-            sections: runs::build_sections_from_window(&window.entries, custom),
+            sections,
             shared_episode_parent: window.shared_episode_parent.clone(),
             focus,
             paused: list.paused_at.is_some(),
             form: WatchlistForm::edit(list),
         }
+    }
+
+    pub(super) fn is_cover_row(&self, row: &Row) -> bool {
+        self.default_focus.as_ref().is_some_and(|focus| focus.id == row.id)
     }
 
     fn from_parts(
@@ -259,12 +276,16 @@ impl TimelineView {
         if let Some(focused_id) = focus {
             eager_ids.push(focused_id);
         }
-        let default_focus = filtered
-            .iter()
-            .find(|item| !item.is_watched)
-            .or_else(|| filtered.first().filter(|_| !filters.unwatched))
-            .map(|item| Row::from_item(item, custom, false));
+        let default_item =
+            filtered.iter().find(|item| !item.is_watched).or_else(|| filtered.first().filter(|_| !filters.unwatched));
+        let default_focus = default_item.map(|item| Row::from_item(item, custom, false));
         let chunk = fragments::window(&filtered, filters.unwatched, &eager_ids, after);
+        let mut sections = runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids);
+        let cover_poster = if after.is_none() {
+            attach_inline_cover(&mut sections, default_item.copied(), filters.mode, false)
+        } else {
+            None
+        };
         Self {
             id: list.id,
             name: list.name.clone(),
@@ -278,9 +299,10 @@ impl TimelineView {
             unwatched: filters.unwatched,
             mode: filters.mode,
             default_focus,
+            cover_poster,
             next_after: chunk.next_after,
             continues_year: chunk.continues_year,
-            sections: runs::build_sections(chunk.items, custom, filters.unwatched, &eager_ids),
+            sections,
             shared_episode_parent: shared_episode_parent(&filtered),
             focus,
             paused: list.paused_at.is_some(),
@@ -306,6 +328,10 @@ impl TimelineView {
 
     fn is_reel(&self) -> bool {
         self.mode.is_reel()
+    }
+
+    pub fn cover_poster(&self) -> Option<&str> {
+        self.cover_poster.as_deref()
     }
 
     fn shared_episode_parent(&self) -> Option<&str> {
@@ -352,15 +378,24 @@ impl TimelineView {
     }
 
     pub fn render_item_details(item: &WatchlistItem) -> Result<String, askama::Error> {
-        ItemDetailsTemplate {
-            item: ItemDetailsView {
-                media: item.media_type.as_str(),
-                poster: poster(item.poster_path.as_deref().unwrap_or("")),
-                details: fields_for_item(item),
-            },
-        }
-        .render()
+        ItemDetailsTemplate { item: ItemDetailsView::from_item(item, false, false) }.render()
     }
+}
+
+fn attach_inline_cover(
+    sections: &mut TimelineSections,
+    default_item: Option<&WatchlistItem>,
+    mode: TimelineMode,
+    open_first: bool,
+) -> Option<String> {
+    let item = default_item?;
+    if !mode.is_reel()
+        && let Some(row) = sections.find_row_mut(item.id)
+    {
+        row.inline_details = Some(Box::new(ItemDetailsView::from_item(item, true, open_first)));
+    }
+    let url = cover_poster(item.poster_path.as_deref().unwrap_or(""));
+    (!url.is_empty()).then_some(url)
 }
 
 fn shared_episode_parent(items: &[&WatchlistItem]) -> Option<String> {
@@ -382,16 +417,32 @@ fn focus_query(focus: Option<i64>) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct DetailField {
-    label: &'static str,
-    value: String,
-    wide: bool,
+pub(super) struct DetailField {
+    pub(super) label: &'static str,
+    pub(super) value: String,
+    pub(super) wide: bool,
 }
 
-struct ItemDetailsView {
-    media: &'static str,
-    poster: String,
-    details: Vec<DetailField>,
+#[derive(Clone, Debug)]
+pub(super) struct ItemDetailsView {
+    pub(super) media: &'static str,
+    pub(super) poster: String,
+    pub(super) priority: bool,
+    pub(super) open: bool,
+    pub(super) details: Vec<DetailField>,
+}
+
+impl ItemDetailsView {
+    fn from_item(item: &WatchlistItem, priority: bool, open: bool) -> Self {
+        let raw_poster = item.poster_path.as_deref().unwrap_or("");
+        Self {
+            media: item.media_type.as_str(),
+            poster: if priority { cover_poster(raw_poster) } else { poster(raw_poster) },
+            priority,
+            open,
+            details: fields_for_item(item),
+        }
+    }
 }
 
 fn fields_for_item(item: &WatchlistItem) -> Vec<DetailField> {

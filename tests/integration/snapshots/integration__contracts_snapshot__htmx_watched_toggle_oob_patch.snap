@@ -30,8 +30,9 @@ expression: html
 <button type="button" class="ui-none ui-icon reorder-handle" aria-label="Move Last. Use Alt and arrow keys to reorder"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-grip"></use></svg></button>
 
 
+
 <details class="index-accordion" hx-get="/watchlists/41/items/103/details" hx-trigger="toggle[this.open && !!this.querySelector('.index-details-loading')]" hx-target="#index-details-103" hx-swap="outerHTML" hx-sync="this:replace">
-      <summary class="index-pick">
+        <summary class="index-pick">
 
 
 
@@ -46,9 +47,10 @@ expression: html
 
 </div>
 <svg class="ui-none ui-accent ui-pe0 index-chevron" aria-hidden="true" width="16" height="16"><use href="#janus-icon-chevron-down"></use></svg>
-      </summary>
-      <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
-    </details>
+        </summary>
+        <p id="index-details-103" class="index-panel-body index-details-loading" role="status">Loading…</p>
+      </details>
+
 
 <div class="ui-g0 ui-msa ui-none ui-row item-controls">
     <div class="item-actions" data-item-actions="103">

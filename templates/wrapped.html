@@ -7,7 +7,7 @@
 <main class="ui-page ui-stack wrapped-page">
   <header class="ui-between ui-wrap-f wrapped-header">
     <div class="ui-row">
-      <h1 class="ui-tn ui-fw-b ui-tight wrapped-heading">Janus End <span class="ui-muted">{{ view.report.year }}</span></h1>
+      <h1 class="ui-tn ui-fw-b ui-tight wrapped-heading" data-wrapped-year="{{ view.report.year }}"><span class="wrapped-heading-label">Janus End</span> <span class="ui-muted wrapped-heading-year">{{ view.report.year }}</span></h1>
       {% if view.report.origin.is_frozen() %}<span class="ui-xs ui-muted wrapped-pill is-frozen">{{ view.origin_label }}</span>{% endif %}
     </div>
     {% if view.available_years.len() > 1 || view.can_freeze %}
@@ -76,7 +76,7 @@
         <div class="ui-f1 ui-stack ui-g4 wrapped-slide-body">
           <h2 class="ui-fw-b ui-tight wrapped-title">Finished <span class="ui-tn wrapped-sub">{% if !view.report.completed_watchlists.is_empty() %}{{ view.plural(view.report.completed_watchlists.len(), "list", "lists") }}{% endif %}{% if !view.report.completed_watchlists.is_empty() && !view.report.completed_shows.is_empty() %} · {% endif %}{% if !view.report.completed_shows.is_empty() %}{{ view.plural(view.report.completed_shows.len(), "series", "series") }}{% endif %}</span></h2>
           <ul class="ui-grid wrapped-tiles">
-            {% for wl in view.report.completed_watchlists.iter().take(4) %}<li class="wrapped-tile"><a class="ui-nd ui-stack ui-g1" href="/watchlists/{{ wl.watchlist_id }}"><strong>{{ wl.watchlist_name }}</strong><span class="ui-xs wrapped-sub">{% if let Some(t) = wl.total_items %}{{ t }} items · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
+            {% for wl in view.report.completed_watchlists.iter().take(4) %}<li class="wrapped-tile"><a class="ui-nd ui-stack ui-g1" href="/watchlists/{{ wl.watchlist_id }}" referrerpolicy="no-referrer"><strong>{{ wl.watchlist_name }}</strong><span class="ui-xs wrapped-sub">{% if let Some(t) = wl.total_items %}{{ t }} items · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
             {% for show in view.report.completed_shows.iter().take(3) %}<li class="ui-stack ui-g1 wrapped-tile"><strong>{{ show.parent_title }}</strong><span class="ui-xs wrapped-sub">{{ show.episodes_watched }} watched · {{ show.completed_on }}</span></li>{% endfor %}
           </ul>
         </div>

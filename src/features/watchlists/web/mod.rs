@@ -6,7 +6,9 @@ use super::reorder::{Reorder, ReorderFailure, ReorderOutcome, ReorderPosition};
 use super::storage::ItemCounts;
 use super::timeline::{TimelineFilters, TimelineMode, TimelineView};
 use super::{ConditionalWindow, RemovalLabels, WatchlistRecord, WatchlistSurface, Watchlists, item_web};
-use crate::http::{FormOrJson, Representation, ResponseFormat, not_modified_with_vary, tpl, with_html_etag};
+use crate::http::{
+    FormOrJson, Representation, ResponseFormat, is_htmx_request, not_modified_with_vary, tpl, with_html_etag,
+};
 use askama::Template;
 use axum::{
     extract::*,
@@ -23,6 +25,7 @@ use sha2::{Digest, Sha256};
 
 const INDEX_COOKIE: &str = "janus_watchlist_view=index; Path=/; Max-Age=31536000; SameSite=Lax";
 const REEL_COOKIE: &str = "janus_watchlist_view=reel; Path=/; Max-Age=31536000; SameSite=Lax";
+const DETAIL_VARY: &str = "Cookie, Referer";
 
 tpl!(ListPage<'a>, "watchlists.html", view: &'a BrowseView, form: &'a WatchlistForm, nav: crate::features::PrimaryNav);
 
@@ -76,13 +79,15 @@ pub(super) async fn load_timeline(
     filters: TimelineFilters,
 
     expanded: &[i64],
+
+    open_first: bool,
 ) -> Result<TimelineView, Failure> {
     let window = lists
         .load_timeline_window(id, &filters, expanded, None)
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
-    Ok(TimelineView::from_window(&window, &filters))
+    Ok(TimelineView::from_window(&window, &filters, open_first))
 }
 
 pub(crate) fn parse_loaded(raw: Option<&str>) -> Option<usize> {
@@ -189,7 +194,7 @@ pub async fn reorder(
     };
     format
         .respond(&body, async {
-            load_timeline(&lists, id, filters, &[moved_item_id])
+            load_timeline(&lists, id, filters, &[moved_item_id], false)
                 .await?
                 .render_fragment(message)
                 .map(Html)
@@ -218,6 +223,41 @@ fn cookie_vary_html(html: String) -> Response {
     ([(header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response()
 }
 
+fn detail_vary_html(html: String) -> Response {
+    ([(header::VARY, HeaderValue::from_static(DETAIL_VARY))], Html(html)).into_response()
+}
+
+fn referer_same_origin_path(headers: &HeaderMap) -> Option<&str> {
+    let referer = headers.get(header::REFERER)?.to_str().ok()?.trim();
+    let rest = referer.strip_prefix("http://").or_else(|| referer.strip_prefix("https://"))?;
+    let (authority, path_and_query) = match rest.find('/') {
+        Some(index) => (&rest[..index], &rest[index..]),
+        None => (rest, "/"),
+    };
+    if let Some(host) = headers.get(header::HOST).and_then(|value| value.to_str().ok()).map(str::trim)
+        && !authority.eq_ignore_ascii_case(host)
+    {
+        return None;
+    }
+    Some(path_and_query.split(['?', '#']).next().unwrap_or("/"))
+}
+
+fn should_open_first_index(headers: &HeaderMap) -> bool {
+    if is_htmx_request(headers) {
+        return false;
+    }
+    let is_reload = headers.get(header::CACHE_CONTROL).and_then(|value| value.to_str().ok()).is_some_and(|raw| {
+        let lower = raw.to_ascii_lowercase();
+        lower.contains("max-age=0") || lower.contains("no-cache")
+    });
+    if is_reload {
+        return false;
+    }
+    referer_same_origin_path(headers).is_some_and(|path| {
+        path == "/" || path == "/watchlists" || path.starts_with("/rotations/custom/") || path.starts_with("/wrapped/")
+    })
+}
+
 pub async fn detail(
     State(lists): State<Watchlists>,
 
@@ -240,6 +280,7 @@ pub async fn detail(
             .ok_or((StatusCode::CONFLICT, "The timeline changed. Refresh the watchlist."))?;
         return Ok(cookie_vary_html(html));
     }
+    let open_first = !timeline_filters.mode.is_reel() && should_open_first_index(&headers);
     let expanded: Vec<i64> = expand.into_iter().collect();
     let outcome = lists
         .detail_window_if_modified(
@@ -247,16 +288,19 @@ pub async fn detail(
             headers.get(header::IF_NONE_MATCH),
             &timeline_filters,
             &expanded,
-            |record, counts, rev| detail_etag(crate::RENDER_VERSION, record, counts, rev, &timeline_filters, expand),
+            |record, counts, rev| {
+                detail_etag(crate::RENDER_VERSION, record, counts, rev, &timeline_filters, expand, open_first)
+            },
         )
         .await
         .map_err(failure)?
         .ok_or((StatusCode::NOT_FOUND, "Watchlist not found"))?;
     match outcome {
-        ConditionalWindow::NotModified { etag } => Ok(not_modified_with_vary(&etag, "Cookie")),
+        ConditionalWindow::NotModified { etag } => Ok(not_modified_with_vary(&etag, DETAIL_VARY)),
         ConditionalWindow::Window { window, etag } => {
-            let html = TimelineView::from_window(&window, &timeline_filters).render_page().map_err(failure)?;
-            Ok(with_html_etag(cookie_vary_html(html), &etag))
+            let html =
+                TimelineView::from_window(&window, &timeline_filters, open_first).render_page().map_err(failure)?;
+            Ok(with_html_etag(detail_vary_html(html), &etag))
         }
     }
 }
@@ -307,7 +351,8 @@ pub async fn set_view(
     let mut filters = TimelineFilters::new(fields.query, fields.unwatched);
     filters.focus = fields.focus;
     filters.mode = fields.view;
-    let html = load_timeline(&lists, id, filters, &[]).await?.render_view_switch().map_err(failure)?;
+    let open_first = fields.view == TimelineMode::Index;
+    let html = load_timeline(&lists, id, filters, &[], open_first).await?.render_view_switch().map_err(failure)?;
     let cookie = HeaderValue::from_static(if fields.view == TimelineMode::Index { INDEX_COOKIE } else { REEL_COOKIE });
     Ok(([(header::SET_COOKIE, cookie), (header::VARY, HeaderValue::from_static("Cookie"))], Html(html)).into_response())
 }
@@ -482,6 +527,8 @@ fn detail_etag(
     filters: &TimelineFilters,
 
     expand: Option<i64>,
+
+    open_first: bool,
 ) -> String {
     let payload = json!([
         "watchlist-detail-v1",
@@ -502,6 +549,7 @@ fn detail_etag(
         filters.focus,
         expand,
         filters.mode.as_str(),
+        open_first,
     ]);
     format!("\"{:x}\"", Sha256::digest(payload.to_string().as_bytes()))
 }
@@ -511,15 +559,65 @@ mod tests {
     use super::*;
     use crate::features::watchlists::test_record;
 
+    fn headers_with(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.insert(name.parse::<header::HeaderName>().unwrap(), value.parse().unwrap());
+        }
+        headers
+    }
+
     #[test]
-    fn detail_etag_changes_when_render_version_changes() {
+    fn detail_etag_changes_when_render_version_or_open_first_changes() {
         let mut watchlist = test_record(41, "Sample");
         watchlist.updated_at = Some("2026-01-01 00:00:00".to_owned());
         let counts = ItemCounts { total_items: 10, watched_items: 4 };
         let filters = TimelineFilters::default();
         assert_ne!(
-            detail_etag("build-a", &watchlist, counts, 0, &filters, None),
-            detail_etag("build-b", &watchlist, counts, 0, &filters, None)
+            detail_etag("build-a", &watchlist, counts, 0, &filters, None, false),
+            detail_etag("build-b", &watchlist, counts, 0, &filters, None, false)
         );
+        assert_ne!(
+            detail_etag("build-a", &watchlist, counts, 0, &filters, None, false),
+            detail_etag("build-a", &watchlist, counts, 0, &filters, None, true)
+        );
+    }
+
+    #[test]
+    fn should_open_first_index_matches_only_fresh_same_origin_thumbnail_navigations() {
+        for referer in [
+            "http://localhost:3000/",
+            "http://localhost:3000/?lineup=system-movie",
+            "http://localhost:3000/watchlists",
+            "http://localhost:3000/watchlists?query=star",
+            "http://localhost:3000/rotations/custom/6",
+            "http://localhost:3000/wrapped/2026",
+        ] {
+            let headers = headers_with(&[("host", "localhost:3000"), ("referer", referer)]);
+            assert!(should_open_first_index(&headers), "expected open for {referer}");
+        }
+        for headers in [
+            headers_with(&[("host", "localhost:3000")]),
+            headers_with(&[("host", "localhost:3000"), ("referer", "http://localhost:3000/search?watchlist=41")]),
+            headers_with(&[("host", "localhost:3000"), ("referer", "http://localhost:3000/watchlists/41")]),
+            headers_with(&[("host", "localhost:3000"), ("referer", "http://other.example/watchlists")]),
+            headers_with(&[
+                ("host", "localhost:3000"),
+                ("referer", "http://localhost:3000/watchlists"),
+                ("cache-control", "max-age=0"),
+            ]),
+            headers_with(&[
+                ("host", "localhost:3000"),
+                ("referer", "http://localhost:3000/watchlists"),
+                ("cache-control", "no-cache"),
+            ]),
+            headers_with(&[
+                ("host", "localhost:3000"),
+                ("referer", "http://localhost:3000/watchlists"),
+                ("hx-request", "true"),
+            ]),
+        ] {
+            assert!(!should_open_first_index(&headers), "expected closed for {headers:?}");
+        }
     }
 }
