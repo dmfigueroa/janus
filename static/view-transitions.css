@@ -1,13 +1,15 @@
 :root {
-  --vt-duration-morph: 240ms;
-  --vt-duration-enter: 220ms;
-  --vt-duration-exit: var(--motion-duration);
-  --vt-duration-tab: var(--motion-duration);
-  --vt-ease-morph: var(--ease-drawer);
-  --vt-ease-enter: var(--ease-out);
-  --vt-ease-exit: var(--ease-out);
-  --vt-slide-offset: var(--size-4);
-  --vt-drill-offset: var(--size-2);
+  --vt-duration-morph: 380ms;
+  --vt-duration-enter: 340ms;
+  --vt-duration-exit: 220ms;
+  --vt-duration-tab: 260ms;
+  --vt-duration-card: 320ms;
+  --vt-enter-delay: 50ms;
+  --vt-ease-morph: cubic-bezier(0.4, 0, 0.2, 1);
+  --vt-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --vt-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --vt-slide-offset: var(--size-6);
+  --vt-drill-offset: var(--size-4);
 }
 
 @view-transition {
@@ -202,7 +204,7 @@
   }
 
   ::view-transition-new(root) {
-    animation: vt-fade-in var(--vt-duration-enter) var(--vt-ease-enter) both;
+    animation: vt-fade-in var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
   ::view-transition-group(.vt-art) {
@@ -218,6 +220,8 @@
     object-fit: cover;
     overflow: clip;
     border-radius: var(--radius-md);
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
   }
 
   ::view-transition-group(.vt-text) {
@@ -231,6 +235,8 @@
     height: 100%;
     object-fit: contain;
     object-position: left center;
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
   }
 
   [dir="rtl"] ::view-transition-old(.vt-text),
@@ -248,11 +254,13 @@
   ::view-transition-new(.vt-surface) {
     width: 100%;
     height: 100%;
+    animation-duration: var(--vt-duration-morph);
+    animation-timing-function: var(--vt-ease-morph);
   }
 
   ::view-transition-group(.vt-card) {
     z-index: 10;
-    animation-duration: var(--duration-motion);
+    animation-duration: var(--vt-duration-card);
     animation-timing-function: var(--vt-ease-morph);
   }
 
@@ -261,7 +269,7 @@
   }
 
   ::view-transition-new(.vt-card):only-child {
-    animation: vt-card-in var(--duration-motion) var(--vt-ease-enter) both;
+    animation: vt-card-in var(--vt-duration-card) var(--vt-ease-enter) both;
   }
 
   :root:active-view-transition-type(tab)::view-transition-old(root) {
@@ -277,7 +285,7 @@
   }
 
   :root:active-view-transition-type(drill-in)::view-transition-new(root) {
-    animation: vt-drill-in-forward var(--vt-duration-enter) var(--vt-ease-enter) both;
+    animation: vt-drill-in-forward var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
   :root:active-view-transition-type(drill-out)::view-transition-old(root) {
@@ -285,7 +293,7 @@
   }
 
   :root:active-view-transition-type(drill-out)::view-transition-new(root) {
-    animation: vt-drill-in-back var(--vt-duration-enter) var(--vt-ease-enter) both;
+    animation: vt-drill-in-back var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
   :root:active-view-transition-type(wrapped-next)::view-transition-old(root) {
@@ -293,7 +301,7 @@
   }
 
   :root:active-view-transition-type(wrapped-next)::view-transition-new(root) {
-    animation: vt-slide-in-right var(--vt-duration-enter) var(--vt-ease-enter) both;
+    animation: vt-slide-in-right var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
   :root:active-view-transition-type(wrapped-prev)::view-transition-old(root) {
@@ -301,6 +309,6 @@
   }
 
   :root:active-view-transition-type(wrapped-prev)::view-transition-new(root) {
-    animation: vt-slide-in-left var(--vt-duration-enter) var(--vt-ease-enter) both;
+    animation: vt-slide-in-left var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 }

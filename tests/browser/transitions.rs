@@ -1,6 +1,24 @@
-use crate::harness::{base_url, open_client, set_viewport, wait_until};
-use fantoccini::Locator;
+use crate::harness::{open_client, set_viewport, spawn_isolated_server, wait_until};
 use std::time::Duration;
+
+async fn click_selector(client: &fantoccini::Client, selector: &str) {
+    wait_until(Duration::from_secs(5), &format!("click {selector}"), || {
+        let client = client.clone();
+        let selector = selector.to_owned();
+        async move {
+            client
+                .execute(
+                    "const el = document.querySelector(arguments[0]); if (!el) return false; el.click(); return true;",
+                    vec![serde_json::Value::String(selector)],
+                )
+                .await
+                .ok()
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false)
+        }
+    })
+    .await;
+}
 
 async fn has_no_stale_transition_names(client: &fantoccini::Client) -> bool {
     client
@@ -34,10 +52,36 @@ async fn wait_for_transitions_idle(client: &fantoccini::Client) {
     .await;
 }
 
+async fn wait_for_navigation(client: &fantoccini::Client, expected_path: &str, description: &str) {
+    wait_until(Duration::from_secs(5), description, || {
+        let client = client.clone();
+        let expected_path = expected_path.to_owned();
+        async move {
+            if !client.current_url().await.is_ok_and(|url| url.path() == expected_path) {
+                return false;
+            }
+            client
+                .execute("return document.readyState === 'complete';", vec![])
+                .await
+                .ok()
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false)
+        }
+    })
+    .await;
+    let _ = client
+        .execute_async(
+            "const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(() => done(true)));",
+            vec![],
+        )
+        .await;
+    wait_for_transitions_idle(client).await;
+}
+
 #[tokio::test]
 #[ignore = "Large WebDriver smoke test: run with cargo test --locked --test browser -- --ignored --test-threads=1"]
 async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail() {
-    let base = base_url().await;
+    let base = spawn_isolated_server();
     let client = open_client().await;
     set_viewport(&client, 1280, 800).await;
 
@@ -59,13 +103,8 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
 
     // 2. Non-thumbnail link from /search?watchlist=41 leaves it closed.
     client.goto(&format!("{base}/search?watchlist=41")).await.unwrap();
-    client.find(Locator::Css(".search-context-target a")).await.unwrap().click().await.unwrap();
-    wait_until(Duration::from_secs(5), "navigated to watchlist 41 from search", || {
-        let client = client.clone();
-        async move { client.current_url().await.is_ok_and(|url| url.path() == "/watchlists/41") }
-    })
-    .await;
-    wait_for_transitions_idle(&client).await;
+    click_selector(&client, ".search-context-target a").await;
+    wait_for_navigation(&client, "/watchlists/41", "navigated to watchlist 41 from search").await;
     let from_search_open = client
         .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
         .await
@@ -74,19 +113,8 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
 
     // 3. Thumbnail card click from /watchlists opens the first Index item with inline details ready.
     client.goto(&format!("{base}/watchlists")).await.unwrap();
-    client
-        .find(Locator::Css(r#".watchlist-card[data-watchlist-id="41"] .card-cover"#))
-        .await
-        .unwrap()
-        .click()
-        .await
-        .unwrap();
-    wait_until(Duration::from_secs(5), "navigated to watchlist 41 from card", || {
-        let client = client.clone();
-        async move { client.current_url().await.is_ok_and(|url| url.path() == "/watchlists/41") }
-    })
-    .await;
-    wait_for_transitions_idle(&client).await;
+    click_selector(&client, r#".watchlist-card[data-watchlist-id="41"] .card-cover"#).await;
+    wait_for_navigation(&client, "/watchlists/41", "navigated to watchlist 41 from card").await;
     let from_card = client
         .execute(
             r#"
@@ -113,7 +141,7 @@ async fn watchlist_detail_opens_first_index_item_only_when_coming_from_thumbnail
 #[tokio::test]
 #[ignore = "Large WebDriver smoke test: run with cargo test --locked --test browser -- --ignored --test-threads=1"]
 async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up() {
-    let base = base_url().await;
+    let base = spawn_isolated_server();
     let client = open_client().await;
     set_viewport(&client, 1280, 800).await;
 
@@ -125,7 +153,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         .as_bool()
         .unwrap_or(false);
     if has_picker {
-        client.find(Locator::Css("[data-watch-now-pick]")).await.unwrap().click().await.unwrap();
+        click_selector(&client, "[data-watch-now-pick]").await;
         wait_until(Duration::from_secs(5), "watch now stage loaded", || {
             let client = client.clone();
             async move {
@@ -154,15 +182,9 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         .as_str()
         .map(str::to_owned);
     if let Some(id) = target_id {
-        client.find(Locator::Css(".watch-now-choice-art")).await.unwrap().click().await.unwrap();
+        click_selector(&client, ".watch-now-choice-art").await;
         let expected_path = format!("/watchlists/{id}");
-        wait_until(Duration::from_secs(5), "navigated to watchlist from Watch Now", || {
-            let client = client.clone();
-            let expected_path = expected_path.clone();
-            async move { client.current_url().await.is_ok_and(|url| url.path() == expected_path) }
-        })
-        .await;
-        wait_for_transitions_idle(&client).await;
+        wait_for_navigation(&client, &expected_path, "navigated to watchlist from Watch Now").await;
         let opened = client
             .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
             .await
@@ -170,7 +192,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         assert_eq!(opened.as_bool(), Some(true), "Watch Now thumbnail click should open first Index item");
 
         // Toggle Index -> Reel -> Index via HTMX View Transitions.
-        client.find(Locator::Css("#watchlist-view-reel")).await.unwrap().click().await.unwrap();
+        click_selector(&client, "#watchlist-view-reel").await;
         wait_until(Duration::from_secs(5), "switched to reel view", || {
             let client = client.clone();
             async move {
@@ -185,7 +207,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
         .await;
         wait_for_transitions_idle(&client).await;
 
-        client.find(Locator::Css("#watchlist-view-index")).await.unwrap().click().await.unwrap();
+        click_selector(&client, "#watchlist-view-index").await;
         wait_until(Duration::from_secs(5), "switched back to index view", || {
             let client = client.clone();
             async move {
@@ -216,7 +238,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
             .as_bool()
             .unwrap_or(false)
         {
-            client.find(Locator::Css("[data-watch-now-pick]")).await.unwrap().click().await.unwrap();
+            click_selector(&client, "[data-watch-now-pick]").await;
             wait_until(Duration::from_secs(5), "stage reloaded", || {
                 let client = client.clone();
                 async move {
@@ -230,7 +252,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
             })
             .await;
             wait_for_transitions_idle(&client).await;
-            client.find(Locator::Css("[data-watch-now-back]")).await.unwrap().click().await.unwrap();
+            click_selector(&client, "[data-watch-now-back]").await;
             wait_until(Duration::from_secs(5), "returned to picker", || {
                 let client = client.clone();
                 async move {
@@ -253,7 +275,7 @@ async fn watch_now_picker_stage_and_detail_view_toggle_transition_and_clean_up()
 #[tokio::test]
 #[ignore = "Large WebDriver smoke test: run with cargo test --locked --test browser -- --ignored --test-threads=1"]
 async fn reduced_motion_navigation_and_toggle_skip_transitions_cleanly() {
-    let base = base_url().await;
+    let base = spawn_isolated_server();
     let client = crate::harness::open_client_with_reduced_motion(true).await;
     set_viewport(&client, 1280, 800).await;
 
@@ -262,19 +284,8 @@ async fn reduced_motion_navigation_and_toggle_skip_transitions_cleanly() {
         client.execute("return window.matchMedia('(prefers-reduced-motion: reduce)').matches;", vec![]).await.unwrap();
     assert_eq!(is_reduced.as_bool(), Some(true), "browser should emulate prefers-reduced-motion: reduce");
 
-    client
-        .find(Locator::Css(r#".watchlist-card[data-watchlist-id="41"] .card-cover"#))
-        .await
-        .unwrap()
-        .click()
-        .await
-        .unwrap();
-    wait_until(Duration::from_secs(5), "navigated to watchlist 41", || {
-        let client = client.clone();
-        async move { client.current_url().await.is_ok_and(|url| url.path() == "/watchlists/41") }
-    })
-    .await;
-    wait_for_transitions_idle(&client).await;
+    click_selector(&client, r#".watchlist-card[data-watchlist-id="41"] .card-cover"#).await;
+    wait_for_navigation(&client, "/watchlists/41", "navigated to watchlist 41").await;
 
     let open = client
         .execute("return Boolean(document.querySelector('details[data-index-transition-target]')?.open);", vec![])
@@ -283,7 +294,7 @@ async fn reduced_motion_navigation_and_toggle_skip_transitions_cleanly() {
     assert_eq!(open.as_bool(), Some(true));
 
     // Confirm HTMX view switch completes with zero activeViewTransition under reduced motion.
-    client.find(Locator::Css("#watchlist-view-reel")).await.unwrap().click().await.unwrap();
+    click_selector(&client, "#watchlist-view-reel").await;
     wait_until(Duration::from_secs(5), "switched to reel view under reduced motion", || {
         let client = client.clone();
         async move {

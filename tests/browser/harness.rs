@@ -25,31 +25,32 @@ impl Drop for ManagedDriver {
     }
 }
 
+/// Boots one isolated in-process `janus-v2` HTTP server seeded with the browser smoke fixture.
+pub fn spawn_isolated_server() -> String {
+    let (ready_tx, ready_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("isolated browser smoke runtime");
+        runtime.block_on(async move {
+            let database = janus_v2::open_in_memory_database().await.expect("open in-memory browser smoke db");
+            seed_browser_fixture(&database).await;
+            let app = janus_v2::database_router(database);
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind browser smoke port");
+            let address = listener.local_addr().expect("browser smoke local addr");
+            let _ = ready_tx.send(format!("http://127.0.0.1:{}", address.port()));
+            let _ = axum::serve(listener, app).await;
+        });
+    });
+    ready_rx.recv().expect("isolated browser smoke server ready")
+}
+
 /// Boots one shared in-process `janus-v2` HTTP server on a dedicated background
 /// thread/runtime so it stays alive across all `#[tokio::test]` runtimes.
 pub async fn base_url() -> &'static str {
-    SHARED_SERVER
-        .get_or_init(|| {
-            let (ready_tx, ready_rx) = mpsc::channel();
-            thread::spawn(move || {
-                let runtime = tokio::runtime::Builder::new_multi_thread()
-                    .worker_threads(2)
-                    .enable_all()
-                    .build()
-                    .expect("shared browser smoke runtime");
-                runtime.block_on(async move {
-                    let database = janus_v2::open_in_memory_database().await.expect("open in-memory browser smoke db");
-                    seed_browser_fixture(&database).await;
-                    let app = janus_v2::database_router(database);
-                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind browser smoke port");
-                    let address = listener.local_addr().expect("browser smoke local addr");
-                    let _ = ready_tx.send(format!("http://127.0.0.1:{}", address.port()));
-                    let _ = axum::serve(listener, app).await;
-                });
-            });
-            ready_rx.recv().expect("shared browser smoke server ready")
-        })
-        .as_str()
+    SHARED_SERVER.get_or_init(spawn_isolated_server).as_str()
 }
 
 pub async fn open_client() -> Client {
