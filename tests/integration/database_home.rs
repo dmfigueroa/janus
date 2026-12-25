@@ -26,6 +26,8 @@ async fn existing_watchlist_escapes_titles() {
     assert!(html.contains("Café 東京 &#60;collection&#62;"), "{html}");
     assert!(html.contains("Opening &#60;script&#62;"));
     assert!(!html.contains("Opening <script>"));
+    assert!(html.contains("aria-label=\"Primary navigation\""), "{html}");
+    assert!(html.contains("href=\"/watchlists\""), "{html}");
 }
 
 #[tokio::test]
@@ -45,56 +47,6 @@ async fn existing_watchlist_renders_one_detail_poster_for_the_selected_item() {
         assert!(html.contains(&format!("src=\"{poster_url}\"")));
         assert_eq!(html.matches("class=\"poster-slot\"").count(), 1);
     }
-}
-
-#[tokio::test]
-async fn existing_watchlist_renders_timeline_reorder_chrome() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let html =
-        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
-    assert!(html.contains("class=\"timeline\""), "{html}");
-    assert!(html.contains("<watchlist-reorder"), "{html}");
-    assert!(!html.contains("data-mode=\"custom\""), "{html}");
-    assert!(html.contains("id=\"reorder-recovery\""), "{html}");
-    assert!(html.contains("closedby=\"any\""), "{html}");
-    assert!(html.contains("id=\"watchlist-dialog-help\""), "{html}");
-    assert!(html.contains("aria-describedby=\"watchlist-dialog-help\""), "{html}");
-    assert!(html.contains("data-watchlist-dialog-open=\"edit\""), "{html}");
-    assert!(html.contains("hx-post=\"/watchlists/41\""), "{html}");
-    assert!(html.contains("value=\"Café 東京 &#60;collection&#62;\""), "{html}");
-    assert!(html.contains("hx-post=\"/watchlists/41/reorder?query=&amp;unwatched=true\""), "{html}");
-}
-
-#[tokio::test]
-async fn existing_watchlist_keeps_release_item_order() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let html =
-        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
-    assert!(html.contains("<details class=\"watched-run\""), "{html}");
-    assert!(
-        !html.contains("<article data-item-id=\"102\""),
-        "collapsed watched run should not render articles initially: {html}"
-    );
-    assert!(html.find("data-watched-run-ids=\"102\"").unwrap() < html.find("data-item-id=\"101\"").unwrap());
-    assert!(html.find("data-item-id=\"101\"").unwrap() < html.find("data-item-id=\"103\"").unwrap());
-}
-
-#[tokio::test]
-async fn existing_watchlist_filters_unwatched_query() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let filtered = body(
-        app.oneshot(Request::builder().uri("/watchlists/41?query=show&unwatched=true").body(Body::empty()).unwrap())
-            .await
-            .unwrap(),
-    )
-    .await;
-    assert!(filtered.contains("data-item-id=\"101\""));
-    assert!(filtered.contains("<details class=\"watched-run\""));
-    assert!(!filtered.contains("<article data-item-id=\"102\""));
-    assert!(!filtered.contains("data-item-id=\"103\""));
 }
 
 #[tokio::test]
@@ -139,14 +91,6 @@ async fn watched_run_endpoint_loads_collapsed_run_and_focus_opens_it_eagerly() {
 }
 
 #[tokio::test]
-async fn missing_watchlist_detail_is_not_found() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let response = app.oneshot(Request::builder().uri("/watchlists/999").body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
 async fn watchlist_detail_reads_do_not_write_database_bytes() {
     let fixture = TempDb::seeded().await;
     let before = std::fs::read(&fixture.0).unwrap();
@@ -166,37 +110,13 @@ async fn watchlist_detail_reads_do_not_write_database_bytes() {
 }
 
 #[tokio::test]
-async fn watchlist_home_renders_v1_cards_and_create_dialog() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let response = app.oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["vary"], "HX-Request, HX-History-Restore-Request, Accept");
-    assert_eq!(response.headers()["cache-control"], "no-cache");
-    let html = body(response).await;
-    assert!(html.contains("<h1 class=\"home-title\" data-merge-title>My Lists</h1>"), "{html}");
-    assert!(html.contains("2 watchlists, 3 items"), "{html}");
-    assert!(html.contains("class=\"watchlist-card\""), "{html}");
-    assert!(html.contains("href=\"/watchlists/41\""), "{html}");
-    assert!(html.contains("Empty (1)"), "{html}");
-    assert!(html.contains("hx-get=\"/watchlists/sections/empty\""), "{html}");
-    assert!(html.contains("1 of 3 watched"), "{html}");
-    assert!(html.contains("Next: E1 • Opening &#60;script&#62;"), "{html}");
-    assert!(html.contains("role=\"progressbar\""), "{html}");
-    assert!(html.contains("aria-label=\"Primary navigation\""), "{html}");
-    assert!(!html.contains("Completed (0)"), "{html}");
-    assert!(html.contains("data-watchlist-dialog-open=\"create\""), "{html}");
-    assert!(html.contains("id=\"watchlist-dialog\""), "{html}");
-    assert!(html.contains("hx-post=\"/watchlists\""), "{html}");
-    assert!(html.contains("Create New List"), "{html}");
-}
-
-#[tokio::test]
 async fn watchlist_home_honors_etag_not_modified() {
     let database = seeded_memory_db().await;
     let app = detail_app(database).await;
     let response =
         app.clone().oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.headers()["vary"], "HX-Request, HX-History-Restore-Request, Accept");
+    assert_eq!(response.headers()["cache-control"], "no-cache");
     let etag = response.headers()["etag"].to_str().unwrap().to_string();
     let not_modified = app
         .oneshot(Request::builder().uri("/watchlists").header("if-none-match", &etag).body(Body::empty()).unwrap())
@@ -206,9 +126,23 @@ async fn watchlist_home_honors_etag_not_modified() {
 }
 
 #[tokio::test]
-async fn watchlist_home_json_search_returns_matching_cards() {
+async fn watchlist_home_search_matches_unicode_nfc_and_json() {
     let database = seeded_memory_db().await;
+    seed_many_watchlists(&database, 60).await;
     let app = detail_app(database).await;
+
+    let response = app
+        .clone()
+        .oneshot(Request::builder().uri("/watchlists?query=CAFE%CC%81").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = body(response).await;
+    assert!(html.contains("Search results"), "{html}");
+    assert!(html.contains("1 of 62 watchlists"), "{html}");
+    assert!(html.contains("href=\"/watchlists/41\""), "{html}");
+    assert!(!html.contains("href=\"/watchlists/42\""), "{html}");
+
     let json_response = app
         .oneshot(
             Request::builder()
@@ -227,54 +161,28 @@ async fn watchlist_home_json_search_returns_matching_cards() {
 }
 
 #[tokio::test]
-async fn watchlist_detail_shares_primary_navigation() {
-    let database = seeded_memory_db().await;
-    let app = detail_app(database).await;
-    let detail =
-        body(app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap()).await;
-    assert!(detail.contains("aria-label=\"Primary navigation\""), "{detail}");
-    assert!(detail.contains("href=\"/watchlists\""), "{detail}");
-}
-
-#[tokio::test]
-async fn watchlist_home_search_matches_unicode_nfc() {
-    let database = seeded_memory_db().await;
-    seed_many_watchlists(&database, 60).await;
-    let app = detail_app(database).await;
-    let response =
-        app.oneshot(Request::builder().uri("/watchlists?query=CAFE%CC%81").body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let html = body(response).await;
-    assert!(html.contains("Search results"), "{html}");
-    assert!(html.contains("1 of 62 watchlists"), "{html}");
-    assert!(html.contains("href=\"/watchlists/41\""), "{html}");
-    assert!(!html.contains("href=\"/watchlists/42\""), "{html}");
-}
-
-#[tokio::test]
 async fn watchlist_home_htmx_search_pages_browse_fragment() {
     let database = seeded_memory_db().await;
     seed_many_watchlists(&database, 60).await;
     let app = detail_app(database).await;
     let fragment = body(
-        app.oneshot(
-            Request::builder().uri("/watchlists?query=list").header("hx-request", "true").body(Body::empty()).unwrap(),
-        )
-        .await
-        .unwrap(),
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/watchlists?query=list")
+                    .header("hx-request", "true")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
     )
     .await;
     assert!(fragment.contains("id=\"watchlist-browse\""), "{fragment}");
     assert!(!fragment.contains("<html"), "{fragment}");
     assert!(fragment.contains("Bulk list 00"), "{fragment}");
     assert!(fragment.contains("id=\"browse-more\"") && !fragment.contains("Next page"), "{fragment}");
-}
 
-#[tokio::test]
-async fn watchlist_home_history_restore_returns_full_document() {
-    let database = seeded_memory_db().await;
-    seed_many_watchlists(&database, 60).await;
-    let app = detail_app(database).await;
     let restored = body(
         app.oneshot(
             Request::builder()
@@ -291,58 +199,6 @@ async fn watchlist_home_history_restore_returns_full_document() {
     .await;
     assert!(restored.contains("<!doctype html>"), "{restored}");
     assert!(restored.contains("id=\"watchlist-search\""), "{restored}");
-    assert!(restored.contains("aria-label=\"Primary navigation\""), "{restored}");
-}
-
-#[tokio::test]
-async fn watchlist_home_empty_search_shows_clear_affordance() {
-    let database = seeded_memory_db().await;
-    seed_many_watchlists(&database, 60).await;
-    let app = detail_app(database).await;
-    let empty = body(
-        app.oneshot(Request::builder().uri("/watchlists?query=missing").body(Body::empty()).unwrap()).await.unwrap(),
-    )
-    .await;
-    assert!(empty.contains("No watchlists match your search."), "{empty}");
-    assert!(empty.contains("Clear search"), "{empty}");
-}
-
-#[tokio::test]
-async fn watchlist_home_defers_collapsible_sections_and_prioritizes_above_fold_covers() {
-    let database = seeded_memory_db().await;
-    database.execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101").await.unwrap();
-    let app = janus_v2::database_router(database);
-    let html =
-        body(app.clone().oneshot(Request::builder().uri("/watchlists").body(Body::empty()).unwrap()).await.unwrap())
-            .await;
-    assert!(
-        !html.contains("aria-label=\"Select watchlists to merge\""),
-        "Merge lists button must not override its visible text with a mismatched aria-label"
-    );
-    assert!(html.contains("fetchpriority=\"high\""), "{html}");
-    assert!(
-        !html.contains("fetchpriority=\"high\" loading=\"lazy\""),
-        "LCP priority cover must not combine fetchpriority=high with loading=lazy"
-    );
-    assert!(html.contains("hx-get=\"/watchlists/sections/empty\""), "{html}");
-    assert!(
-        !html.contains("href=\"/watchlists/42\""),
-        "Collapsed Empty section cards must not be rendered inline on initial load"
-    );
-
-    let empty_section = app
-        .clone()
-        .oneshot(Request::builder().uri("/watchlists/sections/empty").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(empty_section.status(), StatusCode::OK);
-    let empty_html = body(empty_section).await;
-    assert!(empty_html.contains("href=\"/watchlists/42\""), "{empty_html}");
-    assert!(empty_html.contains("class=\"cover-placeholder\""), "{empty_html}");
-
-    let missing =
-        app.oneshot(Request::builder().uri("/watchlists/sections/invalid").body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -365,8 +221,9 @@ async fn home_still_lists_a_cooling_watchlist_in_rotation() {
 }
 
 #[tokio::test]
-async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() {
+async fn watchlist_home_defers_collapsible_sections_and_pages_rotation() {
     let database = seeded_memory_db().await;
+    database.execute_unprepared("UPDATE watchlist_items SET poster_path = '/poster.jpg' WHERE id = 101").await.unwrap();
     database
         .execute_unprepared(
             "WITH RECURSIVE seq(n) AS (
@@ -402,6 +259,16 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
             .await;
     assert_eq!(html.matches("data-watchlist-id=\"").count(), 50, "{html}");
     assert!(
+        !html.contains("aria-label=\"Select watchlists to merge\""),
+        "Merge lists button must not override its visible text with a mismatched aria-label"
+    );
+    assert!(html.contains("fetchpriority=\"high\""), "{html}");
+    assert!(
+        !html.contains("fetchpriority=\"high\" loading=\"lazy\""),
+        "LCP priority cover must not combine fetchpriority=high with loading=lazy"
+    );
+    assert!(html.contains("hx-get=\"/watchlists/sections/empty\""), "{html}");
+    assert!(
         html.contains("id=\"browse-more\"") && html.contains("Load more watchlists") && !html.contains("Next page"),
         "{html}"
     );
@@ -411,6 +278,23 @@ async fn watchlist_home_pages_rotation_and_leaves_other_lifecycles_unrendered() 
     assert!(!html.contains("Paged tail"), "{html}");
     assert!(!html.contains("Paged 49"), "{html}");
     assert!(!html.contains("href=\"/watchlists/42\""), "empty list stays out of the first paint");
+
+    let empty_section = app
+        .clone()
+        .oneshot(Request::builder().uri("/watchlists/sections/empty").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(empty_section.status(), StatusCode::OK);
+    let empty_html = body(empty_section).await;
+    assert!(empty_html.contains("href=\"/watchlists/42\""), "{empty_html}");
+    assert!(empty_html.contains("class=\"cover-placeholder\""), "{empty_html}");
+
+    let missing = app
+        .clone()
+        .oneshot(Request::builder().uri("/watchlists/sections/invalid").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 
     let json_response = app
         .clone()

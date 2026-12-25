@@ -265,19 +265,6 @@ pub async fn mark_all_watched(database: &DatabaseConnection, watchlist_id: i64) 
         .await;
 }
 
-pub async fn set_rollback_journal(path: &Path) {
-    let database = connect_single_file(path, Duration::from_secs(5)).await;
-    let mode = database
-        .query_one_raw(Statement::from_string(DbBackend::Sqlite, "PRAGMA journal_mode = DELETE".to_owned()))
-        .await
-        .expect("switch journal mode")
-        .expect("journal mode row")
-        .try_get_by_index::<String>(0)
-        .expect("journal mode string");
-    assert_eq!(mode, "delete");
-    database.close().await.expect("close rollback-journal db");
-}
-
 async fn execute(database: &DatabaseConnection, sql: &str, values: Vec<Value>) {
     database
         .execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql, values))
@@ -355,57 +342,6 @@ fn remove_database_file(path: &Path, suffix: &str) {
             eprintln!("failed to remove {}: {error}", target.display());
         }
         Err(error) => panic!("failed to remove {}: {error}", target.display()),
-    }
-}
-
-/// Holds a SQLite transaction lock on a separate connection using a dedicated
-/// thread so it can be acquired and released synchronously even from callbacks.
-pub struct SqliteLock {
-    release: Option<mpsc::Sender<()>>,
-    worker: Option<JoinHandle<()>>,
-}
-
-impl SqliteLock {
-    pub fn acquire(path: &Path, mode: &str) -> Self {
-        let statement = match mode {
-            "exclusive" => "BEGIN EXCLUSIVE",
-            "immediate" => "BEGIN IMMEDIATE",
-            other => panic!("unknown sqlite lock mode: {other}"),
-        };
-        let owned_path = path.to_path_buf();
-        let (ready_tx, ready_rx) = mpsc::channel();
-        let (release_tx, release_rx) = mpsc::channel();
-        let worker = thread::spawn(move || {
-            let runtime =
-                tokio::runtime::Builder::new_current_thread().enable_all().build().expect("sqlite lock runtime");
-            runtime.block_on(async {
-                let database = connect_single_file(&owned_path, Duration::ZERO).await;
-                database.execute_unprepared(statement).await.expect("acquire sqlite lock");
-                let _ = ready_tx.send(());
-                let _ = release_rx.recv();
-                let _ = database.execute_unprepared("ROLLBACK").await;
-                let _ = database.close().await;
-            });
-        });
-        ready_rx.recv().expect("sqlite lock ready handshake");
-        Self { release: Some(release_tx), worker: Some(worker) }
-    }
-
-    pub fn release(mut self) {
-        self.finish();
-    }
-
-    fn finish(&mut self) {
-        drop(self.release.take());
-        if let Some(worker) = self.worker.take() {
-            worker.join().expect("sqlite lock worker");
-        }
-    }
-}
-
-impl Drop for SqliteLock {
-    fn drop(&mut self) {
-        self.finish();
     }
 }
 

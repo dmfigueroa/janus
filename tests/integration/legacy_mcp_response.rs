@@ -16,18 +16,13 @@ async fn text(response: axum::response::Response) -> String {
 }
 
 #[tokio::test]
-async fn sse_body_over_8_mib_is_rejected() {
-    let response = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB + 1])).await;
-    let status = response.status();
-    let body = text(response).await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
-}
+async fn sse_body_size_limit_accepts_8_mib_and_rejects_larger() {
+    let accepted = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB])).await;
+    assert_ne!(accepted.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(text(accepted).await, "Missing MCP response");
 
-#[tokio::test]
-async fn sse_body_at_8_mib_is_read_and_not_rejected_for_size() {
-    let response = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB])).await;
-    let status = response.status();
-    let body = text(response).await;
-    assert_ne!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
-    assert_eq!(body, "Missing MCP response");
+    let rejected = legacy_json_response(event_stream(vec![b'x'; EIGHT_MIB + 1])).await;
+    let status = rejected.status();
+    let body = text(rejected).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
 }

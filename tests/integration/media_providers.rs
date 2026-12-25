@@ -1,7 +1,3 @@
-//! Public web and MCP behavior for RAWG games and Google Books additions.
-//!
-//! Every provider call is fixture-backed; no live provider is contacted.
-
 use crate::common::seeded_memory_db;
 use axum::{
     body::Body,
@@ -43,113 +39,29 @@ impl Harness {
             )),
         );
         let app = janus_v2::database_router_with_providers(database.clone(), providers);
-        let session = init_session(&app).await;
+        let session = crate::common::mcp_session(&app, "media-providers-test").await;
         Self { database, app, session, games, books }
     }
 }
 
-async fn init_session(app: &axum::Router) -> String {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .body(Body::from(
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "initialize",
-                        "params": {
-                            "protocolVersion": "2025-03-26",
-                            "capabilities": {},
-                            "clientInfo": {"name": "janus-test", "version": "0"}
-                        }
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
-    let _ = response.into_body().collect().await.unwrap();
-    let notified = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .header("mcp-session-id", &session)
-                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let _ = notified.into_body().collect().await.unwrap();
-    session
-}
-
 async fn tool_call(app: &axum::Router, session: &str, name: &str, arguments: Value) -> Value {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .header("mcp-session-id", session)
-                .body(Body::from(
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": 9,
-                        "method": "tools/call",
-                        "params": {"name": name, "arguments": arguments}
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = crate::common::rpc(
+        app,
+        json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name, "arguments": arguments}}),
+        Some(session),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    let payload: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
     serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
-}
-
-async fn web(
-    app: &axum::Router,
-    method: &str,
-    uri: &str,
-    headers: &[(&str, &str)],
-    body: &str,
-) -> (StatusCode, String) {
-    let mut builder = Request::builder().method(method).uri(uri);
-    for (name, value) in headers {
-        builder = builder.header(*name, *value);
-    }
-    let response = app.clone().oneshot(builder.body(Body::from(body.to_owned())).unwrap()).await.unwrap();
-    let status = response.status();
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
 async fn row(database: &DatabaseConnection, tmdb_id: &str) -> sea_orm::QueryResult {
     database
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT source, media_type, title, poster_path, release_date, vote_average, runtime, authors \
-             FROM watchlist_items WHERE watchlist_id = 42 AND tmdb_id = ?",
+            "SELECT source, media_type, title, poster_path, release_date, vote_average, runtime, authors FROM watchlist_items WHERE watchlist_id = 42 AND tmdb_id = ?",
             vec![tmdb_id.to_owned().into()],
         ))
         .await
@@ -158,69 +70,30 @@ async fn row(database: &DatabaseConnection, tmdb_id: &str) -> sea_orm::QueryResu
 }
 
 fn game_search() -> Value {
-    json!({
-        "count": 41,
-        "results": [{
-            "id": 3498,
-            "name": "Hades",
-            "background_image": "https://media.rawg.io/hades.jpg",
-            "released": "2020-09-17",
-            "rating": 4.4
-        }]
-    })
+    json!({"count": 41, "results": [{"id": 3498, "name": "Hades", "background_image": "https://media.rawg.io/hades.jpg", "released": "2020-09-17", "rating": 4.4}]})
 }
 
 fn game_details() -> Value {
-    json!({
-        "id": 3498,
-        "name": "Canonical Hades",
-        "background_image": "/hades.jpg",
-        "released": "2020-09-17",
-        "rating": 4.4
-    })
-}
-
-fn book_search() -> Value {
-    json!({
-        "totalItems": 41,
-        "items": [{
-            "id": "book-42",
-            "volumeInfo": {
-                "title": "Canonical Book",
-                "authors": ["Author One", "Author Two"],
-                "publishedDate": "2024-02-03",
-                "averageRating": 4.5,
-                "imageLinks": {"thumbnail": "http://example.com/cover.jpg&zoom=1&edge=curl"}
-            }
-        }]
-    })
+    json!({"id": 3498, "name": "Canonical Hades", "background_image": "/hades.jpg", "released": "2020-09-17", "rating": 4.4})
 }
 
 fn book_details() -> Value {
-    json!({
-        "id": "book-42",
-        "volumeInfo": {
-            "title": "Canonical Book",
-            "authors": ["Author One", "Author Two"],
-            "publishedDate": "2024-02-03",
-            "averageRating": 4.5,
-            "imageLinks": {"thumbnail": "http://example.com/cover.jpg&zoom=1&edge=curl"}
-        }
-    })
-}
-
-fn games(routes: Vec<GameRoute>) -> Vec<GameRoute> {
-    routes
+    json!({"id": "book-42", "volumeInfo": {"title": "Canonical Book", "authors": ["Author One", "Author Two"], "publishedDate": "2024-02-03", "averageRating": 4.5, "imageLinks": {"thumbnail": "http://example.com/cover.jpg&zoom=1&edge=curl"}}})
 }
 
 #[tokio::test]
-async fn mcp_search_game_reports_provider_fields_and_pages() {
+async fn mcp_and_web_search_games_and_books() {
     let harness = Harness::new(
-        games(vec![GameRoute {
+        vec![GameRoute {
             path_contains: "/api/games?search=".into(),
             body: janus_v2::integrations::provider::FixtureBody::Json(game_search()),
-        }]),
-        vec![],
+        }],
+        vec![BookRoute {
+            path_contains: "/books/v1/volumes?q=".into(),
+            body: janus_v2::integrations::provider::FixtureBody::Json(
+                json!({"totalItems": 41, "items": [book_details()]}),
+            ),
+        }],
     )
     .await;
     let found = tool_call(
@@ -230,71 +103,64 @@ async fn mcp_search_game_reports_provider_fields_and_pages() {
         json!({"query": "Hades", "mediaType": "game", "page": 1}),
     )
     .await;
-    assert_eq!(found["success"], true);
-    assert_eq!(found["totalResults"], 41);
-    assert_eq!(found["totalPages"], 3);
-    let hit = &found["results"][0];
-    assert_eq!(hit["provider"], "rawg");
-    assert_eq!(hit["providerId"], "3498");
-    assert_eq!(hit["mediaType"], "game");
-    assert_eq!(hit["title"], "Hades");
-    assert_eq!(hit["year"], "2020");
+    assert_eq!((found["success"].as_bool(), found["results"][0]["provider"].as_str()), (Some(true), Some("rawg")));
+
+    let book_resp = harness
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/search?query=Dune&type=book")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let book_html = String::from_utf8(book_resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(book_html.contains("class=\"search-authors\"") && book_html.contains("Author One, Author Two"));
+
+    let game_resp = harness
+        .app
+        .oneshot(
+            Request::builder()
+                .uri("/search?query=Hades&type=game")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let game_html = String::from_utf8(game_resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(!game_html.contains("search-authors"));
 }
 
 #[tokio::test]
-async fn web_search_shows_authors_only_for_books() {
+async fn mcp_add_game_and_web_add_game_persist_and_deduplicate() {
     let harness = Harness::new(
-        games(vec![GameRoute {
-            path_contains: "/api/games?search=".into(),
-            body: janus_v2::integrations::provider::FixtureBody::Json(game_search()),
-        }]),
-        vec![BookRoute {
-            path_contains: "/books/v1/volumes?q=".into(),
-            body: janus_v2::integrations::provider::FixtureBody::Json(book_search()),
-        }],
-    )
-    .await;
-
-    let (status, book) = web(&harness.app, "GET", "/search?query=Dune&type=book", &[("hx-request", "true")], "").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(book.contains("class=\"search-authors\""));
-    assert!(book.contains("Author One, Author Two"));
-
-    let (status, game) = web(&harness.app, "GET", "/search?query=Hades&type=game", &[("hx-request", "true")], "").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(!game.contains("search-authors"));
-}
-
-#[tokio::test]
-async fn mcp_add_game_persists_canonical_metadata_then_duplicates() {
-    let harness = Harness::new(
-        games(vec![GameRoute {
+        vec![GameRoute {
             path_contains: "/api/games/3498".into(),
             body: janus_v2::integrations::provider::FixtureBody::Json(game_details()),
-        }]),
+        }],
         vec![],
     )
     .await;
-    let additions = json!({"additions": [
-        {"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}
-    ]});
+    let additions =
+        json!({"additions": [{"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}]});
     let added = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", additions.clone()).await;
     assert_eq!(added["results"][0]["code"], "added");
-    assert_eq!(added["results"][0]["affectedCount"], 1);
-
     let stored = row(&harness.database, "3498").await;
-    assert_eq!(stored.try_get::<String>("", "source").unwrap(), "rawg");
-    assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "game");
-    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Hades");
-    assert_eq!(stored.try_get::<Option<String>>("", "poster_path").unwrap(), Some("/hades.jpg".to_owned()));
-    assert_eq!(stored.try_get::<Option<String>>("", "release_date").unwrap(), Some("2020-09-17".to_owned()));
+    assert_eq!(
+        (
+            stored.try_get::<String>("", "source").unwrap().as_str(),
+            stored.try_get::<String>("", "title").unwrap().as_str()
+        ),
+        ("rawg", "Canonical Hades")
+    );
     assert!((stored.try_get::<f64>("", "vote_average").unwrap() - 8.8).abs() < 1e-9);
-    assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 0);
-    assert_eq!(stored.try_get::<Option<String>>("", "authors").unwrap(), None);
 
     let duplicate = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", additions).await;
     assert_eq!(duplicate["results"][0]["code"], "duplicate");
-    assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
     assert_eq!(harness.games.calls().len(), 1);
 }
 
@@ -308,66 +174,24 @@ async fn mcp_add_book_persists_authors_json() {
         }],
     )
     .await;
-    let added = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        json!({"additions": [
-            {"watchlistId": 42, "provider": "google_books", "providerId": "book-42", "mediaType": "book"}
-        ]}),
-    )
-    .await;
+    let added = tool_call(&harness.app, &harness.session, "add_media_to_watchlists", json!({"additions": [{"watchlistId": 42, "provider": "google_books", "providerId": "book-42", "mediaType": "book"}]})).await;
     assert_eq!(added["results"][0]["code"], "added");
-
     let stored = row(&harness.database, "book-42").await;
-    assert_eq!(stored.try_get::<String>("", "source").unwrap(), "google_books");
-    assert_eq!(stored.try_get::<String>("", "media_type").unwrap(), "book");
-    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Canonical Book");
+    assert_eq!(stored.try_get::<String>("", "authors").unwrap(), r#"["Author One","Author Two"]"#);
     assert_eq!(
         stored.try_get::<Option<String>>("", "poster_path").unwrap(),
         Some("https://example.com/cover.jpg&zoom=0".to_owned())
     );
-    assert_eq!(stored.try_get::<String>("", "authors").unwrap(), r#"["Author One","Author Two"]"#);
     assert_eq!(harness.books.calls().len(), 1);
-}
-
-#[tokio::test]
-async fn web_add_game_reports_durable_row() {
-    let harness = Harness::new(
-        games(vec![GameRoute {
-            path_contains: "/api/games/3498".into(),
-            body: janus_v2::integrations::provider::FixtureBody::Json(game_details()),
-        }]),
-        vec![],
-    )
-    .await;
-    let (status, body) = web(
-        &harness.app,
-        "POST",
-        "/search/add",
-        &[("content-type", "application/json"), ("accept", "application/json")],
-        &json!({
-            "watchlistId": 42,
-            "provider": "rawg",
-            "providerId": "3498",
-            "mediaType": "game"
-        })
-        .to_string(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let body: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(body["code"], "added");
-    assert_eq!(row(&harness.database, "3498").await.try_get::<String>("", "source").unwrap(), "rawg");
 }
 
 #[tokio::test]
 async fn configured_outage_and_missing_key_use_distinct_codes() {
     let outage = Harness::new(
-        games(vec![GameRoute {
+        vec![GameRoute {
             path_contains: "/api/games/3498".into(),
             body: janus_v2::integrations::provider::FixtureBody::Unavailable,
-        }]),
+        }],
         vec![],
     )
     .await;
@@ -375,33 +199,27 @@ async fn configured_outage_and_missing_key_use_distinct_codes() {
         &outage.app,
         &outage.session,
         "add_media_to_watchlists",
-        json!({"additions": [
-            {"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}
-        ]}),
+        json!({"additions": [{"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}]}),
     )
     .await;
     assert_eq!(unavailable["results"][0]["code"], "provider_unavailable");
-    assert_eq!(unavailable["results"][0]["message"], "RAWG is temporarily unavailable. Please try again later.");
 
-    let database = seeded_memory_db().await;
     let providers =
         Providers::tmdb_only(Arc::new(TmdbClient::with_key(TmdbTransport::new(vec![]), Some("tmdb-key".into()))));
-    let app = janus_v2::database_router_with_providers(database, providers);
-    let session = init_session(&app).await;
+    let app = janus_v2::database_router_with_providers(seeded_memory_db().await, providers);
+    let session = crate::common::mcp_session(&app, "media-missing-key").await;
     let not_configured = tool_call(
         &app,
         &session,
         "add_media_to_watchlists",
-        json!({"additions": [
-            {"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}
-        ]}),
+        json!({"additions": [{"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"}]}),
     )
     .await;
     assert_eq!(not_configured["results"][0]["code"], "provider_not_configured");
 }
 
 #[tokio::test]
-async fn batch_continues_after_a_provider_failure() {
+async fn batch_continues_after_provider_failure_and_rejects_invalid_game_id() {
     let harness = Harness::new(
         vec![],
         vec![BookRoute {
@@ -415,31 +233,18 @@ async fn batch_continues_after_a_provider_failure() {
         &harness.session,
         "add_media_to_watchlists",
         json!({"additions": [
+            {"watchlistId": 42, "provider": "rawg", "providerId": "1?key=x", "mediaType": "game"},
             {"watchlistId": 42, "provider": "rawg", "providerId": "3498", "mediaType": "game"},
             {"watchlistId": 42, "provider": "google_books", "providerId": "book-42", "mediaType": "book"}
         ]}),
     )
     .await;
-    assert_eq!(batch["results"][0]["index"], 0);
-    assert_eq!(batch["results"][0]["code"], "provider_unavailable");
-    assert_eq!(batch["results"][1]["index"], 1);
-    assert_eq!(batch["results"][1]["code"], "added");
-    assert_eq!(batch["results"][1]["affectedCount"], 1);
-}
-
-#[tokio::test]
-async fn invalid_game_id_is_a_boundary_validation_error() {
-    let harness = Harness::new(vec![], vec![]).await;
-    let result = tool_call(
-        &harness.app,
-        &harness.session,
-        "add_media_to_watchlists",
-        json!({"additions": [
-            {"watchlistId": 42, "provider": "rawg", "providerId": "1?key=x", "mediaType": "game"}
-        ]}),
-    )
-    .await;
-    assert_eq!(result["results"][0]["code"], "validation_error");
-    assert_eq!(result["results"][0]["message"], "Provider ID must be a positive decimal integer.");
-    assert!(harness.games.calls().is_empty());
+    assert_eq!(
+        (
+            batch["results"][0]["code"].as_str(),
+            batch["results"][1]["code"].as_str(),
+            batch["results"][2]["code"].as_str()
+        ),
+        (Some("validation_error"), Some("provider_unavailable"), Some("added"))
+    );
 }

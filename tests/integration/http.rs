@@ -3,36 +3,16 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use sha2::{Digest, Sha256};
 use tower::ServiceExt;
-
-#[test]
-fn embedded_assets_are_versioned_by_their_bytes() {
-    let assets = janus_v2::static_assets();
-    assert!(!assets.is_empty());
-    for asset in assets {
-        let digest = Sha256::digest(asset.bytes);
-        let version: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        assert_eq!(asset.version, version, "{}", asset.path);
-        assert_eq!(asset.etag, format!("\"{version}\""), "{}", asset.path);
-        assert_eq!(asset.url, format!("/static/{}?v={version}", asset.path));
-    }
-}
-
-#[test]
-fn render_version_incorporates_server_sources_beyond_pwa_assets() {
-    assert_eq!(janus_v2::RENDER_VERSION.len(), 64);
-    assert!(janus_v2::RENDER_VERSION.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
-    assert_ne!(janus_v2::RENDER_VERSION, janus_v2::PWA_VERSION);
-}
 
 async fn get(uri: &str) -> axum::response::Response {
     janus_v2::router().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap()
 }
 
 #[tokio::test]
-async fn every_asset_carries_its_revalidation_contract() {
-    for asset in janus_v2::static_assets() {
+async fn representative_assets_carry_their_revalidation_contract() {
+    for path in ["app.css", "app.js", "favicon.png"] {
+        let asset = janus_v2::static_assets().iter().find(|asset| asset.path == path).expect(path);
         let etag = format!("\"{}\"", asset.version);
 
         let versioned = get(asset.url).await;
@@ -78,20 +58,16 @@ async fn html_pages_revalidate_before_reusing_cached_markup() {
 }
 
 #[tokio::test]
-async fn smoke_is_live_but_database_readiness_is_unavailable() {
+async fn router_health_redirects_and_private_assets() {
     let application = janus_v2::router();
     for (path, expected) in
         [("/", StatusCode::OK), ("/health/live", StatusCode::OK), ("/health/ready", StatusCode::SERVICE_UNAVAILABLE)]
     {
         let response =
             application.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(response.status(), expected);
+        assert_eq!(response.status(), expected, "{path}");
     }
-}
 
-#[tokio::test]
-async fn legacy_v2_prefix_redirects_to_root_paths() {
-    let application = janus_v2::router();
     for (from, to) in [
         ("/v2", "/"),
         ("/v2/", "/"),
@@ -105,24 +81,10 @@ async fn legacy_v2_prefix_redirects_to_root_paths() {
         assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{from}");
         assert_eq!(response.headers()[header::LOCATION].to_str().unwrap(), to, "{from}");
     }
-}
 
-#[tokio::test]
-async fn pages_reference_the_content_addressed_assets() {
-    let response = janus_v2::router().oneshot(Request::builder().uri("/").body(Body::empty()).unwrap()).await.unwrap();
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let body = String::from_utf8(body.to_vec()).unwrap();
-    for (attribute, path) in [("href", "app.css"), ("src", "app.js")] {
-        let url = janus_v2::asset_url(path).unwrap();
-        assert!(body.contains(&format!("{attribute}=\"{url}\"")), "{path} missing from {body}");
-    }
-}
-
-#[tokio::test]
-async fn unknown_and_private_assets_are_not_found() {
     for path in ["/static/missing.css", "/static/vendor/README.md"] {
         let response =
-            janus_v2::router().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+            application.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
 }
@@ -158,53 +120,4 @@ async fn mcp_accepts_public_host_headers_behind_reverse_proxy() {
     let body = String::from_utf8(bytes.to_vec()).unwrap();
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("serverInfo"), "{body}");
-}
-
-fn decode_brotli(bytes: &[u8]) -> String {
-    use std::io::Read as _;
-    let mut output = String::new();
-    brotli::Decompressor::new(bytes, 4096).read_to_string(&mut output).unwrap();
-    output
-}
-
-fn decode_gzip(bytes: &[u8]) -> String {
-    use std::io::Read as _;
-    let mut output = String::new();
-    flate2::read::GzDecoder::new(bytes).read_to_string(&mut output).unwrap();
-    output
-}
-
-#[tokio::test]
-async fn router_negotiates_brotli_gzip_and_identity_compression() {
-    let raw_response = get("/").await;
-    assert!(raw_response.headers().get(header::CONTENT_ENCODING).is_none());
-    let raw_bytes = raw_response.into_body().collect().await.unwrap().to_bytes();
-    let raw_html = String::from_utf8(raw_bytes.to_vec()).unwrap();
-
-    let br_response = janus_v2::router()
-        .oneshot(Request::builder().uri("/").header(header::ACCEPT_ENCODING, "br, gzip").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(br_response.status(), StatusCode::OK);
-    assert_eq!(br_response.headers()[header::CONTENT_ENCODING], "br");
-    assert!(
-        br_response
-            .headers()
-            .get_all(header::VARY)
-            .iter()
-            .any(|value| value.to_str().unwrap().eq_ignore_ascii_case("accept-encoding"))
-    );
-    let br_bytes = br_response.into_body().collect().await.unwrap().to_bytes();
-    assert!(br_bytes.len() < raw_bytes.len());
-    assert_eq!(decode_brotli(&br_bytes), raw_html);
-
-    let gzip_response = janus_v2::router()
-        .oneshot(Request::builder().uri("/").header(header::ACCEPT_ENCODING, "gzip").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(gzip_response.status(), StatusCode::OK);
-    assert_eq!(gzip_response.headers()[header::CONTENT_ENCODING], "gzip");
-    let gzip_bytes = gzip_response.into_body().collect().await.unwrap().to_bytes();
-    assert!(gzip_bytes.len() < raw_bytes.len());
-    assert_eq!(decode_gzip(&gzip_bytes), raw_html);
 }

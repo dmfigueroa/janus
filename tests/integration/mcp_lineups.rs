@@ -63,14 +63,11 @@ fn assert_lineup_output(name: &str, value: &Value) {
 }
 
 #[test]
-fn every_lineup_contract_accepts_exactly_its_declared_fields() {
+fn lineup_contracts_and_envelopes_satisfy_schemas() {
     for contract in contracts() {
         assert_accepted_matches_declared(contract.name, &contract.tool, contract.accepted);
     }
-}
 
-#[test]
-fn lineup_envelopes_satisfy_their_output_schemas() {
     let system = Lineup::System(SystemLineup {
         identity: janus_v2::LineupModel {
             id: 1,
@@ -134,50 +131,31 @@ fn lineup_envelopes_satisfy_their_output_schemas() {
     assert_lineup_output("reorder_lineups", &command_envelope(Err(forbidden_rejection)));
 }
 
-async fn call_tool(app: &axum::Router, session: &str, tool: &str, arguments: Value) -> Value {
-    result(
-        rpc(
-            app,
-            json!({
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {"name": tool, "arguments": arguments}
-            }),
-            Some(session),
-        )
-        .await,
-    )
-    .await
-}
-
-fn television_lineup(response: &Value) -> &Value {
-    response["structuredContent"]["lineups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|lineup| lineup["systemKey"] == "television")
-        .unwrap_or_else(|| panic!("{response}"))
-}
-
-fn eligible_ids(lineup: &Value) -> Vec<i64> {
-    lineup["eligibleWatchlists"].as_array().unwrap().iter().map(|summary| summary["id"].as_i64().unwrap()).collect()
-}
-
 #[tokio::test]
 async fn lineup_envelopes_omit_cooling_watchlists() {
     let app = janus_v2::database_router(seeded_memory_db().await);
     let session = mcp_session(&app, "lineup-cool-down").await;
-    let before = call_tool(&app, &session, "list_lineups", json!({})).await;
-    let before = television_lineup(&before);
-    assert!(eligible_ids(before).contains(&41), "{before}");
+    let call = |tool: &'static str, arguments: Value| {
+        let app = &app;
+        let session = &session;
+        async move {
+            result(rpc(app, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}), Some(session)).await).await
+        }
+    };
+    let tv = |response: &Value| {
+        response["structuredContent"]["lineups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|lineup| lineup["systemKey"] == "television")
+            .unwrap()
+            .clone()
+    };
+    let before = tv(&call("list_lineups", json!({})).await);
     let count = before["eligibleCount"].as_i64().unwrap();
-
-    let skipped = call_tool(&app, &session, "skip_watchlists", json!({"watchlistIds": [41]})).await;
-    assert_eq!(skipped["structuredContent"]["results"][0]["code"], "skipped", "{skipped}");
-
-    let after = call_tool(&app, &session, "list_lineups", json!({})).await;
-    let after = television_lineup(&after);
-    assert_eq!(after["eligibleCount"], count - 1, "{after}");
-    assert!(!eligible_ids(after).contains(&41), "{after}");
+    let skipped = call("skip_watchlists", json!({"watchlistIds": [41]})).await;
+    assert_eq!(skipped["structuredContent"]["results"][0]["code"], "skipped");
+    let after = tv(&call("list_lineups", json!({})).await);
+    assert_eq!(after["eligibleCount"], count - 1);
+    assert!(after["eligibleWatchlists"].as_array().unwrap().iter().all(|summary| summary["id"] != 41));
 }

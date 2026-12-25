@@ -1,5 +1,3 @@
-//! Single Condition coverage for custom-order insertion planning.
-
 use janus_v2::MediaType;
 use janus_v2::addition::{
     InsertionIntent,
@@ -33,76 +31,54 @@ fn inserted_ids(plan: &CustomOrderPlan, pending_items: &[(&str, MediaType, Optio
 }
 
 #[test]
-fn beginning_places_the_new_item_first_and_renumbers() {
+fn custom_order_anchor_and_beginning_insertion_planning() {
     let existing = vec![stored(10, Some(1)), stored(11, Some(2))];
     let pending_items = vec![pending("new", Some("2024-01-01"))];
-    let plan = plan_custom_order(&existing, &pending_items, InsertionIntent::Beginning);
-    let CustomOrderPlan::Writes { inserts, updates } = plan else {
+
+    let CustomOrderPlan::Writes { inserts, updates } =
+        plan_custom_order(&existing, &pending_items, InsertionIntent::Beginning)
+    else {
         panic!("expected writes");
     };
-    assert_eq!(inserts[0].rank, 1);
-    assert_eq!(updates[0].rank, 2);
-    assert_eq!(updates[1].rank, 3);
-}
+    assert_eq!((inserts[0].rank, updates[0].rank, updates[1].rank), (1, 2, 3));
 
-#[test]
-fn before_anchor_inserts_at_the_reference_rank() {
-    let existing = vec![stored(10, Some(1)), stored(11, Some(2))];
-    let pending_items = vec![pending("new", None)];
-    let before = plan_custom_order(&existing, &pending_items, InsertionIntent::Before(11));
-    assert_eq!(inserted_ids(&before, &pending_items), ["new"]);
-    let CustomOrderPlan::Writes { inserts, .. } = before else {
+    let CustomOrderPlan::Writes { inserts, .. } =
+        plan_custom_order(&existing, &pending_items, InsertionIntent::Before(11))
+    else {
         panic!("expected writes");
     };
     assert_eq!(inserts[0].rank, 2);
-}
 
-#[test]
-fn after_anchor_inserts_after_the_reference_rank() {
-    let existing = vec![stored(10, Some(1)), stored(11, Some(2))];
-    let pending_items = vec![pending("new", None)];
-    let after = plan_custom_order(&existing, &pending_items, InsertionIntent::After(11));
-    let CustomOrderPlan::Writes { inserts, .. } = after else {
+    let CustomOrderPlan::Writes { inserts, .. } =
+        plan_custom_order(&existing, &pending_items, InsertionIntent::After(11))
+    else {
         panic!("expected writes");
     };
     assert_eq!(inserts[0].rank, 3);
-}
 
-#[test]
-fn missing_reference_is_invalid() {
-    let existing = vec![stored(10, Some(1)), stored(12, None)];
-    let pending_items = vec![pending("new", None)];
+    let with_unranked = vec![stored(10, Some(1)), stored(12, None)];
     assert!(matches!(
-        plan_custom_order(&existing, &pending_items, InsertionIntent::Before(99)),
+        plan_custom_order(&with_unranked, &pending_items, InsertionIntent::Before(99)),
         CustomOrderPlan::InvalidReference { reference_item_id: Some(99) }
     ));
-}
-
-#[test]
-fn unranked_reference_is_invalid() {
-    let existing = vec![stored(10, Some(1)), stored(12, None)];
-    let pending_items = vec![pending("new", None)];
     assert!(matches!(
-        plan_custom_order(&existing, &pending_items, InsertionIntent::After(12)),
+        plan_custom_order(&with_unranked, &pending_items, InsertionIntent::After(12)),
         CustomOrderPlan::InvalidReference { reference_item_id: Some(12) }
     ));
 }
 
 #[test]
-fn siblings_keep_release_order_at_the_end_and_skip_duplicates() {
+fn custom_order_release_sorting_and_duplicate_skipping() {
     let existing = vec![stored(10, Some(1))];
-    let pending_items = vec![
+    let end_items = vec![
         pending("later", Some("2024-05-01")),
         pending("earlier", Some("2020-01-01")),
         pending("existing-10", None),
     ];
-    let plan = plan_custom_order(&existing, &pending_items, InsertionIntent::End);
-    assert_eq!(inserted_ids(&plan, &pending_items), ["earlier", "later"]);
-}
+    let end_plan = plan_custom_order(&existing, &end_items, InsertionIntent::End);
+    assert_eq!(inserted_ids(&end_plan, &end_items), ["earlier", "later"]);
 
-#[test]
-fn repeated_beginning_splices_put_the_later_release_first() {
-    let pending_items = vec![pending("earlier", Some("2020-01-01")), pending("later", Some("2024-05-01"))];
-    let plan = plan_custom_order(&[], &pending_items, InsertionIntent::Beginning);
-    assert_eq!(inserted_ids(&plan, &pending_items), ["later", "earlier"]);
+    let begin_items = vec![pending("earlier", Some("2020-01-01")), pending("later", Some("2024-05-01"))];
+    let begin_plan = plan_custom_order(&[], &begin_items, InsertionIntent::Beginning);
+    assert_eq!(inserted_ids(&begin_plan, &begin_items), ["later", "earlier"]);
 }

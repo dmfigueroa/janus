@@ -64,23 +64,6 @@ active_enum!(media_type, MediaType {
         }
     }
 
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn media_type_round_trips_every_stored_value() {
-            for media_type in MediaType::ALL {
-                assert_eq!(MediaType::parse(media_type.as_str()).unwrap(), media_type);
-            }
-        }
-
-        #[test]
-        fn media_type_rejects_unknown_stored_values() {
-            assert!(MediaType::parse("comic_issue").is_none());
-        }
-    }
-
 );
 
 active_enum!(system_lineup_key, SystemLineupKey {

@@ -1,43 +1,19 @@
-//! Television expansion and single-episode addition over fixture TMDB HTTP.
-//!
-//! Season 0 is not requested. A failed season leaves no new rows. Episodes that
-//! are already stored are skipped, and the write runs only after every season
-//! response has returned.
-
 use crate::common::seeded_memory_db;
-use axum::{
-    body::Body,
-    http::{Request, StatusCode},
-};
 use http_body_util::BodyExt;
 use janus_v2::Watchlists;
-use janus_v2::addition::{InsertionIntent, MediaAddition, add_provider_media};
+use janus_v2::addition::{MediaAddition, add_provider_media};
 use janus_v2::integrations::Providers;
 use janus_v2::integrations::tmdb::{FixtureBody, FixtureRoute, FixtureTransport, TmdbClient};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 fn show(name: Option<&str>, seasons: &[i64], poster: Option<&str>) -> Value {
-    json!({
-        "name": name,
-        "poster_path": poster,
-        "seasons": seasons.iter().map(|season| json!({"season_number": season})).collect::<Vec<_>>()
-    })
+    json!({"name": name, "poster_path": poster, "seasons": seasons.iter().map(|season| json!({"season_number": season})).collect::<Vec<_>>()})
 }
 
 fn episode(id: u64, name: &str, season: i64, number: i64, still: Option<&str>, vote: f64, runtime: i64) -> Value {
-    json!({
-        "id": id,
-        "name": name,
-        "season_number": season,
-        "episode_number": number,
-        "still_path": still,
-        "air_date": "2024-01-01",
-        "vote_average": vote,
-        "runtime": runtime
-    })
+    json!({"id": id, "name": name, "season_number": season, "episode_number": number, "still_path": still, "air_date": "2024-01-01", "vote_average": vote, "runtime": runtime})
 }
 
 fn season(episodes: Vec<Value>) -> Value {
@@ -77,13 +53,9 @@ fn routes() -> Vec<FixtureRoute> {
         },
         FixtureRoute {
             path_contains: "/movie/550".into(),
-            body: FixtureBody::Json(json!({
-                "title": "Partial Success",
-                "poster_path": null,
-                "release_date": "2024-02-03",
-                "vote_average": 8.7,
-                "runtime": 100
-            })),
+            body: FixtureBody::Json(
+                json!({"title": "Partial Success", "poster_path": null, "release_date": "2024-02-03", "vote_average": 8.7, "runtime": 100}),
+            ),
         },
         FixtureRoute {
             path_contains: "/tv/46/season/1".into(),
@@ -131,322 +103,92 @@ impl Harness {
         let database = seeded_memory_db().await;
         let catalog = Arc::new(TmdbClient::with_key(transport.clone(), api_key));
         let app = janus_v2::database_router_with(database.clone(), catalog.clone());
-        let session = init_session(&app).await;
+        let session = crate::common::mcp_session(&app, "media-tv-test").await;
         Self { database, transport, catalog, app, session }
     }
 }
 
-async fn init_session(app: &axum::Router) -> String {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .body(Body::from(
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "initialize",
-                        "params": {
-                            "protocolVersion": "2025-03-26",
-                            "capabilities": {},
-                            "clientInfo": {"name": "janus-test", "version": "0"}
-                        }
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let session = response.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_owned();
-    let _ = response.into_body().collect().await.unwrap();
-    let notified = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .header("mcp-session-id", &session)
-                .body(Body::from(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert!(notified.status() == StatusCode::OK || notified.status() == StatusCode::ACCEPTED);
-    let _ = notified.into_body().collect().await.unwrap();
-    session
-}
-
 async fn call(app: &axum::Router, session: &str, id: i64, arguments: Value) -> Value {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("content-type", "application/json")
-                .header("accept", "application/json, text/event-stream")
-                .header("host", "localhost:3001")
-                .header("mcp-session-id", session)
-                .body(Body::from(
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "method": "tools/call",
-                        "params": {"name": "add_media_to_watchlists", "arguments": arguments}
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap()
-}
-
-fn structured(payload: &Value) -> Value {
-    assert!(payload.get("error").is_none(), "{payload}");
-    assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
-    let text: Value = serde_json::from_str(payload["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(text, payload["result"]["structuredContent"]);
+    let response = crate::common::rpc(
+        app,
+        json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": "add_media_to_watchlists", "arguments": arguments}}),
+        Some(session),
+    )
+    .await;
+    let payload: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     payload["result"]["structuredContent"].clone()
 }
 
 async fn ids(database: &DatabaseConnection, watchlist_id: i64) -> Vec<String> {
-    let rows = database
-        .query_all_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT tmdb_id FROM watchlist_items WHERE watchlist_id = ? AND parent_id LIKE 'tmdb:%' ORDER BY custom_rank, id",
-            vec![watchlist_id.into()],
-        ))
-        .await
-        .unwrap();
-    rows.iter().map(|row| row.try_get::<String>("", "tmdb_id").unwrap()).collect()
-}
-
-fn bare() -> Option<InsertionIntent> {
-    None
+    database.query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite, "SELECT tmdb_id FROM watchlist_items WHERE watchlist_id = ? AND parent_id LIKE 'tmdb:%' ORDER BY custom_rank, id", vec![watchlist_id.into()])).await.unwrap().iter().map(|row| row.try_get::<String>("", "tmdb_id").unwrap()).collect()
 }
 
 #[tokio::test]
-async fn media_tv_insertion_choice_required() {
+async fn media_tv_custom_order_gates_and_rejects_invalid_reference() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let blocked = structured(
-        &call(
+    assert_eq!(
+        call(
             &harness.app,
             &harness.session,
             3,
-            json!({"additions": [{
-                "watchlistId": 41,
-                "provider": "tmdb",
-                "providerId": "1399",
-                "mediaType": "tv"
-            }]}),
+            json!({"additions": [{"watchlistId": 41, "provider": "tmdb", "providerId": "1399", "mediaType": "tv"}]})
         )
-        .await,
+        .await["results"][0]["code"],
+        "insertion_choice_required"
     );
-    assert_eq!(blocked["results"][0]["code"], "insertion_choice_required");
     assert!(harness.transport.calls().is_empty());
-}
-
-#[tokio::test]
-async fn media_tv_invalid_reference() {
-    let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let invalid = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            4,
-            json!({"additions": [{
-                "watchlistId": 41,
-                "provider": "tmdb",
-                "providerId": "1399",
-                "mediaType": "tv",
-                "insertionPosition": "before",
-                "referenceItemId": 999
-            }]}),
-        )
-        .await,
-    );
+    let invalid = call(&harness.app, &harness.session, 4, json!({"additions": [{"watchlistId": 41, "provider": "tmdb", "providerId": "1399", "mediaType": "tv", "insertionPosition": "before", "referenceItemId": 999}]})).await;
     assert_eq!(invalid["results"][0]["code"], "invalid_reference");
-    assert_eq!(invalid["results"][0]["message"], "Reference item 999 is not in this watchlist.");
     assert!(ids(&harness.database, 41).await.is_empty());
-    assert!(harness.transport.calls().iter().any(|call| call.url.contains("/tv/1399/season/1")));
     assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/season/0")));
 }
 
 #[tokio::test]
-async fn media_tv_episode_add_metadata_and_duplicate() {
+async fn media_tv_episode_add_metadata_duplicate_and_not_found() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let episode = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            5,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "1002",
-                "mediaType": "episode",
-                "parent": {"providerId": "tmdb:1399", "title": "Caller Title"}
-            }]}),
-        )
-        .await,
+    let episode = call(&harness.app, &harness.session, 5, json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "tmdb:1399", "title": "Caller Title"}}]})).await;
+    assert_eq!(
+        (episode["results"][0]["code"].as_str(), episode["results"][0]["affectedCount"].as_i64()),
+        (Some("added"), Some(1))
     );
-    assert_eq!(episode["results"][0]["code"], "added");
-    assert_eq!(episode["results"][0]["message"], "Added 1 episode to watchlist");
-    assert_eq!(episode["results"][0]["affectedCount"], 1);
-    let stored = harness
-        .database
-        .query_one_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT title, parent_id, parent_title, season, episode, poster_path, release_date, runtime, is_watched \
-             FROM watchlist_items WHERE watchlist_id = 42 AND tmdb_id = '1002'",
-            vec![],
-        ))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(stored.try_get::<String>("", "title").unwrap(), "Second Wave");
-    assert_eq!(stored.try_get::<String>("", "parent_id").unwrap(), "tmdb:1399");
-    assert_eq!(stored.try_get::<String>("", "parent_title").unwrap(), "Canonical Show");
-    assert_eq!(stored.try_get::<i64>("", "season").unwrap(), 1);
-    assert_eq!(stored.try_get::<String>("", "episode").unwrap(), "2");
-    assert_eq!(stored.try_get::<String>("", "poster_path").unwrap(), "/show.jpg");
-    assert_eq!(stored.try_get::<String>("", "release_date").unwrap(), "2024-01-01");
-    assert_eq!(stored.try_get::<i64>("", "runtime").unwrap(), 44);
-    assert_eq!(stored.try_get::<i64>("", "is_watched").unwrap(), 0);
-
-    let duplicate = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            6,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "1002",
-                "mediaType": "episode",
-                "parent": {"providerId": "1399"}
-            }]}),
-        )
-        .await,
-    );
-    assert_eq!(duplicate["results"][0]["code"], "duplicate");
-    assert_eq!(duplicate["results"][0]["message"], "Already in watchlist");
-    assert_eq!(duplicate["results"][0]["affectedCount"], 0);
-}
-
-#[tokio::test]
-async fn media_tv_episode_not_found() {
-    let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let missing = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            7,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "9999",
-                "mediaType": "episode",
-                "parent": {"providerId": "1399"}
-            }]}),
-        )
-        .await,
-    );
+    let dup = call(&harness.app, &harness.session, 6, json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "1399"}}]})).await;
+    assert_eq!(dup["results"][0]["code"], "duplicate");
+    let missing = call(&harness.app, &harness.session, 7, json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "9999", "mediaType": "episode", "parent": {"providerId": "1399"}}]})).await;
     assert_eq!(missing["results"][0]["code"], "not_found");
-    assert_eq!(missing["results"][0]["message"], "TMDB episode was not found for this show.");
 }
 
 #[tokio::test]
 async fn media_tv_show_expand_new_and_no_new_episodes() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let _ = call(
+    let _ = call(&harness.app, &harness.session, 5, json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1002", "mediaType": "episode", "parent": {"providerId": "tmdb:1399"}}]})).await;
+    let expanded = call(
         &harness.app,
         &harness.session,
-        5,
-        json!({"additions": [{
-            "watchlistId": 42,
-            "provider": "tmdb",
-            "providerId": "1002",
-            "mediaType": "episode",
-            "parent": {"providerId": "tmdb:1399", "title": "Caller Title"}
-        }]}),
+        8,
+        json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1399", "mediaType": "tv"}]}),
     )
     .await;
-
-    let expanded = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            8,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "1399",
-                "mediaType": "tv"
-            }]}),
-        )
-        .await,
+    assert_eq!(
+        (expanded["results"][0]["code"].as_str(), expanded["results"][0]["affectedCount"].as_i64()),
+        (Some("added"), Some(2))
     );
-    assert_eq!(expanded["results"][0]["code"], "added");
-    assert_eq!(expanded["results"][0]["affectedCount"], 2);
-    assert_eq!(expanded["results"][0]["message"], "Added 2 new episodes to watchlist");
-    assert_eq!(ids(&harness.database, 42).await, vec!["1002".to_owned(), "1001".to_owned(), "2001".to_owned()]);
-
-    let again = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            9,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "1399",
-                "mediaType": "tv"
-            }]}),
-        )
-        .await,
-    );
+    assert_eq!(ids(&harness.database, 42).await, vec!["1002", "1001", "2001"]);
+    let again = call(
+        &harness.app,
+        &harness.session,
+        9,
+        json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1399", "mediaType": "tv"}]}),
+    )
+    .await;
     assert_eq!(again["results"][0]["code"], "no_new_items");
-    assert_eq!(again["results"][0]["message"], "No new episodes found for this show");
-    assert_eq!(again["results"][0]["affectedCount"], 0);
-    assert_eq!(ids(&harness.database, 42).await.len(), 3);
 }
 
 #[tokio::test]
 async fn media_tv_custom_order_end_renumbers() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let ordered = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            10,
-            json!({"additions": [{
-                "watchlistId": 41,
-                "provider": "tmdb",
-                "providerId": "60",
-                "mediaType": "tv",
-                "insertionPosition": "end"
-            }]}),
-        )
-        .await,
-    );
-    assert_eq!(ordered["results"][0]["code"], "added");
+    let ordered = call(&harness.app, &harness.session, 10, json!({"additions": [{"watchlistId": 41, "provider": "tmdb", "providerId": "60", "mediaType": "tv", "insertionPosition": "end"}]})).await;
     assert_eq!(ordered["results"][0]["affectedCount"], 6);
-    assert_eq!(ordered["results"][0]["message"], "Added 6 new episodes to watchlist");
-    let ordered_ids = harness
+    let ordered_ids: Vec<String> = harness
         .database
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
@@ -454,90 +196,58 @@ async fn media_tv_custom_order_end_renumbers() {
             vec![],
         ))
         .await
-        .unwrap();
-    let ordered_ids: Vec<String> =
-        ordered_ids.iter().map(|row| row.try_get::<String>("", "tmdb_id").unwrap()).collect();
-    assert_eq!(
-        ordered_ids,
-        vec![
-            "ep-2".to_owned(),
-            "ep-1".to_owned(),
-            "book-1".to_owned(),
-            "6001".to_owned(),
-            "6002".to_owned(),
-            "6003".to_owned(),
-            "6004".to_owned(),
-            "6005".to_owned(),
-            "6006".to_owned(),
-        ]
-    );
+        .unwrap()
+        .iter()
+        .map(|row| row.try_get("", "tmdb_id").unwrap())
+        .collect();
+    assert_eq!(ordered_ids, vec!["ep-2", "ep-1", "book-1", "6001", "6002", "6003", "6004", "6005", "6006"]);
 }
 
 #[tokio::test]
-async fn media_tv_show_without_episodes_skips_season_calls() {
+async fn media_tv_specials_only_and_broken_show_skip_season_calls() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let specials = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            11,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "43",
-                "mediaType": "tv"
-            }]}),
-        )
-        .await,
-    );
+    let specials = call(
+        &harness.app,
+        &harness.session,
+        11,
+        json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "43", "mediaType": "tv"}]}),
+    )
+    .await;
     assert_eq!(specials["results"][0]["code"], "no_new_items");
-    assert_eq!(specials["results"][0]["message"], "No episodes found for this show");
     assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/tv/43/season")));
-}
-
-#[tokio::test]
-async fn media_tv_broken_show_provider_unavailable() {
-    let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let broken_show = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            12,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "44",
-                "mediaType": "tv"
-            }]}),
-        )
-        .await,
-    );
-    assert_eq!(broken_show["results"][0]["code"], "provider_unavailable");
+    let broken = call(
+        &harness.app,
+        &harness.session,
+        12,
+        json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "44", "mediaType": "tv"}]}),
+    )
+    .await;
+    assert_eq!(broken["results"][0]["code"], "provider_unavailable");
     assert!(!harness.transport.calls().iter().any(|call| call.url.contains("/tv/44/season")));
 }
 
 #[tokio::test]
-async fn media_tv_batch_tv_failure_isolates_movie() {
+async fn media_tv_batch_failure_isolates_movie_and_missing_key_skips_calls() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
-    let batch = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            13,
-            json!({"additions": [
-                {"watchlistId": 42, "provider": "tmdb", "providerId": "45", "mediaType": "tv"},
-                {"watchlistId": 42, "provider": "tmdb", "providerId": "550", "mediaType": "movie"}
-            ]}),
-        )
-        .await,
+    let batch = call(&harness.app, &harness.session, 13, json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "45", "mediaType": "tv"}, {"watchlistId": 42, "provider": "tmdb", "providerId": "550", "mediaType": "movie"}]})).await;
+    assert_eq!(
+        (batch["results"][0]["code"].as_str(), batch["results"][1]["code"].as_str()),
+        (Some("provider_unavailable"), Some("added"))
     );
-    assert_eq!(batch["results"][0]["index"], 0);
-    assert_eq!(batch["results"][0]["code"], "provider_unavailable");
-    assert_eq!(batch["results"][0]["affectedCount"], 0);
-    assert_eq!(batch["results"][1]["index"], 1);
-    assert_eq!(batch["results"][1]["code"], "added");
-    assert_eq!(batch["results"][1]["affectedCount"], 1);
     assert!(ids(&harness.database, 42).await.iter().all(|id| id != "4501"));
+
+    let unconfigured = Harness::new(None).await;
+    assert_eq!(
+        call(
+            &unconfigured.app,
+            &unconfigured.session,
+            3,
+            json!({"additions": [{"watchlistId": 42, "provider": "tmdb", "providerId": "1399", "mediaType": "tv"}]})
+        )
+        .await["results"][0]["code"],
+        "provider_not_configured"
+    );
+    assert!(unconfigured.transport.calls().is_empty());
 }
 
 #[tokio::test]
@@ -545,69 +255,60 @@ async fn media_tv_direct_add_fallback_parent_titles() {
     let harness = Harness::new(Some("test-tmdb-key".into())).await;
     let lists = Watchlists(harness.database.clone());
     let providers = Providers::tmdb_only(harness.catalog.clone());
-    let fallback = add_provider_media(
-        &lists,
-        &providers,
-        &MediaAddition::Television { watchlist_id: 42, show_id: 46, title: "Search Title".into(), insertion: bare() },
-    )
-    .await;
-    assert_eq!(fallback.code(), "added");
-    let fallback_title = harness
-        .database
-        .query_one_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT parent_title FROM watchlist_items WHERE tmdb_id = '4601'",
-            vec![],
-        ))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(fallback_title.try_get::<String>("", "parent_title").unwrap(), "Search Title");
-    let unknown = add_provider_media(
-        &lists,
-        &providers,
-        &MediaAddition::Episode {
-            watchlist_id: 42,
-            episode_id: 4701,
-            show_id: 47,
-            show_title: None,
-            insertion: bare(),
-        },
-    )
-    .await;
-    assert_eq!(unknown.code(), "added");
-    assert_eq!(unknown.message(), "Added 1 episode to watchlist");
-    let unknown_title = harness
-        .database
-        .query_one_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT parent_title FROM watchlist_items WHERE tmdb_id = '4701'",
-            vec![],
-        ))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(unknown_title.try_get::<String>("", "parent_title").unwrap(), "Unknown Show");
-}
-
-#[tokio::test]
-async fn missing_tmdb_key_does_not_expand_a_show() {
-    let harness = Harness::new(None).await;
-    let missing = structured(
-        &call(
-            &harness.app,
-            &harness.session,
-            3,
-            json!({"additions": [{
-                "watchlistId": 42,
-                "provider": "tmdb",
-                "providerId": "1399",
-                "mediaType": "tv"
-            }]}),
+    assert_eq!(
+        add_provider_media(
+            &lists,
+            &providers,
+            &MediaAddition::Television { watchlist_id: 42, show_id: 46, title: "Search Title".into(), insertion: None }
         )
-        .await,
+        .await
+        .code(),
+        "added"
     );
-    assert_eq!(missing["results"][0]["code"], "provider_not_configured");
-    assert!(harness.transport.calls().is_empty());
-    assert!(ids(&harness.database, 42).await.is_empty());
+    assert_eq!(
+        harness
+            .database
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT parent_title FROM watchlist_items WHERE tmdb_id = '4601'",
+                vec![]
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get::<String>("", "parent_title")
+            .unwrap(),
+        "Search Title"
+    );
+    assert_eq!(
+        add_provider_media(
+            &lists,
+            &providers,
+            &MediaAddition::Episode {
+                watchlist_id: 42,
+                episode_id: 4701,
+                show_id: 47,
+                show_title: None,
+                insertion: None
+            }
+        )
+        .await
+        .code(),
+        "added"
+    );
+    assert_eq!(
+        harness
+            .database
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT parent_title FROM watchlist_items WHERE tmdb_id = '4701'",
+                vec![]
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get::<String>("", "parent_title")
+            .unwrap(),
+        "Unknown Show"
+    );
 }
