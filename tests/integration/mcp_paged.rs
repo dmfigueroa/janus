@@ -62,33 +62,25 @@ fn assert_page_output(name: &str, value: &Value) {
 }
 
 #[test]
-fn every_page_contract_accepts_exactly_its_declared_fields() {
+fn mcp_paged_contracts_and_envelopes_match_schemas() {
     for contract in contracts() {
         assert_accepted_matches_declared(contract.name, &contract.tool, contract.accepted);
     }
-}
 
-#[test]
-fn summary_pages_satisfy_the_list_and_search_schema() {
-    let page = summary_envelope(SummaryPage { watchlists: vec![summary()], next_cursor: Some("cursor".into()) });
-    assert_page_output("list_watchlists", &page);
-    assert_page_output("search_watchlists", &page);
-}
+    let summary_page =
+        summary_envelope(SummaryPage { watchlists: vec![summary()], next_cursor: Some("cursor".into()) });
+    assert_page_output("list_watchlists", &summary_page);
+    assert_page_output("search_watchlists", &summary_page);
 
-#[test]
-fn item_pages_satisfy_the_get_schema() {
-    let page = item_envelope(ItemPage::Get {
+    let item_page = item_envelope(ItemPage::Get {
         watchlist: Box::new(summary()),
         results: ItemResults::Items(vec![item()]),
         next_cursor: None,
         order_token: Some("token".into()),
     });
-    assert_page_output("get_watchlist", &page);
-}
+    assert_page_output("get_watchlist", &item_page);
 
-#[test]
-fn title_pages_satisfy_the_find_schema() {
-    let page = item_envelope(ItemPage::Find {
+    let title_page = item_envelope(ItemPage::Find {
         results: ItemResults::Titles(vec![GroupedTitle {
             source: "tmdb".into(),
             provider_id: "tmdb-1".into(),
@@ -98,5 +90,5 @@ fn title_pages_satisfy_the_find_schema() {
         }]),
         next_cursor: None,
     });
-    assert_page_output("find_watchlist_items", &page);
+    assert_page_output("find_watchlist_items", &title_page);
 }

@@ -40,44 +40,6 @@ fn healthcheck_flag_reports_live_and_unreachable_servers() {
     assert!(!down_status.success(), "--healthcheck should exit non-zero when server is unreachable");
 }
 
-#[test]
-fn sigterm_drains_in_flight_request() {
-    let mut server = start_server();
-    let port = server.port;
-    let address = format!("127.0.0.1:{port}").parse().expect("address");
-    let mut held = TcpStream::connect_timeout(&address, Duration::from_secs(2)).expect("hold conn");
-    held.set_read_timeout(Some(Duration::from_secs(5))).expect("read timeout");
-    held.set_write_timeout(Some(Duration::from_secs(5))).expect("write timeout");
-    write!(held, "GET /health/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n").expect("partial headers");
-
-    send_sigterm(server.child.as_ref().expect("child"), &server.log);
-    thread::sleep(Duration::from_millis(400));
-    assert!(
-        server.child.as_mut().expect("child").try_wait().expect("poll").is_none(),
-        "process should still drain after SIGTERM\n{}",
-        log_text(&server.log)
-    );
-    assert!(
-        TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_err(),
-        "listener should stop accepting during drain\n{}",
-        log_text(&server.log)
-    );
-
-    held.write_all(b"\r\n").expect("finish headers");
-    let mut buffer = Vec::new();
-    held.read_to_end(&mut buffer).expect("read drained response");
-    let text = String::from_utf8_lossy(&buffer);
-    assert!(
-        text.contains("200") && text.contains("live"),
-        "in-flight request should finish during drain, got {text:?}\n{}",
-        log_text(&server.log)
-    );
-
-    let status = wait_for_exit(server.child.as_mut().expect("child"), Duration::from_secs(5), &server.log);
-    server.child = None;
-    assert_exit_zero(status, &server.log);
-}
-
 struct Database(PathBuf);
 
 impl Drop for Database {

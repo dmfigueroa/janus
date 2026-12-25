@@ -10,70 +10,37 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn database_router_serves_sync_as_an_event_stream() {
-    let database = empty_memory_db().await;
-    let response = janus_v2::database_router(database)
-        .oneshot(Request::builder().uri("/sync").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/event-stream");
-    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(response.headers()["x-accel-buffering"], "no");
-}
-
-#[tokio::test]
-async fn creating_a_watchlist_publishes_an_invalidation() {
+async fn sync_stream_publishes_replays_and_waits_for_writes() {
     let app = janus_v2::database_router(empty_memory_db().await);
     let stream = app.clone().oneshot(sync_request(None, "/sync")).await.unwrap();
     assert_eq!(stream.status(), StatusCode::OK);
+    assert_eq!(stream.headers()[header::CONTENT_TYPE], "text/event-stream");
+    assert_eq!(stream.headers()[header::CACHE_CONTROL], "no-cache");
+    assert_eq!(stream.headers()["x-accel-buffering"], "no");
 
-    let created = post_watchlist(&app, "Live").await;
-    assert_eq!(created.status(), StatusCode::OK);
-
-    let mut body = stream.into_body();
-    let event = next_event(&mut body).await;
-    assert!(event.contains("event: invalidate\n"), "{event}");
-    assert!(event.contains("id: 1\n"), "{event}");
-    assert!(event.contains(r#""kind":"watchlists""#), "{event}");
-    assert!(event.contains(r#""kind":"watch-now""#), "{event}");
-    assert!(!event.contains(r#"{"full":true}"#), "{event}");
-}
-
-#[tokio::test]
-async fn reconnecting_replays_a_missed_watchlist_write() {
-    let app = janus_v2::database_router(empty_memory_db().await);
     assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
+    let mut live_body = stream.into_body();
+    let event = next_event(&mut live_body).await;
+    assert!(event.contains("event: invalidate\n") && event.contains("id: 1\n"), "{event}");
+    assert!(event.contains(r#""kind":"watchlists""#) && event.contains(r#""kind":"watch-now""#), "{event}");
+    assert!(!event.contains(r#"{"full":true}"#), "{event}");
 
     let header = app.clone().oneshot(sync_request(Some("0"), "/sync")).await.unwrap();
-    let mut header_body = header.into_body();
-    let header_event = next_event(&mut header_body).await;
-    assert!(header_event.contains("id: 1\n"), "{header_event}");
-    assert!(header_event.contains(r#""kind":"watchlists""#), "{header_event}");
-    assert!(!header_event.contains(r#"{"full":true}"#), "{header_event}");
+    let header_event = next_event(&mut header.into_body()).await;
+    assert!(header_event.contains("id: 1\n") && header_event.contains(r#""kind":"watchlists""#), "{header_event}");
 
     let query = app.clone().oneshot(sync_request(None, "/sync?last=0")).await.unwrap();
-    let mut query_body = query.into_body();
-    let query_event = next_event(&mut query_body).await;
-    assert!(query_event.contains("id: 1\n"), "{query_event}");
-    assert!(query_event.contains(r#""kind":"watch-now""#), "{query_event}");
-}
+    let query_event = next_event(&mut query.into_body()).await;
+    assert!(query_event.contains("id: 1\n") && query_event.contains(r#""kind":"watch-now""#), "{query_event}");
 
-#[tokio::test]
-async fn a_caught_up_client_waits_for_the_next_write() {
-    let app = janus_v2::database_router(empty_memory_db().await);
-    assert_eq!(post_watchlist(&app, "Live").await.status(), StatusCode::OK);
-
-    let stream = app.clone().oneshot(sync_request(Some("1"), "/sync")).await.unwrap();
-    let mut body = stream.into_body();
-    let early = tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut body)).await;
+    let caught_up = app.clone().oneshot(sync_request(Some("1"), "/sync")).await.unwrap();
+    let mut caught_up_body = caught_up.into_body();
+    let early = tokio::time::timeout(std::time::Duration::from_millis(80), next_event(&mut caught_up_body)).await;
     assert!(early.is_err(), "a caught-up stream stays quiet");
 
     assert_eq!(post_watchlist(&app, "Later").await.status(), StatusCode::OK);
-    let event = next_event(&mut body).await;
-    assert!(event.contains("id: 2\n"), "{event}");
-    assert!(event.contains(r#""kind":"watchlists""#), "{event}");
+    let next = next_event(&mut caught_up_body).await;
+    assert!(next.contains("id: 2\n") && next.contains(r#""kind":"watchlists""#), "{next}");
 }
 
 #[tokio::test]
@@ -215,8 +182,7 @@ async fn watching_and_rotating_items_publish_watch_now_invalidations() {
         .unwrap();
     assert_eq!(rotated.status(), StatusCode::OK);
     let rotate_event = next_event(&mut body).await;
-    assert!(rotate_event.contains("event: invalidate\n"), "{rotate_event}");
-    assert!(rotate_event.contains(r#""kind":"watch-now""#), "{rotate_event}");
+    assert!(rotate_event.contains("event: invalidate\n") && rotate_event.contains(r#""kind":"watch-now""#));
 
     let watched = app
         .clone()
@@ -232,6 +198,5 @@ async fn watching_and_rotating_items_publish_watch_now_invalidations() {
         .unwrap();
     assert_eq!(watched.status(), StatusCode::OK);
     let watched_event = next_event(&mut body).await;
-    assert!(watched_event.contains("event: invalidate\n"), "{watched_event}");
-    assert!(watched_event.contains(r#""kind":"watch-now""#), "{watched_event}");
+    assert!(watched_event.contains("event: invalidate\n") && watched_event.contains(r#""kind":"watch-now""#));
 }

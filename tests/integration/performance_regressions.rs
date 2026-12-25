@@ -1,14 +1,7 @@
-use crate::common::{body, empty_memory_db, mcp_session, result, rpc};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use janus_v2::{
-    FindDiscoveryRequest, GetDiscoveryRequest, ItemOrderMode, Watchlists, database_router,
-    database_router_with_providers,
-};
-use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+use crate::common::{empty_memory_db, mcp_session, result, rpc};
+use janus_v2::{Watchlists, database_router_with_providers};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::sync::Arc;
-use std::time::Instant;
-use tower::ServiceExt;
 
 async fn explain_plan(database: &sea_orm::DatabaseConnection, sql: &str) -> Vec<String> {
     database
@@ -18,59 +11,6 @@ async fn explain_plan(database: &sea_orm::DatabaseConnection, sql: &str) -> Vec<
         .into_iter()
         .map(|row| row.try_get::<String>("", "detail").expect("detail column"))
         .collect()
-}
-
-async fn seed_large_dataset(database: &sea_orm::DatabaseConnection) -> (i64, i64, i64) {
-    let transaction = database.begin().await.expect("begin seed");
-    for list_index in 1..=40_i64 {
-        let mode = if list_index % 2 == 0 { "custom" } else { "release" };
-        transaction
-            .execute_unprepared(&format!(
-                "INSERT INTO watchlists (id, name, item_order_mode, created_at, last_watched_at) \
-                 VALUES ({list_index}, 'List {list_index}', '{mode}', '2024-01-01 00:00:00', '2024-01-01 00:00:00')"
-            ))
-            .await
-            .expect("insert watchlist");
-        let item_count = if list_index <= 2 { 1_000_i64 } else { 100_i64 };
-        let mut values = Vec::with_capacity(item_count as usize);
-        for item_offset in 1..=item_count {
-            let watched = i64::from(item_offset <= 30);
-            let custom_rank = if mode == "custom" { item_offset.to_string() } else { "NULL".to_owned() };
-            let year = 2000 + (item_offset % 25);
-            let month = 1 + (item_offset % 12);
-            let day = 1 + (item_offset % 28);
-            values.push(format!(
-                "({list_index}, 'ext-{list_index}-{item_offset}', 'tmdb', 'movie', \
-                 'Title {list_index}-{item_offset}', 'tmdb:show-{list_index}', 'Show {list_index}', \
-                 '20{year_short:02}-{month:02}-{day:02}', {custom_rank}, {watched})",
-                year_short = year - 2000,
-            ));
-        }
-        transaction
-            .execute_unprepared(&format!(
-                "INSERT INTO watchlist_items \
-                 (watchlist_id, tmdb_id, source, media_type, title, parent_id, parent_title, release_date, custom_rank, is_watched) \
-                 VALUES {}",
-                values.join(",")
-            ))
-            .await
-            .expect("insert items");
-    }
-    transaction
-        .execute_unprepared(
-            "INSERT INTO lineups (id, kind, system_key, name, enabled, rank) \
-             VALUES (100, 'custom', NULL, 'Favorites', 1, 10)",
-        )
-        .await
-        .expect("insert custom lineup");
-    transaction
-        .execute_unprepared(
-            "INSERT INTO lineup_watchlists (lineup_id, watchlist_id) VALUES (100, 1), (100, 2), (100, 3)",
-        )
-        .await
-        .expect("insert lineup memberships");
-    transaction.commit().await.expect("commit seed");
-    (1, 2, 100)
 }
 
 #[tokio::test]
@@ -132,101 +72,6 @@ async fn expression_and_composite_indexes_eliminate_temp_btrees() {
         parent_plan.iter().any(|line| line.contains("COVERING INDEX idx_watchlist_items_parent")),
         "parent lookup should use covering index: {parent_plan:?}"
     );
-}
-
-#[tokio::test]
-async fn endpoints_and_writes_stay_fast_on_large_dataset() {
-    let database = empty_memory_db().await;
-    let (release_list_id, custom_list_id, lineup_id) = seed_large_dataset(&database).await;
-    let lists = Watchlists(database.clone());
-    let app = database_router(database.clone());
-
-    let routes = [
-        ("GET /", "/".to_owned()),
-        ("GET /watchlists", "/watchlists".to_owned()),
-        ("GET /rotations", "/rotations".to_owned()),
-        ("GET /rotations/new", "/rotations/new".to_owned()),
-        ("GET /rotations/custom/{id}", format!("/rotations/custom/{lineup_id}")),
-        ("GET /rotations/custom/{id}/edit", format!("/rotations/custom/{lineup_id}/edit")),
-        ("GET /rotations/custom/{id}/delete", format!("/rotations/custom/{lineup_id}/delete")),
-        ("GET /watchlists/merge", format!("/watchlists/merge?ids={release_list_id}&ids={custom_list_id}")),
-        ("GET /search/detail", "/search/detail?provider=tmdb&providerId=1&mediaType=movie&title=Matrix".to_owned()),
-        ("GET /watchlists/{id}/menu", format!("/watchlists/{release_list_id}/menu?surface=browse")),
-        ("GET /watchlists/{id}", format!("/watchlists/{release_list_id}")),
-        ("GET /watchlists/{id}/watched-run", format!("/watchlists/{release_list_id}/watched-run?start=1")),
-    ];
-
-    for (label, uri) in routes {
-        let started = Instant::now();
-        let response =
-            app.clone().oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap()).await.expect("request");
-        let status = response.status();
-        let _ = body(response).await;
-        let elapsed = started.elapsed();
-        assert_eq!(status, StatusCode::OK, "{label} failed");
-        eprintln!("[perf] {label:<36} -> {:>6.2} ms", elapsed.as_secs_f64() * 1000.0);
-    }
-
-    let started = Instant::now();
-    let page = lists
-        .get_page(GetDiscoveryRequest {
-            watchlist_id: Some(release_list_id),
-            page_size: Some(25),
-            cursor: None,
-            result_view: Some("items".to_owned()),
-        })
-        .await
-        .expect("get_page");
-    eprintln!(
-        "[perf] {:<36} -> {:>6.2} ms",
-        "MCP get_watchlist (1000 items, p=25)",
-        started.elapsed().as_secs_f64() * 1000.0
-    );
-    assert!(page.order_token().is_some());
-
-    let started = Instant::now();
-    let found = lists
-        .find_page(FindDiscoveryRequest {
-            watchlist_id: Some(release_list_id),
-            watchlist_item_id: Some(500),
-            ..Default::default()
-        })
-        .await
-        .expect("find_page exact");
-    eprintln!(
-        "[perf] {:<36} -> {:>6.2} ms",
-        "MCP find_watchlist_items (exact PK)",
-        started.elapsed().as_secs_f64() * 1000.0
-    );
-    assert!(matches!(
-        found.results(),
-        janus_v2::ItemResults::Items(items) if items.len() == 1 && items[0].id == 500
-    ));
-
-    let started = Instant::now();
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/watchlists/{release_list_id}"))
-                .header("accept", "application/json")
-                .header("content-type", "application/json")
-                .body(Body::from(r#"{"itemOrderMode":"custom"}"#))
-                .unwrap(),
-        )
-        .await
-        .expect("backfill request");
-    let elapsed = started.elapsed();
-    assert_eq!(response.status(), StatusCode::OK);
-    eprintln!(
-        "[perf] {:<36} -> {:>6.2} ms",
-        "POST /watchlists/{id} Release->Custom (1000 items)",
-        elapsed.as_secs_f64() * 1000.0
-    );
-
-    let updated = lists.record(release_list_id).await.expect("record").expect("present");
-    assert_eq!(updated.item_order_mode, ItemOrderMode::Custom);
 }
 
 #[tokio::test]

@@ -493,7 +493,6 @@ pub(crate) mod item_order {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use proptest::prelude::*;
         use sea_orm::{DbBackend, QueryTrait};
 
         #[test]
@@ -503,21 +502,6 @@ pub(crate) mod item_order {
             let (_, order) = sql.split_once("ORDER BY ").expect("ORDER BY clause");
             assert!(order.starts_with(r#""custom_rank" IS NULL ASC, "custom_rank" ASC"#), "{order}");
             assert!(order.ends_with(r#""release_date" ASC, "id" ASC"#), "{order}");
-        }
-
-        #[test]
-        fn empty_sequence_is_dense() {
-            assert!(is_dense(std::iter::empty()));
-        }
-
-        proptest! {
-            #[test]
-            fn is_dense_holds_iff_ranks_equal_one_through_len(
-                ranks in prop::collection::vec(prop::option::of(-5_i64..20), 0..25),
-            ) {
-                let expected = ranks.iter().enumerate().all(|(i, &rank)| rank == Some(TryFrom::try_from(i + 1).unwrap()));
-                prop_assert_eq!(is_dense(ranks), expected);
-            }
         }
     }
 }

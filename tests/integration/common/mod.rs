@@ -4,9 +4,9 @@ pub mod fixtures;
 pub mod mcp_contract;
 
 pub use fixtures::{
-    HeldWrite, SqliteLock, TempDb, empty_memory_db, install_reject_item_title_trigger, install_reject_rank_trigger,
+    HeldWrite, TempDb, empty_memory_db, install_reject_item_title_trigger, install_reject_rank_trigger,
     mark_all_watched, seed_baseline, seed_bulk_watchlists, seed_gapped_watchlist, seed_many_watchlists,
-    seed_release_tie_breaks, seed_unranked_in_release, seeded_memory_db, set_release_mode, set_rollback_journal,
+    seed_release_tie_breaks, seed_unranked_in_release, seeded_memory_db, set_release_mode,
 };
 
 use axum::{

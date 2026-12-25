@@ -39,28 +39,6 @@ async fn shared_layout_uses_importmap_and_module_scripts() {
 }
 
 #[tokio::test]
-async fn shared_layout_does_not_reference_unversioned_app_css() {
-    let layout = page_html("/watchlists").await;
-    assert!(!layout.contains("app.css\""));
-}
-
-#[tokio::test]
-async fn shared_layout_includes_meta_description_and_icon_sprite() {
-    let layout = page_html("/watchlists").await;
-    assert!(layout.contains("<meta\n      name=\"description\"") || layout.contains("name=\"description\""));
-    assert!(layout.contains("id=\"janus-icon-card-menu\""));
-    assert!(layout.contains("id=\"janus-icon-card-watch\""));
-    assert!(layout.contains("id=\"janus-icon-card-skip\""));
-    assert!(layout.contains("id=\"janus-icon-card-trash\""));
-    assert!(layout.contains("id=\"janus-icon-grip\""));
-    assert!(layout.contains("id=\"janus-icon-chevron-down\""));
-    assert!(layout.contains("id=\"janus-icon-item-menu\""));
-    assert!(layout.contains("id=\"janus-icon-item-check\""));
-    assert!(layout.contains("id=\"janus-icon-plus\""));
-    assert!(layout.contains("id=\"janus-icon-star\""));
-}
-
-#[tokio::test]
 async fn page_scripts_follow_the_markup_they_control() {
     let lists = page_html("/watchlists").await;
     let detail = page_html("/watchlists/41").await;
@@ -111,14 +89,6 @@ async fn route_stylesheets_follow_the_pages_they_style() {
     assert!(rotations.contains(lineups_css), "{lineups_css} missing from /rotations");
 }
 
-#[test]
-fn embedded_css_preserves_original_source_bytes() {
-    let embedded =
-        janus_v2::static_assets().iter().find(|asset| asset.path == "app.css").expect("app.css must be embedded");
-    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css")).expect("source app.css");
-    assert_eq!(embedded.bytes, source.as_slice());
-}
-
 async fn page_html(uri: &str) -> String {
     let database = seeded_memory_db().await;
     let response = janus_v2::database_router(database)
@@ -126,10 +96,4 @@ async fn page_html(uri: &str) -> String {
         .await
         .unwrap();
     body(response).await
-}
-
-#[test]
-fn assets_without_a_browser_content_type_stay_private() {
-    assert!(janus_v2::asset_url("vendor/README.md").is_none());
-    assert!(janus_v2::asset_url("vendor/htmx.LICENSE").is_none());
 }

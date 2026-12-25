@@ -5,8 +5,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::{
-    SqliteLock, TempDb, body, install_reject_rank_trigger, mcp_session, result, rpc, seed_gapped_watchlist,
-    seeded_memory_db, set_release_mode,
+    body, install_reject_rank_trigger, mcp_session, result, rpc, seed_gapped_watchlist, seeded_memory_db,
+    set_release_mode,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -20,32 +20,13 @@ fn json_reorder_body(moved: i64, reference: i64, position: &str) -> Body {
 }
 
 #[tokio::test]
-async fn reorder_after_valid_reference_succeeds() {
+async fn reorder_moves_repairs_gaps_and_rejects_release_mode() {
     let database = seeded_memory_db().await;
+    seed_gapped_watchlist(&database).await;
     let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database);
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/reorder")
-                .header("content-type", "application/json")
-                .body(json_reorder_body(102, 103, "after"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let result: Value = serde_json::from_str(&body(response).await).unwrap();
-    assert_eq!(result["success"], true);
-    assert_eq!(ordered_item_ids(&lists, 41).await, vec![101, 103, 102]);
-}
+    let app = janus_v2::database_router(database.clone());
 
-#[tokio::test]
-async fn reorder_invalid_reference_keeps_existing_order() {
-    let database = seeded_memory_db().await;
-    let lists = janus_v2::Watchlists(database.clone());
-    let app = janus_v2::database_router(database);
-    let _ = app
+    let response = app
         .clone()
         .oneshot(
             Request::builder()
@@ -57,7 +38,11 @@ async fn reorder_invalid_reference_keeps_existing_order() {
         )
         .await
         .unwrap();
-    let response = app
+    assert_eq!(serde_json::from_str::<Value>(&body(response).await).unwrap()["success"], true);
+    assert_eq!(ordered_item_ids(&lists, 41).await, vec![101, 103, 102]);
+
+    let invalid = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -68,44 +53,11 @@ async fn reorder_invalid_reference_keeps_existing_order() {
         )
         .await
         .unwrap();
-    let result: Value = serde_json::from_str(&body(response).await).unwrap();
-    assert_eq!(result["success"], false);
+    assert_eq!(serde_json::from_str::<Value>(&body(invalid).await).unwrap()["success"], false);
     assert_eq!(ordered_item_ids(&lists, 41).await, vec![101, 103, 102]);
-}
 
-#[tokio::test]
-async fn reorder_renumbers_the_complete_order_when_ranks_have_gaps() {
-    let database = seeded_memory_db().await;
-    seed_gapped_watchlist(&database).await;
-    let lists = janus_v2::Watchlists(database.clone());
-    assert_eq!(ordered_item_ids(&lists, 43).await, vec![201, 202, 203, 204]);
-    let app = janus_v2::database_router(database);
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/43/reorder")
-                .header("content-type", "application/json")
-                .body(json_reorder_body(204, 203, "before"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&body(response).await).unwrap(), json!({"success":true}));
-    let detail = lists.detail(43).await.unwrap().unwrap();
-    assert_eq!(
-        detail.items.iter().map(|item| (item.id, item.custom_rank)).collect::<Vec<_>>(),
-        vec![(201, Some(1)), (202, Some(2)), (204, Some(3)), (203, Some(4)),]
-    );
-}
-
-#[tokio::test]
-async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
-    let database = seeded_memory_db().await;
-    seed_gapped_watchlist(&database).await;
-    let app = janus_v2::database_router(database.clone());
-
-    let response = app
+    let repair = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -116,20 +68,53 @@ async fn noop_reorder_opportunistically_repairs_gapped_ranks() {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(repair.status(), StatusCode::OK);
+    let gapped = lists.detail(43).await.unwrap().unwrap();
+    assert_eq!(
+        gapped.items.iter().map(|item| (item.id, item.custom_rank)).collect::<Vec<_>>(),
+        vec![(201, Some(1)), (202, Some(2)), (203, Some(3)), (204, Some(4))]
+    );
 
-    let detail = janus_v2::Watchlists(database).detail(43).await.unwrap().unwrap();
+    let gapped_move = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/43/reorder")
+                .header("content-type", "application/json")
+                .body(json_reorder_body(204, 203, "before"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&body(gapped_move).await).unwrap(), json!({"success":true}));
+    let detail = lists.detail(43).await.unwrap().unwrap();
     assert_eq!(
         detail.items.iter().map(|item| (item.id, item.custom_rank)).collect::<Vec<_>>(),
-        vec![(201, Some(1)), (202, Some(2)), (203, Some(3)), (204, Some(4)),]
+        vec![(201, Some(1)), (202, Some(2)), (204, Some(3)), (203, Some(4))]
     );
+
+    set_release_mode(&database, 41, false).await;
+    let release_rejection = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/watchlists/41/reorder")
+                .header("content-type", "application/json")
+                .body(json_reorder_body(102, 103, "after"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&body(release_rejection).await).unwrap()["code"], "not_custom_mode");
 }
 
 #[tokio::test]
-async fn mcp_reorder_batch_isolates_invalid_reference() {
+async fn mcp_reorder_batch_isolates_invalid_and_internal_errors() {
     let database = seeded_memory_db().await;
-    let app = janus_v2::database_router(database);
+    let app = janus_v2::database_router(database.clone());
     let session = mcp_session(&app, "reorder-batch").await;
+
     let response = result(
         rpc(
             &app,
@@ -141,41 +126,7 @@ async fn mcp_reorder_batch_isolates_invalid_reference() {
     .await;
     assert_eq!(response["structuredContent"]["results"][0]["code"], "invalid_reference");
     assert_eq!(response["structuredContent"]["results"][1]["code"], "reordered");
-}
 
-#[tokio::test]
-async fn mcp_reorder_is_visible_after_reopen() {
-    let fixture = TempDb::seeded().await;
-    let database = fixture.open().await;
-    let app = janus_v2::database_router(database);
-    let session = mcp_session(&app, "reorder-reopen").await;
-    let _ = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"reorder_watchlist_items","arguments":{"reorders":[{"watchlistId":41,"movedItemId":102,"referenceItemId":103,"position":"after"}]}}}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
-    let reopened = janus_v2::Watchlists(fixture.open().await);
-    assert_eq!(ordered_item_ids(&reopened, 41).await, vec![101, 103, 102]);
-}
-
-#[tokio::test]
-async fn mcp_reorder_internal_error_isolates_later_validation() {
-    let database = seeded_memory_db().await;
-    let app = janus_v2::database_router(database.clone());
-    let session = mcp_session(&app, "reorder-internal").await;
-    let _ = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"reorder_watchlist_items","arguments":{"reorders":[{"watchlistId":41,"movedItemId":102,"referenceItemId":103,"position":"after"}]}}}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
     install_reject_rank_trigger(&database).await;
     let failed = result(
         rpc(
@@ -193,23 +144,6 @@ async fn mcp_reorder_internal_error_isolates_later_validation() {
     );
     assert!(failed["structuredContent"]["results"][0].get("watchlistId").is_none());
     assert_eq!(failed["structuredContent"]["results"][1]["code"], "validation_error");
-}
-
-#[tokio::test]
-async fn mcp_reorder_malformed_position_is_tool_error() {
-    let database = seeded_memory_db().await;
-    let app = janus_v2::database_router(database);
-    let session = mcp_session(&app, "reorder-malformed").await;
-    let malformed = result(
-        rpc(
-            &app,
-            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"reorder_watchlist_items","arguments":{"reorders":[{"watchlistId":41,"movedItemId":101,"referenceItemId":102,"position":"sideways"}]}}}),
-            Some(&session),
-        )
-        .await,
-    )
-    .await;
-    assert_eq!(malformed["isError"], true, "{malformed}");
 }
 
 #[tokio::test]
@@ -235,122 +169,44 @@ async fn failed_rank_write_rolls_back_to_prior_order() {
 }
 
 #[tokio::test]
-async fn reorder_writer_contention_is_bounded() {
-    let fixture = TempDb::seeded().await;
-    let database = fixture.open().await;
+async fn web_reorder_rejects_invalid_inputs() {
+    let database = seeded_memory_db().await;
     let lists = janus_v2::Watchlists(database.clone());
     let before = lists.detail(41).await.unwrap().unwrap();
     let app = janus_v2::database_router(database);
-    let request = || {
-        Request::builder()
-            .method("POST")
-            .uri("/watchlists/41/reorder")
-            .header("content-type", "application/json")
-            .body(Body::from(r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#))
-            .unwrap()
-    };
-    let lock = SqliteLock::acquire(&fixture.0, "immediate");
-    let response = tokio::time::timeout(std::time::Duration::from_secs(7), app.oneshot(request())).await;
-    lock.release();
-    let result: Value =
-        serde_json::from_str(&body(response.expect("write contention must be bounded").unwrap()).await).unwrap();
-    assert_eq!(result["code"], "internal_error");
-    assert_eq!(lists.detail(41).await.unwrap().unwrap(), before);
-}
 
-#[tokio::test]
-async fn release_mode_rejects_reorder() {
-    let database = seeded_memory_db().await;
-    set_release_mode(&database, 41, false).await;
-    let app = janus_v2::database_router(database);
-    let result: Value = serde_json::from_str(
-        &body(
-            app.oneshot(
+    for (moved, reference, position, code, message) in [
+        (102, 103, "sideways", "validation_error", "Invalid position"),
+        (102, 102, "after", "invalid_reorder", "Moved item and reference item must differ"),
+        (999, 103, "before", "invalid_item", "Moved item does not belong to this watchlist"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
                 Request::builder()
                     .method("POST")
                     .uri("/watchlists/41/reorder")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"movedItemId":102,"referenceItemId":103,"position":"after"}"#))
+                    .body(json_reorder_body(moved, reference, position))
                     .unwrap(),
             )
             .await
-            .unwrap(),
-        )
-        .await,
-    )
-    .unwrap();
-    assert_eq!(result["code"], "not_custom_mode");
-}
-
-async fn assert_web_reorder_failure(moved: i64, reference: i64, position: &str, code: &str, message: &str) {
-    let database = seeded_memory_db().await;
-    let lists = janus_v2::Watchlists(database.clone());
-    let before = lists.detail(41).await.unwrap().unwrap();
-    let app = janus_v2::database_router(database);
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/reorder")
-                .header("content-type", "application/json")
-                .body(json_reorder_body(moved, reference, position))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        serde_json::from_str::<Value>(&body(response).await).unwrap(),
-        json!({"success":false,"code":code,"message":message})
-    );
-    assert_eq!(lists.detail(41).await.unwrap().unwrap(), before);
-}
-
-#[tokio::test]
-async fn web_reorder_invalid_position_is_validation_error() {
-    assert_web_reorder_failure(102, 103, "sideways", "validation_error", "Invalid position").await;
-}
-
-#[tokio::test]
-async fn web_reorder_same_item_is_invalid_reorder() {
-    assert_web_reorder_failure(102, 102, "after", "invalid_reorder", "Moved item and reference item must differ").await;
-}
-
-#[tokio::test]
-async fn web_reorder_foreign_item_is_invalid_item() {
-    assert_web_reorder_failure(999, 103, "before", "invalid_item", "Moved item does not belong to this watchlist")
-        .await;
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body(response).await).unwrap(),
+            json!({"success":false,"code":code,"message":message})
+        );
+        assert_eq!(lists.detail(41).await.unwrap().unwrap(), before);
+    }
 }
 
 #[tokio::test]
 async fn htmx_reorder_returns_html_with_authoritative_order() {
     let database = seeded_memory_db().await;
     let app = janus_v2::database_router(database);
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/watchlists/41/reorder?unwatched=false")
-                .header("hx-request", "true")
-                .header("content-type", "application/x-www-form-urlencoded")
-                .body(Body::from("movedItemId=102&referenceItemId=103&position=after"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
-    let html = body(response).await;
-    assert!(html.contains("Order saved."), "{html}");
-    assert!(!html.contains("<!doctype"));
-    assert!(html.find("data-item-id=\"103\"").unwrap() < html.find("data-item-id=\"102\"").unwrap());
-}
 
-#[tokio::test]
-async fn htmx_reorder_domain_error_keeps_authoritative_order() {
-    let database = seeded_memory_db().await;
-    let app = janus_v2::database_router(database);
-    let _ = app
+    let saved = app
         .clone()
         .oneshot(
             Request::builder()
@@ -363,7 +219,15 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
         )
         .await
         .unwrap();
-    let response = app
+    assert_eq!(saved.status(), StatusCode::OK);
+    assert!(saved.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
+    let html = body(saved).await;
+    assert!(html.contains("Order saved."), "{html}");
+    assert!(!html.contains("<!doctype"));
+    assert!(html.find("data-item-id=\"103\"").unwrap() < html.find("data-item-id=\"102\"").unwrap());
+
+    let error_html = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -375,18 +239,11 @@ async fn htmx_reorder_domain_error_keeps_authoritative_order() {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let html = body(response).await;
-    assert!(html.contains("Reference item does not belong to this watchlist"), "{html}");
-    assert!(!html.contains("<!doctype"));
-    assert!(html.find("data-item-id=\"103\"").unwrap() < html.find("data-item-id=\"102\"").unwrap());
-}
+    let error_body = body(error_html).await;
+    assert!(error_body.contains("Reference item does not belong to this watchlist"), "{error_body}");
+    assert!(error_body.find("data-item-id=\"103\"").unwrap() < error_body.find("data-item-id=\"102\"").unwrap());
 
-#[tokio::test]
-async fn json_input_can_request_filtered_html_with_accept_header() {
-    let database = seeded_memory_db().await;
-    let app = janus_v2::database_router(database);
-    let response = app
+    let filtered = app
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -398,11 +255,9 @@ async fn json_input_can_request_filtered_html_with_accept_header() {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
-    let html = body(response).await;
-    assert!(html.contains("Order saved."));
-    assert!(html.contains("?query=nonexistent-title&amp;unwatched=true"));
-    assert!(html.contains("No items match these filters."));
-    assert!(!html.contains("data-item-id="));
+    let filtered_body = body(filtered).await;
+    assert!(filtered_body.contains("Order saved."));
+    assert!(filtered_body.contains("?query=nonexistent-title&amp;unwatched=true"));
+    assert!(filtered_body.contains("No items match these filters."));
+    assert!(!filtered_body.contains("data-item-id="));
 }

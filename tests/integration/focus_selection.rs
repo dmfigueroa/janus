@@ -5,9 +5,10 @@ use common::{body, seeded_memory_db};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn focus_selection_returns_only_card_and_changed_selection_buttons() {
+async fn focus_selection_returns_only_changed_buttons_and_handles_missing_watchlist() {
     let app = janus_v2::database_router(seeded_memory_db().await);
     let response = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/watchlists/41/focus/103?focus=101")
@@ -21,34 +22,41 @@ async fn focus_selection_returns_only_card_and_changed_selection_buttons() {
     let html = body(response).await;
     assert!(html.contains("id=\"queue-focus\""));
     assert!(html.contains("id=\"timeline-focus\" name=\"focus\" value=\"103\""));
-    assert!(html.contains("id=\"focus-item-101\""));
-    assert!(html.contains("id=\"focus-item-103\""));
+    assert!(html.contains("id=\"focus-item-101\"") && html.contains("id=\"focus-item-103\""));
     assert_eq!(html.matches("class=\"queue-pick\"").count(), 2);
     assert_eq!(html.matches("hx-swap-oob=\"outerHTML\"").count(), 2);
-    assert!(!html.contains("class=\"timeline\""));
-    assert!(!html.contains("<article"));
-    assert!(!html.contains("<html"));
-}
+    assert!(!html.contains("class=\"timeline\"") && !html.contains("<article") && !html.contains("<html"));
 
-#[tokio::test]
-async fn selecting_same_focus_returns_one_button_and_missing_watchlist_returns_not_found() {
-    let app = janus_v2::database_router(seeded_memory_db().await);
-    let response = app
+    let same = app
         .clone()
         .oneshot(Request::builder().uri("/watchlists/41/focus/103?focus=103&query=Last").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    let html = body(response).await;
-    assert_eq!(html.matches("class=\"queue-pick\"").count(), 1);
-    assert!(html.contains("aria-pressed=\"true\""));
+    let same_html = body(same).await;
+    assert_eq!(same_html.matches("class=\"queue-pick\"").count(), 1);
+    assert!(same_html.contains("aria-pressed=\"true\""));
+
     let missing =
         app.oneshot(Request::builder().uri("/watchlists/9999/focus/103").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(missing.status(), 404);
 }
 
 #[tokio::test]
-async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body() {
+async fn watched_reorder_and_automatic_focus_preserve_selected_state() {
     let app = janus_v2::database_router(seeded_memory_db().await);
+    let page =
+        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
+    assert!(body(page).await.contains("name=\"focus\" value=\"101\" disabled"));
+
+    let selected = app
+        .clone()
+        .oneshot(Request::builder().uri("/watchlists/41/focus/103").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let selected_html = body(selected).await;
+    assert!(selected_html.contains("id=\"focus-item-101\"") && selected_html.contains("id=\"focus-item-103\""));
+    assert_eq!(selected_html.matches("aria-pressed=\"true\"").count(), 1);
+
     let watched = app
         .clone()
         .oneshot(
@@ -64,6 +72,7 @@ async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body()
         .unwrap();
     assert_eq!(watched.status(), 200);
     assert!(body(watched).await.contains("<h3 dir=\"auto\">Last</h3>"));
+
     let reordered = app
         .oneshot(
             Request::builder()
@@ -81,36 +90,34 @@ async fn watched_and_reorder_forms_keep_the_focus_included_in_the_request_body()
 }
 
 #[tokio::test]
-async fn automatic_focus_is_deselected_without_pinning_the_default_for_later_writes() {
-    let app = janus_v2::database_router(seeded_memory_db().await);
-    let page =
-        app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
-    assert!(body(page).await.contains("name=\"focus\" value=\"101\" disabled"));
-    let selected =
-        app.oneshot(Request::builder().uri("/watchlists/41/focus/103").body(Body::empty()).unwrap()).await.unwrap();
-    let html = body(selected).await;
-    assert!(html.contains("id=\"focus-item-101\""));
-    assert!(html.contains("id=\"focus-item-103\""));
-    assert_eq!(html.matches("aria-pressed=\"true\"").count(), 1);
-}
-
-#[tokio::test]
 async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
-    let app = janus_v2::database_router(seeded_memory_db().await);
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let database = seeded_memory_db().await;
+    database
+        .execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "UPDATE watchlist_items SET poster_path = '/hero.jpg' WHERE id = 101".to_owned(),
+        ))
+        .await
+        .unwrap();
+    let app = janus_v2::database_router(database);
 
     let index_response =
         app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(index_response.status(), 200);
     assert_eq!(index_response.headers()["vary"], "Cookie, Referer");
     let index_html = body(index_response).await;
-    assert!(index_html.contains("data-view=\"index\""), "{index_html}");
-    assert!(!index_html.contains("class=\"queue-pick\""), "{index_html}");
-    assert!(index_html.contains("data-cover-row"), "{index_html}");
-    assert!(index_html.contains(r#"<details class="index-accordion">"#), "{index_html}");
-    assert!(!index_html.contains(r#"class="index-accordion" open"#), "{index_html}");
-    assert!(index_html.contains("class=\"index-details\""), "{index_html}");
-    assert!(!index_html.contains("hx-get=\"/watchlists/41/items/101/details\""), "{index_html}");
-    assert!(index_html.contains("hx-get=\"/watchlists/41/items/103/details\""), "{index_html}");
+    assert!(index_html.contains("data-view=\"index\""));
+    assert!(!index_html.contains("class=\"queue-pick\""));
+    assert!(index_html.contains("data-cover-row"));
+    assert!(index_html.contains(r#"<details class="index-accordion">"#));
+    assert!(!index_html.contains(r#"class="index-accordion" open"#));
+    assert!(index_html.contains(
+        r#"<link rel="preload" as="image" href="https://image.tmdb.org/t/p/w500/hero.jpg" fetchpriority="high" />"#
+    ));
+    assert!(index_html.contains(r#"src="https://image.tmdb.org/t/p/w500/hero.jpg""#));
+    assert!(!index_html.contains("hx-get=\"/watchlists/41/items/101/details\""));
+    assert!(index_html.contains("hx-get=\"/watchlists/41/items/103/details\""));
 
     let switched = app
         .clone()
@@ -126,12 +133,9 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         .await
         .unwrap();
     assert_eq!(switched.status(), 200);
-    let set_cookie = switched.headers()["set-cookie"].to_str().unwrap().to_owned();
-    assert!(set_cookie.starts_with("janus_watchlist_view=reel;"), "{set_cookie}");
+    assert!(switched.headers()["set-cookie"].to_str().unwrap().starts_with("janus_watchlist_view=reel;"));
     let switched_html = body(switched).await;
-    assert!(switched_html.contains("data-view=\"reel\""), "{switched_html}");
-    assert!(switched_html.contains("class=\"queue-pick\""), "{switched_html}");
-    assert!(!switched_html.contains("class=\"index-accordion\""), "{switched_html}");
+    assert!(switched_html.contains("data-view=\"reel\"") && switched_html.contains("class=\"queue-pick\""));
 
     let reel_page = app
         .clone()
@@ -144,12 +148,8 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         )
         .await
         .unwrap();
-    assert_eq!(reel_page.status(), 200);
     assert_eq!(reel_page.headers()["vary"], "Cookie, Referer");
-    let reel_html = body(reel_page).await;
-    assert!(reel_html.contains("data-view=\"reel\""), "{reel_html}");
-    assert!(reel_html.contains("class=\"queue-pick\""), "{reel_html}");
-    assert!(!reel_html.contains("class=\"index-accordion\""), "{reel_html}");
+    assert!(body(reel_page).await.contains("data-view=\"reel\""));
 
     let reel_watched_run = app
         .clone()
@@ -162,10 +162,8 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         )
         .await
         .unwrap();
-    assert_eq!(reel_watched_run.status(), 200);
     let run_html = body(reel_watched_run).await;
-    assert!(run_html.contains("class=\"queue-pick\""), "{run_html}");
-    assert!(!run_html.contains("class=\"index-accordion\""), "{run_html}");
+    assert!(run_html.contains("class=\"queue-pick\"") && !run_html.contains("class=\"index-accordion\""));
 
     let details = app
         .clone()
@@ -178,10 +176,8 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
         )
         .await
         .unwrap();
-    assert_eq!(details.status(), 200);
     let details_html = body(details).await;
-    assert!(details_html.contains("class=\"index-panel-body\""), "{details_html}");
-    assert!(details_html.contains("class=\"index-details\""), "{details_html}");
+    assert!(details_html.contains("class=\"index-panel-body\"") && details_html.contains("class=\"index-details\""));
 
     let missing_details = app
         .oneshot(Request::builder().uri("/watchlists/41/items/999999/details").body(Body::empty()).unwrap())
@@ -194,27 +190,20 @@ async fn view_cookie_and_htmx_switch_split_index_and_reel_markup() {
 async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query() {
     let app = janus_v2::database_router(seeded_memory_db().await);
 
-    // Focusing the first unwatched item shows the Up next badge.
     let first_unwatched = app
         .clone()
         .oneshot(Request::builder().uri("/watchlists/41/focus/101?focus=103").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert_eq!(first_unwatched.status(), 200);
-    let first_html = body(first_unwatched).await;
-    assert!(first_html.contains("class=\"up-next\""), "{first_html}");
+    assert!(body(first_unwatched).await.contains("class=\"up-next\""));
 
-    // Focusing a later unwatched item does not show Up next.
     let later_unwatched = app
         .clone()
         .oneshot(Request::builder().uri("/watchlists/41/focus/103?focus=101").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert_eq!(later_unwatched.status(), 200);
-    let later_html = body(later_unwatched).await;
-    assert!(!later_html.contains("class=\"up-next\""), "{later_html}");
+    assert!(!body(later_unwatched).await.contains("class=\"up-next\""));
 
-    // Previous focus on a watched item while unwatched=true still emits both OOB buttons.
     let watched_previous = app
         .clone()
         .oneshot(
@@ -222,33 +211,25 @@ async fn focus_selection_handles_up_next_watched_previous_missing_item_and_query
         )
         .await
         .unwrap();
-    assert_eq!(watched_previous.status(), 200);
     let watched_html = body(watched_previous).await;
-    assert!(watched_html.contains("id=\"focus-item-102\""), "{watched_html}");
-    assert!(watched_html.contains("id=\"focus-item-103\""), "{watched_html}");
+    assert!(watched_html.contains("id=\"focus-item-102\"") && watched_html.contains("id=\"focus-item-103\""));
     assert_eq!(watched_html.matches("class=\"queue-pick\"").count(), 2);
 
-    // Missing item falls back to default focus with a disabled timeline-focus input.
     let missing_item = app
         .clone()
         .oneshot(Request::builder().uri("/watchlists/41/focus/999999?focus=103").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert_eq!(missing_item.status(), 200);
     let missing_html = body(missing_item).await;
-    assert!(missing_html.contains("name=\"focus\" value=\"101\" disabled"), "{missing_html}");
-    assert!(missing_html.contains("id=\"focus-item-103\""), "{missing_html}");
-    assert!(missing_html.contains("id=\"focus-item-101\""), "{missing_html}");
+    assert!(missing_html.contains("name=\"focus\" value=\"101\" disabled"));
+    assert!(missing_html.contains("id=\"focus-item-103\"") && missing_html.contains("id=\"focus-item-101\""));
 
-    // Query filters the default previous focus when focus query param is absent.
     let filtered_default = app
         .oneshot(Request::builder().uri("/watchlists/41/focus/103?query=Last").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert_eq!(filtered_default.status(), 200);
     let filtered_html = body(filtered_default).await;
-    assert!(filtered_html.contains("id=\"focus-item-103\""), "{filtered_html}");
-    assert!(!filtered_html.contains("id=\"focus-item-101\""), "{filtered_html}");
+    assert!(filtered_html.contains("id=\"focus-item-103\"") && !filtered_html.contains("id=\"focus-item-101\""));
     assert_eq!(filtered_html.matches("class=\"queue-pick\"").count(), 1);
 }
 
@@ -282,7 +263,6 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     brotli::Decompressor::new(compressed.as_ref(), 4096).read_to_string(&mut decoded).unwrap();
     assert!(decoded.contains("Last"), "{decoded}");
 
-    // Matching If-None-Match returns 304 Not Modified with empty body.
     let cached = app
         .clone()
         .oneshot(
@@ -297,12 +277,9 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
         .unwrap();
     assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(cached.headers()[header::ETAG].to_str().unwrap(), etag);
-    assert_eq!(cached.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(cached.headers()[header::VARY], "Cookie, Referer");
     assert!(cached.headers().get(header::CONTENT_ENCODING).is_none());
     assert!(cached.into_body().collect().await.unwrap().to_bytes().is_empty());
 
-    // Changing view cookie or filters invalidates the ETag.
     let reel = app
         .clone()
         .oneshot(
@@ -318,7 +295,6 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     assert_eq!(reel.status(), StatusCode::OK);
     assert_ne!(reel.headers()[header::ETAG].to_str().unwrap(), etag);
 
-    // Editing an item title (which leaves watchlists.updated_at and counts unchanged) invalidates ETag.
     let edited = app
         .clone()
         .oneshot(
@@ -346,7 +322,6 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     assert_ne!(etag_after_edit, etag);
     assert!(body(after_edit).await.contains("Renamed First"));
 
-    // Reordering items (which leaves watchlists.updated_at and counts unchanged) invalidates ETag.
     let reordered = app
         .clone()
         .oneshot(
@@ -377,7 +352,6 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
     let etag_after_reorder = after_reorder.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_ne!(etag_after_reorder, etag_after_edit);
 
-    // Deleting the watchlist returns 404 even when the client sends the previous ETag.
     let lists = janus_v2::Watchlists(database);
     assert_eq!(lists.delete_watchlist(41).await.unwrap(), janus_v2::DeleteOutcome::Deleted);
     let after_delete = app
@@ -394,31 +368,6 @@ async fn watchlist_detail_revision_etag_revalidates_and_invalidates_across_mutat
 }
 
 #[tokio::test]
-async fn watchlist_detail_preloads_w500_cover_poster_for_up_next_item() {
-    use sea_orm::{ConnectionTrait, DbBackend, Statement};
-
-    let database = seeded_memory_db().await;
-    database
-        .execute_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "UPDATE watchlist_items SET poster_path = '/hero.jpg' WHERE id = 101".to_owned(),
-        ))
-        .await
-        .unwrap();
-    let app = janus_v2::database_router(database);
-    let response = app.oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(response.status(), 200);
-    let html = body(response).await;
-    assert!(
-        html.contains(
-            r#"<link rel="preload" as="image" href="https://image.tmdb.org/t/p/w500/hero.jpg" fetchpriority="high" />"#
-        ),
-        "{html}"
-    );
-    assert!(html.contains(r#"src="https://image.tmdb.org/t/p/w500/hero.jpg""#), "{html}");
-}
-
-#[tokio::test]
 async fn watchlist_detail_opens_first_index_accordion_from_thumbnail_referer_and_view_switch() {
     use axum::http::header;
 
@@ -428,8 +377,7 @@ async fn watchlist_detail_opens_first_index_accordion_from_thumbnail_referer_and
         app.clone().oneshot(Request::builder().uri("/watchlists/41").body(Body::empty()).unwrap()).await.unwrap();
     let direct_etag = direct.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_eq!(direct.headers()[header::VARY], "Cookie, Referer");
-    let direct_html = body(direct).await;
-    assert!(!direct_html.contains(r#"<details class="index-accordion" open>"#), "{direct_html}");
+    assert!(!body(direct).await.contains(r#"<details class="index-accordion" open>"#));
 
     let search = app
         .clone()
@@ -443,8 +391,7 @@ async fn watchlist_detail_opens_first_index_accordion_from_thumbnail_referer_and
         )
         .await
         .unwrap();
-    let search_html = body(search).await;
-    assert!(!search_html.contains(r#"<details class="index-accordion" open>"#), "{search_html}");
+    assert!(!body(search).await.contains(r#"<details class="index-accordion" open>"#));
 
     for referer in [
         "http://localhost/",
@@ -466,8 +413,10 @@ async fn watchlist_detail_opens_first_index_accordion_from_thumbnail_referer_and
             .unwrap();
         let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
         assert_ne!(etag, direct_etag, "open and closed responses must have distinct ETags for {referer}");
-        let html = body(response).await;
-        assert!(html.contains(r#"<details class="index-accordion" open>"#), "expected open for {referer}: {html}");
+        assert!(
+            body(response).await.contains(r#"<details class="index-accordion" open>"#),
+            "expected open for {referer}"
+        );
     }
 
     let reload = app

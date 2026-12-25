@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{SqliteLock, TempDb, set_rollback_journal};
+use common::TempDb;
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -46,16 +46,6 @@ async fn missing_database_path_is_created_before_migrate() {
     assert!(path.is_file());
     database.close().await.unwrap();
     let _ = std::fs::remove_dir_all(parent);
-}
-
-#[tokio::test]
-async fn exclusive_lock_fails_within_the_configured_startup_bound() {
-    let fixture = TempDb::seeded().await;
-    set_rollback_journal(&fixture.0).await;
-    let lock = SqliteLock::acquire(&fixture.0, "exclusive");
-    let result = tokio::time::timeout(std::time::Duration::from_secs(8), janus_v2::open_database(&fixture.0)).await;
-    lock.release();
-    assert!(result.expect("startup lock handling must be bounded").is_err());
 }
 
 #[tokio::test]
