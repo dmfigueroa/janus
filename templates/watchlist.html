@@ -9,7 +9,7 @@
 {% block head_extra %}{% if let Some(poster) = view.cover_poster() %}<link rel="preload" as="image" href="{{ poster }}" fetchpriority="high" />{% endif %}{% endblock %}
 
 {% block content %}
-<main class="ui-page watchlist" data-watchlist-id="{{view.id}}">
+<main class="ui-page watchlist" data-watchlist-id="{{view.id}}" style="--vt-wl-art: vt-wl-art-{{view.id}}; --vt-wl-title: vt-wl-title-{{view.id}}; --vt-wl-progress: vt-wl-progress-{{view.id}}; --vt-wl-item: vt-wl-item-{{view.id}}; --vt-wl-parent: vt-wl-parent-{{view.id}}; --vt-wl-year: vt-wl-year-{{view.id}}">
   <header class="watchlist-header">
     <div class="ui-ai0 ui-min0 ui-row watchlist-title">
       <h1 dir="auto" tabindex="-1">{{view.name}}</h1>

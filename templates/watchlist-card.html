@@ -1,14 +1,14 @@
-<div class="watchlist-card" data-watchlist-id="{{card.id}}" data-surface="{{card.surface.as_str()}}" data-featured-parent="{% if card.featured_is_parent %}true{% else %}false{% endif %}" role="group">
+<div class="watchlist-card" data-watchlist-id="{{card.id}}" data-surface="{{card.surface.as_str()}}" role="group">
   <label class="merge-toggle"><input class="ui-ptr ui-fill merge-toggle-input" type="checkbox" value="{{card.id}}" /> <span class="visually-hidden">Select {{card.name}}</span></label>
   <div class="ui-rel card-art">
-    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/{{card.id}}" aria-label="{{card.name}}">
+    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/{{card.id}}" aria-label="{{card.name}}"{% if !card.has_episode_frame() %} style="--vt-art: vt-wl-art-{{card.id}}"{% endif %}>
       {% if card.cover.is_empty() %}
         <div class="cover-placeholder" aria-hidden="true"></div>
       {% else %}
         {% if card.cover_is_episode %}
           <div class="ui-w100 ui-oh ui-center ui-fill cover-episode">
             <img class="ui-cover cover-blur" src="{{card.cover}}" alt="" width="500" height="281" {% if !card.priority_cover %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
-            <img class="ui-rel ui-w100 ui-rc cover-frame" src="{{card.cover}}" alt="" width="500" height="281" {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
+            <img class="ui-rel ui-w100 ui-rc cover-frame" style="--vt-art: vt-wl-art-{{card.id}}" src="{{card.cover}}" alt="" width="500" height="281" {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
           </div>
         {% else %}
           <img class="ui-cover cover-image" src="{{card.cover}}" alt="" width="500" height="750" {% if card.priority_cover %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" />
@@ -42,24 +42,24 @@
   </div>
   <a class="ui-nd ui-blk card-info" href="/watchlists/{{card.id}}">
     {% if card.up_next %}
-      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.featured_title}}">{{card.featured_title}}</h3>
+      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.featured_title}}" style="--vt-text: {{card.featured_transition_name()}}">{{card.featured_title}}</h3>
       {% if let Some(subtitle) = card.featured_subtitle %}
         <p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="{{subtitle}}">{{subtitle}}</p>
       {% endif %}
     {% else %}
-      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.name}}">{{card.name}}</h3>
+      <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.name}}" style="--vt-text: vt-wl-title-{{card.id}}">{{card.name}}</h3>
       <div class="ui-wrap-f ui-row ui-xs ui-muted card-meta">
         <span class="ui-nowrap ui-accent card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
         <span class="card-meta-sep" aria-hidden="true">•</span>
         <span class="ui-nowrap ui-accent card-progress-value {% if card.complete %}complete{% endif %}">{{card.progress}}%</span>
       </div>
       {% if card.show_progress %}
-        <div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" role="progressbar" aria-label="Watchlist progress" aria-valuenow="{{card.progress}}" aria-valuemin="0" aria-valuemax="100">
+        <div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" style="--vt-surface: vt-wl-progress-{{card.id}}" role="progressbar" aria-label="Watchlist progress" aria-valuenow="{{card.progress}}" aria-valuemin="0" aria-valuemax="100">
           <div class="ui-rr card-progress-bar {% if card.complete %}complete{% endif %}" style="width: {{card.progress}}%"></div>
         </div>
       {% endif %}
       {% if let Some(label) = card.next_label %}
-        <p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: {{label}}">Next: <span class="card-next-title">{{label}}</span></p>
+        <p class="ui-wrap ui-clamp2 ui-xs ui-muted card-next" dir="auto" title="Next: {{label}}">Next: <span class="card-next-title"{% if !card.featured_is_parent %} style="--vt-text: vt-wl-item-{{card.id}}"{% endif %}>{{label}}</span></p>
       {% endif %}
       {% if let Some(paused) = card.paused_since %}
         <p class="ui-xs ui-muted card-paused">Paused since {% if let Some(iso) = card.paused_at_iso %}<time datetime="{{iso}}">{{paused}}</time>{% else %}{{paused}}{% endif %}</p>

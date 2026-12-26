@@ -51,7 +51,20 @@ impl WatchNowView {
         match watch_now {
             WatchNow::Empty => Self::Empty,
             WatchNow::Stage(staged) => Self::Stage(WatchNowStage::from(staged)),
-            WatchNow::Picker(previews) => Self::Picker(previews.iter().map(WatchNowPick::from).collect()),
+            WatchNow::Picker(previews) => {
+                let mut seen_art = HashSet::new();
+                let picks = previews
+                    .iter()
+                    .map(|preview| {
+                        let mut pick = WatchNowPick::from(preview);
+                        for card in &mut pick.featured {
+                            card.transition_art = seen_art.insert(card.id);
+                        }
+                        pick
+                    })
+                    .collect();
+                Self::Picker(picks)
+            }
         }
     }
 
@@ -363,4 +376,62 @@ pub struct LineupDeleteView {
     pub name: String,
     pub action: String,
     pub error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::lineups::{LineupKind, SystemLineupKey};
+    use crate::features::watchlists::{WatchlistStats, test_record};
+
+    fn sample_summary(id: i64, name: &str) -> WatchlistSummary {
+        WatchlistSummary {
+            watchlist: test_record(id, name),
+            stats: WatchlistStats {
+                total_items: 1,
+                watched_items: 0,
+                progress: 0,
+                next_unwatched: None,
+                cover_image: None,
+                cover_media_type: None,
+            },
+        }
+    }
+
+    #[test]
+    fn picker_deduplicates_transition_art_across_previews() {
+        let first = LineupPreview {
+            identity: crate::database::entities::lineups::Model {
+                id: 1,
+                kind: LineupKind::System,
+                system_key: Some(SystemLineupKey::Movie),
+                name: "Movies".to_owned(),
+                enabled: true,
+                rank: 1,
+            },
+            reference: LineupReference::System(SystemLineupKey::Movie),
+            eligible_count: 2,
+            next_up: vec![sample_summary(41, "Shared"), sample_summary(42, "First Only")],
+        };
+        let second = LineupPreview {
+            identity: crate::database::entities::lineups::Model {
+                id: 2,
+                kind: LineupKind::Custom,
+                system_key: None,
+                name: "Weekend".to_owned(),
+                enabled: true,
+                rank: 2,
+            },
+            reference: LineupReference::Custom(2),
+            eligible_count: 2,
+            next_up: vec![sample_summary(41, "Shared"), sample_summary(43, "Second Only")],
+        };
+        let view = WatchNowView::new(&WatchNow::Picker(vec![first, second]));
+        let picks = view.lineups();
+        assert_eq!(picks.len(), 2);
+        assert!(picks[0].featured[0].transition_art);
+        assert!(picks[0].featured[1].transition_art);
+        assert!(!picks[1].featured[0].transition_art);
+        assert!(picks[1].featured[1].transition_art);
+    }
 }

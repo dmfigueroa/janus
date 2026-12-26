@@ -1,105 +1,84 @@
 import { createPageController } from "@janus/page-events";
-import {
-  classifyNavigation,
-  consumeOutgoing,
-  createTagSession,
-  parseRoute,
-  saveOutgoing,
-  tagCrossDoc,
-  tagPickerThumbs,
-  tagStageThumbs,
-} from "@janus/view-transition-targets";
 
+const EMPTY_ROUTE = { kind: "other", id: null, year: null };
+const TABS = new Set(["watch-now", "watchlists", "search"]);
+const DRILL_IN_PAIRS = new Set(["watch-now->lineup", "rotations->lineup", "watch-now->wrapped"]);
+const DRILL_OUT_PAIRS = new Set([
+  "watchlist->watch-now",
+  "watchlist->watchlists",
+  "watchlist->lineup",
+  "watchlist->wrapped",
+  "lineup->watch-now",
+  "lineup->rotations",
+  "wrapped->watch-now",
+]);
+const STATIC_ROUTES = { "/": "watch-now", "/watchlists": "watchlists", "/search": "search", "/rotations": "rotations" };
+const ROUTE_PATTERNS = [
+  { regex: /^\/watchlists\/(\d+)$/, make: (match) => ({ kind: "watchlist", id: match[1], year: null }) },
+  { regex: /^\/rotations\/custom\/(\d+)$/, make: (match) => ({ kind: "lineup", id: match[1], year: null }) },
+  { regex: /^\/wrapped\/(\d{4})$/, make: (match) => ({ kind: "wrapped", id: null, year: Number(match[1]) }) },
+];
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let lastClickedLink = null;
-let outgoingSession = null;
-let incomingSession = null;
-let htmxSession = null;
-let htmxKind = null;
-let htmxLineupKey = null;
+let taggedElements = [];
 
-function cleanupTransition(transition, session, onDone) {
-  const ready = transition.ready.catch((error) => {
-    if (error?.name !== "InvalidStateError") throw error;
-  });
-  void ready
-    .then(() => transition.finished)
-    .catch(() => undefined)
-    .finally(() => {
-      session.clear();
-      onDone();
-    });
+function parseRoute(rawUrl) {
+  if (!rawUrl) return EMPTY_ROUTE;
+  let url;
+  try {
+    url = new URL(rawUrl, location.origin);
+  } catch {
+    return EMPTY_ROUTE;
+  }
+  const kind = STATIC_ROUTES[url.pathname];
+  if (kind) return { kind, id: null, year: null };
+  for (const entry of ROUTE_PATTERNS) {
+    const match = url.pathname.match(entry.regex);
+    if (match) return entry.make(match);
+  }
+  return EMPTY_ROUTE;
 }
 
-function runCrossDoc(transition, fromRoute, toRoute, { isOutgoing, toUrl = "", outgoing = null }) {
+function classifyNavigation(fromRoute, toRoute) {
+  if (fromRoute.kind === "wrapped" && toRoute.kind === "wrapped" && fromRoute.year !== toRoute.year) {
+    return toRoute.year > fromRoute.year ? "wrapped-next" : "wrapped-prev";
+  }
+  if (fromRoute.kind !== toRoute.kind && TABS.has(fromRoute.kind) && TABS.has(toRoute.kind)) return "tab";
+  if (toRoute.kind === "watchlist" && fromRoute.kind !== "watchlist") return "drill-in";
+  const pair = `${fromRoute.kind}->${toRoute.kind}`;
+  if (DRILL_IN_PAIRS.has(pair)) return "drill-in";
+  if (DRILL_OUT_PAIRS.has(pair)) return "drill-out";
+  return null;
+}
+
+function clearTagged() {
+  for (const element of taggedElements.splice(0)) {
+    element.style.viewTransitionName = "";
+    element.style.viewTransitionClass = "";
+  }
+}
+
+function tagWrappedTile(tile, watchlistId) {
+  clearTagged();
+  if (!tile || !watchlistId) return;
+  const targets = [
+    [tile.querySelector(".wrapped-poster-art"), `vt-wl-art-${watchlistId}`, "vt-art"],
+    [tile.querySelector(".wrapped-poster-title"), `vt-wl-item-${watchlistId}`, "vt-text"],
+    [tile.querySelector(".wrapped-poster-year"), `vt-wl-year-${watchlistId}`, "vt-text"],
+  ];
+  for (const [element, name, kind] of targets) {
+    if (!element) continue;
+    element.style.viewTransitionName = name;
+    element.style.viewTransitionClass = kind;
+    taggedElements.push(element);
+  }
+}
+
+function applyNavigationType(transition, fromRoute, toRoute) {
   if (!transition || prefersReducedMotion()) return;
-  const previous = isOutgoing ? outgoingSession : incomingSession;
-  previous?.clear();
-  const session = createTagSession();
-  if (isOutgoing) outgoingSession = session;
-  else incomingSession = session;
   const type = classifyNavigation(fromRoute, toRoute);
   if (type) transition.types.add(type);
-  tagCrossDoc(session, fromRoute, toRoute, { isOutgoing, clickedLink: isOutgoing ? lastClickedLink : null, outgoing });
-  if (isOutgoing) saveOutgoing(session, toUrl);
-  cleanupTransition(transition, session, () => {
-    if (isOutgoing && outgoingSession === session) outgoingSession = null;
-    if (!isOutgoing && incomingSession === session) incomingSession = null;
-  });
-}
-
-function clearHtmxState() {
-  htmxSession?.clear();
-  htmxSession = null;
-  htmxKind = null;
-  htmxLineupKey = null;
-}
-
-function onPageShow({ persisted }) {
-  if (!persisted) return;
-  outgoingSession?.clear();
-  incomingSession?.clear();
-  outgoingSession = null;
-  incomingSession = null;
-  lastClickedLink = null;
-  clearHtmxState();
-}
-
-function onHtmxBeforeTransition(event) {
-  const element = event.detail?.elt || event.target;
-  if (!(element instanceof Element)) return;
-  if (prefersReducedMotion()) return void event.preventDefault();
-  if (element.matches("[data-watch-now-pick]")) {
-    htmxKind = "stage";
-    htmxLineupKey = element.dataset.watchNowPick;
-  } else if (element.matches("[data-watch-now-back]")) {
-    htmxKind = "picker";
-    htmxLineupKey = document.querySelector("[data-watch-now-stage]")?.dataset.watchNowStage || null;
-  } else {
-    return;
-  }
-  htmxSession?.clear();
-  const session = createTagSession();
-  htmxSession = session;
-  if (htmxKind === "stage") tagPickerThumbs(session, htmxLineupKey);
-  else tagStageThumbs(session);
-}
-
-function onHtmxAfterSwap() {
-  if (!htmxKind) return;
-  const kind = htmxKind;
-  const key = htmxLineupKey;
-  clearHtmxState();
-  const active = document.activeViewTransition;
-  if (prefersReducedMotion() || !active) return;
-  const session = createTagSession();
-  htmxSession = session;
-  if (kind === "stage") tagStageThumbs(session);
-  else tagPickerThumbs(session, key);
-  cleanupTransition(active, session, () => {
-    if (htmxSession === session) htmxSession = null;
-  });
 }
 
 const { signal } = createPageController();
@@ -111,27 +90,47 @@ document.addEventListener(
 window.addEventListener(
   "pageswap",
   ({ activation, viewTransition }) => {
-    if (activation?.entry?.url)
-      runCrossDoc(viewTransition, parseRoute(location.href), parseRoute(activation.entry.url), {
-        isOutgoing: true,
-        toUrl: activation.entry.url,
+    if (!activation?.entry?.url || !viewTransition || prefersReducedMotion()) return;
+    const fromRoute = parseRoute(location.href);
+    const toRoute = parseRoute(activation.entry.url);
+    applyNavigationType(viewTransition, fromRoute, toRoute);
+    if (fromRoute.kind === "wrapped" && toRoute.kind === "watchlist") {
+      tagWrappedTile(lastClickedLink?.closest(".wrapped-poster-tile"), toRoute.id);
+      const ready = viewTransition.ready.catch((error) => {
+        if (error?.name !== "InvalidStateError") throw error;
       });
+      void ready
+        .then(() => viewTransition.finished)
+        .catch(() => undefined)
+        .finally(clearTagged);
+    }
   },
   { signal },
 );
 window.addEventListener(
   "pagereveal",
   ({ viewTransition }) => {
-    const activationFromUrl = window.navigation?.activation?.from?.url || "";
-    const outgoing = consumeOutgoing(activationFromUrl);
-    runCrossDoc(viewTransition, parseRoute(activationFromUrl || outgoing?.from || ""), parseRoute(location.href), {
-      isOutgoing: false,
-      outgoing,
-    });
+    applyNavigationType(
+      viewTransition,
+      parseRoute(window.navigation?.activation?.from?.url || ""),
+      parseRoute(location.href),
+    );
   },
   { signal },
 );
-window.addEventListener("pageshow", onPageShow, { signal });
-document.addEventListener("htmx:beforeTransition", onHtmxBeforeTransition, { signal });
-document.addEventListener("htmx:afterSwap", onHtmxAfterSwap, { signal });
-document.addEventListener("htmx:swapError", clearHtmxState, { signal });
+window.addEventListener(
+  "pageshow",
+  ({ persisted }) => {
+    if (!persisted) return;
+    lastClickedLink = null;
+    clearTagged();
+  },
+  { signal },
+);
+document.addEventListener(
+  "htmx:beforeTransition",
+  (event) => {
+    if (prefersReducedMotion()) event.preventDefault();
+  },
+  { signal },
+);

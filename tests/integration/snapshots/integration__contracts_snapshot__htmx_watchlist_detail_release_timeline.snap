@@ -25,7 +25,7 @@ expression: html
 
 <link rel="expect" href="#primary-nav" blocking="render" />
     <script defer src="/static/vendor/htmx.min.js?v=[hash]"></script>
-    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/view-transition-targets": "/static/view-transition-targets.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
+    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
     <script type="module" async blocking="render" src="/static/view-transitions.js?v=[hash]"></script>
     <script type="module" src="/static/app.js?v=[hash]"></script>
     <script type="module" src="/static/pwa.js?v=[hash]"></script>
@@ -91,7 +91,7 @@ expression: html
       </symbol>
     </svg>
 
-<main class="ui-page watchlist" data-watchlist-id="41">
+<main class="ui-page watchlist" data-watchlist-id="41" style="--vt-wl-art: vt-wl-art-41; --vt-wl-title: vt-wl-title-41; --vt-wl-progress: vt-wl-progress-41; --vt-wl-item: vt-wl-item-41; --vt-wl-parent: vt-wl-parent-41; --vt-wl-year: vt-wl-year-41">
   <header class="watchlist-header">
     <div class="ui-ai0 ui-min0 ui-row watchlist-title">
       <h1 dir="auto" tabindex="-1">Café 東京 &#60;collection&#62;</h1>

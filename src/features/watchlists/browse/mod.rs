@@ -137,6 +137,8 @@ pub struct BrowseCard {
     #[serde(skip_serializing)]
     pub featured_is_parent: bool,
     pub featured_subtitle: Option<String>,
+    #[serde(skip_serializing)]
+    pub transition_art: bool,
 }
 
 impl BrowseCard {
@@ -146,6 +148,14 @@ impl BrowseCard {
 
     pub fn total_label(&self) -> String {
         format_count(self.total)
+    }
+
+    pub fn has_episode_frame(&self) -> bool {
+        !self.cover.is_empty() && self.cover_is_episode
+    }
+
+    pub fn featured_transition_name(&self) -> String {
+        if self.featured_is_parent { format!("vt-wl-parent-{}", self.id) } else { format!("vt-wl-item-{}", self.id) }
     }
 
     pub fn menu_url(&self) -> String {
@@ -329,6 +339,7 @@ fn build_card(
         featured_title,
         featured_is_parent,
         featured_subtitle,
+        transition_art: true,
     }
 }
 

@@ -1,6 +1,6 @@
 <div id="lineup-detail-shell">
   <header class="ui-mb4 ui-stack home-header lineup-detail-header">
-    <h1 class="home-title" dir="auto">{{ view.name }}</h1>
+    <h1 class="home-title" dir="auto" style="--vt-text: vt-lineup-title-custom-{{ view.id }}">{{ view.name }}</h1>
   </header>
   <button type="button" class="ui-rm ui-px4 ui-bg-surf ui-btn lineup-detail-edit" commandfor="lineup-editor-dialog" command="show-modal" hx-get="/rotations/custom/{{ view.id }}/edit?surface=detail" hx-target="#lineup-editor-form" hx-swap="outerHTML" hx-sync="#lineup-editor-dialog:replace" data-lineup-editor-open="detail">Edit lineup</button>
   {% include "lineup-detail-list.html" %}

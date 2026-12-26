@@ -5,9 +5,9 @@
         <button type="button" class="ui-rm ui-fg ui-icon lineup-drag-handle" aria-label="Drag {{ row.name }}" data-lineup-drag-handle><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg></button>
         <div class="ui-min0 ui-wrap lineup-row-info">
           {% if let Some(href) = row.custom_href %}
-            <a class="ui-ib ui-fg ui-fw-s ui-wrap lineup-row-link" dir="auto" href="{{ href }}">{{ row.name }}</a>
+            <a class="ui-ib ui-fg ui-fw-s ui-wrap lineup-row-link" dir="auto" href="{{ href }}" style="--vt-text: vt-lineup-title-{{ row.key }}">{{ row.name }}</a>
           {% else %}
-            <p class="ui-ib ui-fg ui-fw-s ui-wrap lineup-row-name" dir="auto">{{ row.name }}</p>
+            <p class="ui-ib ui-fg ui-fw-s ui-wrap lineup-row-name" dir="auto" style="--vt-text: vt-lineup-title-{{ row.key }}">{{ row.name }}</p>
           {% endif %}
           <p class="ui-wrap ui-xs ui-muted lineup-row-meta">{{ row.description }}</p>
         </div>

@@ -3,7 +3,7 @@
   --vt-duration-enter: 340ms;
   --vt-duration-exit: 220ms;
   --vt-duration-tab: 260ms;
-  --vt-duration-card: 320ms;
+  --vt-duration-card: 380ms;
   --vt-enter-delay: 50ms;
   --vt-ease-morph: cubic-bezier(0.4, 0, 0.2, 1);
   --vt-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
@@ -25,10 +25,6 @@
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
-  }
-
-  .watch-now-choice {
-    view-transition-name: none !important;
   }
 }
 
@@ -198,35 +194,54 @@
     view-transition-name: vt-bottom-nav;
   }
 
-  .watchlist-header h1,
-  .search-context-target a {
-    view-transition-name: vt-wl-title;
+  [style*="--vt-art"] {
+    view-transition-name: var(--vt-art);
+    view-transition-class: vt-art;
+  }
+
+  [style*="--vt-text"] {
+    view-transition-name: var(--vt-text);
+    view-transition-class: vt-text;
+  }
+
+  [style*="--vt-surface"] {
+    view-transition-name: var(--vt-surface);
+    view-transition-class: vt-surface;
+  }
+
+  [style*="--vt-card"] {
+    view-transition-name: var(--vt-card);
+    view-transition-class: vt-card;
+  }
+
+  .watchlist-header h1 {
+    view-transition-name: var(--vt-wl-title);
     view-transition-class: vt-text;
   }
 
   #watchlist-progress .progress-track {
-    view-transition-name: vt-wl-progress;
+    view-transition-name: var(--vt-wl-progress);
     view-transition-class: vt-surface;
   }
 
   .watchlist article[data-cover-row] details[open] .timeline-art,
   .timeline[data-view="reel"] article[data-cover-row] .timeline-art {
-    view-transition-name: vt-item-art;
+    view-transition-name: var(--vt-wl-art);
     view-transition-class: vt-art;
   }
 
   .watchlist article[data-cover-row] h3 {
-    view-transition-name: vt-item-title;
+    view-transition-name: var(--vt-wl-item);
     view-transition-class: vt-text;
   }
 
   .watchlist article[data-cover-row] .item-parent {
-    view-transition-name: vt-item-parent;
+    view-transition-name: var(--vt-wl-parent);
     view-transition-class: vt-text;
   }
 
   .watchlist article[data-cover-row] .item-meta-date {
-    view-transition-name: vt-item-year;
+    view-transition-name: var(--vt-wl-year);
     view-transition-class: vt-text;
   }
 
@@ -240,17 +255,6 @@
   .wrapped-heading-year {
     view-transition-name: vt-wrapped-year;
     view-transition-class: vt-text;
-  }
-
-  .lineup-detail-header h1,
-  .watch-now-stage .lineup-heading-link span,
-  .watch-now-stage .lineup-heading:not(:has(.lineup-heading-link)) {
-    view-transition-name: vt-lineup-title;
-    view-transition-class: vt-text;
-  }
-
-  .watch-now-choice {
-    view-transition-class: vt-card;
   }
 
   ::view-transition-old(.vt-art):only-child,

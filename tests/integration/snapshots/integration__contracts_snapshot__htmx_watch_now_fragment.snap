@@ -9,27 +9,27 @@ expression: html
 
 <div class="ui-g3 ui-wrap-f ui-between watch-now-stage-title-row">
 
-<h2 id="watch-now-stage-system-television" class="lineup-heading" tabindex="-1" autofocus>TV</h2>
+<h2 id="watch-now-stage-system-television" class="lineup-heading" tabindex="-1" autofocus style="--vt-text: vt-lineup-title-system-television">TV</h2>
 
 
 </div>
       </div>
       <div class="ui-g3 ui-grid watch-now-choices">
 
-<article class="watchlist-card watch-now-choice" data-watchlist-id="41" data-featured-parent="true" style="view-transition-name: vt-choice-41">
-            <a class="ui-as0 ui-rel ui-oh ui-rc ui-nd ui-aspect-poster watch-now-choice-art" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
+<article class="watchlist-card watch-now-choice" data-watchlist-id="41" style="--vt-card: vt-choice-41">
+            <a class="ui-as0 ui-rel ui-oh ui-rc ui-nd ui-aspect-poster watch-now-choice-art" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;" style="--vt-art: vt-wl-art-41">
 
 <div class="cover-placeholder" aria-hidden="true"></div>
 
 </a>
             <div class="ui-stack watch-now-choice-body">
               <div class="ui-between watch-now-card-top">
-                <a class="ui-min0 ui-nd ui-wrap watch-now-item-link" href="/watchlists/41"><h3 class="ui-tight ui-fw-b ui-wrap watch-now-choice-title" dir="auto">A Show</h3>  <p class="ui-sm ui-muted watch-now-item-sub" dir="auto">E1 • Opening &#60;script&#62;</p> </a>
+                <a class="ui-min0 ui-nd ui-wrap watch-now-item-link" href="/watchlists/41"><h3 class="ui-tight ui-fw-b ui-wrap watch-now-choice-title" dir="auto" style="--vt-text: vt-wl-parent-41">A Show</h3>  <p class="ui-sm ui-muted watch-now-item-sub" dir="auto">E1 • Opening &#60;script&#62;</p> </a>
                 <button type="button" class="ui-icon watch-now-menu-btn" popovertarget="card-menu-41-watch-now-system-television" aria-label="Watchlist actions for Café 東京 &#60;collection&#62;" hx-get="/watchlists/41/menu?surface=watch-now&#38;menuId=card-menu-41-watch-now-system-television" hx-trigger="click[!document.getElementById('card-menu-41-watch-now-system-television')?.childElementCount]" hx-target="#card-menu-41-watch-now-system-television" hx-swap="innerHTML" hx-sync="#card-menu-41-watch-now-system-television:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-card-menu"></use></svg></button>
               </div>
-              <p class="ui-wrap ui-xs ui-muted watch-now-source" dir="auto">From <a href="/watchlists/41">Café 東京 &#60;collection&#62;</a> · 1 of 3 watched</p>
+              <p class="ui-wrap ui-xs ui-muted watch-now-source" dir="auto">From <a href="/watchlists/41" style="--vt-text: vt-wl-title-41">Café 東京 &#60;collection&#62;</a> · 1 of 3 watched</p>
 
-<div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" role="progressbar" aria-label="Watchlist progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100">
+<div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" style="--vt-surface: vt-wl-progress-41" role="progressbar" aria-label="Watchlist progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100">
                   <div class="ui-rr card-progress-bar" style="width: 33%"></div>
                 </div>
 
