@@ -304,7 +304,7 @@ async fn manage_lineups_web_create_edit_enable_reorder_delete_and_watch_now_reco
     seed_seven_watchlists(&Watchlists(database.clone())).await;
     let app = janus_v2::database_router(database);
     let manage_html = watch_now_page(&app, "/rotations").await;
-    assert!(manage_html.contains("Manage Lineups") && manage_html.contains("Custom · 9 lists · 7 available now"));
+    assert!(manage_html.contains("Manage Lineups") && manage_html.contains("9 lists, 7 available"));
 
     let bad_create = text(
         app.clone()

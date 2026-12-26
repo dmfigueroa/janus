@@ -42,8 +42,6 @@ enum MergeDestinationMode {
 
 struct MergeForm {
     rows: Vec<MergeRow>,
-    count: usize,
-    custom: bool,
     destination: MergeDestinationMode,
     new_name: String,
     target_id: i64,
@@ -311,8 +309,6 @@ fn merged(format: ResponseFormat, target_id: i64, deleted: Vec<i64>) -> Response
 
 fn form_html(listed: &Listed, draft: &Draft, error: Option<String>, trigger: Option<&str>) -> Response {
     let form = MergeForm {
-        count: listed.rows.len(),
-        custom: listed.rows.iter().any(|row| row.order_mode == "custom"),
         destination: draft.destination,
         rows: listed.rows.clone(),
         new_name: draft.new_name.clone(),

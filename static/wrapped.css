@@ -64,9 +64,9 @@
     border-color: var(--accent);
   }
   &:is([aria-current="page"], .is-active) {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--fg-on-accent);
+    background: var(--fg-default);
+    border-color: var(--fg-default);
+    color: var(--bg-canvas);
   }
 }
 
@@ -158,13 +158,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    radial-gradient(
-      circle at 84% 18%,
-      color-mix(in oklab, var(--tint, var(--accent)) 34%, transparent),
-      transparent 62%
-    ),
-    linear-gradient(180deg, rgb(12 10 18 / 0.48) 0%, rgb(12 10 18 / 0.86) 100%);
+  background: linear-gradient(180deg, rgb(12 10 18 / 0.52) 0%, rgb(12 10 18 / 0.88) 100%);
 }
 .wrapped-slide-head {
   color: rgb(255 255 255 / 0.68);
@@ -192,12 +186,7 @@
   }
 }
 .wrapped-inline-stats {
-  gap: var(--size-1) var(--size-3);
-  li + li::before {
-    content: "·";
-    margin-inline-end: var(--size-3);
-    opacity: var(--opacity-muted);
-  }
+  gap: var(--size-1) var(--size-4);
 }
 .wrapped-mosaic {
   grid-template-columns: repeat(2, 5.25rem);
@@ -400,9 +389,7 @@ select.wrapped-input {
 .wrapped-poster-fallback {
   width: 100%;
   height: 100%;
-  font-size: var(--font-size-badge);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--font-size-0);
 }
 .wrapped-poster-date {
   position: absolute;

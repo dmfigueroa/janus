@@ -5,7 +5,7 @@
     <img class="search-backdrop" src="{{ view.query.backdrop }}" alt="" width="1280" height="720" />
   {% endif %}
   <h2 id="search-dialog-title">{{ view.query.title }}</h2>
-  <p class="ui-wrap-f ui-row ui-sm ui-muted search-meta"><span class="ui-irow ui-row search-meta-item"><svg class="ui-none search-meta-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> <span>{{ view.year_label() }}</span></span> <span class="ui-irow ui-row search-meta-item"><svg class="ui-none search-meta-icon search-meta-star" aria-hidden="true"><use href="#janus-icon-star"></use></svg> <span>{{ view.rating_label }}</span></span> <span class="ui-b ui-rc ui-xs search-meta-badge">{{ view.type_label() }}</span></p>
+  <p class="ui-wrap-f ui-row ui-sm ui-muted search-meta"><span class="ui-irow ui-row search-meta-item"><svg class="ui-none search-meta-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> <span>{{ view.year_label() }}</span></span> <span class="ui-irow ui-row search-meta-item"><svg class="ui-none search-meta-icon search-meta-star" aria-hidden="true"><use href="#janus-icon-star"></use></svg> <span>{{ view.rating_label }}</span></span> <span class="ui-xs search-meta-badge">{{ view.type_label() }}</span></p>
   {% if view.has_poster() && !view.has_backdrop() %}
     <img class="search-detail-poster" src="{{ view.query.poster }}" alt="" width="96" height="144" />
   {% endif %}
@@ -54,12 +54,11 @@
       {% endif %}
       <fieldset id="search-insertion">
         <legend>Insert in custom order</legend>
-        <p>Choose where this item should land in the watchlist's manual sequence.</p>
         <label><input type="radio" name="insertionPosition" value="beginning" /> Beginning</label>
         <label><input type="radio" name="insertionPosition" value="end" checked /> End</label>
       </fieldset>
-      {% if let Some((media, items)) = view.notice() %}
-        <p class="ui-p3 ui-rm ui-bg-sub ui-xs ui-muted search-addition-notice">Adding {{ media }} will automatically add <strong>all available {{ items }}</strong> to your watchlist. This allows you to track your progress step by step.</p>
+      {% if let Some(items) = view.notice() %}
+        <p class="ui-p3 ui-rm ui-bg-sub ui-xs ui-muted search-addition-notice">Adds <strong>all available {{ items }}</strong> to this watchlist.</p>
       {% endif %}
     </form>
   {% else %}

@@ -95,7 +95,7 @@ async fn lineups_index_updates_after_watching_in_lineup_detail_and_navigating_ba
     wait_until(Duration::from_secs(10), "Live Queue shows 4 ready", || {
         let client = client.clone();
         let key = key.clone();
-        async move { picker_sub_text(&client, &key).await.as_deref() == Some("4 ready · Custom") }
+        async move { picker_sub_text(&client, &key).await.as_deref() == Some("4 ready") }
     })
     .await;
 
@@ -141,7 +141,7 @@ async fn lineups_index_updates_after_watching_in_lineup_detail_and_navigating_ba
     wait_until(Duration::from_secs(10), "lineups index updates to 3 ready on cached history back", || {
         let client = client.clone();
         let key = key.clone();
-        async move { picker_sub_text(&client, &key).await.as_deref() == Some("3 ready · Custom") }
+        async move { picker_sub_text(&client, &key).await.as_deref() == Some("3 ready") }
     })
     .await;
 
@@ -186,7 +186,7 @@ async fn lineups_index_updates_after_watching_in_lineup_detail_and_navigating_ba
         let client = client.clone();
         let key = key.clone();
         async move {
-            let count_ok = picker_sub_text(&client, &key).await.as_deref() == Some("2 ready · Custom");
+            let count_ok = picker_sub_text(&client, &key).await.as_deref() == Some("2 ready");
             let hook_ok = client
                 .execute("return document.getElementById('watch-now-refresh') !== null;", vec![])
                 .await
@@ -215,7 +215,7 @@ async fn second_session_updates_in_real_time_when_first_session_marks_item_watch
     wait_until(Duration::from_secs(10), "viewer sees 4 ready", || {
         let viewer = viewer.clone();
         let key = key.clone();
-        async move { picker_sub_text(&viewer, &key).await.as_deref() == Some("4 ready · Custom") }
+        async move { picker_sub_text(&viewer, &key).await.as_deref() == Some("4 ready") }
     })
     .await;
 
@@ -241,7 +241,7 @@ async fn second_session_updates_in_real_time_when_first_session_marks_item_watch
     wait_until(Duration::from_secs(10), "viewer updates live to 3 ready via SSE", || {
         let viewer = viewer.clone();
         let key = key.clone();
-        async move { picker_sub_text(&viewer, &key).await.as_deref() == Some("3 ready · Custom") }
+        async move { picker_sub_text(&viewer, &key).await.as_deref() == Some("3 ready") }
     })
     .await;
 

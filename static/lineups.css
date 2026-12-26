@@ -105,11 +105,6 @@
   background: var(--bg-subtle);
 }
 
-.lineup-watchlists-section:has([data-lineup-choice-input]:checked) .lineup-watchlists-later {
-  visibility: hidden;
-  opacity: 0;
-}
-
 .watch-now-picker-meta {
   gap: 0.125rem;
 }
@@ -213,7 +208,7 @@ lineup-picker {
 }
 
 .watch-now-choice-art {
-  background: var(--bg-dark-grad);
+  background: var(--cover-bg);
 }
 
 .watch-now-choice-title {
@@ -320,54 +315,15 @@ lineup-picker {
   }
 }
 
-@keyframes janus-end-shine {
-  0%,
-  55% {
-    transform: translateX(-140%) skewX(-22deg);
-  }
-
-  100% {
-    transform: translateX(260%) skewX(-22deg);
-  }
-}
-
 .janus-end-banner {
   margin-bottom: var(--size-4);
-  padding: var(--size-3) var(--size-4);
+  padding: var(--size-2) var(--size-4);
   border-radius: var(--radius-card);
-  border: var(--border-size-1) solid rgb(249 168 212 / 0.45);
-  color: #ffffff;
-  background:
-    radial-gradient(120% 180% at 0% 0%, rgb(236 72 153 / 0.44), transparent 54%),
-    radial-gradient(90% 150% at 100% 100%, rgb(168 85 247 / 0.36), transparent 56%),
-    linear-gradient(115deg, #1b1126 0%, #2d1335 52%, #191326 100%);
-  box-shadow:
-    0 0.625rem 1.75rem -0.5rem rgb(236 72 153 / 0.4),
-    inset 0 var(--border-size-1) 0 rgb(255 255 255 / 0.24);
-  isolation: isolate;
-  transition:
-    var(--t-press),
-    var(--t-border),
-    box-shadow var(--duration-motion) var(--ease-out);
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 50%;
-    z-index: 1;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(255 255 255 / 0.08) 32%,
-      rgb(255 255 255 / 0.24) 50%,
-      rgb(249 168 212 / 0.14) 68%,
-      transparent 100%
-    );
-    transform: translateX(-140%) skewX(-22deg);
-  }
+  border: var(--b);
+  color: var(--fg-default);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  transition: var(--t-press), var(--t-border);
 
   &:active {
     transform: scale(var(--press-scale));
@@ -377,16 +333,6 @@ lineup-picker {
     outline: var(--border-size-2) solid var(--accent);
     outline-offset: 0.1875rem;
   }
-}
-
-.janus-end-banner-emblem {
-  width: var(--control-size-input);
-  height: var(--control-size-input);
-  color: #fdf2f8;
-  background: linear-gradient(135deg, rgb(236 72 153 / 0.92), rgb(168 85 247 / 0.88));
-  box-shadow:
-    0 0 1rem rgb(236 72 153 / 0.55),
-    inset 0 var(--border-size-1) 0 rgb(255 255 255 / 0.45);
 }
 
 .janus-end-banner-copy {
@@ -399,20 +345,16 @@ lineup-picker {
 }
 
 .janus-end-banner-year {
-  color: #f9a8d4;
+  color: var(--accent-fg);
 }
 
 .janus-end-banner-sub {
-  color: rgb(255 255 255 / 0.78);
+  color: var(--fg-muted);
 }
 
 .janus-end-banner-cta {
   gap: var(--size-1);
-  padding: var(--size-1) var(--size-3);
-  color: #ffffff;
-  background: rgb(255 255 255 / 0.14);
-  border: var(--border-size-1) solid rgb(255 255 255 / 0.24);
-  transition: var(--t-bg), var(--t-border);
+  color: var(--accent-fg);
 }
 
 .janus-end-banner-arrow {
@@ -451,16 +393,7 @@ lineup-picker {
   }
 
   .janus-end-banner:hover {
-    border-color: rgb(249 168 212 / 0.75);
-    box-shadow:
-      0 0.875rem 2.25rem -0.5rem rgb(236 72 153 / 0.55),
-      inset 0 var(--border-size-1) 0 rgb(255 255 255 / 0.36);
-    transform: translateY(-0.125rem);
-  }
-
-  .janus-end-banner:hover .janus-end-banner-cta {
-    background: rgb(255 255 255 / 0.22);
-    border-color: rgb(255 255 255 / 0.42);
+    border-color: var(--fg-muted);
   }
 
   .janus-end-banner:hover .janus-end-banner-arrow {
@@ -489,13 +422,15 @@ lineup-picker {
   }
 
   .watch-now-choices {
-    grid-template-columns: repeat(3, minmax(0, 19rem));
+    grid-template-columns: repeat(3, minmax(0, 15.5rem));
     justify-content: center;
   }
 
   .watch-now-choice {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+    gap: var(--size-2);
+    padding: var(--size-2) var(--size-3);
   }
 }
 
@@ -514,9 +449,5 @@ lineup-picker {
     transition:
       block-size var(--duration-drawer) var(--ease-out),
       content-visibility var(--duration-drawer) allow-discrete;
-  }
-
-  .janus-end-banner::before {
-    animation: janus-end-shine 4.2s var(--ease-out) infinite;
   }
 }

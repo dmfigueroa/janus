@@ -11,6 +11,5 @@
       <p class="ui-sm ui-muted lineup-watchlists-empty">No watchlists match your filters.</p>
       <button type="button" class="ui-bg-t ui-rm ui-b0 ui-btn lineup-clear-filters" data-lineup-clear-filters hx-get="/rotations/editor-watchlists?clear=true" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds']" hx-sync="#lineup-watchlists-results:abort">Clear filters</button>
     </div>
-    <p class="ui-sm ui-muted lineup-watchlists-later" data-lineup-add-later>You can add watchlists later.</p>
   {% endif %}
 </div>

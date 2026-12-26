@@ -1,12 +1,12 @@
 {%- for entry in view.wall_entries -%}{%- let item = entry.item -%}{%- let rt = self::fmt_rt(item.runtime_minutes) -%}{%- let short_date = item.occurred_date_label.split(',').next().unwrap_or(&item.occurred_date_label) -%}
 <li class="ui-stack ui-g1 wrapped-poster-tile" data-watchlist-id="{{ item.watchlist_id }}">
-  <a class="ui-rel ui-b ui-bg-sub ui-oh wrapped-poster-art" href="/watchlists/{{ item.watchlist_id }}" title="{{ item.title }} · {{ item.watchlist_name }}">
+  <a class="ui-rel ui-b ui-bg-sub ui-oh wrapped-poster-art" href="/watchlists/{{ item.watchlist_id }}" title="{{ item.title }} — {{ item.watchlist_name }}">
     {% if !entry.poster_url.is_empty() %}<img src="{{ entry.poster_url }}" alt="{{ item.title }}" width="160" height="240" loading="lazy" decoding="async" />{% else %}<span class="ui-center ui-fw-b ui-muted wrapped-poster-fallback">{{ self::fmt_media(item.media_type) }}</span>{% endif %}
     <time class="ui-tn ui-fw-s wrapped-poster-date">{{ short_date }}</time>
   </a>
   <strong class="ui-sm wrapped-poster-title">{{ item.title }}</strong>
-  <span class="ui-muted ui-xs wrapped-poster-meta">
-    {% if !item.sequence_label.is_empty() %}{{ item.sequence_label }} · {% endif %}{% if let Some(ry) = item.release_year %}<span class="wrapped-poster-year">{{ ry }}</span>{% endif %}{% if !rt.is_empty() %}{% if item.release_year.is_some() %} · {% endif %}{{ rt }}{% endif %}
+  <span class="ui-row ui-g2 ui-muted ui-xs wrapped-poster-meta">
+    {% if !item.sequence_label.is_empty() %}<span>{{ item.sequence_label }}</span>{% endif %}{% if let Some(ry) = item.release_year %}<span class="wrapped-poster-year">{{ ry }}</span>{% endif %}{% if !rt.is_empty() %}<span>{{ rt }}</span>{% endif %}
   </span>
 </li>
 {%- endfor -%}

@@ -17,7 +17,7 @@
         <span class="ui-xs ui-ib ui-none ui-bg-sub ui-fw-s badge" role="status">Paused</span>
       {% endif %}
       <div class="ui-msa ui-rel ui-none ui-irow watchlist-actions" data-watchlist-actions>
-        <a class="ui-g1 ui-hm ui-btn watchlist-add-link" href="/search?watchlist={{view.id}}"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> <span>Add</span></a>
+        <a class="ui-g1 ui-btn watchlist-add-link" href="/search?watchlist={{view.id}}"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> <span>Add</span></a>
         <button type="button" class="ui-rc ui-fg ui-icon watchlist-actions-trigger" data-watchlist-actions-trigger aria-label="Watchlist actions" popovertarget="watchlist-actions-menu"><svg aria-hidden="true" width="20" height="20"><use href="#janus-icon-item-menu"></use></svg></button>
         <div id="watchlist-actions-menu" class="watchlist-actions-menu" popover="auto">
           <button type="button" class="ui-menu-item watchlist-action-button" commandfor="watchlist-dialog" command="show-modal" data-watchlist-dialog-open="edit" data-watchlist-dialog-trigger="header" popovertarget="watchlist-actions-menu" popovertargetaction="hide"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" ></path><path d="m15 5 4 4"></path></svg> Edit watchlist </button>
@@ -51,10 +51,10 @@
       <input id="query" name="query" value="{{view.query}}" type="search" placeholder="Search titles..." autocomplete="off" enterkeyhint="search" aria-label="Search titles" />
     </div>
     <div class="ui-between timeline-options">
-      <fieldset class="ui-as0 ui-b ui-irow filter-toggle">
+      <fieldset class="ui-as0 ui-irow filter-toggle">
         <legend class="visually-hidden">Watched filter</legend>
-        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="false" class="visually-hidden" {% if !view.unwatched %}checked{% endif %} /> <span>All</span></label>
-        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="true" class="visually-hidden" {% if view.unwatched %}checked{% endif %} /> <span>Unwatched</span></label>
+        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button"><input type="radio" name="unwatched" value="false" class="visually-hidden" {% if !view.unwatched %}checked{% endif %} /> <span>All</span></label>
+        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button"><input type="radio" name="unwatched" value="true" class="visually-hidden" {% if view.unwatched %}checked{% endif %} /> <span>Unwatched</span></label>
       </fieldset>
       {% include "watchlist-view-toggle.html" %}
     </div>

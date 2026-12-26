@@ -16,7 +16,6 @@ pub struct WatchlistForm {
     pub watchlist_id: Option<i64>,
     pub action: String,
     pub title: &'static str,
-    pub help: &'static str,
     pub submit_label: &'static str,
     pub name: String,
     pub description: String,
@@ -31,7 +30,6 @@ impl WatchlistForm {
             watchlist_id: None,
             action: "/watchlists".into(),
             title: "Create watchlist",
-            help: "Create a new watchlist to track your movies and shows.",
             submit_label: "Create watchlist",
             name: String::new(),
             description: String::new(),
@@ -56,7 +54,6 @@ impl WatchlistForm {
             action: format!("/watchlists/{id}"),
             mode: WatchlistDialogMode::Edit,
             title: "Edit watchlist",
-            help: "Update your watchlist details.",
             submit_label: "Save changes",
             failure: Some(DialogFailure::NotFound),
             ..Self::create()

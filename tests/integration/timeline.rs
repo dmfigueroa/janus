@@ -129,7 +129,7 @@ fn release_order_folds_adjacent_watched_years_into_one_span() {
     assert_eq!(collapsed.matches("class=\"watched-run is-span\"").count(), 1, "{collapsed}");
     assert!(collapsed.contains("data-watched-run-ids=\"1,2,3,4\""), "{collapsed}");
     assert!(collapsed.contains("<span class=\"watched-run-range\">1977–2008</span>"), "{collapsed}");
-    assert!(collapsed.contains("4 watched") && collapsed.contains("· 4 years"), "{collapsed}");
+    assert!(collapsed.contains("4 watched") && collapsed.contains("4 years"), "{collapsed}");
     assert!(collapsed.contains("A New Hope → Ambush"), "{collapsed}");
     assert!(!collapsed.contains("<h2>1977</h2>") && collapsed.contains("<h2>2008</h2>"), "{collapsed}");
     assert_eq!(collapsed.matches("<article").count(), 1, "{collapsed}");

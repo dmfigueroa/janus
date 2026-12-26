@@ -1,7 +1,7 @@
 <form id="item-edit-form" class="dialog-form" method="post" action="{{form.action}}" hx-post="{{form.action}}" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="{{form.item_id}}" data-item-title="{{form.item_title}}" {% if form.error.is_some() %}aria-describedby="item-edit-form-error"{% endif %}>
   <fieldset class="ui-g3 ui-stack dialog-fields">
     <legend class="visually-hidden">Edit watchlist item</legend>
-    <p class="ui-as0 ui-lh4 ui-b ui-rr ui-bg-sub ui-muted ui-fw-m item-edit-media-type">{{form.spec.media_label}}</p>
+    <p class="ui-xs ui-muted ui-fw-m item-edit-media-type">{{form.spec.media_label}}</p>
     <div class="ui-stack form-field">
       <label for="item-edit-title">Title</label>
       <input id="item-edit-title" name="title" type="text" value="{{form.title}}" maxlength="250" autocomplete="off" required {% if form.invalid_field.is_none() || form.title_invalid() %}autofocus{% endif %} {% if form.title_invalid() %}aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %} />
@@ -14,9 +14,8 @@
     {% endif %}
     {% if form.spec.authors %}
       <div class="ui-stack form-field">
-        <label for="item-edit-authors">Authors</label>
-        <textarea id="item-edit-authors" name="authors" rows="2" placeholder="e.g. Frank Herbert" autocomplete="off" aria-describedby="{% if form.authors_invalid() %}item-edit-authors-hint item-edit-form-error{% else %}item-edit-authors-hint{% endif %}" {% if form.authors_invalid() %}autofocus aria-invalid="true"{% endif %}>{{- form.authors -}}</textarea>
-        <p id="item-edit-authors-hint" class="ui-xs ui-muted form-field-hint">Enter one author per line.</p>
+        <label for="item-edit-authors">Authors (one per line)</label>
+        <textarea id="item-edit-authors" name="authors" rows="2" placeholder="e.g. Frank Herbert" autocomplete="off" {% if form.authors_invalid() %}autofocus aria-invalid="true" aria-describedby="item-edit-form-error"{% endif %}>{{- form.authors -}}</textarea>
       </div>
     {% endif %}
     {% if form.show_sequence_row() %}
@@ -74,6 +73,6 @@
   <footer class="ui-g3 ui-row dialog-footer" aria-live="polite">
     <span id="item-edit-form-pending" class="ui-sm ui-muted htmx-indicator" role="status">Saving…</span>
     <button type="button" class="ui-btn button-secondary" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button>
-    <button type="submit" class="ui-btn ui-btn-accent button-primary">Save</button>
+    <button type="submit" class="ui-btn ui-btn-accent button-primary">Save changes</button>
   </footer>
 </form>

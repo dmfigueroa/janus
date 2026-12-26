@@ -268,7 +268,7 @@ impl<'a> WrappedView<'a> {
     }
     pub(crate) fn screen_days(&self) -> String {
         if self.report.screen_runtime_minutes >= 1440 {
-            format!("· {:.1} days", self.report.screen_runtime_minutes as f64 / 1440.0)
+            format!("({:.1} days)", self.report.screen_runtime_minutes as f64 / 1440.0)
         } else {
             String::new()
         }

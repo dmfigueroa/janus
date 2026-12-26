@@ -1,7 +1,6 @@
-<dialog id="custom-item-dialog" class="dialog" closedby="any" aria-labelledby="custom-item-dialog-title" aria-describedby="custom-item-dialog-help" data-custom-item-dialog data-reset-on-close>
+<dialog id="custom-item-dialog" class="dialog" closedby="any" aria-labelledby="custom-item-dialog-title" data-custom-item-dialog data-reset-on-close>
   <header class="dialog-header">
     <h2 id="custom-item-dialog-title">Add custom item</h2>
-    <p id="custom-item-dialog-help" class="ui-mt1 ui-lh4 ui-wrap ui-sm ui-muted dialog-help">Add an item that couldn't be found in the search results.</p>
   </header>
   <button type="button" class="ui-icon dialog-close" commandfor="custom-item-dialog" command="request-close" data-custom-item-dialog-close aria-label="Close dialog"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></button>
   <form id="custom-watchlist-filter" hidden hx-get="/search/watchlists?scope=custom" hx-target="#custom-watchlist-options" hx-swap="outerHTML" hx-include="#custom-item-form input[name='watchlistId']:checked" hx-sync="#custom-watchlist-options:abort"></form>

@@ -55,7 +55,7 @@
         {% when crate::features::wrapped::HighlightDeckCard::MediumsAndRuntime %}
         <div class="ui-f1 ui-stack ui-g4 wrapped-slide-body">
           {% if let Some(top) = view.report.mediums.first() %}<h2 class="ui-fw-b ui-tight wrapped-title">{{ self::fmt_media(top.media_type) }} <span class="ui-tn wrapped-sub">{{ self::fmt_pct(top.units, view.report.total_items) }}%</span></h2>{% endif %}
-          <ol class="ui-stack ui-g3">{% for m in view.report.mediums %}{% let rt = self::fmt_rt(m.runtime_minutes) %}<li class="ui-stack ui-g1"><div class="ui-between ui-sm"><strong>{{ self::fmt_media(m.media_type) }}</strong><span class="ui-tn wrapped-sub">{{ m.grain(" · ") }}{% if !rt.is_empty() %} · {{ rt }}{% endif %}</span></div><div class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ self::fmt_pct(m.units, view.report.total_items) }}%"></span></div></li>{% endfor %}</ol>
+          <ol class="ui-stack ui-g3">{% for m in view.report.mediums %}{% let rt = self::fmt_rt(m.runtime_minutes) %}<li class="ui-stack ui-g1"><div class="ui-between ui-sm"><strong>{{ self::fmt_media(m.media_type) }}</strong><span class="ui-row ui-g3 ui-tn wrapped-sub"><span>{{ m.grain(", ") }}</span>{% if !rt.is_empty() %}<span>{{ rt }}</span>{% endif %}</span></div><div class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ self::fmt_pct(m.units, view.report.total_items) }}%"></span></div></li>{% endfor %}</ol>
         </div>
 
         {% when crate::features::wrapped::HighlightDeckCard::MonthlyCadence %}
@@ -74,10 +74,10 @@
 
         {% when crate::features::wrapped::HighlightDeckCard::CompletedMilestones %}
         <div class="ui-f1 ui-stack ui-g4 wrapped-slide-body">
-          <h2 class="ui-fw-b ui-tight wrapped-title">Finished <span class="ui-tn wrapped-sub">{% if !view.report.completed_watchlists.is_empty() %}{{ view.plural(view.report.completed_watchlists.len(), "list", "lists") }}{% endif %}{% if !view.report.completed_watchlists.is_empty() && !view.report.completed_shows.is_empty() %} · {% endif %}{% if !view.report.completed_shows.is_empty() %}{{ view.plural(view.report.completed_shows.len(), "series", "series") }}{% endif %}</span></h2>
+          <h2 class="ui-fw-b ui-tight wrapped-title">Finished <span class="ui-tn wrapped-sub">{% if !view.report.completed_watchlists.is_empty() %}{{ view.plural(view.report.completed_watchlists.len(), "list", "lists") }}{% endif %}{% if !view.report.completed_watchlists.is_empty() && !view.report.completed_shows.is_empty() %}, {% endif %}{% if !view.report.completed_shows.is_empty() %}{{ view.plural(view.report.completed_shows.len(), "series", "series") }}{% endif %}</span></h2>
           <ul class="ui-grid wrapped-tiles">
-            {% for wl in view.report.completed_watchlists.iter().take(4) %}<li class="wrapped-tile"><a class="ui-nd ui-stack ui-g1" href="/watchlists/{{ wl.watchlist_id }}" referrerpolicy="no-referrer"><strong>{{ wl.watchlist_name }}</strong><span class="ui-xs wrapped-sub">{% if let Some(t) = wl.total_items %}{{ t }} items · {% endif %}{{ wl.completed_on }}</span></a></li>{% endfor %}
-            {% for show in view.report.completed_shows.iter().take(3) %}<li class="ui-stack ui-g1 wrapped-tile"><strong>{{ show.parent_title }}</strong><span class="ui-xs wrapped-sub">{{ show.episodes_watched }} watched · {{ show.completed_on }}</span></li>{% endfor %}
+            {% for wl in view.report.completed_watchlists.iter().take(4) %}<li class="wrapped-tile"><a class="ui-nd ui-stack ui-g1" href="/watchlists/{{ wl.watchlist_id }}" referrerpolicy="no-referrer"><strong>{{ wl.watchlist_name }}</strong><span class="ui-between ui-xs wrapped-sub">{% if let Some(t) = wl.total_items %}<span>{{ t }} items</span>{% endif %}<span>{{ wl.completed_on }}</span></span></a></li>{% endfor %}
+            {% for show in view.report.completed_shows.iter().take(3) %}<li class="ui-stack ui-g1 wrapped-tile"><strong>{{ show.parent_title }}</strong><span class="ui-between ui-xs wrapped-sub"><span>{{ show.episodes_watched }} watched</span><span>{{ show.completed_on }}</span></span></li>{% endfor %}
           </ul>
         </div>
 
@@ -99,7 +99,7 @@
           <div class="ui-stack ui-g2">
             <p class="ui-tn ui-fw-b ui-tight wrapped-big wrapped-pink">{{ c.cycle_days }}d</p>
             <h2 class="ui-fw-b ui-tight wrapped-title">{{ c.item.title }}</h2>
-            <p class="ui-sm wrapped-sub">{% if let Some(p) = c.item.parent_title %}{% if p != &c.item.title %}{{ p }} · {% endif %}{% endif %}{{ self::fmt_media(c.item.media_type) }} · {{ c.item.watchlist_name }}</p>
+            <p class="ui-row ui-wrap-f ui-g3 ui-sm wrapped-sub">{% if let Some(p) = c.item.parent_title %}{% if p != &c.item.title %}<span>{{ p }}</span>{% endif %}{% endif %}<span>{{ self::fmt_media(c.item.media_type) }}</span><span>{{ c.item.watchlist_name }}</span></p>
             <p class="ui-xs ui-tn wrapped-sub">{{ c.added_on }} → {{ c.item.occurred_date_label }}</p>
           </div>
         </div>
@@ -112,7 +112,7 @@
             {% if let Some(s) = rot.most_skipped %}<div class="ui-stack ui-g1 wrapped-tile"><dt class="ui-xs wrapped-sub">Most skipped</dt><dd class="ui-fw-s">{{ s.0 }} <span class="ui-xs wrapped-sub">{{ s.1 }}×</span></dd></div>{% endif %}
             {% if let Some(l) = rot.longest_pause %}<div class="ui-stack ui-g1 wrapped-tile"><dt class="ui-xs wrapped-sub">Longest pause</dt><dd class="ui-fw-s">{{ l.0 }} <span class="ui-xs wrapped-sub">{{ l.1 }}d</span></dd></div>{% endif %}
             {% if let Some(c) = rot.comeback_watchlist %}<div class="ui-stack ui-g1 wrapped-tile"><dt class="ui-xs wrapped-sub">Comeback</dt><dd class="ui-fw-s">{{ c }}</dd></div>{% endif %}
-            {% if rot.total_pauses > 0 || rot.total_resumes > 0 %}<div class="ui-stack ui-g1 wrapped-tile"><dt class="ui-xs wrapped-sub">Pauses</dt><dd class="ui-fw-s ui-tn">{{ rot.total_pauses }} paused · {{ rot.total_resumes }} resumed</dd></div>{% endif %}
+            {% if rot.total_pauses > 0 || rot.total_resumes > 0 %}<div class="ui-stack ui-g1 wrapped-tile"><dt class="ui-xs wrapped-sub">Pauses</dt><dd class="ui-row ui-g3 ui-fw-s ui-tn"><span>{{ rot.total_pauses }} paused</span><span>{{ rot.total_resumes }} resumed</span></dd></div>{% endif %}
           </dl>
         </div>
         {% endif %}

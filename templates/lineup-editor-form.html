@@ -15,7 +15,6 @@
         <p class="ui-fw-s lineup-watchlists-heading">Watchlists</p>
         <p id="lineup-selected-count" class="ui-sm ui-muted lineup-watchlists-count" aria-live="polite" data-lineup-selected-count>{{ form.selected_count }} selected</p>
       </div>
-      <p class="ui-sm ui-muted lineup-watchlists-help">Paused, completed, and empty lists can be selected. They appear on Watch Now when available.</p>
       <div class="ui-stack form-field">
         <label for="lineup-watchlist-search">Search watchlists</label>
         <input id="lineup-watchlist-search" name="search" type="search" form="lineup-watchlist-filter-form" value="{{ form.search }}" placeholder="Search your lists" autocomplete="off" enterkeyhint="search" data-lineup-search hx-get="/rotations/editor-watchlists" hx-trigger="input changed delay:150ms, search" hx-target="#lineup-watchlists-results" hx-swap="outerHTML" hx-include="#lineup-editor-form input[name='watchlistIds'], #lineup-selected-only" hx-sync="#lineup-watchlists-results:abort" />
