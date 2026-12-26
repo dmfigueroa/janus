@@ -1,28 +1,13 @@
 .search-page {
   align-content: start;
-  gap: var(--size-5);
+  gap: var(--size-4);
   width: min(var(--measure-page), 100%);
-  padding-block: calc(var(--size-7) + var(--safe-t)) calc(var(--size-9) + var(--size-5) + var(--safe-b));
+  padding-block: calc(1.25rem + var(--safe-t)) calc(var(--size-9) + var(--size-5) + var(--safe-b));
+  padding-inline: max(1.5rem, var(--safe-l)) max(1.5rem, var(--safe-r));
 }
 
 .search-heading {
-  justify-items: center;
-  gap: var(--size-5);
-  h1 {
-    font-size: 1.875rem;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: var(--letter-spacing-tight);
-    line-height: 1;
-  }
-}
-
-.search-accent {
-  color: var(--accent);
-}
-
-.search-lede {
-  width: min(var(--measure-lede), 100%);
-  font-size: var(--font-size-1);
+  padding-bottom: 0;
 }
 
 .search-meta {
@@ -40,15 +25,12 @@
 }
 
 .search-meta-badge {
-  padding: calc(var(--size-1) / 2) calc(var(--size-2) - var(--size-1) / 2);
   line-height: calc(var(--size-3) + var(--size-1));
   text-transform: capitalize;
 }
 
 :is(.search-notice, .search-context, .search-form) {
   width: min(var(--measure-form), 100%);
-  margin-inline: auto;
-  justify-self: center;
 }
 
 .search-context-target a {
@@ -149,10 +131,10 @@
   display: flex;
   justify-content: stretch;
   width: min(var(--measure-tabs), 100%);
-  margin-inline: auto;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
+  scrollbar-width: none;
   border-bottom: var(--b);
   a {
     flex: none;
@@ -175,6 +157,12 @@
     &[aria-selected="true"] {
       border-bottom-color: var(--accent);
     }
+  }
+}
+
+@supports not (scrollbar-width: none) {
+  .search-tabs::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -351,8 +339,7 @@
 
   &:has(input:checked) {
     background: var(--bg-subtle);
-    color: var(--accent);
-    font-weight: var(--font-weight-medium);
+    color: var(--accent-fg);
   }
 }
 
@@ -500,6 +487,16 @@
   }
 }
 
+@media (max-width: 30rem) {
+  .search-page {
+    padding-inline: max(var(--size-3), var(--safe-l)) max(var(--size-3), var(--safe-r));
+  }
+
+  .search-tabs a {
+    padding-inline: var(--size-2);
+  }
+}
+
 @media (min-width: 30rem) {
   .search-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -513,15 +510,6 @@
 @media (min-width: 48rem) {
   .search-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .search-page {
-    padding-inline: max(var(--size-7), var(--safe-l)) max(var(--size-7), var(--safe-r));
-  }
-
-  .search-heading h1 {
-    font-size: var(--font-size-7);
-    line-height: 1.875rem;
   }
 
   .search-notice {

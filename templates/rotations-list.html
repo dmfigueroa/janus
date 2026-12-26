@@ -9,7 +9,9 @@
           {% else %}
             <p class="ui-ib ui-fg ui-fw-s ui-wrap lineup-row-name" dir="auto" style="--vt-text: vt-lineup-title-{{ row.key }}">{{ row.name }}</p>
           {% endif %}
-          <p class="ui-wrap ui-xs ui-muted lineup-row-meta">{{ row.description }}</p>
+          {% if !row.description.is_empty() %}
+            <p class="ui-wrap ui-xs ui-muted lineup-row-meta">{{ row.description }}</p>
+          {% endif %}
         </div>
         <form class="ui-cnt lineup-show-form" method="post" action="/rotations/enable" hx-post="/rotations/enable" hx-trigger="change" hx-target="#lineup-reorder" hx-swap="innerHTML" hx-sync="#lineup-reorder:queue all" hx-disabled-elt="#lineup-reorder button" data-lineup-enable-form>
           <input type="hidden" name="reference" value="{{ row.reference_token }}" />

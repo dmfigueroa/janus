@@ -73,7 +73,6 @@
     padding-inline: var(--size-1);
     background: var(--poster-label-scrim);
     font-size: var(--font-size-badge);
-    text-transform: uppercase;
   }
 }
 
@@ -92,8 +91,9 @@
 }
 
 watchlist-view .filter-button[aria-pressed="true"] {
-  background: var(--accent-strong);
-  color: var(--fg-on-accent);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  box-shadow: var(--shadow-card);
 }
 
 .timeline-art {
@@ -104,7 +104,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
   background: var(--bg-subtle);
   color: var(--fg-muted);
   font-size: var(--font-size-badge);
-  text-transform: uppercase;
   img {
     inline-size: 100%;
     block-size: 100%;
@@ -234,10 +233,8 @@ watchlist-view .filter-button[aria-pressed="true"] {
       grid-column: 1 / -1;
     }
     dt {
-      font-size: var(--font-size-badge);
-      font-weight: var(--font-weight-semibold);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      font-size: var(--font-size-0);
+      font-weight: var(--font-weight-medium);
       color: var(--fg-muted);
     }
     dd {
@@ -392,14 +389,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
     pointer-events: none;
     color: var(--fg-on-accent);
     text-shadow: 0 var(--border-size-1) var(--size-1) var(--poster-label-scrim);
-    &:not(.is-up-next, .has-reel-label)::before {
-      content: attr(data-media);
-      text-transform: uppercase;
-      font-size: var(--font-size-badge);
-      font-weight: var(--font-weight-semibold);
-      letter-spacing: 0.08em;
-      color: var(--pink-3);
-    }
     h3 {
       font-size: var(--font-size-sm);
       line-height: var(--font-lineheight-2);
@@ -416,10 +405,6 @@ watchlist-view .filter-button[aria-pressed="true"] {
       -webkit-line-clamp: 1;
       line-clamp: 1;
     }
-  }
-
-  .item-meta span + span::before {
-    content: " · ";
   }
 
   .item-controls,

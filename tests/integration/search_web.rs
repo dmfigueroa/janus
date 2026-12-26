@@ -74,12 +74,12 @@ async fn search_web_nav_shell_no_tmdb_calls() {
     let (status, _, page) = send(&harness.app, "GET", "/search", &[], "").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        page.contains("Discover")
+        page.contains(">Search<")
             && page.contains("hx-get=\"/search\"")
             && page.contains("id=\"search-preferred-watchlist\"")
     );
     assert!(page.contains("/static/search-sheet-swipe.js") && page.contains("/static/search-picker.js"));
-    assert!(page.contains("Anime and manga categories are deprecated while we revisit provider data quality."));
+    assert!(!page.contains("search-notice"));
     assert_eq!(harness.transport.calls().len(), 0);
 }
 

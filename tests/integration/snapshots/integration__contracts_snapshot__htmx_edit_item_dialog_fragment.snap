@@ -5,7 +5,7 @@ expression: html
 <form id="item-edit-form" class="dialog-form" method="post" action="/watchlists/41/items/102" hx-post="/watchlists/41/items/102" hx-target="#item-edit-form" hx-swap="outerHTML" hx-disabled-elt="#item-edit-dialog button" hx-indicator="#item-edit-form-pending" data-item-id="102" data-item-title="Second" >
   <fieldset class="ui-g3 ui-stack dialog-fields">
     <legend class="visually-hidden">Edit watchlist item</legend>
-    <p class="ui-as0 ui-lh4 ui-b ui-rr ui-bg-sub ui-muted ui-fw-m item-edit-media-type">Episode</p>
+    <p class="ui-xs ui-muted ui-fw-m item-edit-media-type">Episode</p>
     <div class="ui-stack form-field">
       <label for="item-edit-title">Title</label>
       <input id="item-edit-title" name="title" type="text" value="Second" maxlength="250" autocomplete="off" required autofocus  />
@@ -62,6 +62,6 @@ expression: html
   <footer class="ui-g3 ui-row dialog-footer" aria-live="polite">
     <span id="item-edit-form-pending" class="ui-sm ui-muted htmx-indicator" role="status">Saving…</span>
     <button type="button" class="ui-btn button-secondary" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close>Cancel</button>
-    <button type="submit" class="ui-btn ui-btn-accent button-primary">Save</button>
+    <button type="submit" class="ui-btn ui-btn-accent button-primary">Save changes</button>
   </footer>
 </form>

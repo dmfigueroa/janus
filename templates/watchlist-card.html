@@ -48,10 +48,9 @@
       {% endif %}
     {% else %}
       <h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="{{card.name}}" style="--vt-text: vt-wl-title-{{card.id}}">{{card.name}}</h3>
-      <div class="ui-wrap-f ui-row ui-xs ui-muted card-meta">
-        <span class="ui-nowrap ui-accent card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
-        <span class="card-meta-sep" aria-hidden="true">•</span>
-        <span class="ui-nowrap ui-accent card-progress-value {% if card.complete %}complete{% endif %}">{{card.progress}}%</span>
+      <div class="ui-wrap-f ui-between ui-xs ui-muted card-meta">
+        <span class="ui-nowrap card-meta-counts">{{card.watched_label()}} of {{card.total_label()}} watched</span>
+        <span class="ui-nowrap card-progress-value {% if card.complete %}complete{% endif %}">{{card.progress}}%</span>
       </div>
       {% if card.show_progress %}
         <div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" style="--vt-surface: vt-wl-progress-{{card.id}}" role="progressbar" aria-label="Watchlist progress" aria-valuenow="{{card.progress}}" aria-valuemin="0" aria-valuemax="100">

@@ -97,7 +97,7 @@ expression: html
       <h1 dir="auto" tabindex="-1">Café 東京 &#60;collection&#62;</h1>
 
 <div class="ui-msa ui-rel ui-none ui-irow watchlist-actions" data-watchlist-actions>
-        <a class="ui-g1 ui-hm ui-btn watchlist-add-link" href="/search?watchlist=41"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> <span>Add</span></a>
+        <a class="ui-g1 ui-btn watchlist-add-link" href="/search?watchlist=41"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> <span>Add</span></a>
         <button type="button" class="ui-rc ui-fg ui-icon watchlist-actions-trigger" data-watchlist-actions-trigger aria-label="Watchlist actions" popovertarget="watchlist-actions-menu"><svg aria-hidden="true" width="20" height="20"><use href="#janus-icon-item-menu"></use></svg></button>
         <div id="watchlist-actions-menu" class="watchlist-actions-menu" popover="auto">
           <button type="button" class="ui-menu-item watchlist-action-button" commandfor="watchlist-dialog" command="show-modal" data-watchlist-dialog-open="edit" data-watchlist-dialog-trigger="header" popovertarget="watchlist-actions-menu" popovertargetaction="hide"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" ></path><path d="m15 5 4 4"></path></svg> Edit watchlist </button>
@@ -128,12 +128,12 @@ expression: html
       <input id="query" name="query" value="" type="search" placeholder="Search titles..." autocomplete="off" enterkeyhint="search" aria-label="Search titles" />
     </div>
     <div class="ui-between timeline-options">
-      <fieldset class="ui-as0 ui-b ui-irow filter-toggle">
+      <fieldset class="ui-as0 ui-irow filter-toggle">
         <legend class="visually-hidden">Watched filter</legend>
-        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="false" class="visually-hidden"  /> <span>All</span></label>
-        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button"><input type="radio" name="unwatched" value="true" class="visually-hidden" checked /> <span>Unwatched</span></label>
+        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button"><input type="radio" name="unwatched" value="false" class="visually-hidden"  /> <span>All</span></label>
+        <label class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button"><input type="radio" name="unwatched" value="true" class="visually-hidden" checked /> <span>Unwatched</span></label>
       </fieldset>
-<watchlist-view id="watchlist-view" class="ui-as0 ui-b ui-irow filter-toggle" role="group" aria-label="Timeline view"><button id="watchlist-view-index" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="index" aria-pressed="true" hx-post="/watchlists/41/view" hx-vals='{"view":"index"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Index</button><button id="watchlist-view-reel" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-accent ui-btn filter-button" value="reel" aria-pressed="false" hx-post="/watchlists/41/view" hx-vals='{"view":"reel"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Reel</button></watchlist-view>
+<watchlist-view id="watchlist-view" class="ui-as0 ui-irow filter-toggle" role="group" aria-label="Timeline view"><button id="watchlist-view-index" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button" value="index" aria-pressed="true" hx-post="/watchlists/41/view" hx-vals='{"view":"index"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Index</button><button id="watchlist-view-reel" type="button" class="ui-bg-t ui-lh4 ui-ptr ui-rel ui-btn filter-button" value="reel" aria-pressed="false" hx-post="/watchlists/41/view" hx-vals='{"view":"reel"}' hx-include="closest form, #timeline-focus" hx-trigger="click[this.getAttribute('aria-pressed') !== 'true']" hx-target=".timeline" hx-select=".timeline" hx-select-oob="#watchlist-view, #queue-focus" hx-swap="outerHTML transition:true" hx-sync=".timeline:queue" hx-disabled-elt="#watchlist-view button">Reel</button></watchlist-view>
 </div>
   </form>
   <span id="reorder-recovery" hidden hx-get="" hx-trigger="reconcile" hx-target=".timeline" hx-select=".timeline > *" hx-select-oob="#watchlist-progress, #queue-focus" hx-swap="innerHTML" hx-sync=".timeline:queue"></span>
@@ -289,10 +289,6 @@ expression: html
 
 
 
-<div class="ui-g0 ui-rel ui-row timeline-endcap">
-      <span class="ui-muted ui-fw-m timeline-endcap-pill"><svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" x2="4" y1="22" y2="15"></line></svg> <span>End of Watchlist</span></span>
-    </div>
-
 </watchlist-reorder>
 
 
@@ -348,10 +344,9 @@ expression: html
 
 </main>
 <span id="watchlist-refresh" hidden hx-get="" hx-trigger="watchlist-saved from:body, watchlist-item-saved from:body, watchlist-item-removed from:body, watchlist-item-moved from:body, live-invalidate from:body" hx-target=".watchlist" hx-select=".watchlist" hx-select-oob="#watchlist-form" hx-swap="outerHTML"></span>
-<dialog id="watchlist-dialog" class="dialog" closedby="any" aria-labelledby="watchlist-dialog-title" aria-describedby="watchlist-dialog-help" data-watchlist-dialog data-reset-on-close>
+<dialog id="watchlist-dialog" class="dialog" closedby="any" aria-labelledby="watchlist-dialog-title" data-watchlist-dialog data-reset-on-close>
   <header class="dialog-header">
     <h2 id="watchlist-dialog-title">Edit watchlist</h2>
-    <p id="watchlist-dialog-help" class="ui-mt1 ui-lh4 ui-wrap ui-sm ui-muted dialog-help">Update your watchlist details.</p>
   </header>
   <button type="button" class="ui-icon dialog-close" commandfor="watchlist-dialog" command="request-close" data-watchlist-dialog-close aria-label="Close dialog"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></button>
 <form id="watchlist-form" class="dialog-form" method="post" action="/watchlists/41" hx-post="/watchlists/41" hx-target="#watchlist-form" hx-swap="outerHTML" hx-disabled-elt="#watchlist-dialog button" hx-indicator="#watchlist-form-pending" >
@@ -384,10 +379,9 @@ expression: html
   </footer>
 </form>
 </dialog>
-<dialog id="item-edit-dialog" class="dialog" closedby="any" aria-labelledby="item-edit-dialog-title" aria-describedby="item-edit-dialog-help item-edit-form-error" data-item-edit-dialog>
+<dialog id="item-edit-dialog" class="dialog" closedby="any" aria-labelledby="item-edit-dialog-title" aria-describedby="item-edit-form-error" data-item-edit-dialog>
   <header class="dialog-header">
     <h2 id="item-edit-dialog-title">Edit watchlist item</h2>
-    <p id="item-edit-dialog-help" class="ui-mt1 ui-lh4 ui-wrap ui-sm ui-muted dialog-help">Update this item’s metadata and artwork.</p>
   </header>
   <button type="button" class="ui-icon dialog-close" commandfor="item-edit-dialog" command="request-close" data-item-edit-dialog-close aria-label="Close edit dialog"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-close"></use></svg></button>
   <form id="item-edit-form" class="dialog-form"></form>

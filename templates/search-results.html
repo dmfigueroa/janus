@@ -42,14 +42,13 @@
         </div>
       {% else %}
         <div id="search-end" class="ui-fcol ui-g3 ui-grid search-end">
-          <p class="ui-tc ui-muted search-status">Can't find what you're looking for?</p>
-          <button type="button" class="ui-hm ui-px3 ui-btn search-custom-button search-custom-button-compact" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> Create Custom Item </button>
+          <button type="button" class="ui-hm ui-px3 ui-btn search-custom-button search-custom-button-compact" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> Create custom item </button>
         </div>
       {% endif %}
     </div>
   {% else %}
     <div id="search-end" class="search-empty-actions">
-      <button type="button" class="ui-px4 ui-btn search-custom-button" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> Create Custom Item </button>
+      <button type="button" class="ui-px4 ui-btn search-custom-button" commandfor="custom-item-dialog" command="show-modal" data-custom-item-open hx-get="/search/custom?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}" hx-include="#search-preferred-watchlist" hx-target="#custom-item-form" hx-swap="outerHTML" hx-sync="#custom-item-dialog:replace"><svg aria-hidden="true" width="16" height="16"><use href="#janus-icon-plus"></use></svg> Create custom item </button>
     </div>
   {% endif %}
 </section>

@@ -8,7 +8,7 @@ expression: html
     <legend class="visually-hidden">Add custom item</legend>
     <div class="ui-stack form-field">
       <label for="custom-item-title">Title</label>
-      <input id="custom-item-title" name="title" type="text" value="" maxlength="250" placeholder="e.g. My Favorite obscure movie" autocomplete="off" required pattern=".*\S.*" autofocus  />
+      <input id="custom-item-title" name="title" type="text" value="" maxlength="250" placeholder="e.g. Dune" autocomplete="off" required pattern=".*\S.*" autofocus  />
       <p id="custom-item-title-error" class="ui-lh4 ui-danger ui-sm form-error" role="alert"></p>
     </div>
     <div class="ui-g3 ui-grid custom-item-row">
@@ -41,7 +41,7 @@ expression: html
 
 
 
-<div id="custom-watchlist-options" class="ui-b ui-rc ui-bg-surf ui-stack ui-scroll search-watchlist-options" role="radiogroup" aria-labelledby="custom-watchlist-field-label">
+<div id="custom-watchlist-options" class="ui-rc ui-bg-surf ui-stack ui-scroll search-watchlist-options" role="radiogroup" aria-labelledby="custom-watchlist-field-label">
 
 
 <label class="ui-p23 ui-ptr ui-none ui-hm ui-row ui-sm search-watchlist-option"><input type="radio" name="watchlistId" value="42" data-order="release" data-anticipated required checked /><span>ΟΣ</span></label>

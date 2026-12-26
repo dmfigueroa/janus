@@ -3,11 +3,12 @@
   {% if let Some(watchlist) = &view.active_watchlist %}
     <input id="search-quick-watchlist-id" type="hidden" name="watchlistId" value="{{ watchlist.id }}" />
   {% endif %}
-  <header class="ui-tc ui-grid search-heading">
-    <h1><span class="search-accent">Discover</span> <span class="ui-muted search-muted">Everything</span></h1>
-    <p class="ui-muted search-lede">Find movies, shows, games, books, and comics.</p>
-    <p class="ui-rm ui-tc ui-sm search-notice">{{ view.notice }}</p>
+  <header class="ui-stack home-header search-heading">
+    <h1 class="home-title">Search</h1>
   </header>
+  {% if !view.notice.is_empty() %}
+    <p class="ui-rm ui-sm search-notice" role="status">{{ view.notice }}</p>
+  {% endif %}
   {% if let Some(watchlist) = &view.active_watchlist %}
     <p id="search-context" class="ui-p23 ui-wrap-f ui-sm ui-between ui-box search-context" role="status"><span class="search-context-target">Adding to <a href="/watchlists/{{ watchlist.id }}" dir="auto" style="--vt-text: vt-wl-title-{{ watchlist.id }}">{{ watchlist.name }}</a></span> <a class="ui-accent ui-nd ui-fw-m search-context-clear" href="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page=1" hx-get="/search?type={{ view.media_type }}&amp;page=1" hx-include="#search-query" hx-target="#search-screen" hx-select="#search-screen" hx-swap="outerHTML" hx-push-url="true" hx-sync="#search-screen:replace">Switch list</a></p>
   {% endif %}

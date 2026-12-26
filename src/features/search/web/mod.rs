@@ -214,12 +214,10 @@ impl<'a> DetailView<'a> {
         if self.query.release_date.trim().is_empty() { self.query.year.trim() } else { self.query.release_date.trim() }
     }
 
-    fn notice(&self) -> Option<(&'static str, &'static str)> {
+    fn notice(&self) -> Option<&'static str> {
         match self.query.media_type.as_str() {
-            "tv" => Some(("a TV show", "episodes")),
-            "anime" => Some(("an anime", "episodes")),
-            "comic" => Some(("a comic", "issues/volumes")),
-            "manga" => Some(("a manga", "issues/volumes")),
+            "tv" | "anime" => Some("episodes"),
+            "comic" | "manga" => Some("issues/volumes"),
             _ => None,
         }
     }
@@ -415,7 +413,7 @@ fn search_view(
         notice: if media_type.is_deprecated() {
             format!("{DEPRECATED_MEDIA_MESSAGE} Please switch to Movies, TV, Games, Books, or Comics.")
         } else {
-            DEPRECATED_MEDIA_MESSAGE.to_owned()
+            String::new()
         },
         status_message,
         empty_hint,

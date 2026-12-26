@@ -209,7 +209,7 @@ impl ManageLineupsView {
                 let identity = lineup.identity();
                 let (key, is_custom, custom_id, custom_href, description) = match lineup {
                     LineupOverview::System { system_key, .. } => {
-                        (format!("system-{}", system_key.as_str()), false, 0, None, "Automatic".to_owned())
+                        (format!("system-{}", system_key.as_str()), false, 0, None, String::new())
                     }
                     LineupOverview::Custom { identity, configured_count, eligible_count } => (
                         format!("custom-{}", identity.id),
@@ -217,7 +217,7 @@ impl ManageLineupsView {
                         identity.id,
                         Some(format!("/rotations/custom/{}", identity.id)),
                         format!(
-                            "Custom · {} {} · {} available now",
+                            "{} {}, {} available",
                             format_count(*configured_count),
                             if *configured_count == 1 { "list" } else { "lists" },
                             format_count(*eligible_count)
