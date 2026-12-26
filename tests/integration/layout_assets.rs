@@ -10,6 +10,7 @@ const ENTRY_ASSET_PATHS: &[&str] = &[
     "app.js",
     "page-events.js",
     "view-transitions.js",
+    "view-transition-targets.js",
     "watchlist-reorder-groups.js",
     "vendor/htmx.min.js",
     "vendor/open-props.min.css",

@@ -25,7 +25,7 @@ expression: html
 
 <link rel="expect" href="#primary-nav" blocking="render" />
     <script defer src="/static/vendor/htmx.min.js?v=[hash]"></script>
-    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
+    <script type="importmap"> { "imports": { "@janus/page-events": "/static/page-events.js?v=[hash]", "@janus/view-transition-targets": "/static/view-transition-targets.js?v=[hash]", "@janus/watchlist-reorder-groups": "/static/watchlist-reorder-groups.js?v=[hash]" } } </script>
     <script type="module" async blocking="render" src="/static/view-transitions.js?v=[hash]"></script>
     <script type="module" src="/static/app.js?v=[hash]"></script>
     <script type="module" src="/static/pwa.js?v=[hash]"></script>

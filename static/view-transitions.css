@@ -41,6 +41,7 @@
 .lineup-heading,
 .lineup-detail-header h1,
 .lineup-row-link,
+.lineup-row-name,
 .wrapped-heading,
 .wrapped-heading-label,
 .wrapped-heading-year,
@@ -351,6 +352,18 @@
     animation: vt-fade-in var(--vt-duration-tab) var(--vt-ease-enter) both;
   }
 
+  :root:active-view-transition-type(tab)::view-transition-old(.vt-art):only-child,
+  :root:active-view-transition-type(tab)::view-transition-old(.vt-text):only-child,
+  :root:active-view-transition-type(tab)::view-transition-old(.vt-surface):only-child {
+    animation: vt-fade-out var(--vt-duration-tab) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(tab)::view-transition-new(.vt-art):only-child,
+  :root:active-view-transition-type(tab)::view-transition-new(.vt-text):only-child,
+  :root:active-view-transition-type(tab)::view-transition-new(.vt-surface):only-child {
+    animation: vt-fade-in var(--vt-duration-tab) var(--vt-ease-enter) both;
+  }
+
   :root:active-view-transition-type(drill-in)::view-transition-old(root) {
     animation: vt-drill-out-forward var(--vt-duration-exit) var(--vt-ease-exit) both;
   }
@@ -359,11 +372,35 @@
     animation: vt-drill-in-forward var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
+  :root:active-view-transition-type(drill-in)::view-transition-old(.vt-art):only-child,
+  :root:active-view-transition-type(drill-in)::view-transition-old(.vt-text):only-child,
+  :root:active-view-transition-type(drill-in)::view-transition-old(.vt-surface):only-child {
+    animation: vt-drill-out-forward var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(drill-in)::view-transition-new(.vt-art):only-child,
+  :root:active-view-transition-type(drill-in)::view-transition-new(.vt-text):only-child,
+  :root:active-view-transition-type(drill-in)::view-transition-new(.vt-surface):only-child {
+    animation: vt-drill-in-forward var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
+  }
+
   :root:active-view-transition-type(drill-out)::view-transition-old(root) {
     animation: vt-drill-out-back var(--vt-duration-exit) var(--vt-ease-exit) both;
   }
 
   :root:active-view-transition-type(drill-out)::view-transition-new(root) {
+    animation: vt-drill-in-back var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
+  }
+
+  :root:active-view-transition-type(drill-out)::view-transition-old(.vt-art):only-child,
+  :root:active-view-transition-type(drill-out)::view-transition-old(.vt-text):only-child,
+  :root:active-view-transition-type(drill-out)::view-transition-old(.vt-surface):only-child {
+    animation: vt-drill-out-back var(--vt-duration-exit) var(--vt-ease-exit) both;
+  }
+
+  :root:active-view-transition-type(drill-out)::view-transition-new(.vt-art):only-child,
+  :root:active-view-transition-type(drill-out)::view-transition-new(.vt-text):only-child,
+  :root:active-view-transition-type(drill-out)::view-transition-new(.vt-surface):only-child {
     animation: vt-drill-in-back var(--vt-duration-enter) var(--vt-ease-enter) var(--vt-enter-delay) both;
   }
 
