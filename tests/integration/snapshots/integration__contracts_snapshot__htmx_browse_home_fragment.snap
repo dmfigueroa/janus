@@ -27,10 +27,10 @@ expression: html
 
 <div id="watchlist-grid" class="ui-grid watchlist-grid">
 
-<div class="watchlist-card" data-watchlist-id="41" data-surface="browse" data-featured-parent="true" role="group">
+<div class="watchlist-card" data-watchlist-id="41" data-surface="browse" role="group">
   <label class="merge-toggle"><input class="ui-ptr ui-fill merge-toggle-input" type="checkbox" value="41" /> <span class="visually-hidden">Select Café 東京 &#60;collection&#62;</span></label>
   <div class="ui-rel card-art">
-    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;">
+    <a class="ui-blk ui-rel ui-oh ui-nd ui-aspect-poster card-cover" href="/watchlists/41" aria-label="Café 東京 &#60;collection&#62;" style="--vt-art: vt-wl-art-41">
 
 <div class="cover-placeholder" aria-hidden="true"></div>
 
@@ -62,14 +62,14 @@ expression: html
 </div>
   <a class="ui-nd ui-blk card-info" href="/watchlists/41">
 
-<h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="Café 東京 &#60;collection&#62;">Café 東京 &#60;collection&#62;</h3>
+<h3 class="ui-fw-b ui-trunc card-title" dir="auto" title="Café 東京 &#60;collection&#62;" style="--vt-text: vt-wl-title-41">Café 東京 &#60;collection&#62;</h3>
       <div class="ui-wrap-f ui-row ui-xs ui-muted card-meta">
         <span class="ui-nowrap ui-accent card-meta-counts">1 of 3 watched</span>
         <span class="card-meta-sep" aria-hidden="true">•</span>
         <span class="ui-nowrap ui-accent card-progress-value ">33%</span>
       </div>
 
-<div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" role="progressbar" aria-label="Watchlist progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100">
+<div class="ui-w100 ui-oh ui-rr ui-bg-sub card-progress" style="--vt-surface: vt-wl-progress-41" role="progressbar" aria-label="Watchlist progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100">
           <div class="ui-rr card-progress-bar " style="width: 33%"></div>
         </div>
 
