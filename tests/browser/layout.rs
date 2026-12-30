@@ -173,12 +173,14 @@ async fn mobile_native_css_invariants_and_index_row_alignment() {
             const lightTheme = document.querySelector('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')?.content;
             const darkTheme = document.querySelector('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')?.content;
             const htmlStyle = getComputedStyle(document.documentElement);
+            const bodyStyle = getComputedStyle(document.body);
             const navStyle = getComputedStyle(document.querySelector('.nav-item'));
             return {
               viewport,
               lightTheme,
               darkTheme,
-              overscroll: htmlStyle.overscrollBehavior,
+              htmlOverscroll: htmlStyle.overscrollBehavior,
+              bodyOverscroll: bodyStyle.overscrollBehavior,
               navTouchAction: navStyle.touchAction,
               navSelect: navStyle.userSelect,
             };
@@ -193,7 +195,8 @@ async fn mobile_native_css_invariants_and_index_row_alignment() {
     assert!(!viewport.contains("user-scalable=no"), "{baseline}");
     assert_eq!(baseline["lightTheme"].as_str(), Some("#ffffff"));
     assert_eq!(baseline["darkTheme"].as_str(), Some("#141218"));
-    assert_eq!(baseline["overscroll"].as_str(), Some("none"));
+    assert_eq!(baseline["htmlOverscroll"].as_str(), Some("auto"));
+    assert_eq!(baseline["bodyOverscroll"].as_str(), Some("auto"));
     assert_eq!(baseline["navTouchAction"].as_str(), Some("manipulation"));
     assert_eq!(baseline["navSelect"].as_str(), Some("none"));
 

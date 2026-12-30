@@ -116,6 +116,7 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
                     overflows: dialog.scrollHeight > dialog.clientHeight,
                     surface: dialog.dataset.swipeSurface,
                     handleTouchAction: getComputedStyle(handle).touchAction,
+                    modalOverscrollY: getComputedStyle(document.documentElement).overscrollBehaviorY,
                   };
                   dialog.scrollTop = 120;
                   dialog.dispatchEvent(new Event('scroll'));
@@ -125,7 +126,9 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
                       surface: dialog.dataset.swipeSurface,
                       dialogTouchAction: getComputedStyle(dialog).touchAction,
                     };
-                    done({ atTop, scrolled });
+                    dialog.close();
+                    const closedOverscrollY = getComputedStyle(document.documentElement).overscrollBehaviorY;
+                    done({ atTop, scrolled, closedOverscrollY });
                   });
                 }));
               });
@@ -138,9 +141,11 @@ async fn search_sheet_swipe_touch_action_and_browse_infinite_scroll() {
     assert_eq!(sheet_states["atTop"]["overflows"].as_bool(), Some(true), "{sheet_states}");
     assert_eq!(sheet_states["atTop"]["surface"].as_str(), Some("top"), "{sheet_states}");
     assert_eq!(sheet_states["atTop"]["handleTouchAction"].as_str(), Some("none"), "{sheet_states}");
+    assert_eq!(sheet_states["atTop"]["modalOverscrollY"].as_str(), Some("contain"), "{sheet_states}");
     assert!(sheet_states["scrolled"]["scrollTop"].as_f64().unwrap_or(0.0) > 0.0, "{sheet_states}");
     assert_eq!(sheet_states["scrolled"]["surface"].as_str(), Some("scrolled"), "{sheet_states}");
     assert_eq!(sheet_states["scrolled"]["dialogTouchAction"].as_str(), Some("pan-y"), "{sheet_states}");
+    assert_eq!(sheet_states["closedOverscrollY"].as_str(), Some("auto"), "{sheet_states}");
 
     // 2. Browse infinite scroll appends cards past the initial 50-item page.
     client.goto(&format!("{base}/watchlists")).await.unwrap();
