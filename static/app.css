@@ -112,13 +112,14 @@
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
-    overscroll-behavior: none;
     scroll-padding-block-end: calc(4rem + var(--safe-b));
+    &:has(dialog:modal) {
+      overscroll-behavior-y: contain;
+    }
   }
 
   body {
     margin: 0;
-    overscroll-behavior: none;
     background: var(--bg-canvas);
     color: var(--fg-default);
     text-rendering: optimizeLegibility;
