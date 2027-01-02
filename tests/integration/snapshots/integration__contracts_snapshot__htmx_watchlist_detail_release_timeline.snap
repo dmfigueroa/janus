@@ -35,6 +35,7 @@ expression: html
 </head>
 
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <svg hidden aria-hidden="true">
       <symbol id="janus-icon-card-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <circle cx="12" cy="5" r="1"></circle>
@@ -91,7 +92,7 @@ expression: html
       </symbol>
     </svg>
 
-<main class="ui-page watchlist" data-watchlist-id="41" style="--vt-wl-art: vt-wl-art-41; --vt-wl-title: vt-wl-title-41; --vt-wl-progress: vt-wl-progress-41; --vt-wl-item: vt-wl-item-41; --vt-wl-parent: vt-wl-parent-41; --vt-wl-year: vt-wl-year-41">
+<main id="main-content" class="ui-page watchlist" tabindex="-1" data-watchlist-id="41" style="--vt-wl-art: vt-wl-art-41; --vt-wl-title: vt-wl-title-41; --vt-wl-progress: vt-wl-progress-41; --vt-wl-item: vt-wl-item-41; --vt-wl-parent: vt-wl-parent-41; --vt-wl-year: vt-wl-year-41">
   <header class="watchlist-header">
     <div class="ui-ai0 ui-min0 ui-row watchlist-title">
       <h1 dir="auto" tabindex="-1">Café 東京 &#60;collection&#62;</h1>

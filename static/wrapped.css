@@ -41,9 +41,11 @@
   font-size: clamp(1.5rem, 3vw, 2rem);
   line-height: 1.1;
 }
-.wrapped-delta--shrunk,
+.wrapped-delta--shrunk {
+  color: #4ade80;
+}
 .wrapped-check {
-  color: var(--green);
+  color: var(--green-fg);
 }
 .wrapped-pill {
   min-height: var(--control-size);
@@ -86,7 +88,8 @@
   gap: 0.375rem;
 }
 .wrapped-seg {
-  padding-block: 0.5rem;
+  min-height: var(--size-5);
+  padding-block: 0.625rem;
   border: 0;
   background: transparent;
   display: flex;
@@ -347,6 +350,9 @@ select.wrapped-input {
   gap: var(--size-2);
 }
 .wrapped-chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-5);
   cursor: pointer;
   width: fit-content;
   font-weight: var(--font-weight-medium);

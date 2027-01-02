@@ -6,7 +6,7 @@
     <legend class="visually-hidden">{{form.title}}</legend>
     <div class="ui-stack form-field">
       <label for="watchlist-name">Name</label>
-      <input id="watchlist-name" name="name" type="text" value="{{form.name}}" maxlength="120" placeholder="e.g., Marvel Cinematic Universe" autocomplete="off" required autofocus {% if form.name_invalid() %}aria-invalid="true"{% endif %} />
+      <input id="watchlist-name" name="name" type="text" value="{{form.name}}" maxlength="120" placeholder="e.g., Marvel Cinematic Universe" autocomplete="off" required autofocus {% if form.name_invalid() %}aria-invalid="true" aria-describedby="watchlist-form-error"{% endif %} />
     </div>
     <div class="ui-stack form-field">
       <label for="watchlist-description">Description</label>

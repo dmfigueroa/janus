@@ -249,3 +249,88 @@ async fn mobile_native_css_invariants_and_index_row_alignment() {
 
     client.close().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "Large WebDriver smoke test: run with cargo test --locked --test browser -- --ignored --test-threads=1"]
+async fn frontend_ui_engineering_a11y_contrast_and_breakpoints() {
+    let base = base_url().await;
+    let client = open_client().await;
+
+    for (width, height) in [(320_u32, 568_u32), (768, 1024), (1024, 768), (1440, 900)] {
+        set_viewport(&client, width, height).await;
+        for route in ["/", "/watchlists", "/watchlists/41", "/rotations", "/search"] {
+            client.goto(&format!("{base}{route}")).await.unwrap();
+            let audit = client
+                .execute(
+                    r##"
+                    const skip = document.querySelector('a.skip-link[href="#main-content"]');
+                    const main = document.querySelector('main#main-content');
+                    const headings = [...(main?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? [])]
+                      .filter((el) => !el.closest('dialog:not([open])'))
+                      .map((el) => Number(el.tagName[1]));
+                    let skipped = false;
+                    for (let i = 1; i < headings.length; i += 1) {
+                      if (headings[i] > headings[i - 1] + 1) skipped = true;
+                    }
+                    const missingAlt = [...document.querySelectorAll('img')].filter((img) => !img.hasAttribute('alt')).length;
+                    return {
+                      hasSkip: Boolean(skip),
+                      hasMain: Boolean(main),
+                      h1Count: headings.filter((level) => level === 1).length,
+                      skipped,
+                      headings,
+                      missingAlt,
+                      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    };
+                    "##,
+                    vec![],
+                )
+                .await
+                .unwrap();
+            assert_eq!(audit["hasSkip"].as_bool(), Some(true), "{width}x{height} {route}: {audit}");
+            assert_eq!(audit["hasMain"].as_bool(), Some(true), "{width}x{height} {route}: {audit}");
+            assert_eq!(audit["h1Count"].as_u64(), Some(1), "{width}x{height} {route}: {audit}");
+            assert_eq!(audit["skipped"].as_bool(), Some(false), "{width}x{height} {route}: {audit}");
+            assert_eq!(audit["missingAlt"].as_u64(), Some(0), "{width}x{height} {route}: {audit}");
+            assert_eq!(audit["overflow"].as_i64(), Some(0), "{width}x{height} {route}: {audit}");
+        }
+    }
+
+    set_viewport(&client, 1280, 800).await;
+    client.goto(&format!("{base}/rotations")).await.unwrap();
+    let colors = client
+        .execute(
+            r#"
+            const btn = document.querySelector('.ui-btn-accent');
+            const danger = document.querySelector('.lineup-manage-error');
+            const bodyBg = getComputedStyle(document.body).backgroundColor;
+            const subtle = getComputedStyle(document.documentElement).getPropertyValue('--bg-subtle').trim();
+            const probe = document.createElement('span');
+            probe.className = 'ui-muted';
+            probe.style.backgroundColor = subtle;
+            document.body.append(probe);
+            const probeStyle = getComputedStyle(probe);
+            const result = {
+              btnFg: getComputedStyle(btn).color,
+              btnBg: getComputedStyle(btn).backgroundColor,
+              dangerFg: getComputedStyle(danger).color,
+              bodyBg,
+              mutedFg: probeStyle.color,
+              subtleBg: probeStyle.backgroundColor,
+            };
+            probe.remove();
+            return result;
+            "#,
+            vec![],
+        )
+        .await
+        .unwrap();
+    let btn_ratio = contrast_ratio(colors["btnFg"].as_str().unwrap(), colors["btnBg"].as_str().unwrap());
+    let danger_ratio = contrast_ratio(colors["dangerFg"].as_str().unwrap(), colors["bodyBg"].as_str().unwrap());
+    let muted_ratio = contrast_ratio(colors["mutedFg"].as_str().unwrap(), colors["subtleBg"].as_str().unwrap());
+    assert!(btn_ratio >= 4.5, "accent button contrast {btn_ratio:.2}:1 < 4.5:1 ({colors})");
+    assert!(danger_ratio >= 4.5, "danger text contrast {danger_ratio:.2}:1 < 4.5:1 ({colors})");
+    assert!(muted_ratio >= 4.5, "muted-on-subtle contrast {muted_ratio:.2}:1 < 4.5:1 ({colors})");
+
+    client.close().await.unwrap();
+}
