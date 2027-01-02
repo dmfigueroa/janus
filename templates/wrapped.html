@@ -4,7 +4,7 @@
 {% block styles %}<link rel="preconnect" href="https://image.tmdb.org" crossorigin /><link rel="dns-prefetch" href="https://image.tmdb.org" /><link rel="stylesheet" href="{{ crate::assets::WRAPPED_CSS_URL }}" />{% endblock %}
 {% block scripts %}<script type="module" src="{{ crate::assets::WRAPPED_DECK_JS_URL }}"></script>{% if view.available_years.len() > 1 %}<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/wrapped/*"},"eagerness":"moderate"}]}</script>{% endif %}{% endblock %}
 {% block content %}
-<main class="ui-page ui-stack wrapped-page">
+<main id="main-content" class="ui-page ui-stack wrapped-page" tabindex="-1">
   <header class="ui-between ui-wrap-f wrapped-header">
     <div class="ui-row">
       <h1 class="ui-tn ui-fw-b ui-tight wrapped-heading" data-wrapped-year="{{ view.report.year }}"><span class="wrapped-heading-label">Janus End</span> <span class="ui-muted wrapped-heading-year">{{ view.report.year }}</span></h1>
@@ -88,8 +88,8 @@
             <h2 class="ui-fw-b ui-tight wrapped-title wrapped-sub">{{ delta.1 }}</h2>
           </div>
           <dl class="ui-grid wrapped-tiles">
-            <div class="ui-stack ui-g2 wrapped-tile"><dt class="ui-xs wrapped-sub">Added</dt><dd class="ui-tn ui-fw-b ui-tight wrapped-stat-num">{{ self::format_count(view.report.flow.intake_count) }}</dd><div class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ view.flow_bar(view.report.flow.intake_count) }}%"></span></div></div>
-            <div class="ui-stack ui-g2 wrapped-tile"><dt class="ui-xs wrapped-sub">Finished</dt><dd class="ui-tn ui-fw-b ui-tight wrapped-stat-num">{{ self::format_count(view.report.flow.throughput_count) }}</dd><div class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ view.flow_bar(view.report.flow.throughput_count) }}%"></span></div></div>
+            <div class="ui-stack ui-g2 wrapped-tile"><dt class="ui-xs wrapped-sub">Added</dt><dd class="ui-stack ui-g2"><span class="ui-tn ui-fw-b ui-tight wrapped-stat-num">{{ self::format_count(view.report.flow.intake_count) }}</span><span class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ view.flow_bar(view.report.flow.intake_count) }}%"></span></span></dd></div>
+            <div class="ui-stack ui-g2 wrapped-tile"><dt class="ui-xs wrapped-sub">Finished</dt><dd class="ui-stack ui-g2"><span class="ui-tn ui-fw-b ui-tight wrapped-stat-num">{{ self::format_count(view.report.flow.throughput_count) }}</span><span class="ui-blk ui-rr ui-oh wrapped-bar" aria-hidden="true"><span style="--fill: {{ view.flow_bar(view.report.flow.throughput_count) }}%"></span></span></dd></div>
           </dl>
         </div>
 

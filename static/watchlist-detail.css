@@ -363,8 +363,8 @@ details.watched-run[open] > summary .watched-run-label.is-collapsed,
         var(--t-op);
     }
     &.is-watched {
-      border-color: var(--accent);
-      background: var(--accent);
+      border-color: var(--accent-strong);
+      background: var(--accent-strong);
       color: var(--fg-on-accent);
       svg {
         opacity: 1;

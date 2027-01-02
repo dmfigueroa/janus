@@ -70,9 +70,10 @@ async function copyText(button) {
 
 function trackMenuReturn(opener) {
   const dialog = document.getElementById(opener.getAttribute("commandfor") || "");
-  const trigger = opener
-    .closest("[data-item-actions], [data-watchlist-actions]")
-    ?.querySelector("[data-item-actions-trigger], [data-watchlist-actions-trigger]");
+  const scope = opener.closest("[data-item-actions], [data-watchlist-actions], .watchlist-card");
+  const trigger = scope?.querySelector(
+    "[data-item-actions-trigger], [data-watchlist-actions-trigger], .card-menu-trigger, .watch-now-menu-btn",
+  );
   if (dialog instanceof HTMLDialogElement && trigger instanceof HTMLElement) menuReturnTargets.set(dialog, trigger);
 }
 
@@ -194,6 +195,13 @@ document.addEventListener(
   { signal },
 );
 
+const syncTargetBusy = ({ detail }, busy) => {
+  const target = detail?.target;
+  if (target instanceof Element && target.hasAttribute("aria-busy")) target.setAttribute("aria-busy", String(busy));
+};
+
+document.addEventListener("htmx:beforeRequest", (event) => syncTargetBusy(event, true), { signal });
+
 document.addEventListener("htmx:beforeSwap", guardNonHtmlErrorSwap, { signal });
 
 document.addEventListener("htmx:beforeSwap", captureBeforeSwap, { signal });
@@ -206,7 +214,10 @@ document.addEventListener("htmx:sendError", () => showRequestFailure("Request fa
 
 document.addEventListener(
   "htmx:afterRequest",
-  ({ detail }) => detail?.successful && document.getElementById("request-error")?.setAttribute("hidden", ""),
+  (event) => {
+    syncTargetBusy(event, false);
+    if (event.detail?.successful) document.getElementById("request-error")?.setAttribute("hidden", "");
+  },
   { signal },
 );
 

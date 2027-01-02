@@ -89,6 +89,60 @@ async fn route_stylesheets_follow_the_pages_they_style() {
     assert!(rotations.contains(lineups_css), "{lineups_css} missing from /rotations");
 }
 
+#[tokio::test]
+async fn pages_expose_skip_link_main_landmark_and_ordered_headings() {
+    for route in ["/", "/watchlists", "/watchlists/41", "/watchlists/42", "/rotations", "/search"] {
+        let html = page_html(route).await;
+        assert!(
+            html.contains(r##"<a class="skip-link" href="#main-content">Skip to main content</a>"##),
+            "{route} missing skip link"
+        );
+        assert!(html.contains(r#"<main id="main-content""#), "{route} missing #main-content landmark");
+
+        let main = html
+            .split_once("<main ")
+            .and_then(|(_, rest)| rest.split_once("</main>"))
+            .map(|(inside, _)| inside)
+            .expect("main region");
+        let levels = heading_levels(main);
+        assert_eq!(
+            levels.iter().filter(|&&level| level == 1).count(),
+            1,
+            "{route} expected exactly one <h1>, got {levels:?}"
+        );
+        for window in levels.windows(2) {
+            assert!(
+                window[1] <= window[0] + 1,
+                "{route} skipped heading level from h{} to h{} ({levels:?})",
+                window[0],
+                window[1]
+            );
+        }
+    }
+
+    let search = page_html("/search").await;
+    assert!(search.contains(r#"<nav class="search-tabs" aria-label="Media type">"#));
+    assert!(search.contains(r#"aria-current="page""#));
+    assert!(!search.contains(r#"role="tablist""#));
+}
+
+fn heading_levels(html: &str) -> Vec<u8> {
+    let mut levels = Vec::new();
+    let bytes = html.as_bytes();
+    let mut index = 0;
+    while index + 3 < bytes.len() {
+        if bytes[index] == b'<'
+            && matches!(bytes[index + 1], b'h' | b'H')
+            && (b'1'..=b'6').contains(&bytes[index + 2])
+            && matches!(bytes[index + 3], b'>' | b' ' | b'\t' | b'\n' | b'\r')
+        {
+            levels.push(bytes[index + 2] - b'0');
+        }
+        index += 1;
+    }
+    levels
+}
+
 async fn page_html(uri: &str) -> String {
     let database = seeded_memory_db().await;
     let response = janus_v2::database_router(database)

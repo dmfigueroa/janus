@@ -6,7 +6,7 @@
   --bg-surface: #ffffff;
   --bg-subtle: #f5f5f4;
   --fg-default: #1a1a1a;
-  --fg-muted: #737373;
+  --fg-muted: #6b6b6b;
   --fg-on-accent: #ffffff;
   --border: #e5e5e5;
   --b: var(--border-size-1) solid var(--border);
@@ -16,10 +16,13 @@
   --safe-r: env(safe-area-inset-right, 0rem);
   --accent: #ec4899;
   --accent-strong: #db2777;
+  --accent-pressed: #be185d;
   --accent-fg: #a41752;
   --green: #22c55e;
+  --green-fg: #15803d;
   --danger: #dc2626;
   --danger-strong: #b91c1c;
+  --danger-fg: #b91c1c;
   --overlay-scrim: rgb(0 0 0 / 0.55);
   --rating-scrim: rgb(0 0 0 / 0.6);
   --rating-star: #eab308;
@@ -98,6 +101,8 @@
     --fg-muted: #a8a4af;
     --border: #28242e;
     --accent-fg: #f9a8d4;
+    --green-fg: #4ade80;
+    --danger-fg: #f87171;
     --shadow-card: 0 var(--border-size-1) 0.125rem rgb(0 0 0 / 0.4);
     --shadow-lg: 0 0.625rem 0.9375rem -0.1875rem rgb(0 0 0 / 0.5), 0 0.25rem 0.375rem -0.25rem rgb(0 0 0 / 0.4);
     --shadow-toast: 0 1rem 1.5rem 0 rgb(0 0 0 / 0.64), inset 0 0 var(--border-size-1) 0 rgb(212 212 216 / 0.3);
@@ -331,13 +336,13 @@
   }
 
   .ui-btn-accent {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--accent-strong);
+    background: var(--accent-strong);
     color: var(--fg-on-accent);
     font-weight: var(--font-weight-semibold);
     &:not(:disabled):active {
-      border-color: var(--accent-strong);
-      background: var(--accent-strong);
+      border-color: var(--accent-pressed);
+      background: var(--accent-pressed);
     }
   }
 
@@ -435,8 +440,8 @@
       background: var(--bg-subtle);
     }
     .ui-btn-accent:not(:disabled):hover {
-      border-color: var(--accent-strong);
-      background: var(--accent-strong);
+      border-color: var(--accent-pressed);
+      background: var(--accent-pressed);
     }
   }
 }
@@ -600,7 +605,7 @@
   }
 
   .ui-danger {
-    color: var(--danger);
+    color: var(--danger-fg);
   }
 
   .ui-hl {
@@ -708,6 +713,34 @@
   border: 0;
 }
 
+.skip-link {
+  position: fixed;
+  inset-block-start: max(var(--size-2), var(--safe-t));
+  inset-inline-start: max(var(--size-2), var(--safe-l));
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-size-lg);
+  padding: var(--size-2) var(--size-4);
+  border-radius: var(--radius-control);
+  background: var(--accent-strong);
+  color: var(--fg-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+  &:not(:focus-visible) {
+    position: absolute;
+    width: var(--border-size-1);
+    height: var(--border-size-1);
+    padding: 0;
+    margin: calc(-1 * var(--border-size-1));
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
 .home {
   max-width: var(--measure-page);
   padding-block: calc(1.25rem + var(--safe-t)) calc(7rem + var(--safe-b));
@@ -736,12 +769,12 @@
   }
 
   &[data-merge-open]:not(:disabled) {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--accent-strong);
+    background: var(--accent-strong);
     color: var(--fg-on-accent);
     &:active {
-      border-color: var(--accent-strong);
-      background: var(--accent-strong);
+      border-color: var(--accent-pressed);
+      background: var(--accent-pressed);
     }
   }
 }
@@ -1091,7 +1124,7 @@ button.card-rotation-button {
 }
 
 .card-progress-value.complete {
-  color: var(--green);
+  color: var(--green-fg);
 }
 
 .card-progress {
@@ -1141,7 +1174,7 @@ button.card-rotation-button {
     transition: background-color var(--motion-duration-fast) var(--ease-out);
   }
 
-  h3 {
+  > summary h2 {
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-bold);
     letter-spacing: var(--letter-spacing-tight);
@@ -1275,12 +1308,12 @@ button.watchlist-action-button {
   z-index: 40;
   width: 3.5rem;
   height: 3.5rem;
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--accent-strong);
+  color: var(--fg-on-accent);
   box-shadow: var(--shadow-lg);
   transition: var(--t-press-bg);
   &:active {
-    background: var(--accent-strong);
+    background: var(--accent-pressed);
   }
 }
 
@@ -1923,8 +1956,8 @@ body:has(#notification:not([hidden])) .pwa-update {
   }
 
   .merge-lists-button[data-merge-open]:not(:disabled):hover {
-    border-color: var(--accent-strong);
-    background: var(--accent-strong);
+    border-color: var(--accent-pressed);
+    background: var(--accent-pressed);
   }
 
   button.card-menu-trigger {

@@ -10,7 +10,7 @@ expression: html
 
 <details class="watchlist-section" id="watchlist-section-empty" hx-get="/watchlists/sections/empty" hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]" hx-target="#watchlist-section-body-empty" hx-swap="innerHTML" hx-sync="#list-requests:queue all">
         <summary>
-          <h3>Empty (1)</h3>
+          <h2>Empty (1)</h2>
           <svg class="ui-none ui-muted chevron" aria-hidden="true" width="20" height="20"><use href="#janus-icon-chevron-down"></use></svg>
         </summary>
         <div id="watchlist-section-body-empty" class="ui-grid watchlist-grid">

@@ -19,6 +19,7 @@
   <p class="ui-fg ui-sm merge-note merge-note-new" role="note" data-merge-note="new">Selected watchlists will be removed after merging.</p>
   <p class="ui-fg ui-sm merge-note merge-note-existing" role="note" data-merge-note="existing">Other selected watchlists will be removed after merging.</p>
   <fieldset class="ui-g3 ui-stack merge-destination">
+    <legend class="visually-hidden">Merge destination</legend>
     <label><input type="radio" name="targetMode" value="new" {% if form.mode_new() %}checked{% endif %} /> Create a new watchlist</label>
     <div class="ui-stack merge-new">
       <label for="new-watchlist-name">New watchlist name</label>

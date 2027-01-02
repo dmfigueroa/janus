@@ -4,7 +4,7 @@
     {% if section.collapsible %}
       <details class="watchlist-section" id="watchlist-section-{{section.key}}" hx-get="/watchlists/sections/{{section.key}}" hx-trigger="toggle[this.open && !!this.querySelector('.section-loading')]" hx-target="#watchlist-section-body-{{section.key}}" hx-swap="innerHTML" hx-sync="#list-requests:queue all">
         <summary>
-          <h3>{{section.title.unwrap_or_default()}} ({{section.count_label()}})</h3>
+          <h2>{{section.title.unwrap_or_default()}} ({{section.count_label()}})</h2>
           <svg class="ui-none ui-muted chevron" aria-hidden="true" width="20" height="20"><use href="#janus-icon-chevron-down"></use></svg>
         </summary>
         <div id="watchlist-section-body-{{section.key}}" class="ui-grid watchlist-grid">

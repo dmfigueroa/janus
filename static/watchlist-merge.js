@@ -1,17 +1,28 @@
 const MERGE_PHASE = { browsing: "browsing", selecting: "selecting" };
 
-function moveRow(button) {
-  const row = button.closest("[data-merge-row]");
-  const list = row?.parentElement;
-  const up = button.dataset.mergeMove === "up";
-  const sibling = up ? row?.previousElementSibling : row?.nextElementSibling;
-  if (!list || !sibling) return;
-  list.insertBefore(up ? row : sibling, up ? sibling : row);
+const MOVE_DIRECTION = {
+  up: { siblingKey: "previousElementSibling", fallback: "down" },
+  down: { siblingKey: "nextElementSibling", fallback: "up" },
+};
+
+function syncMoveButtons(list) {
   const rows = [...list.querySelectorAll("[data-merge-row]")];
   rows.forEach((entry, index) => {
     entry.querySelector("[data-merge-move='up']").disabled = index === 0;
     entry.querySelector("[data-merge-move='down']").disabled = index === rows.length - 1;
   });
+}
+
+function moveRow(button) {
+  const row = button.closest("[data-merge-row]");
+  const spec = MOVE_DIRECTION[button.dataset.mergeMove];
+  if (!row || !spec) return;
+  const sibling = row[spec.siblingKey];
+  if (!sibling || !row.parentElement) return;
+  const focused = document.activeElement === button;
+  sibling.insertAdjacentElement(button.dataset.mergeMove === "up" ? "beforebegin" : "afterend", row);
+  syncMoveButtons(row.parentElement);
+  if (focused && button.disabled) row.querySelector(`[data-merge-move='${spec.fallback}']`)?.focus();
 }
 
 class WatchlistMerge extends HTMLElement {

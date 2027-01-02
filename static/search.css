@@ -151,10 +151,10 @@
     text-decoration: none;
     transition: var(--t-press), var(--t-color), var(--t-border);
     &:active,
-    &[aria-selected="true"] {
+    &[aria-current="page"] {
       color: var(--fg-default);
     }
-    &[aria-selected="true"] {
+    &[aria-current="page"] {
       border-bottom-color: var(--accent);
     }
   }
@@ -235,7 +235,7 @@
   box-shadow: var(--shadow-card);
   backdrop-filter: blur(var(--radius-control));
   &[data-high="true"] {
-    background: var(--accent);
+    background: var(--accent-strong);
   }
 }
 
@@ -469,7 +469,7 @@
     opacity: var(--hover-opacity);
   }
 
-  .search-tabs a:not([aria-selected="true"]):hover {
+  .search-tabs a:not([aria-current="page"]):hover {
     color: var(--fg-default);
   }
 

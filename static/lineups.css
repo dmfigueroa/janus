@@ -19,7 +19,7 @@
 
 .lineup-create-button {
   margin-bottom: var(--size-5);
-  background: var(--accent);
+  background: var(--accent-strong);
 }
 
 :is(.watch-now-btn-primary, .watch-now-btn-secondary) {
@@ -276,7 +276,7 @@ lineup-picker {
   max-width: 100%;
   transition: var(--t-op-fast), var(--t-color);
   &:active {
-    color: var(--accent);
+    color: var(--accent-fg);
     opacity: var(--opacity-muted);
   }
 
@@ -375,7 +375,7 @@ lineup-picker {
 
 @media (hover: hover) and (pointer: fine) {
   .lineup-heading-link:hover {
-    color: var(--accent);
+    color: var(--accent-fg);
   }
 
   .lineup-chip:hover {

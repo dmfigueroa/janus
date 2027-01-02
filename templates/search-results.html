@@ -1,4 +1,4 @@
-<section id="search-results" class="ui-mt2 search-results" aria-live="polite">
+<section id="search-results" class="ui-mt2 search-results" aria-label="Search results">
   {% if view.status_message != "" %}
     <p class="ui-tc ui-muted search-status" role="{{ view.status_role }}">{{ view.status_message }}</p>
   {% endif %}
@@ -38,6 +38,7 @@
       {% endfor %}
       {% if view.has_next %}
         <div id="search-more" class="ui-fcol ui-center ui-xs ui-muted search-more" hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}" hx-include="#search-active-watchlist" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-select=".search-hit, #search-more, #search-end" hx-sync="#search-results:abort" role="status" aria-label="Loading more results">
+          <a class="ui-bg-t ui-btn browse-more-link" href="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}{% if let Some(id) = view.active_watchlist_id() %}&amp;watchlist={{ id }}{% endif %}" hx-get="/search?query={{ view.query|urlencode }}&amp;type={{ view.media_type }}&amp;page={{ view.next_page }}" hx-include="#search-active-watchlist" hx-target="#search-more" hx-swap="outerHTML" hx-select=".search-hit, #search-more, #search-end" hx-sync="#search-results:abort">Load more results</a>
           <span class="ui-sm ui-muted htmx-indicator">Loading more...</span>
         </div>
       {% else %}
